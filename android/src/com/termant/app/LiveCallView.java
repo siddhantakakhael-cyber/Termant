@@ -137,14 +137,19 @@ final class LiveCallView extends LinearLayout {
             @Override
             public void onState(String state) {
                 String shown = workLine.getText().toString();
-                if ("connecting".equals(state) || state.startsWith("trying:")) {
+                if (state.startsWith("fail:")) {
+                    orb.setLive(false);
+                    workLine.setTextColor(ERROR);
+                    workLine.setText(state.substring(5));
+                } else if ("connecting".equals(state) || state.startsWith("trying:")) {
                     orb.setLive(false);
                     workLine.setTextColor(MUTED);
                     workLine.setText(state.startsWith("trying:")
                             ? state.substring(7) : "connecting to Gemini...");
                 } else {
                     orb.setLive(true);
-                    if (shown.equals("connecting to Gemini...") || shown.startsWith("door "))
+                    if (shown.equals("connecting to Gemini...") || shown.startsWith("door ")
+                            || shown.contains("timed out") || shown.startsWith("code "))
                         workLine.setText("");
                 }
                 orb.setSpeaking("speaking".equals(state));

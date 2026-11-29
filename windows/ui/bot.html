@@ -1,0 +1,153 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Termant</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; padding-top: 6px;
+         font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; cursor: pointer; }
+  canvas { display: block; animation: pop .3s cubic-bezier(.2, 1.6, .4, 1); }
+  body:active canvas { transform: scale(.93); }
+  .chip { display: flex; gap: 8px; align-items: baseline; background: rgba(21, 26, 33, .9);
+          border: 1px solid #2a3340; border-radius: 999px; padding: 3px 10px; margin-top: 2px;
+          max-width: 140px; }
+  #what { font-size: 11px; font-weight: 600; color: #e8edf3; white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; }
+  #time { font-size: 10px; color: #8fa1b3; font-variant-numeric: tabular-nums; flex: none; }
+  #detail { font-size: 10px; color: #8fa1b3; max-width: 140px; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; margin-top: 3px; min-height: 12px;
+            text-align: center; }
+  @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<canvas id="bot" width="132" height="104"></canvas>
+<div class="chip"><span id="what">…</span><span id="time"></span></div>
+<div id="detail"></div>
+<script>
+  // The same words as the line under the chat (ui/strings.js), kept short for the corner.
+  const WORDS = {
+    en: { setup: 'Downloading the AI agent', start: 'Starting', think: 'Thinking', wait: 'Trying again',
+      command: 'Running a command', pc: 'Controlling the PC', read: 'Reading a file', edit: 'Writing a file',
+      search: 'Searching the web', team: 'Helpers are working', web: 'Reading a web page',
+      find: 'Looking through files', tool: 'Using a tool', switch: 'Trying another model' },
+    hi: { setup: 'एजेंट डाउनलोड हो रहा है', start: 'शुरू हो रहा है', think: 'सोच रहा है', wait: 'फिर कोशिश हो रही है',
+      command: 'कमांड चल रही है', pc: 'PC चलाया जा रहा है', read: 'फ़ाइल पढ़ी जा रही है', edit: 'फ़ाइल लिखी जा रही है',
+      search: 'वेब पर खोज हो रही है', team: 'सहायक काम कर रहे हैं', web: 'वेब पेज पढ़ा जा रहा है',
+      find: 'फ़ाइलों में खोज हो रही है', tool: 'टूल चल रहा है', switch: 'दूसरा मॉडल आज़माया जा रहा है' },
+  };
+  const cv = document.getElementById('bot'), ctx = cv.getContext('2d');
+  let startedAt = 0, t0 = performance.now();
+
+  function progressUpdate(d) {
+    startedAt = d.startedAt || Date.now();
+    const words = (WORDS[d.lang] || WORDS.en);
+    document.getElementById('what').textContent = words[d.activity] || words.tool;
+    document.getElementById('detail').textContent = (d.output || d.detail || '').slice(0, 26);
+    tick();
+  }
+
+  function clock(s) {
+    return s < 60 ? s + 's' : Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + s % 60;
+  }
+  function tick() {
+    if (startedAt) document.getElementById('time').textContent =
+      clock(Math.max(0, Math.round((Date.now() - startedAt) / 1000)));
+  }
+  setInterval(tick, 250);
+
+  // The little robot: it bobs, its eyes wander, it blinks, and while the work
+  // runs the antenna light blinks and its mouth talks.
+  function frame(now) {
+    const t = (now - t0) / 1000;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const bob = Math.sin(t * 2.6) * 2.2;
+    const cx = 66, cy = 56 + bob;
+
+    // the shadow: it squashes as the robot rises
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    ctx.beginPath();
+    ctx.ellipse(cx, 97, 30 - bob * 1.6, 5 - bob * .4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // the glow while the work runs
+    const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, 52);
+    glow.addColorStop(0, 'rgba(255,122,69,.30)');
+    glow.addColorStop(1, 'rgba(255,122,69,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+    ctx.fill();
+
+    // the antenna and its light
+    ctx.strokeStyle = '#b34423';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 33);
+    ctx.lineTo(cx, cy - 44);
+    ctx.stroke();
+    const lamp = .45 + .55 * Math.abs(Math.sin(t * 4.2));
+    ctx.fillStyle = 'rgba(255,220,120,' + lamp.toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 48, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // the body: a warm round robot
+    const body = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, 36);
+    body.addColorStop(0, '#ff9a6b');
+    body.addColorStop(1, '#e0562a');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 33, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#a83c1d';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // the eyes: they wander and they blink
+    const blink = (t % 3.2) > 3.02 ? .12 : 1;
+    const ex = Math.sin(t * 1.1) * 2.6, ey = Math.cos(t * .8) * 1.8;
+    for (const side of [-1, 1]) {
+      const x = cx + side * 12.5, y = cy - 6;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1, blink);
+      ctx.fillStyle = '#fff7f0';
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1b0d05';
+      ctx.beginPath();
+      ctx.arc(ex * .8, ey * .8, 3.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.beginPath();
+      ctx.arc(ex * .8 - 1.4, ey * .8 - 1.6, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // the mouth: it talks while the work runs
+    ctx.strokeStyle = '#7c2a12';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    const talk = 1.2 + 2.6 * Math.abs(Math.sin(t * 9));
+    ctx.beginPath();
+    ctx.arc(cx, cy + 8, 7, .25 * Math.PI, .75 * Math.PI);
+    ctx.stroke();
+    if (talk > 2.4) {
+      ctx.fillStyle = '#7c2a12';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 15, 3, (talk - 2.4) * 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // A tap on the robot opens the chat.
+  document.body.addEventListener('click', () => { if (window.termant && termant.ping) termant.ping(); });
+</script>
+</body>
+</html>

@@ -141,6 +141,10 @@ final class LiveCall {
         IOException last = null;
         boolean up = false;
         boolean audioOn = false;
+        if (!preflight()) {
+            finish("error: cannot reach Gemini (the network refuses the connection)");
+            return;
+        }
         for (int d = 0; d < PATHS.length && !up; d++) {
             String path = PATHS[d];
             for (int m = 0; m < MODELS.length && !up; m++) {
@@ -178,10 +182,12 @@ final class LiveCall {
                         return;
                     }
                     last = new IOException("code " + e.code + ": " + e.body);
+                    say("fail:" + oneLine(last.getMessage()));
                     break; // this door is closed; the next one
                 } catch (IOException e) {
                     closeSocket();
                     last = e;
+                    say("fail:" + oneLine(String.valueOf(e.getMessage())));
                     break;
                 }
             }
@@ -224,6 +230,28 @@ final class LiveCall {
         }
     }
 
+    /**
+     * One plain HTTPS call to the same host before the doors: if even that
+     * fails, no door can open, and the answer is the network, not the call.
+     */
+    private boolean preflight() {
+        try {
+            java.net.URL url = new java.net.URL("https://" + HOST + "/v1beta/models?key=" + geminiKey);
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) url.openConnection();
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(6000);
+            c.setRequestMethod("GET");
+            c.setRequestProperty("User-Agent", "termant-android/0.29");
+            int code = c.getResponseCode();
+            c.disconnect();
+            liveLog("preflight: reached Gemini, answered " + code);
+            return true;
+        } catch (Exception e) {
+            liveLog("preflight: " + e);
+            return false;
+        }
+    }
+
     private void open(String path) throws IOException {
         SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
         SSLSocket s = (SSLSocket) factory.createSocket();
@@ -240,6 +268,7 @@ final class LiveCall {
         if (headerKey) out.writeBytes("x-goog-api-key: " + geminiKey + "\r\n");
         out.writeBytes("Upgrade: websocket\r\n");
         out.writeBytes("Connection: Upgrade\r\n");
+        out.writeBytes("User-Agent: termant-android/0.29\r\n");
         out.writeBytes("Sec-WebSocket-Key: " + Base64.encodeToString(nonce, Base64.NO_WRAP) + "\r\n");
         out.writeBytes("Sec-WebSocket-Version: 13\r\n");
         out.writeBytes("\r\n");
@@ -360,6 +389,13 @@ final class LiveCall {
     private void liveLog(String line) {
         try {
             String safe = line.replace("'", "").replace('\n', ' ').replace('\r', ' ');
+            try {
+                java.io.FileOutputStream f = context.openFileOutput("termant-live.log",
+                        Context.MODE_PRIVATE | Context.MODE_APPEND);
+                f.write((safe + "\n").getBytes(StandardCharsets.UTF_8));
+                f.close();
+            } catch (Exception e3) {
+            }
             ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(context,
                     "/bin/bash", "-c", "printf '%s\n' '" + safe
                             + "' >> " + Config.workspace(context) + "/.termant-live.log"));
