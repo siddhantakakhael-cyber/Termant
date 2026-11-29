@@ -917,6 +917,10 @@
     window.addEventListener('resize', fitActive);
 
     api.on('chat', (update) => { applyChat(update); });
+    // The corner robot was tapped: the chat is in front, the cursor waits in the box.
+    api.on('chat-focus', () => {
+      if (view === 'chat') { const el = $('input'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+    });
     api.on('chats', (list) => { S.chats = list; renderSide(); });
     api.on('data', (d) => { S.data = d; if (view === 'auto') renderAuto(); if (view === 'settings') renderSettings(); });
     api.on('settings', (s) => { S.settings = s; renderAll(); });

@@ -179,15 +179,15 @@ let rendererError = '';
 
 let progressWin = null, progressData = null, progressReady = false;
 
-/** The small card that says what the PC is doing and how long, like the phone's (ui/progress.html). */
+/** The little robot in the corner: while the PC works it sits there and waves; a tap opens the chat. */
 function progressWindow() {
   if (progressWin) return progressWin;
   progressWin = new BrowserWindow({
-    width: 340, height: 96, show: false, frame: false, resizable: false, transparent: true,
+    width: 150, height: 164, show: false, frame: false, resizable: false, transparent: true,
     alwaysOnTop: true, skipTaskbar: true, focusable: false, hasShadow: false,
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') },
   });
-  progressWin.loadFile(path.join(__dirname, 'ui', 'progress.html'));
+  progressWin.loadFile(path.join(__dirname, 'ui', 'bot.html'));
   progressWin.webContents.on('did-finish-load', () => { progressReady = true; paintProgress(); });
   progressWin.on('closed', () => { progressWin = null; progressReady = false; progressData = null; });
   return progressWin;
@@ -250,6 +250,12 @@ function createWindow() {
     if (level >= 2) { rendererError = String(message); log('renderer: ' + message); }
   });
 }
+
+ipcMain.on('bot-click', () => {
+  showWindow();
+  // the window needs a moment in front before the box can take the cursor
+  setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('chat-focus'); }, 150);
+});
 
 function showWindow() {
   if (!win || win.isDestroyed()) return createWindow();
