@@ -3,6 +3,8 @@
   'use strict';
   const api = window.termant;
   const $ = (id) => document.getElementById(id);
+  window.onerror = (msg, src, line, col) => { console.error('page error: ' + msg + ' at ' + src + ':' + line + ':' + col); };
+  window.addEventListener('unhandledrejection', (e) => { console.error('page rejected: ' + (e.reason && e.reason.message || e.reason)); });
   let S = null;            // what the main process told us last
   let view = 'chat';
   let models = null;       // list of model names once loaded
@@ -956,7 +958,7 @@
     api.on('chat-focus', () => {
       if (view === 'chat') { const el = $('input'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
     });
-    api.on('chats', (list) => { S.chats = list; renderSide(); });
+    api.on('chats', (list) => { if (!S) return; S.chats = list; renderSide(); });
     api.on('data', (d) => { S.data = d; if (view === 'auto') renderAuto(); if (view === 'settings') renderSettings(); });
     api.on('settings', (s) => { S.settings = s; renderAll(); });
     setInterval(() => { console.error('bc: alive'); }, 15000); // the test's heartbeat
