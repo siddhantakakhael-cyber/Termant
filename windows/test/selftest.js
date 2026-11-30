@@ -75,11 +75,15 @@ module.exports = async function selftest(ctx) {
   });
 
   try {
+    log('selftest: sizing the window');
     win.setSize(1120, 760);
+    log('selftest: showing the window');
     win.show();
+    log('selftest: waiting for the page');
     await sleep(1500);
 
     // ---- first start
+    log('selftest: first look at the page');
     check('window loads', await js('!!window.termantTest && !!document.querySelector("#nav-chat")'));
     check('first-start notice is shown', await js('!!document.getElementById("notice")'));
     await shot('first-start');

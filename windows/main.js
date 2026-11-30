@@ -394,6 +394,7 @@ function createWindow() {
   win.webContents.on('console-message', (event, level, message) => {
     if (level >= 2) { rendererError = String(message); log('renderer: ' + message); }
   });
+  win.webContents.on('dom-ready', () => { log('window: the dom is ready'); });
   win.webContents.on('did-finish-load', () => { log('window: the page loaded'); });
   win.webContents.on('did-fail-load', (event, code, desc, url) => { log('window: the page did not load (' + code + ' ' + desc + ' ' + url + ')'); });
   win.webContents.on('render-process-gone', (event, details) => { log('window: the page process is gone (' + details.reason + ')'); });
