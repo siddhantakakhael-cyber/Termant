@@ -1,7 +1,7 @@
 // Termant for Windows: the main process. It owns the window, the chats, the
 // agent, the terminals, the alarms and rules, and the small local server
 // through which the `pc` command reaches the app.
-const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, dialog, shell, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, dialog, shell, nativeImage, screen, clipboard, globalShortcut } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -11,6 +11,8 @@ const { execFile } = require('child_process');
 const { Store } = require('./src/store');
 const { Agent, PROVIDERS } = require('./src/agent');
 const { Schedule, span, clock } = require('./src/schedule');
+const { LiveCall } = require('./src/live');
+const { personaText } = require('./src/agent');
 const learning = require('./src/learn');
 const { Voice, keysFrom } = require('./src/voice');
 const { Team } = require('./src/team');
@@ -88,6 +90,11 @@ function defaults() {
     userName: 'Siddhanta',
     webOn: true,
     webPassword: '',
+    robot: true,
+    robotPos: null,
+    watchFolder: '',
+    briefTime: '',
+    liveBlockedUntil: 0,
   };
 }
 
@@ -114,7 +121,7 @@ function start() {
     dir: store.dir,
     log,
     settings: () => settings,
-    webState: () => ({ chat: current, busy }),
+    webState: () => ({ chat: current, busy, notices }),
     sendMessage: (text, from) => sendMessage(text, false, undefined, from),
     stop: () => agent && agent.stop(),
     saveSettings: (patch) => saveSettings(patch),
@@ -152,8 +159,17 @@ function start() {
   startBridge();
   createWindow();
   createTray();
+  // push to talk: one key opens the call from anywhere, and closes it when it runs
+  globalShortcut.register('CommandOrControl+Alt+T', () => {
+    if (live) live.stop();
+    else if (win && !win.isDestroyed()) { showWindow(); send('live:open', true); startLiveCall(); }
+  });
   schedule.start();
   setInterval(careTick, 20000);
+  setInterval(clipTick, 1500);
+  setInterval(briefTick, 30000);
+  setInterval(quickPush, 1500);
+  startWatcher();
   if (SELFTEST) {
     fs.mkdirSync(SELFTEST, { recursive: true });
     win.webContents.once('did-finish-load', () => {
@@ -161,6 +177,7 @@ function start() {
           app, win, dir: SELFTEST, log, pcDir, agent, schedule, store, shellEnv,
           settings: () => settings, chats: () => chats, logs: () => logLines, busy: () => busy, current: () => current,
           web: () => webchat && webchat.status(), rendererError: () => rendererError, busyWindow: () => busyWindow(),
+          liveOpen: () => { if (win && !win.isDestroyed()) { send('live:open', true); startLiveCall(); } },
         });
     });
   }
@@ -193,24 +210,148 @@ function progressWindow() {
   return progressWin;
 }
 
-/** Show the card while the agent works, with the newest line and the clock; take it away when done. */
+/** The robot is always in its corner when it is on; while the work runs it says what and how long. */
 function paintProgress() {
-  if (busy) {
-    const win = progressWindow();
+  if (!settings.robot) {
+    if (progressWin && !progressWin.isDestroyed()) progressWin.hide();
+    return;
+  }
+  const win = progressWindow();
+  if (settings.robotPos) win.setPosition(settings.robotPos.x, settings.robotPos.y);
+  else {
     const area = screen.getPrimaryDisplay().workArea;
     win.setPosition(area.x + area.width - win.getBounds().width - 14, area.y + 14);
-    if (!win.isVisible()) win.showInactive();
-    const data = { activity: busy.activity, detail: busy.detail, output: busy.output || '', startedAt: busy.startedAt, lang: settings.lang };
-    const changed = !progressData
-      || progressData.activity !== data.activity || progressData.detail !== data.detail
-      || progressData.output !== data.output || progressData.lang !== data.lang;
-    progressData = data;
-    if (changed && progressReady) progressWin.webContents.executeJavaScript('progressUpdate(' + JSON.stringify(data) + ')').catch(() => {});
-  } else if (progressWin && !progressWin.isDestroyed()) {
-    progressWin.hide();
-    progressData = null;
   }
+  if (!win.isVisible()) win.showInactive();
+  const data = { activity: busy ? busy.activity : 'idle', detail: busy ? busy.detail : '',
+    output: busy ? (busy.output || '') : '', startedAt: busy ? busy.startedAt : 0, lang: settings.lang };
+  const changed = !progressData
+    || progressData.activity !== data.activity || progressData.detail !== data.detail
+    || progressData.output !== data.output || progressData.lang !== data.lang;
+  progressData = data;
+  if (changed && progressReady) progressWin.webContents.executeJavaScript('progressUpdate(' + JSON.stringify(data) + ')').catch(() => {});
 }
+
+/** A feeling the robot shows for a little while: happy when the work is done, sad when it fails. */
+function robotState(state) {
+  if (!progressReady || !progressWin || progressWin.isDestroyed()) return;
+  progressWin.webContents.executeJavaScript('robotState(' + JSON.stringify(state) + ')').catch(() => {});
+}
+
+ipcMain.on('robot-move', (event, delta) => {
+  if (progressWin && !progressWin.isDestroyed() && delta) {
+    const b = progressWin.getBounds();
+    progressWin.setPosition(b.x + (delta.dx | 0), b.y + (delta.dy | 0));
+  }
+});
+ipcMain.on('robot-dragend', (event, pos) => {
+  if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) saveSettings({ robotPos: pos });
+});
+ipcMain.on('robot-menu', () => {
+  if (!progressWin || progressWin.isDestroyed()) return;
+  Menu.buildFromTemplate([
+    { label: 'Open chat', click: showWindow },
+    { label: 'Quick chat', click: quickToggle },
+    { label: 'Live call', click: () => { if (win && !win.isDestroyed()) { showWindow(); send('live:open', true); startLiveCall(); } } },
+    { label: 'Hide the robot', click: () => { saveSettings({ robot: false }); paintProgress(); } },
+  ]).popup({ window: progressWin });
+});
+
+// ---------------------------------------------------------------- the quick chat bubble
+let quickWin = null;
+/** A small window that sits by the robot: the last lines of the chat, a box to send. */
+function quickWindow() {
+  if (quickWin) return quickWin;
+  quickWin = new BrowserWindow({
+    width: 300, height: 210, show: false, frame: false, resizable: false, transparent: true,
+    alwaysOnTop: true, skipTaskbar: true, hasShadow: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') },
+  });
+  quickWin.loadFile(path.join(__dirname, 'ui', 'quick.html'));
+  quickWin.on('closed', () => { quickWin = null; });
+  return quickWin;
+}
+function quickPush() {
+  if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) return;
+  const chat = current || { messages: [] };
+  const tail = chat.messages.slice(-3).map((m) => ({ user: !!m.user, text: String(m.text || '').slice(0, 180) }));
+  const data = {
+    messages: tail,
+    busy: !!busy,
+    activity: busy ? busy.activity : 'idle',
+  };
+  quickWin.webContents.executeJavaScript('update(' + JSON.stringify(data) + ')').catch(() => {});
+}
+function quickToggle() {
+  const w = quickWindow();
+  if (w.isVisible()) { w.hide(); return; }
+  // sit by the robot, on the side that has room
+  const robot = (progressWin && !progressWin.isDestroyed()) ? progressWin.getBounds()
+    : (settings.robotPos ? { x: settings.robotPos.x, y: settings.robotPos.y, width: 150, height: 164 }
+      : null);
+  const area = screen.getPrimaryDisplay().workArea;
+  let x = area.x + 14, y = area.y + area.height - w.getBounds().height - 14;
+  if (robot) {
+    x = robot.x + robot.width + 10;
+    if (x + w.getBounds().width > area.x + area.width - 8) x = robot.x - w.getBounds().width - 10;
+    y = Math.min(robot.y, area.y + area.height - w.getBounds().height - 8);
+  }
+  w.setPosition(Math.max(area.x + 8, x), Math.max(area.y + 8, y));
+  quickPush();
+  w.show();
+  w.focus();
+}
+ipcMain.on('quick:send', (event, text) => { sendMessage(text, false); quickPush(); });
+ipcMain.on('quick:toggle', () => quickToggle());
+ipcMain.on('quick:close', () => { if (quickWin && !quickWin.isDestroyed()) quickWin.hide(); });
+ipcMain.on('quick:full', () => showWindow());
+
+// ---------------------------------------------------------------- the live call
+let live = null;
+// The newest things that happened on the PC (a file in the watched folder, a
+// notification, a brief): the phone's page shows them when it next looks.
+let notices = [];
+/** What the call says out loud and to the screen, from the main side. */
+function liveTalk(state) { send('live:state', state); }
+function startLiveCall() {
+  if (live) return;
+  const key = voice.geminiKey();
+  if (!key) {
+    send('live:done', 'no-key');
+    return;
+  }
+  if (Date.now() < (settings.liveBlockedUntil || 0)) {
+    const hours = Math.max(1, Math.ceil((settings.liveBlockedUntil - Date.now()) / 3600000));
+    send('live:done', 'quota ' + hours + 'h');
+    return;
+  }
+  live = new LiveCall({
+    key,
+    workspace: settings.workspace,
+    persona: personaText(settings.persona || ''),
+    onState: liveTalk,
+    onUserLine: (text) => send('live:user', text),
+    onTermantLine: (text) => send('live:termant', text),
+    onWorking: (command) => send('live:working', command),
+    onAudio: (b64) => send('live:audio', b64),
+    onDone: (reason) => {
+      const wasLive = live;
+      live = null;
+      if (reason === 'quota') {
+        settings.liveBlockedUntil = Date.now() + 24 * 3600 * 1000;
+        store.save('settings.json', settings);
+      }
+      send('live:done', reason);
+      if (wasLive) robotState(busy ? 'working' : 'idle');
+    },
+  });
+  live.start();
+}
+ipcMain.on('live:start', () => startLiveCall());
+ipcMain.on('live:audio', (event, b64) => { if (live) live.pushAudio(b64); });
+ipcMain.on('live:stop', () => { if (live) live.stop(); });
+/** The call is opened from the chat side: the robot says so, the main side starts it. */
+ipcMain.on('live:open', () => { send('live:open', true); startLiveCall(); });
 
 /** What the selftest reads off the card. */
 async function busyWindow() {
@@ -282,6 +423,8 @@ function createTray() {
 
 app.on('before-quit', () => {
   quitting = true;
+  globalShortcut.unregisterAll();
+  if (live) live.stop();
   if (webchat) webchat.stop();
   if (schedule) schedule.stop();
   for (const t of terminals.values()) {
@@ -345,6 +488,7 @@ function saveSettings(patch) {
     app.setLoginItemSettings({ openAtLogin: !!settings.autostart, args: ['--hidden'] });
   }
   if (win && 'theme' in patch) win.setBackgroundColor(background());
+  if ('watchFolder' in patch) startWatcher();
   if ('webOn' in patch && webchat) {
     if (settings.webOn) webchat.start();
     else {
@@ -552,6 +696,7 @@ async function sendMessage(text, own, files, from) {
   saveChats();
   send('chat', chatState());
   paintProgress();
+  robotState(reply.failed || !reply.text ? 'error' : 'happy');
   return true;
 }
 
@@ -569,6 +714,66 @@ function careTick() {
     sendMessage(CARE_PROMPT, true);
     return;
   }
+}
+
+// ---------------------------------------------------------------- the clipboard memory
+let clipLast = '';
+/**
+ * What the user copied, newest first, one JSON line per copy, in a file the
+ * agent reads when asked: .termant-clipboard.json next to the work.
+ */
+function clipTick() {
+  let text = '';
+  try { text = clipboard.readText(); } catch (e) { return; }
+  text = text.trim();
+  if (!text || text === clipLast) return;
+  clipLast = text;
+  try {
+    const file = path.join(settings.workspace, '.termant-clipboard.json');
+    let old = '';
+    try { old = fs.readFileSync(file, 'utf8'); } catch (e) { /* the first copy */ }
+    const lines = [JSON.stringify({ at: Date.now(), text: text.slice(0, 500) })]
+      .concat(old.split('\n').filter(Boolean)).slice(0, 200);
+    fs.writeFileSync(file, lines.join('\n') + '\n');
+  } catch (e) { log('clipboard: ' + e.message); }
+}
+
+// ---------------------------------------------------------------- the watched folder
+let watchHandle = null, watchPending = null;
+/** A new file in the chosen folder makes a toast, so the user hears of it while away. */
+function startWatcher() {
+  if (watchHandle) { try { watchHandle.close(); } catch (e) { /* already gone */ } watchHandle = null; }
+  const dir = String(settings.watchFolder || '');
+  if (!dir) return;
+  try {
+    watchHandle = fs.watch(dir, { recursive: true }, (event, name) => {
+      if (!name || /\.(tmp|part|crdownload|dmp)$/i.test(String(name)) || String(name).startsWith('~')) return;
+      const full = path.join(dir, String(name));
+      const at = Date.now();
+      if (watchPending && watchPending.file === full && at - watchPending.at < 2500) return;
+      watchPending = { file: full, at };
+      setTimeout(() => {
+        try { if (!fs.statSync(full).isFile()) return; } catch (e) { return; }
+        send('toast', { title: 'New file in ' + path.basename(dir), body: path.basename(full) });
+      }, 2500);
+    });
+  } catch (e) { log('watcher: ' + e.message); }
+}
+
+// ---------------------------------------------------------------- the morning brief
+let lastBrief = '';
+/** At the chosen hour the day starts with a brief: the schedule, the diary, the team. */
+const BRIEF_PROMPT = 'Morning brief: aaj ka schedule, kal ka diary, aur team ka recent kaam — teen line me Hinglish me. (This is the daily brief you were asked for.)';
+function briefTick() {
+  const time = String(settings.briefTime || '');
+  if (!time || busy) return;
+  const now = new Date();
+  const t = clock(time);
+  if (!t || t[0] !== now.getHours() || t[1] !== now.getMinutes()) return;
+  const key = now.toDateString() + ' ' + time;
+  if (lastBrief === key) return;
+  lastBrief = key;
+  sendMessage(BRIEF_PROMPT, true);
 }
 
 // ---------------------------------------------------------------- terminals
@@ -637,6 +842,8 @@ function notify(title, body) {
   }
   log('notify: ' + title + ' | ' + body);
   send('toast', { title, body });
+  notices.push({ at: Date.now(), title: String(title || ''), body: String(body || '') });
+  if (notices.length > 10) notices.splice(0, notices.length - 10);
 }
 
 function ring(label, late) {
@@ -645,6 +852,7 @@ function ring(label, late) {
   log('ring: ' + label);
   notify(label, 'Termant');
   send('ring', ringing);
+  robotState('ring');
   if (win && !win.isDestroyed()) {
     showWindow();
     win.flashFrame(true);
@@ -654,6 +862,7 @@ function ring(label, late) {
 function stopRing() {
   ringing = null;
   send('ring', null);
+  robotState(busy ? 'working' : 'idle');
   if (win && !win.isDestroyed()) win.flashFrame(false);
 }
 
@@ -916,6 +1125,28 @@ const handlers = {
   'pick:files': async () => {
     const result = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], defaultPath: settings.workspace });
     return result.canceled ? [] : result.filePaths.slice(0, attach.MOST);
+  },
+  'pick:folder': async () => {
+    const result = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], defaultPath: settings.workspace });
+    return result.canceled ? '' : result.filePaths[0];
+  },
+  'capture:screen': async () => {
+    // the whole primary screen as a picture, so the model can look at what the user sees
+    if (!WINDOWS) return '';
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const file = path.join(settings.workspace, 'screen-' + stamp + '.png');
+    const ps = '(Add-Type -AssemblyName System.Windows.Forms; '
+      + '$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; '
+      + '$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; '
+      + '$g = [System.Drawing.Graphics]::FromImage($bmp); '
+      + '$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); '
+      + '$bmp.Save(\'' + file.replace(/'/g, "''") + '\'); $g.Dispose(); $bmp.Dispose()) | Out-Null';
+    await new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NoLogo', '-Command', ps],
+      { windowsHide: true, timeout: 20000 }, () => resolve()));
+    try {
+      if (fs.statSync(file).size > 0) return file;
+    } catch (e) { /* the capture did not land */ }
+    return '';
   },
   'chat:stop': () => {
     agent.stop();

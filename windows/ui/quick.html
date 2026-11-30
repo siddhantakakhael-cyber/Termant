@@ -1,0 +1,76 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Termant</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+               font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
+  .panel { box-sizing: border-box; height: 100%; background: rgba(21, 26, 33, .96);
+           border: 1px solid #2a3340; border-radius: 14px; display: flex; flex-direction: column;
+           padding: 8px 10px; color: #e8edf3; }
+  .head { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8fa1b3;
+          padding-bottom: 6px; }
+  .head b { color: #ff9a6b; font-size: 12px; }
+  .head .grow { flex: 1; }
+  .btn { background: none; border: 1px solid #2a3340; color: #8fa1b3; border-radius: 8px;
+         font-size: 10px; padding: 2px 7px; cursor: pointer; font-family: inherit; }
+  .btn:hover { color: #e8edf3; border-color: #46586e; }
+  .msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+          padding: 2px 0; scrollbar-width: none; }
+  .m { max-width: 92%; padding: 4px 8px; border-radius: 10px; font-size: 11.5px; line-height: 1.35;
+       white-space: pre-wrap; word-break: break-word; user-select: text; }
+  .m.me { align-self: flex-end; background: #e0562a; border-bottom-right-radius: 3px; }
+  .m.it { align-self: flex-start; background: #232d3a; border-bottom-left-radius: 3px; }
+  .m.dim { color: #8fa1b3; font-style: italic; }
+  .inrow { display: flex; gap: 5px; margin-top: 7px; }
+  input { flex: 1; background: #10151c; border: 1px solid #2a3340; border-radius: 9px;
+          color: #e8edf3; font-size: 12px; padding: 5px 9px; font-family: inherit; outline: none; }
+  input:focus { border-color: #e0562a; }
+  .go { background: #e0562a; border: none; color: #fff; border-radius: 9px; padding: 0 11px;
+        cursor: pointer; font-size: 12px; font-family: inherit; }
+  .go:hover { background: #f06a38; }
+  .go:disabled { background: #3a2a20; color: #8fa1b3; cursor: default; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <div class="head">
+    <b>Termant</b><span id="busy"></span>
+    <span class="grow"></span>
+    <button class="btn" id="full">Full chat</button>
+    <button class="btn" id="close">x</button>
+  </div>
+  <div class="msgs" id="msgs"></div>
+  <div class="inrow">
+    <input id="in" placeholder="Say it short, Termant hears it here too…" maxlength="500">
+    <button class="go" id="go">→</button>
+  </div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  function update(data) {
+    const box = $('msgs');
+    box.textContent = '';
+    for (const m of data.messages || []) {
+      const node = document.createElement('div');
+      node.className = 'm ' + (m.user ? 'me' : 'it') + (m.user || m.done ? '' : ' dim');
+      node.textContent = m.text || (m.user ? '' : '…');
+      box.appendChild(node);
+    }
+    box.scrollTop = box.scrollHeight;
+    $('busy').textContent = data.activity && data.activity !== 'idle' ? '· ' + data.activity : '';
+    $('go').disabled = !!(data.busy);
+  }
+  $('go').addEventListener('click', () => {
+    const text = $('in').value.trim();
+    if (!text || !window.termant) return;
+    termant.send(text);
+    $('in').value = '';
+  });
+  $('in').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go').click(); });
+  $('full').addEventListener('click', () => window.termant && termant.full());
+  $('close').addEventListener('click', () => window.termant && termant.close());
+</script>
+</body>
+</html>

@@ -259,6 +259,7 @@ class WebChat {
         lang: String(this.deps.settings().lang || 'en'),
         title: chat && chat.title ? chat.title : '',
         busy: w.busy ? { activity: w.busy.activity, detail: w.busy.detail || '', output: w.busy.output || '' } : null,
+        notices: (w.notices || []).slice(-10),
         messages,
       });
     }

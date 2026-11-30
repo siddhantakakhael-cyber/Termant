@@ -279,7 +279,13 @@ class Agent {
       let guide = fs.readFileSync(guideSource, 'utf8');
       guide = guide.replace('{{WORKSPACE}}', () => s.workspace || '').replace('{{USER}}', () => os.userInfo().username)
         .replace('{{USER_NAME}}', () => (s.userName || '').trim() || 'the one this PC belongs to')
-        .replace('{{PERSONA_FILE}}', () => this.personaFile);
+        .replace('{{PERSONA_FILE}}', () => this.personaFile)
+        .replace('{{WATCH_FOLDER_LINE}}', () => s.watchFolder
+          ? 'The folder ' + s.watchFolder + ' is watched: when a file lands there the app tells the user with a toast. When the user asks about the files that came in, or asks you to look at, sort or name them, work with that folder.'
+          : 'No folder is watched right now. The user can choose one in Settings, and when they do you will see it here; until then there is nothing to watch.')
+        .replace('{{BRIEF_LINE}}', () => s.briefTime
+          ? 'At ' + s.briefTime + ' every day the chat starts with a morning brief, asked of you in this same chat. Keep it short: the day\'s schedule, the diary, and what the team did recently, in a few lines of the user\'s language.'
+          : 'There is no morning brief right now. The user can set a time in Settings, and when they do you will see it here.');
       fs.writeFileSync(this.guideFile, guide);
     }
     // the chat persona the user chose (or none): the guide says what to do with the file
@@ -675,4 +681,4 @@ function describeTool(part) {
   return { text: tool + (first ? ' ' + first : ''), activity: 'tool', detail: first };
 }
 
-module.exports = { Agent, PROVIDERS, untarOne, describeTool, getText };
+module.exports = { Agent, PROVIDERS, untarOne, describeTool, getText, personaText };

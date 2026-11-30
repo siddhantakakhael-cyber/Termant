@@ -57,6 +57,24 @@
   let authed = false;
   let state = null;
   let sawReply = null;
+  let sawNotice = 0;
+  let noticeTimer = null;
+  function renderNotices() {
+    const list = (state && state.notices) || [];
+    if (!list.length) return;
+    const newest = list[list.length - 1];
+    if (!newest || newest.at <= sawNotice) return;
+    sawNotice = newest.at;
+    const box = $('notice');
+    box.innerHTML = '';
+    const b = document.createElement('b');
+    b.textContent = newest.title || 'Termant';
+    box.appendChild(b);
+    box.appendChild(document.createTextNode(newest.body || ''));
+    box.hidden = false;
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(function () { box.hidden = true; }, 6000);
+  }
   let voiceOn = false;
   let awake = false;
   let sayOn = true;
@@ -141,9 +159,11 @@
     if (state.name) $('head-title').textContent = 'Termant · ' + state.name;
     renderMessages(false);
     renderBusy();
+    renderNotices();
     const replies = state.messages.filter((m) => !m.user).length;
     if (sawReply === null) {
       sawReply = replies; // the first look does not re-speak what was said earlier
+      if (sawNotice === 0) sawNotice = Date.now(); // nor shout about the past
     } else if (replies > sawReply && !state.busy) {
       // spoken only when the answer is finished, so the whole thing is heard
       const last = state.messages[state.messages.length - 1];
