@@ -1,0 +1,31 @@
+# Current State
+Work: "SAB" (all 10 PC-advance ideas) on branch arena/6a2a6bf7-termant.
+Commits: e3107e5 "The robot stays, feels, and calls back" (16 files, all SAB work) + abcd61d "The call's words reach the window; the load is watched" (preload EVENTS fix + load diagnostics). PR #10 open.
+BASE LINE TRAP: local branch was at b9f2074 (old main) while remote tip was 67811b9; I reset local to 67811b9 + committed tree (67811b9..e3107e5 == exactly the 16 SAB files vs main).
+
+FIRST WINDOWS CI RUN (e3107e5, job 141618514820): FAILED by 35-min kill. app.log = ONLY 3 lines (skills/bridge/webchat at startup), ZERO selftest logs => selftest never started => main window did-finish-load never fired in 35 min. No renderer console errors in log. Module tests (webchat etc.) passed. Build OK.
+Forensics done: index.html well-formed; no new startup window/timer that could block; preload/app.js syntax OK; no new while loops; asar files config ui/**; 67811b9 (previous) passed same flow.
+Suspected (unproven): main document load failing inside asar, or event-loop block after webchat log.
+
+DIAGNOSTICS COMMIT abcd61d adds to app.log: per-file "selftest: X is there/MISSING" (asar contents), "window: the page loaded" / "window: the page did not load (code desc url)" / "window: the page process is gone (reason)", "selftest: starting", "ready done".
+RUN 2 (abcd61d) run id 46353902315 IN PROGRESS as of 25min; if same hang, kills ~43min, then read refs/ci/termant-windows (git fetch origin refs/ci/termant-windows; git show FETCH_HEAD:app/app.log).
+
+FIXES ALREADY IN (regardless of root cause):
+- preload EVENTS was missing live:open/live:state/live:user/live:termant/live:working/live:audio/live:done => call overlay could never open + selftest live-call check would fail. FIXED in abcd61d.
+- app.js callOpen: mic asked only if navigator.mediaDevices exists (headless CI guard).
+
+CI IDENTITY: windows run ~8min build + 35min app selftest max (WaitForExit 35*60*1000 then Kill; exit code -1 => TESTS_FAILED env => "Every test passed" step fails). Logs: gh api logs endpoint BLOCKED from sandbox (EOF to blob.core.windows.net); artifact download BLOCKED too. WORKING path: git fetch origin refs/ci/termant-windows && git show FETCH_HEAD:app/app.log (+ build.log, *-test.log, screenshots NNN-name.png).
+gh pr list shows NO open PRs even with status pr_open (stale platform status); I created PR #10: https://github.com/siddhantakakhael-cyber/Termant/pull/10.
+
+SAB COMPLETED CODE (all committed in e3107e5):
+- robot always-on + feelings (bot.html v2: bob/blink/sleep-z/happy-jump/sparkles/error-frown/ring-shake; robotState API) + drag (robot-move/dragend->robotPos) + right-click menu (Open chat/Quick chat/Live call/Hide the robot)
+- quick chat bubble: windows/ui/quick.html + quickWindow/quickPush/quickToggle + ipc quick:send/toggle/close/full + setInterval(quickPush,1500)
+- live call on PC: windows/src/live.js (LiveCall class: preflight fetch, 3 doors x 3 models, native WebSocket w/ x-goog-api-key header, setup frame Puck voice + run tool, realtimeInput 16k in / 24k out base64, toolResponse, quota classify, .termant-live.log) + main.js startLiveCall/ipc live:* + Ctrl+Alt+T globalShortcut + overlay in index.html/app.js (#call, orb, 2 transcript lines, End) + selftest no-key check (ctx.liveOpen bridge)
+- screenshot: composer camera button (#screenshot, icon 'eye') -> call('capture:screen') -> PowerShell CopyFromScreen PNG in workspace -> attached pipeline
+- folder watcher (fs.watch recursive, 2.5s debounce, toast), clipboard memory (clipTick 1.5s -> .termant-clipboard.json <=200x500), morning brief (briefTick 30s, BRIEF_PROMPT at settings.briefTime)
+- settings card "The little robot & automations" in renderSettings (robot toggle, watch-folder row, brief-time row) after webchat hint
+- AGENTS.md: "What Termant quietly keeps for you" + {{WATCH_FOLDER_LINE}}/{{BRIEF_LINE}} placeholders (agent.js writeConfig, personaText exported)
+- mobile sync: notices ring in main (notify pushes), webState+webchat /api/state, phone banner #notice in windows/web/*
+- selftest: corner robot now stays idle after work (check updated); live call no-key check added
+
+IF RUN 2 HANGS AGAIN: read app.log diagnostics first. Likely next suspects: (1) asar missing a file (selftest: X is MISSING) -> packaging; (2) "window: the page did not load" -> asar/resource; (3) "window: the page loaded" present but "selftest: starting" absent -> once() race (impossible in same sync block, but if so restructure); (4) none of them but ready done missing -> sync block in start() after webchat (createTray/globalShortcut/...); (5) "ready done" present + "window: the page loaded" absent for 35min -> Chromium load stuck (try win.webContents.loadURL with explicit file:// URI, or check ELECTRON/Chromium switch interactions).

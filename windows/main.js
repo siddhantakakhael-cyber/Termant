@@ -176,7 +176,7 @@ function start() {
   schedule.start();
   setInterval(() => { log('main: alive'); }, 10000); // my own heartbeat, for the test's log
   setInterval(careTick, 20000);
-  setInterval(clipTick, 1500);
+  setInterval(clipTick, 5000); // five seconds is plenty for memory
   setInterval(briefTick, 30000);
   setInterval(quickPush, 1500);
   startWatcher();
@@ -743,28 +743,37 @@ let clipLast = '';
  * What the user copied, newest first, one JSON line per copy, in a file the
  * agent reads when asked: .termant-clipboard.json next to the work.
  */
-let clipReads = 0;
+let clipBusy = false, clipWarned = false;
 function clipTick() {
-  let text = '';
-  try {
-    clipReads++;
-    if (clipReads <= 3) log('tick: reading the clipboard (' + clipReads + ')');
-    text = clipboard.readText();
-    if (clipReads <= 3) log('tick: the clipboard answered');
-  } catch (e) { return; }
-  text = text.trim();
-  if (!text || text === clipLast) { if (clipReads <= 3) log('tick: nothing new to keep'); return; }
-  clipLast = text;
-  try {
-    const file = path.join(settings.workspace, '.termant-clipboard.json');
-    if (clipReads <= 3) log('tick: keeping it in ' + file);
-    let old = '';
-    try { old = fs.readFileSync(file, 'utf8'); } catch (e) { /* the first copy */ }
-    const lines = [JSON.stringify({ at: Date.now(), text: text.slice(0, 500) })]
-      .concat(old.split('\n').filter(Boolean)).slice(0, 200);
-    fs.writeFileSync(file, lines.join('\n') + '\n');
-    if (clipReads <= 3) log('tick: kept');
-  } catch (e) { log('clipboard: ' + e.message); }
+  if (clipBusy) return;
+  clipBusy = true;
+  const keep = (text) => {
+    clipBusy = false;
+    text = String(text || '').trim();
+    if (!text || text === clipLast) return;
+    clipLast = text;
+    try {
+      const file = path.join(settings.workspace, '.termant-clipboard.json');
+      let old = '';
+      try { old = fs.readFileSync(file, 'utf8'); } catch (e) { /* the first copy */ }
+      const lines = [JSON.stringify({ at: Date.now(), text: text.slice(0, 500) })]
+        .concat(old.split('\n').filter(Boolean)).slice(0, 200);
+      fs.writeFileSync(file, lines.join('\n') + '\n');
+    } catch (e) { log('clipboard: ' + e.message); }
+  };
+  if (WINDOWS) {
+    // The read happens in another process, because a clipboard read is a COM
+    // call and a COM call can wait on another process forever. A hung reader
+    // is killed by the timeout; the app keeps running.
+    execFile('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw'],
+      { windowsHide: true, timeout: 5000, encoding: 'utf8' },
+      (error, stdout) => {
+        if (error && !clipWarned) { clipWarned = true; log('clipboard: the reader timed out or failed'); }
+        keep(error ? '' : stdout);
+      });
+  } else {
+    try { keep(clipboard.readText()); } catch (e) { clipBusy = false; }
+  }
 }
 
 // ---------------------------------------------------------------- the watched folder
