@@ -76,7 +76,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $env:TERMANT_DATA = Join-Path $env:RUNNER_TEMP 'termant-data'
           $app = Start-Process -FilePath $env:TERMANT_EXE -ArgumentList "--selftest=$out", '--selftest-agent' -PassThru
-          if (-not $app.WaitForExit(35 * 60 * 1000)) { Write-Output 'the test did not end in time'; $app.Kill() }
+          if (-not $app.WaitForExit(35 * 60 * 1000)) {
+            Write-Output 'the test did not end in time'
+            $p = Get-Process -Id $app.Id -ErrorAction SilentlyContinue
+            if ($p) {
+              $dump = Join-Path $out 'proc-state.txt'
+              "process $($p.Id), response $($p.Responding), threads $($p.Threads.Count), working set $([math]::Round($p.WorkingSet64 / 1MB)) MB" | Out-File $dump
+              $p.Threads | ForEach-Object { "  thread $($_.Id)  state=$($_.ThreadState)  wait=$($_.WaitReason)" } | Out-File $dump -Append
+              "modules:" | Out-File $dump -Append
+              $p.Modules | Where-Object { $_.FileName -notlike '*\Windows\System32\*' } | ForEach-Object { "  $($_.ModuleName)  $($_.FileVersion)" } | Out-File $dump -Append
+              Get-Content $dump
+            }
+            $app.Kill()
+          }
           Get-Content (Join-Path $out 'app.log') -ErrorAction SilentlyContinue | Select-Object -Last 120
           "app exit code: $($app.ExitCode)"
           Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force

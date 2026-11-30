@@ -11,7 +11,7 @@
   body:active canvas { transform: scale(.93); }
   .chip { display: flex; gap: 8px; align-items: baseline; background: rgba(21, 26, 33, .9);
           border: 1px solid #2a3340; border-radius: 999px; padding: 3px 10px; margin-top: 2px;
-          max-width: 140px; }
+          max-width: 140px; min-height: 20px; }
   #what { font-size: 11px; font-weight: 600; color: #e8edf3; white-space: nowrap;
           overflow: hidden; text-overflow: ellipsis; }
   #time { font-size: 10px; color: #8fa1b3; font-variant-numeric: tabular-nums; flex: none; }
@@ -23,7 +23,7 @@
 </head>
 <body>
 <canvas id="bot" width="132" height="104"></canvas>
-<div class="chip"><span id="what">…</span><span id="time"></span></div>
+<div class="chip"><span id="what"></span><span id="time"></span></div>
 <div id="detail"></div>
 <script>
   // The same words as the line under the chat (ui/strings.js), kept short for the corner.
@@ -39,31 +39,76 @@
   };
   const cv = document.getElementById('bot'), ctx = cv.getContext('2d');
   let startedAt = 0, t0 = performance.now();
+  let mode = 'idle';            // idle | working
+  let feel = null, feelUntil = 0; // happy | error, for a little while
+  let ringing = false;
+  let lastUpdate = Date.now();
+  const SLEEP_AFTER = 180000;
 
   function progressUpdate(d) {
+    lastUpdate = Date.now();
     startedAt = d.startedAt || Date.now();
     const words = (WORDS[d.lang] || WORDS.en);
-    document.getElementById('what').textContent = words[d.activity] || words.tool;
+    mode = (d.activity && d.activity !== 'idle') ? 'working' : 'idle';
+    document.getElementById('what').textContent = mode === 'working' ? (words[d.activity] || words.tool) : '';
     document.getElementById('detail').textContent = (d.output || d.detail || '').slice(0, 26);
     tick();
+  }
+
+  // A feeling from the main process: happy when the work is done, sad when it failed.
+  function robotState(state) {
+    const now = Date.now();
+    if (state === 'happy') { feel = 'happy'; feelUntil = now + 2600; }
+    else if (state === 'error') { feel = 'error'; feelUntil = now + 3200; }
+    else if (state === 'ring') { ringing = true; feel = null; }
+    else { ringing = false; } // 'idle' or 'working': the ring is over
+    if (feel && feelUntil < now) feel = null;
   }
 
   function clock(s) {
     return s < 60 ? s + 's' : Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + s % 60;
   }
   function tick() {
-    if (startedAt) document.getElementById('time').textContent =
-      clock(Math.max(0, Math.round((Date.now() - startedAt) / 1000)));
+    if (startedAt && mode === 'working')
+      document.getElementById('time').textContent = clock(Math.max(0, Math.round((Date.now() - startedAt) / 1000)));
+    else document.getElementById('time').textContent = '';
   }
   setInterval(tick, 250);
 
-  // The little robot: it bobs, its eyes wander, it blinks, and while the work
-  // runs the antenna light blinks and its mouth talks.
+  function sleeping() {
+    return mode === 'idle' && !feel && !ringing && (Date.now() - lastUpdate) > SLEEP_AFTER;
+  }
+
+  // The little robot: it bobs, its eyes wander, it blinks; it sleeps when nothing
+  // happens, jumps when the work is done, shakes when it rings, and frowns on a fail.
   function frame(now) {
     const t = (now - t0) / 1000;
+    const ms = now;
+    if (feel && ms > feelUntil) feel = null;
+    const sleep = sleeping();
+    const happy = feel === 'happy';
+    const sad = feel === 'error';
+
     ctx.clearRect(0, 0, cv.width, cv.height);
-    const bob = Math.sin(t * 2.6) * 2.2;
-    const cx = 66, cy = 56 + bob;
+    let bob = Math.sin(t * (mode === 'working' ? 2.6 : 1.4)) * (sleep ? 1.1 : 2.2);
+    let lean = 0;
+    if (happy) {
+      const k = 1 - (feelUntil - ms) / 2600;
+      bob = -Math.abs(Math.sin(k * Math.PI * 3)) * 12 * (1 - k * .5);
+      // sparkles round the jump
+      ctx.fillStyle = 'rgba(255, 214, 130, ' + (0.4 + 0.6 * Math.abs(Math.sin(t * 7))).toFixed(3) + ')';
+      for (let i = 0; i < 7; i++) {
+        const a = i * 9.42 + t * 1.2;
+        const r = 44 + 10 * Math.sin(t * 3 + i);
+        const x = 66 + Math.cos(a) * r, y = 54 + Math.sin(a) * r * .8;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.6 + Math.abs(Math.sin(t * 5 + i)) * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (ringing) lean = Math.sin(t * 26) * 3.4;
+
+    const cx = 66 + lean, cy = 56 + bob;
 
     // the shadow: it squashes as the robot rises
     ctx.fillStyle = 'rgba(0,0,0,.28)';
@@ -71,32 +116,34 @@
     ctx.ellipse(cx, 97, 30 - bob * 1.6, 5 - bob * .4, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // the glow while the work runs
+    // the glow: warm while it works, dim when it sleeps
+    const glowA = happy ? .34 : (mode === 'working' ? .30 : (sleep ? .10 : .18));
     const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, 52);
-    glow.addColorStop(0, 'rgba(255,122,69,.30)');
+    glow.addColorStop(0, 'rgba(255,122,69,' + glowA + ')');
     glow.addColorStop(1, 'rgba(255,122,69,0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(cx, cy, 52, 0, Math.PI * 2);
     ctx.fill();
 
-    // the antenna and its light
+    // the antenna and its light: it blinks while the work runs, red while it rings
     ctx.strokeStyle = '#b34423';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(cx, cy - 33);
     ctx.lineTo(cx, cy - 44);
     ctx.stroke();
-    const lamp = .45 + .55 * Math.abs(Math.sin(t * 4.2));
-    ctx.fillStyle = 'rgba(255,220,120,' + lamp.toFixed(3) + ')';
+    const lamp = sleep ? .25 : (.45 + .55 * Math.abs(Math.sin(t * (ringing ? 9 : 4.2))));
+    ctx.fillStyle = ringing ? 'rgba(255,90,80,' + lamp.toFixed(3) + ')'
+      : (happy ? 'rgba(140,255,170,' + lamp.toFixed(3) + ')' : 'rgba(255,220,120,' + lamp.toFixed(3) + ')');
     ctx.beginPath();
     ctx.arc(cx, cy - 48, 4.4, 0, Math.PI * 2);
     ctx.fill();
 
-    // the body: a warm round robot
+    // the body
     const body = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, 36);
-    body.addColorStop(0, '#ff9a6b');
-    body.addColorStop(1, '#e0562a');
+    body.addColorStop(0, sad ? '#f08a5f' : '#ff9a6b');
+    body.addColorStop(1, sad ? '#c04f27' : '#e0562a');
     ctx.fillStyle = body;
     ctx.beginPath();
     ctx.arc(cx, cy, 33, 0, Math.PI * 2);
@@ -105,13 +152,23 @@
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // the eyes: they wander and they blink
+    // the eyes: open and wandering, shut in sleep, droopy when sad
     const blink = (t % 3.2) > 3.02 ? .12 : 1;
-    const ex = Math.sin(t * 1.1) * 2.6, ey = Math.cos(t * .8) * 1.8;
+    const ex = sleep ? 0 : Math.sin(t * (mode === 'working' ? 1.1 : .6)) * 2.6;
+    const ey = sad ? 3.4 : Math.cos(t * .8) * 1.8;
     for (const side of [-1, 1]) {
       const x = cx + side * 12.5, y = cy - 6;
+      if (sleep) {
+        ctx.strokeStyle = '#7c2a12';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(x, y - 1, 6, .2 * Math.PI, .8 * Math.PI);
+        ctx.stroke();
+        continue;
+      }
       ctx.save();
-      ctx.translate(x, y);
+      ctx.translate(x, y + (sad ? 1.5 : 0));
       ctx.scale(1, blink);
       ctx.fillStyle = '#fff7f0';
       ctx.beginPath();
@@ -128,26 +185,69 @@
       ctx.restore();
     }
 
-    // the mouth: it talks while the work runs
+    // the mouth: a smile, a talk while it works, a frown when it fails
     ctx.strokeStyle = '#7c2a12';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
-    const talk = 1.2 + 2.6 * Math.abs(Math.sin(t * 9));
-    ctx.beginPath();
-    ctx.arc(cx, cy + 8, 7, .25 * Math.PI, .75 * Math.PI);
-    ctx.stroke();
-    if (talk > 2.4) {
-      ctx.fillStyle = '#7c2a12';
+    if (sad) {
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 15, 3, (talk - 2.4) * 2.2, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(cx, cy + 17, 7, 1.2 * Math.PI, 1.8 * Math.PI);
+      ctx.stroke();
+    } else if (sleep) {
+      ctx.beginPath();
+      ctx.arc(cx, cy + 9, 4, .25 * Math.PI, .75 * Math.PI);
+      ctx.stroke();
+    } else {
+      const talk = mode === 'working' ? 1.2 + 2.6 * Math.abs(Math.sin(t * 9)) : 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy + 8, 7, .25 * Math.PI, .75 * Math.PI);
+      ctx.stroke();
+      if (talk > 2.4) {
+        ctx.fillStyle = '#7c2a12';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 15, 3, (talk - 2.4) * 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // the z's of sleep
+    if (sleep) {
+      const k = (t * .5) % 1;
+      ctx.fillStyle = 'rgba(143,161,179,' + (0.75 - k * .7).toFixed(3) + ')';
+      ctx.font = '600 ' + (11 + k * 8) + 'px Segoe UI, sans-serif';
+      ctx.fillText('z', cx + 26, cy - 34 - k * 16);
+      if (k > .45) {
+        ctx.font = '600 9px Segoe UI, sans-serif';
+        ctx.fillText('z', cx + 36, cy - 26 - (k - .45) * 12);
+      }
     }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  // A tap on the robot opens the chat.
-  document.body.addEventListener('click', () => { if (window.termant && termant.ping) termant.ping(); });
+  // Drag: press and move the robot to its new corner; a plain tap opens the chat.
+  let press = null, moved = false, last = null;
+  cv.addEventListener('mousedown', (e) => {
+    press = { x: e.screenX, y: e.screenY };
+    last = { x: e.screenX, y: e.screenY };
+    moved = false;
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!press) return;
+    if (!moved && Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) < 5) return;
+    moved = true;
+    if (window.termant && termant.move) termant.move({ dx: e.screenX - last.x, dy: e.screenY - last.y });
+    last = { x: e.screenX, y: e.screenY };
+  });
+  window.addEventListener('mouseup', () => {
+    if (press && !moved && window.termant && termant.ping) termant.ping();
+    if (press && moved && window.termant && termant.dragEnd) termant.dragEnd();
+    press = null;
+  });
+  document.body.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (window.termant && termant.menu) termant.menu();
+  });
 </script>
 </body>
 </html>

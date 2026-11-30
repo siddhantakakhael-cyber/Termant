@@ -75,11 +75,15 @@ module.exports = async function selftest(ctx) {
   });
 
   try {
+    log('selftest: sizing the window');
     win.setSize(1120, 760);
+    log('selftest: showing the window');
     win.show();
+    log('selftest: waiting for the page');
     await sleep(1500);
 
     // ---- first start
+    log('selftest: first look at the page');
     check('window loads', await js('!!window.termantTest && !!document.querySelector("#nav-chat")'));
     check('first-start notice is shown', await js('!!document.getElementById("notice")'));
     await shot('first-start');
@@ -445,10 +449,25 @@ module.exports = async function selftest(ctx) {
           && !!card.data && card.data.activity === 'command' && card.data.detail === 'node slow.js',
           JSON.stringify(card).slice(0, 300));
         check('progress: the line is gone when the work is done', await js('!document.querySelector("#status .printed")'));
-        // the corner card, like the phone's: gone with the work
+        // the corner robot stays (it is always on) but goes quiet when the work is done
         await sleep(500);
         const cardAfter = await ctx.busyWindow();
-        check('progress: the corner card is away when the work is done', !!cardAfter && !cardAfter.visible, JSON.stringify(cardAfter));
+        check('progress: the corner robot stays but goes idle when the work is done',
+          !!cardAfter && cardAfter.visible && !/Running a command/.test(cardAfter.text) && !!cardAfter.data && cardAfter.data.activity === 'idle',
+          JSON.stringify(cardAfter).slice(0, 300));
+
+        // ---- the live call, without a key: it opens and says what is missing
+        if (ctx.liveOpen) {
+          ctx.liveOpen();
+          const callText = () => js('document.getElementById("call").hidden ? "" : document.getElementById("call-state").textContent');
+          check('live call: without a key it says what is missing',
+            await until(async () => /API key/i.test(await callText()), 6000),
+            String(await callText()).slice(0, 200));
+          await js("document.getElementById('call-end').click()");
+          check('live call: the end button closes the overlay',
+            await until(async () => await js('document.getElementById("call").hidden'), 4000),
+            String(await js('document.getElementById("call").hidden')));
+        }
 
         // ---- the web chat: a phone on the network talks to this same chat.
         // The window is the phone: a request from this process is the phone's browser.
