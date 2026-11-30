@@ -12,6 +12,16 @@ const { Store } = require('./src/store');
 const { Agent, PROVIDERS } = require('./src/agent');
 const { Schedule, span, clock } = require('./src/schedule');
 const { LiveCall } = require('./src/live');
+const { Worker } = require('worker_threads');
+
+const selftestArg = process.argv.find((a) => a.startsWith('--selftest='));
+const SELFTEST = selftestArg ? path.resolve(selftestArg.slice('--selftest='.length)) : '';
+if (SELFTEST) {
+  // A second thread that notices when the main thread stops answering
+  const wd = new Worker(path.join(__dirname, 'src/watchdog.js'), { workerData: { dir: SELFTEST } });
+  wd.on('message', (m) => { if (m === 'ping') wd.postMessage('pong'); });
+  wd.on('error', () => {});
+}
 const { personaText } = require('./src/agent');
 const learning = require('./src/learn');
 const { Voice, keysFrom } = require('./src/voice');
@@ -20,8 +30,6 @@ const attach = require('./src/attach');
 const { WebChat } = require('./src/webchat');
 
 const WINDOWS = process.platform === 'win32';
-const selftestArg = process.argv.find((a) => a.startsWith('--selftest='));
-const SELFTEST = selftestArg ? path.resolve(selftestArg.slice('--selftest='.length)) : '';
 const START_HIDDEN = process.argv.includes('--hidden');
 
 if (process.env.TERMANT_DATA) app.setPath('userData', path.resolve(process.env.TERMANT_DATA));
@@ -143,7 +151,8 @@ function start() {
   // OpenCode is started now, so that the first message does not wait for it
   setTimeout(() => {
     try {
-      if (!agent.installed()) return;
+      log('startup: checking the agent');
+      if (!agent.installed()) { log('startup: the agent is not installed yet'); return; }
       agent.writeConfig(path.join(pcDir, 'AGENTS.md'));
       agent.server();
     } catch (e) {
@@ -276,7 +285,10 @@ function quickWindow() {
   quickWin.on('closed', () => { quickWin = null; });
   return quickWin;
 }
+let quickReads = 0;
 function quickPush() {
+  quickReads++;
+  if (quickReads <= 3) log('tick: quick (' + quickReads + ')');
   if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) return;
   const chat = current || { messages: [] };
   const tail = chat.messages.slice(-3).map((m) => ({ user: !!m.user, text: String(m.text || '').slice(0, 180) }));
@@ -741,15 +753,17 @@ function clipTick() {
     if (clipReads <= 3) log('tick: the clipboard answered');
   } catch (e) { return; }
   text = text.trim();
-  if (!text || text === clipLast) return;
+  if (!text || text === clipLast) { if (clipReads <= 3) log('tick: nothing new to keep'); return; }
   clipLast = text;
   try {
     const file = path.join(settings.workspace, '.termant-clipboard.json');
+    if (clipReads <= 3) log('tick: keeping it in ' + file);
     let old = '';
     try { old = fs.readFileSync(file, 'utf8'); } catch (e) { /* the first copy */ }
     const lines = [JSON.stringify({ at: Date.now(), text: text.slice(0, 500) })]
       .concat(old.split('\n').filter(Boolean)).slice(0, 200);
     fs.writeFileSync(file, lines.join('\n') + '\n');
+    if (clipReads <= 3) log('tick: kept');
   } catch (e) { log('clipboard: ' + e.message); }
 }
 
