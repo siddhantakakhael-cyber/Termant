@@ -18,6 +18,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -81,6 +82,11 @@ final class LiveCall {
 
     private volatile boolean running;
     private volatile boolean finished;
+    private Process shellProc;
+    private OutputStream shellIn;
+    private final StringBuffer shellBuf = new StringBuffer();
+    private volatile boolean shellDead;
+    private int shellSeq;
     private Socket socket;
     private DataOutputStream wsOut;
     private BufferedInputStream wsIn;
@@ -685,11 +691,13 @@ final class LiveCall {
         }
     }
 
-    /** One command in the phone's Ubuntu terminal, 90 seconds at most, 8 KB shown. */
-    private String runTool(String command) throws Exception {
-        String line = "source " + Config.KEYS_FILE + " 2>/dev/null; cd "
-                + Config.workspace(context) + " 2>/dev/null; " + command;
-        ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(context, "/bin/bash", "-c", line));
+    /**
+     * An Ubuntu shell kept open for the call: a fresh proot for every command
+     * is a couple of seconds, and the model hears it as a pause.
+     */
+    private void openShell() throws Exception {
+        killShell();
+        ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(context, "/bin/bash"));
         pb.redirectErrorStream(true);
         Map<String, String> env = pb.environment();
         env.clear();
@@ -698,54 +706,104 @@ final class LiveCall {
             if (eq > 0) env.put(e.substring(0, eq), e.substring(eq + 1));
         }
         env.put("TERMANT_NO_INSTALL", "1"); // a voice call does not make big installs
-        Process p = pb.start();
-        p.getOutputStream().close();
-        byte[] buf = new byte[4096];
-        DataInputStream in = new DataInputStream(p.getInputStream());
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Thread drain = new Thread(new Runnable() {
+        final Process p = pb.start();
+        shellProc = p;
+        shellIn = p.getOutputStream();
+        shellDead = false;
+        Thread reader = new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
+                    DataInputStream in = new DataInputStream(p.getInputStream());
+                    byte[] b = new byte[4096];
                     int n;
-                    while ((n = in.read(buf)) > 0)
-                        synchronized (out) {
-                            if (out.size() < 8000) out.write(buf, 0, Math.min(n, 8000 - out.size()));
+                    while ((n = in.read(b)) > 0) {
+                        synchronized (shellBuf) {
+                            shellBuf.append(new String(b, 0, n, StandardCharsets.UTF_8));
+                            shellBuf.notifyAll();
                         }
+                    }
                 } catch (IOException ignored) {
                     // the stream closed when the process ended or was destroyed
                 }
-            }
-        });
-        drain.setDaemon(true);
-        drain.start();
-        Thread waitEnd = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    p.waitFor();
-                } catch (InterruptedException ignored) {
-                    // the call is ending; the wait below decides
+                synchronized (shellBuf) {
+                    if (shellProc == p) {
+                        shellProc = null;
+                        shellDead = true;
+                    }
+                    shellBuf.notifyAll();
                 }
             }
         });
-        waitEnd.setDaemon(true);
-        waitEnd.start();
-        waitEnd.join(90 * 1000L);
-        if (waitEnd.isAlive()) {
-            p.destroy();
-            waitEnd.join(5000L);
-            p.destroyForcibly();
-            return "(timed out after 90 seconds)";
+        reader.setDaemon(true);
+        reader.start();
+    }
+
+    private void killShell() {
+        Process p = shellProc;
+        shellProc = null;
+        shellDead = true;
+        if (p != null) {
+            try {
+                p.destroy();
+            } catch (Exception ignored) {
+            }
         }
-        drain.join(2000L);
-        String text;
-        synchronized (out) {
-            text = out.toString("UTF-8").trim();
+        synchronized (shellBuf) {
+            shellBuf.setLength(0);
+            shellBuf.notifyAll();
         }
-        int code = p.exitValue();
-        if (text.isEmpty()) return code == 0 ? "(done, nothing to show)" : "(exit " + code + ", nothing printed)";
-        return code == 0 ? text : "(exit " + code + ") " + text;
+    }
+
+    /** One command in the kept Ubuntu shell, 90 seconds at most, 8 KB shown. */
+    private String runTool(String command) throws Exception {
+        synchronized (shellBuf) {
+            if (shellProc == null || shellDead) openShell();
+            final String sent = "__T_ANT_" + (++shellSeq) + "__";
+            shellBuf.setLength(0);
+            // the sentinel, with the exit code, is on the same line
+            String line = "source " + Config.KEYS_FILE + " 2>/dev/null; cd "
+                    + Config.workspace(context) + " 2>/dev/null; " + command
+                    + "; echo " + sent + ":$?";
+            shellIn.write(line.getBytes(StandardCharsets.UTF_8));
+            shellIn.write('\n');
+            shellIn.flush();
+            long end = System.currentTimeMillis() + 90000L;
+            while (true) {
+                long left = end - System.currentTimeMillis();
+                if (left <= 0) {
+                    killShell();
+                    return "(timed out after 90 seconds)";
+                }
+                shellBuf.wait(Math.min(left, 500L));
+                String s = shellBuf.toString();
+                if (s.length() > 250000) { // a command that prints forever
+                    String keep = s.substring(0, 8000).trim();
+                    killShell();
+                    return "(output ran past what is kept) " + keep;
+                }
+                int i = s.indexOf(sent + ":");
+                if (i >= 0) {
+                    String text = s.substring(0, i).trim();
+                    int code = 0;
+                    try {
+                        code = Integer.parseInt(s.substring(i + sent.length() + 1).trim());
+                    } catch (NumberFormatException ignored) {
+                        // the sentinel line is odd; the words are what matter
+                    }
+                    shellBuf.setLength(0);
+                    if (text.isEmpty())
+                        return code == 0 ? "(done, nothing to show)" : "(exit " + code + ", nothing printed)";
+                    return code == 0 ? text : "(exit " + code + ") " + text;
+                }
+                if (shellDead) { // the reader saw the end of the shell
+                    String text = s.trim();
+                    shellBuf.setLength(0);
+                    if (text.isEmpty()) return "(the shell closed while the command ran)";
+                    return text;
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------ the voice
@@ -853,6 +911,7 @@ final class LiveCall {
         finished = true;
         running = false;
         liveLog("done: " + reason);
+        killShell();
         if (reason.equals("quota"))
             Config.liveBlocked(context, System.currentTimeMillis() + 24L * 3600 * 1000);
         closeSocket();
