@@ -204,6 +204,9 @@ class LiveCall {
 
   open(url) {
     return new Promise((resolve, reject) => {
+      // Node's WebSocket does not send the headers from its constructor, so
+      // the key also travels in the address, where the API accepts it
+      if (this.key && !/[?&]key=/.test(url)) url = url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(this.key);
       let settled = false;
       const fail = (e) => {
         if (settled) return;

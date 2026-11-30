@@ -216,7 +216,6 @@
   }
 
   function renderSide() {
-    console.error('bc: renderSide');
     clear($('new-chat')).append(icon('compose'), t('new_chat'));
     $('chat-list-title').textContent = t('earlier');
     const list = clear($('chat-list'));
@@ -272,7 +271,6 @@
   let streamed = null;
 
   function renderChat() {
-    console.error('bc: renderChat');
     const chat = S.chat;
     $('chat-title').textContent = (chat && chat.title) || t('new_chat');
     clear($('model-chip')).append(icon('sparkle'), modelName());
@@ -380,7 +378,6 @@
   }
 
   function renderStatus() {
-    console.error('bc: renderStatus');
     const status = $('status');
     const busy = S.busy;
     status.hidden = !busy;
@@ -558,7 +555,6 @@
   }
 
   function renderTabs() {
-    console.error('bc: renderTabs');
     const tabs = clear($('tabs'));
     let n = 0;
     for (const [id, entry] of terms) {
@@ -596,7 +592,6 @@
   // ---------------------------------------------------------------- rules, alarms, notes
 
   function renderAuto() {
-    console.error('bc: renderAuto');
     $('auto-title').textContent = t('nav_auto');
     const page = clear($('auto'));
     const d = S.data;
@@ -641,7 +636,6 @@
   }
 
   function renderSettings() {
-    console.error('bc: renderSettings');
     $('settings-title').textContent = t('nav_settings');
     const page = $('settings');
     const top = page.scrollTop;
@@ -921,7 +915,6 @@
     }
     if (view === 'auto') renderAuto();
     if (view === 'settings') renderSettings();
-    console.error('bc: renderAll done');
   }
 
   async function start() {
@@ -961,7 +954,6 @@
     api.on('chats', (list) => { if (!S) return; S.chats = list; renderSide(); });
     api.on('data', (d) => { S.data = d; if (view === 'auto') renderAuto(); if (view === 'settings') renderSettings(); });
     api.on('settings', (s) => { S.settings = s; renderAll(); });
-    setInterval(() => { console.error('bc: alive'); }, 15000); // the test's heartbeat
     api.on('web', (w) => { S.web = w; if (view === 'settings') renderSettings(); });
     let speaking = null;
     api.on('voice', (sound) => {
