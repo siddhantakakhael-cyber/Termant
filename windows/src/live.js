@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { execFile } = require('child_process');
+const { spawn } = require('child_process');
 
 const HOST = 'generativelanguage.googleapis.com';
 // The doors the call is served from, newest first (the phone tries the same three)
@@ -72,6 +72,9 @@ class LiveCall {
     this.finished = false;
     this.setupDone = false;
     this.ws = null;
+    this.shell = null;       // the kept PowerShell
+    this.shellRun = null;    // the command in it, if one is
+    this.shellSeq = 0;
   }
 
   liveLog(line) {
@@ -354,9 +357,59 @@ class LiveCall {
     // usageMetadata and the rest: nothing to do
   }
 
-  /** One command in PowerShell, 90 seconds at most, 8 KB shown. */
+  /**
+   * A PowerShell that stays open for the call: a fresh interpreter for every
+   * command is half a second or more, and the model hears it as a pause.
+   */
+  openShell() {
+    if (this.shell) return;
+    const proc = spawn('powershell.exe', ['-NoProfile', '-NoLogo', '-ExecutionPolicy', 'Bypass'],
+      { cwd: this.workspace, windowsHide: true, env: process.env });
+    proc.stdout.setEncoding('utf8');
+    proc.stderr.setEncoding('utf8');
+    let buf = '';
+    proc.stdout.on('data', (chunk) => {
+      const run = this.shellRun;
+      if (!run) return;
+      buf += chunk.replace(/\r\n?/g, '\n');
+      if (buf.length > 250000) { // a command that prints forever: cut it, keep the start
+        const keep = buf.slice(0, 8000).trim();
+        buf = '';
+        this.killShell();
+        run.finish('(output ran past what is kept) ' + keep);
+        return;
+      }
+      const i = buf.indexOf(run.sent + '\n');
+      if (i < 0) return;
+      const text = buf.slice(0, i).trim();
+      buf = '';
+      run.finish(text);
+    });
+    proc.stderr.on('data', (chunk) => {
+      if (this.shellRun) buf += chunk.replace(/\r\n?/g, '\n');
+    });
+    proc.stdin.on('error', () => {}); // a write into a just-gone shell must not throw
+    proc.on('error', () => {});
+    proc.on('exit', () => {
+      this.shell = null;
+      const run = this.shellRun;
+      if (run) run.finish('(the shell closed while the command ran)');
+    });
+    this.shell = proc;
+    this.liveLog('shell: open');
+  }
+
+  killShell() {
+    const proc = this.shell;
+    this.shell = null;
+    const run = this.shellRun;
+    this.shellRun = null;
+    if (run) clearTimeout(run.timer); // its finish comes from the one who killed
+    if (proc) { try { proc.kill(); } catch (e) { /* already gone */ } }
+  }
+
+  /** One command in the kept PowerShell, 90 seconds at most, 8 KB shown. */
   runCommand(command, id) {
-    const line = 'cd ' + JSON.stringify(this.workspace) + ' ; ' + command;
     const done = (text) => {
       let resp = { name: 'run', response: { result: text } };
       if (id) resp.id = id;
@@ -367,15 +420,34 @@ class LiveCall {
         this.finish('error: the call closed while the command ran');
       }
     };
-    execFile('powershell.exe', ['-NoProfile', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-Command', line],
-      { cwd: this.workspace, windowsHide: true, timeout: 90000, maxBuffer: 8000, env: process.env },
-      (error, stdout, stderr) => {
-        let text = (stdout + (stderr || '')).trim().slice(0, 8000);
-        if (!text) text = error ? '(exit ' + (error.code == null ? '?' : error.code) + ', nothing printed)' : '(done, nothing to show)';
-        else if (error && error.killed) text = '(timed out after 90 seconds) ' + text;
-        else if (error) text = '(exit ' + (error.code == null ? '?' : error.code) + ') ' + text;
-        done(text);
-      });
+    if (this.shellRun) {
+      done('(the previous command is still running)');
+      return;
+    }
+    this.openShell();
+    const run = { sent: '__T_ANT_' + (++this.shellSeq) + '__', timer: null, done: false, finish: null };
+    run.finish = (text) => {
+      clearTimeout(run.timer);
+      if (run.done) return; // only the first word counts
+      run.done = true;
+      if (this.shellRun === run) this.shellRun = null;
+      let t = String(text || '').trim().slice(0, 8000);
+      if (!t) t = '(done, nothing to show)';
+      done(t);
+    };
+    run.timer = setTimeout(() => {
+      if (this.shellRun !== run) return; // someone already finished it
+      this.killShell();
+      run.finish('(timed out after 90 seconds)');
+    }, 90000);
+    this.shellRun = run;
+    try {
+      // the sentinel is on the same line, so nothing can get ahead of it
+      this.shell.stdin.write('cd ' + JSON.stringify(this.workspace) + ' ; ' + command + ' 2>&1; echo ' + run.sent + '\n');
+    } catch (e) {
+      this.killShell();
+      run.finish('(the shell would not take the command)');
+    }
   }
 
   stop() {
@@ -404,6 +476,7 @@ class LiveCall {
     this.finished = true;
     this.running = false;
     this.liveLog('done: ' + reason);
+    this.killShell();
     this.closeSocket();
     this.onDone(reason);
   }
