@@ -165,6 +165,7 @@ function start() {
     else if (win && !win.isDestroyed()) { showWindow(); send('live:open', true); startLiveCall(); }
   });
   schedule.start();
+  setInterval(() => { log('main: alive'); }, 10000); // my own heartbeat, for the test's log
   setInterval(careTick, 20000);
   setInterval(clipTick, 1500);
   setInterval(briefTick, 30000);
@@ -730,9 +731,15 @@ let clipLast = '';
  * What the user copied, newest first, one JSON line per copy, in a file the
  * agent reads when asked: .termant-clipboard.json next to the work.
  */
+let clipReads = 0;
 function clipTick() {
   let text = '';
-  try { text = clipboard.readText(); } catch (e) { return; }
+  try {
+    clipReads++;
+    if (clipReads <= 3) log('tick: reading the clipboard (' + clipReads + ')');
+    text = clipboard.readText();
+    if (clipReads <= 3) log('tick: the clipboard answered');
+  } catch (e) { return; }
   text = text.trim();
   if (!text || text === clipLast) return;
   clipLast = text;
