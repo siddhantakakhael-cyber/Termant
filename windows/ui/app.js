@@ -1004,8 +1004,11 @@
       callState(t('call_connect'), null);
       // the main side starts at once: a missing key or a spent quota is told at once
       window.termant.liveStart();
-      // The microphone: the whole call is audio
-      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      // The microphone: the whole call is audio (there is no mic on a headless PC)
+      const askMic = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+        ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+        : Promise.reject(new Error('no microphone'));
+      askMic
         .then((stream) => {
           const inCtx = new AudioContext({ sampleRate: 16000 });
           const outCtx = new AudioContext({ sampleRate: 24000 });

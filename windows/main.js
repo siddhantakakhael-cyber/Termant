@@ -172,7 +172,10 @@ function start() {
   startWatcher();
   if (SELFTEST) {
     fs.mkdirSync(SELFTEST, { recursive: true });
+    for (const f of ['main.js', 'preload.js', 'ui/index.html', 'ui/app.js', 'ui/bot.html', 'ui/quick.html', 'src/live.js', 'test/selftest.js'])
+      log('selftest: ' + f + (fs.existsSync(path.join(__dirname, f)) ? ' is there' : ' is MISSING'));
     win.webContents.once('did-finish-load', () => {
+      log('selftest: starting');
         require('./test/selftest')({
           app, win, dir: SELFTEST, log, pcDir, agent, schedule, store, shellEnv,
           settings: () => settings, chats: () => chats, logs: () => logLines, busy: () => busy, current: () => current,
@@ -181,6 +184,7 @@ function start() {
         });
     });
   }
+  log('ready done');
 }
 
 // ---------------------------------------------------------------- window and tray
@@ -390,6 +394,9 @@ function createWindow() {
   win.webContents.on('console-message', (event, level, message) => {
     if (level >= 2) { rendererError = String(message); log('renderer: ' + message); }
   });
+  win.webContents.on('did-finish-load', () => { log('window: the page loaded'); });
+  win.webContents.on('did-fail-load', (event, code, desc, url) => { log('window: the page did not load (' + code + ' ' + desc + ' ' + url + ')'); });
+  win.webContents.on('render-process-gone', (event, details) => { log('window: the page process is gone (' + details.reason + ')'); });
 }
 
 ipcMain.on('bot-click', () => {
