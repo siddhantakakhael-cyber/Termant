@@ -80,7 +80,7 @@ public final class FastTest {
         Object lastText = list(map(list(map(contents.get(2)).get("parts")).get(0)).get("text"));
         check("the request keeps tricky text intact",
                 "And with \"quotes\" and\na newline?".equals(lastText), lastText);
-        Object sys = list(map(map(req).get("systemInstruction")).get("parts"));
+        List<Object> sys = list(map(map(req).get("systemInstruction")).get("parts"));
         String said = String.valueOf(map(sys.get(0)).get("text"));
         check("the request says who it is", said.startsWith("You are Termant") && said.contains("Persona: the test."), said);
         Object gen = map(req).get("generationConfig");
