@@ -416,6 +416,19 @@ final class Config {
         prefs(c).edit().putBoolean("web_search", on).apply();
     }
 
+    // ------------------------------------------------------------ fast answers
+
+    /** Whether a plain question may go straight to the model: "auto" (default), "on" or "off". */
+    static String fast(Context c) {
+        String mode = prefs(c).getString("fast", "auto");
+        if (mode.equals("on") || mode.equals("off")) return mode;
+        return "auto";
+    }
+
+    static void setFast(Context c, String mode) {
+        prefs(c).edit().putString("fast", mode).apply();
+    }
+
     /** The search service in use: one the user has a key for, else Exa, which works without one. */
     static String searchProvider(Context c) {
         Map<String, String> keys = keys(c);

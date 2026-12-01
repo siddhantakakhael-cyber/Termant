@@ -208,6 +208,7 @@
         <item>The model is busy, trying again</item>
         <item>Looking at the result</item>
         <item>Waiting for your answer</item>
+        <item>Thinking fast</item>
     </string-array>
     <string name="activity_setup">Installing the AI agent (once only)</string>
     <string-array name="tips">
@@ -242,6 +243,12 @@
     <string name="github_rejected">GitHub did not accept this token. Copy it again, or make a new one.</string>
     <string name="github_saved">Connected to GitHub as @%1$s</string>
     <string name="github_saved_unchecked">Token saved. GitHub could not be reached to check it.</string>
+    <string name="fast_title">Fast answers</string>
+    <string name="fast_note">Simple questions go straight to the model, without the agent or a download. Work still goes to the agent.</string>
+    <string name="fast_auto">Smart (auto)</string>
+    <string name="fast_on">Always (no tools)</string>
+    <string name="fast_off">Off</string>
+    <string name="note_fast">fast answer</string>
     <string name="search_title">Web search</string>
     <string name="search_note">The agent looks things up on the internet when it needs fresh facts. Free, no key needed.</string>
     <string name="search_key">%1$s search key (optional)</string>

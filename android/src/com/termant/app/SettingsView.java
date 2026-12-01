@@ -198,6 +198,16 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         }
                     });
         }
+        final String fastMode = Config.fast(c);
+        row(c.getString(R.string.fast_title),
+                c.getString(fastMode.equals("on") ? R.string.fast_on : fastMode.equals("off") ? R.string.fast_off : R.string.fast_auto),
+                c.getString(R.string.fast_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setFast(c, fastMode.equals("auto") ? "on" : fastMode.equals("on") ? "off" : "auto");
+                        refresh();
+                    }
+                });
         row(c.getString(R.string.arena_title), "\u2197", c.getString(R.string.arena_note), new OnClickListener() {
             @Override
             public void onClick(View v) {

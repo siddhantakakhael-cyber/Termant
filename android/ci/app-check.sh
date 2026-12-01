@@ -18,6 +18,11 @@ check "the live call speaks to Gemini" grep -q "bidiGenerateContent" $A/src/com/
 check "the live call uses the native audio model" grep -q "native-audio" $A/src/com/termant/app/LiveCall.java
 check "the live call can run a command" grep -q "functionDeclarations" $A/src/com/termant/app/LiveCall.java
 check "the live call remembers a used-up quota" grep -q "liveBlocked" $A/src/com/termant/app/Config.java
+check "the fast answer speaks to the model" grep -q "streamGenerateContent" $A/src/com/termant/app/Fast.java
+check "the fast answer keeps a work smell" grep -q "WORK" $A/src/com/termant/app/Fast.java
+check "the chat may take the fast road" grep -q "Fast.eligible" $A/src/com/termant/app/Chat.java
+check "the fast answer can be chosen (English)" grep -q "fast_title" $A/res/values/strings.xml
+check "the fast answer can be chosen (Hindi)" grep -q "fast_title" $A/res/values-hi/strings.xml
 check "the live screen exists" test -f $A/src/com/termant/app/LiveCallView.java
 check "the chat has the live button" grep -q "onLive()" $A/src/com/termant/app/ChatView.java
 check "the microphone is declared" grep -q "RECORD_AUDIO" $A/AndroidManifest.xml

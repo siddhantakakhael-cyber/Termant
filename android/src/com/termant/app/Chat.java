@@ -377,7 +377,7 @@ final class Chat {
     static final int ACT_START = 0, ACT_ASK = 1, ACT_THINK = 2, ACT_WRITE = 3, ACT_SHELL = 4,
             ACT_INSTALL = 5, ACT_PHONE = 6, ACT_SCREEN = 7, ACT_GITHUB = 8, ACT_READ = 9,
             ACT_EDIT = 10, ACT_FIND = 11, ACT_SEARCH = 12, ACT_FETCH = 13, ACT_PLAN = 14,
-            ACT_HELPER = 15, ACT_TOOL = 16, ACT_RETRY = 17, ACT_RESULT = 18, ACT_WAIT = 19;
+            ACT_HELPER = 15, ACT_TOOL = 16, ACT_RETRY = 17, ACT_RESULT = 18, ACT_WAIT = 19, ACT_FAST = 20;
     /** One of the ACT_ values, the command, file or search it is about, and when it began. */
     volatile int activity = ACT_START;
     volatile String activityDetail = "";
@@ -390,7 +390,7 @@ final class Chat {
 
     private static final String[] ACT_NAMES = {"start", "ask", "think", "write", "shell", "install", "phone",
             "screen", "github", "read", "edit", "find", "search", "fetch", "plan", "helper", "tool", "retry",
-            "result", "wait"};
+            "result", "wait", "fast"};
     /** The kinds of work of the current request in order, for the log. */
     private final StringBuilder trail = new StringBuilder();
 
@@ -743,6 +743,10 @@ final class Chat {
         reply.first = hidden;
         quiet = hidden;
         messages.add(reply);
+        // the conversation as turns, for the fast question (a snapshot: the thread must not
+        // read the list while the main hand still moves it)
+        final List<Fast.Turn> turns = new ArrayList<Fast.Turn>();
+        for (Message m : messages) turns.add(new Fast.Turn(m.user, m.text));
         busy = true;
         status = "";
         startedAt = android.os.SystemClock.elapsedRealtime();
@@ -772,6 +776,52 @@ final class Chat {
         new Thread("termant-chat") {
             @Override
             public void run() {
+                // The fast answer: a plain question goes straight to the model — no
+                // Ubuntu, no agent, the words begin sooner; a work request or any
+                // stumble takes the sure way through the agent.
+                boolean fastDone = false;
+                if (!hidden) {
+                    final String key = Fast.geminiKey(new File(Ubuntu.rootfs(context), Config.KEYS_FILE.substring(1)));
+                    if (key.length() >= 20 && Fast.eligible(request, Config.fast(context))) {
+                        doing(ACT_FAST, "");
+                        try {
+                            fastDone = Fast.ask(key, personaText(Config.persona(context)), turns, new Fast.Words() {
+                                @Override
+                                public void onWords(String whole) {
+                                    final String text = whole;
+                                    main.post(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            if (id != Chat.this.run) return;
+                                            reply.text = text;
+                                            changed();
+                                        }
+                                    });
+                                }
+                            });
+                            if (fastDone) {
+                                android.util.Log.i("Termant", "fast: answered in "
+                                        + (android.os.SystemClock.elapsedRealtime() - startedAt) + " ms");
+                                final String note = Lang.of(context).getString(R.string.note_fast);
+                                main.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (id != Chat.this.run) return;
+                                        reply.note = note;
+                                        busy = false;
+                                        status = "";
+                                        process = null;
+                                        save();
+                                        changed();
+                                    }
+                                });
+                            }
+                        } catch (Exception e) {
+                            android.util.Log.i("Termant", "fast: " + e.getMessage() + " - the agent takes over");
+                        }
+                    }
+                }
+                if (!fastDone) {
                 // Make the user's MCP servers available to OpenCode this run.
                 Config.writeOpencodeConfig(context);
                 String prompt = request, how = cont;
@@ -900,6 +950,7 @@ final class Chat {
                     }
                     publish(id, reply, raw, exit, note, freeLimit);
                     return;
+                }
                 }
             }
         }.start();
