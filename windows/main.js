@@ -12,6 +12,7 @@ const { Store } = require('./src/store');
 const { Agent, PROVIDERS } = require('./src/agent');
 const { Schedule, span, clock } = require('./src/schedule');
 const { LiveCall } = require('./src/live');
+const fast = require('./src/fast');
 const { Worker } = require('worker_threads');
 
 const selftestArg = process.argv.find((a) => a.startsWith('--selftest='));
@@ -102,6 +103,7 @@ function defaults() {
     robotPos: null,
     watchFolder: '',
     briefTime: '',
+    fast: 'auto',
     liveBlockedUntil: 0,
   };
 }
@@ -637,63 +639,90 @@ async function sendMessage(text, own, files, from) {
     },
   });
   try {
-    if (!agent.installed()) {
-      await agent.install((fraction, done, total) => {
-        busy.detail = total ? Math.round(done) + ' / ' + Math.round(total) + ' MB' : Math.round(done) + ' MB';
-        send('chat', chatState());
-        paintProgress();
-      });
-      send('installed', true);
-    }
-    busy.activity = 'start';
-    busy.detail = '';
-    send('chat', chatState());
-    paintProgress();
-    agent.writeConfig(path.join(pcDir, 'AGENTS.md'));
-    let first = settings.model;
-    if (files.length) {
-      // a picture goes to the model itself; when the chosen model cannot see, a free one that can is asked
-      const plan = attach.plan(settings.model, files, await modelFacts());
-      handed = plan.files;
-      first = plan.model || settings.model;
-      if (plan.switched) seenBy = first.replace(/^opencode\//, '');
-      log('attached: ' + files.length + ' file(s), ' + handed.length + ' handed to ' + (first || 'the default model'));
-    }
-    let result = await attempt(first);
-    // The chosen model gave nothing (down, or its free limit is used up): try other free ones.
-    if (result.failed && !result.stopped && !result.steps.length && settings.backup) {
-      if (!knownModels.length) {
-        knownModels = (await agent.models()) || [];
-        store.save('models.json', knownModels);
+    // the fast path: a plain question goes straight to the model — no agent,
+    // no tools, the words start sooner; a work request or any stumble takes
+    // the sure way
+    let fastAnswered = false;
+    const fastKey = voice.geminiKey();
+    if (!own && fastKey && fast.eligible(text, files, settings.fast || 'auto')) {
+      busy.activity = 'fast';
+      send('chat', chatState());
+      paintProgress();
+      try {
+        fastAnswered = await fast.answer({
+          key: fastKey,
+          lang: settings.lang,
+          userName: settings.userName,
+          history: chat.messages.slice(0, -1).map((m) => ({ user: !!m.user, text: m.text })),
+          onText: (t2) => { reply.text = t2; send('chat', chatState()); paintProgress(); },
+        });
+        if (fastAnswered) {
+          reply.note = 'fast';
+          reply.seconds = Math.round((Date.now() - busy.startedAt) / 100) / 10;
+        }
+      } catch (e) {
+        log('fast: ' + e.message + ' — the agent takes over');
       }
-      const others = knownModels.filter((m) => /^opencode\/.*(free|big-pickle)/.test(m) && m !== settings.model).slice(0, 3);
-      for (const model of others) {
-        busy.activity = 'switch';
-        busy.detail = model.replace(/^opencode\//, '');
-        busy.output = '';
-        reply.text = '';
-        reply.steps = [];
-        send('chat', chatState());
-        paintProgress();
-        log('backup model: ' + model);
-        const next = await attempt(model);
-        if (!next.failed || next.stopped) {
-          result = next;
-          if (!next.stopped) reply.note = 'model:' + model.replace(/^opencode\//, '');
-          break;
+    }
+    if (!fastAnswered) {
+      if (!agent.installed()) {
+        await agent.install((fraction, done, total) => {
+          busy.detail = total ? Math.round(done) + ' / ' + Math.round(total) + ' MB' : Math.round(done) + ' MB';
+          send('chat', chatState());
+          paintProgress();
+        });
+        send('installed', true);
+      }
+      busy.activity = 'start';
+      busy.detail = '';
+      send('chat', chatState());
+      paintProgress();
+      agent.writeConfig(path.join(pcDir, 'AGENTS.md'));
+      let first = settings.model;
+      if (files.length) {
+        // a picture goes to the model itself; when the chosen model cannot see, a free one that can is asked
+        const plan = attach.plan(settings.model, files, await modelFacts());
+        handed = plan.files;
+        first = plan.model || settings.model;
+        if (plan.switched) seenBy = first.replace(/^opencode\//, '');
+        log('attached: ' + files.length + ' file(s), ' + handed.length + ' handed to ' + (first || 'the default model'));
+      }
+      let result = await attempt(first);
+      // The chosen model gave nothing (down, or its free limit is used up): try other free ones.
+      if (result.failed && !result.stopped && !result.steps.length && settings.backup) {
+        if (!knownModels.length) {
+          knownModels = (await agent.models()) || [];
+          store.save('models.json', knownModels);
+        }
+        const others = knownModels.filter((m) => /^opencode\/.*(free|big-pickle)/.test(m) && m !== settings.model).slice(0, 3);
+        for (const model of others) {
+          busy.activity = 'switch';
+          busy.detail = model.replace(/^opencode\//, '');
+          busy.output = '';
+          reply.text = '';
+          reply.steps = [];
+          send('chat', chatState());
+          paintProgress();
+          log('backup model: ' + model);
+          const next = await attempt(model);
+          if (!next.failed || next.stopped) {
+            result = next;
+            if (!next.stopped) reply.note = 'model:' + model.replace(/^opencode\//, '');
+            break;
+          }
         }
       }
+      reply.text = result.text;
+      reply.failed = result.failed;
+      reply.steps = result.steps;
+      if (result.helpers && result.helpers.length) reply.helpers = result.helpers;
+      if (result.session) chat.session = result.session;
+      if (result.stopped) reply.note = 'stopped';
+      else if (seenBy && !reply.note) reply.note = 'saw:' + seenBy;
+      reply.seconds = Math.round((Date.now() - busy.startedAt) / 100) / 10;
+      const drawn = readDrawn();
+      if (drawn.length) reply.pictures = drawn;
     }
-    reply.text = result.text;
-    reply.failed = result.failed;
-    reply.steps = result.steps;
-    if (result.helpers && result.helpers.length) reply.helpers = result.helpers;
-    if (result.session) chat.session = result.session;
-    if (result.stopped) reply.note = 'stopped';
-    else if (seenBy && !reply.note) reply.note = 'saw:' + seenBy;
-    reply.seconds = Math.round((Date.now() - busy.startedAt) / 100) / 10;
-    const drawn = readDrawn();
-    if (drawn.length) reply.pictures = drawn;
   } catch (e) {
     reply.failed = true;
     reply.text = 'The AI agent could not be set up: ' + (e.message || e) + '\nCheck the internet connection and try again.';
