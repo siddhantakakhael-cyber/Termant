@@ -350,6 +350,7 @@
             }))));
         }
         if (m.note === 'stopped') node.appendChild(el('div', { class: 'note' }, t('stopped')));
+        else if (m.note === 'fast') node.appendChild(el('div', { class: 'note' }, t('note_fast')));
         else if (m.note && m.note.startsWith('model:')) node.appendChild(el('div', { class: 'note' }, t('switched', m.note.slice(6))));
         else if (m.note && m.note.startsWith('saw:')) node.appendChild(el('div', { class: 'note' }, t('seen_by', m.note.slice(4))));
         if (m.learned && m.learned.length) {
@@ -675,6 +676,10 @@
       toggle('refresh', t('s_backup'), t('s_backup_note'), 'backup'),
       toggle('bolt', t('s_auto'), t('s_auto_note'), 'auto'),
       toggle('globe', t('s_web'), t('s_web_note'), 'webSearch'),
+      row('bolt', t('s_fast'), t('s_fast_note'), t('fast_' + (s.fast || 'auto')), () => {
+        const order = ['auto', 'on', 'off'];
+        set({ fast: order[(order.indexOf(s.fast || 'auto') + 1) % order.length] });
+      }),
       row('folder', t('s_folder'), s.workspace, null, async () => {
         const folder = await call('pick:folder');
         if (folder) set({ workspace: folder });
