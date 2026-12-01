@@ -198,6 +198,7 @@
         <item>Model busy hai, dobara koshish kar raha hoon</item>
         <item>Nateeja dekh raha hoon</item>
         <item>Aapke jawab ka intezaar hai</item>
+        <item>Tez se soch raha hoon</item>
     </string-array>
     <string name="activity_setup">AI agent install ho raha hai (sirf ek baar)</string>
     <string-array name="tips">
@@ -232,6 +233,12 @@
     <string name="github_rejected">GitHub ne yeh token nahi maana. Dobara copy karein ya naya banayein.</string>
     <string name="github_saved">GitHub se jud gaya: @%1$s</string>
     <string name="github_saved_unchecked">Token save ho gaya. Jaanch ke liye GitHub tak pahunch nahi hui.</string>
+    <string name="fast_title">Tez jawab</string>
+    <string name="fast_note">Sade sawaal seedha model ko jaate hain, bina agent ke aur bina download ke. Kaam phir bhi agent se hota hai.</string>
+    <string name="fast_auto">Smart (khud)</string>
+    <string name="fast_on">Hamesha (bina kaam)</string>
+    <string name="fast_off">Band</string>
+    <string name="note_fast">tez jawab</string>
     <string name="search_title">Web par khoj</string>
     <string name="search_note">Taaza jaankari chahiye ho to agent internet par dhoondh leta hai. Muft, koi key nahi chahiye.</string>
     <string name="search_key">%1$s search key (zaroori nahi)</string>
