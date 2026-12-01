@@ -77,7 +77,7 @@ public final class FastTest {
         check("the request names who spoke", "user".equals(map(contents.get(0)).get("role"))
                 && "model".equals(map(contents.get(1)).get("role"))
                 && "user".equals(map(contents.get(2)).get("role")), contents.get(2));
-        Object lastText = list(map(list(map(contents.get(2)).get("parts")).get(0)).get("text"));
+        Object lastText = map(list(map(contents.get(2)).get("parts")).get(0)).get("text");
         check("the request keeps tricky text intact",
                 "And with \"quotes\" and\na newline?".equals(lastText), lastText);
         List<Object> sys = list(map(map(req).get("systemInstruction")).get("parts"));
