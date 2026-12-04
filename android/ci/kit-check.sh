@@ -359,6 +359,18 @@ if [ -s "$work/draw-port" ]; then
   check "in a chat the picture is listed for the reply, with its address on the phone" [ "$(cat "$TERMANT_KIT_DIR/cache/drawn.txt" 2>/dev/null)" = "$g	content://media/external/images/media/41" ]
   check "the agent is told the chat shows it" has "The chat shows this picture under your answer by itself"
 
+  # two chats at a time: each lists its pictures in its own file (TERMANT_DRAWN), never the other's
+  rm -f "$TERMANT_KIT_DIR/cache/drawn.txt"
+  draw_a="$work/drawn-a.txt"; draw_b="$work/drawn-b.txt"
+  TERMANT_CHAT=1 TERMANT_TURN=draw-a TERMANT_DRAWN="$draw_a" run draw --seed 3 "chat A picture"
+  pa=$(drawn)
+  check "chat A lists its picture in its own file" [ "$(cat "$draw_a" 2>/dev/null)" = "$pa	content://media/external/images/media/41" ]
+  check "chat A leaves the shared list alone" [ ! -e "$TERMANT_KIT_DIR/cache/drawn.txt" ]
+  TERMANT_CHAT=1 TERMANT_TURN=draw-b TERMANT_DRAWN="$draw_b" run draw --seed 4 "chat B picture"
+  pb=$(drawn)
+  check "chat B lists its picture in its own file" [ "$(cat "$draw_b" 2>/dev/null)" = "$pb	content://media/external/images/media/41" ]
+  check "chat A's list is untouched by chat B" [ "$(cat "$draw_a" 2>/dev/null)" = "$pa	content://media/external/images/media/41" ] && [ "$(grep -c "$pb" "$draw_a")" -eq 0 ]
+
   services wait horde
   run draw --tall "an old banyan tree"
   check "asked to wait a second, draw waits and asks again" has "drawn by Pollinations" && check "a tall picture is tall" has "(432x768, "

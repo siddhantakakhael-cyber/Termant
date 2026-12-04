@@ -381,7 +381,7 @@ public class TermService extends Service implements TerminalSessionClient {
     /** Stops everything: sessions, notification, service and the screen. */
     void exit() {
         killAll();
-        chat.stop();
+        chat.stopAll(); // the task on screen and the one running behind it
         setWakeLock(false);
         stopRinging();
         if (screen != null) screen.onExitRequested();

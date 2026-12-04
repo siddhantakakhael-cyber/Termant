@@ -72,8 +72,10 @@ phone rule remove "$(printf '%s\n' "$made" | sed -n 's/^Rule \([0-9]*\) added.*/
 phone job hi; echo "bad-job-exit=$?"
 phone notifications 2>&1 | tee /root/notifications.txt | head -n 5
 grep -q 'phone notifications allow\|^Notifications, newest last\|^No notifications' /root/notifications.txt && echo "notifications-said=yes"
-mkdir -p /root/.cache/termant; : > /root/.cache/termant/alone
-TERMANT_CHAT=1 phone sms +911234567890 "termant test, must not go out" 2>&1 | tee /root/sms-alone.txt
+mkdir -p /root/.cache/termant
+# the run that went unattended names itself in the file, not just its presence
+echo sms-alone-test > /root/.cache/termant/alone
+TERMANT_CHAT=1 TERMANT_TURN=sms-alone-test phone sms +911234567890 "termant test, must not go out" 2>&1 | tee /root/sms-alone.txt
 grep -q 'not sent' /root/sms-alone.txt && echo "sms-alone-said=yes"
 rm -f /root/.cache/termant/alone
 # the helper that the chat test hands a part to, later
