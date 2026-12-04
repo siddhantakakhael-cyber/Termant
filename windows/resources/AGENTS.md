@@ -152,6 +152,16 @@ pc rule remove 3
 
 The command after `do` runs in PowerShell. Tell the user which rule you made.
 
+A rule can also be a job for you instead of a PowerShell command: put `agent`
+where `do` would go, and your own job after it. At the time, you take the job
+on yourself, work it up in the chat, and the chat tells the user when it is
+done. Use this when the job needs your head (summarize, plan, check something)
+rather than a single command.
+
+```
+pc rule add at 08:00 agent "Aaj ka din kya karna hai — kal ki files se dekh ke chhota plan banao"
+```
+
 ## Remembering
 
 When the user tells you something worth keeping for later chats (their name,

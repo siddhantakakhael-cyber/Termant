@@ -1389,9 +1389,10 @@ switch ($cmd) {
     if ($what -eq 'add') {
       $tail = @(); if ($rest.Count -gt 1) { $tail = @($rest[1..($rest.Count - 1)]) }
       $cut = -1
-      for ($i = 0; $i -lt $tail.Count; $i++) { if ($tail[$i] -eq 'do' -or $tail[$i] -eq '--') { $cut = $i; break } }
-      if ($cut -lt 1 -or $cut -ge $tail.Count - 1) { Fail 'Usage: pc rule add <at HH:MM | every 30m | startup | in 10m> do <command>' }
-      App '/rule' @{ action = 'add'; trigger = ($tail[0..($cut - 1)] -join ' '); command = ($tail[($cut + 1)..($tail.Count - 1)] -join ' ') }
+      $kind = 'shell'
+      for ($i = 0; $i -lt $tail.Count; $i++) { if ($tail[$i] -eq 'do' -or $tail[$i] -eq '--' -or $tail[$i] -eq 'agent') { $cut = $i; if ($tail[$i] -eq 'agent') { $kind = 'agent' }; break } }
+      if ($cut -lt 1 -or $cut -ge $tail.Count - 1) { Fail 'Usage: pc rule add <at HH:MM | every 30m | startup | in 10m> do <command>   (or "agent <prompt>" for a job the agent takes on itself)' }
+      App '/rule' @{ action = 'add'; trigger = ($tail[0..($cut - 1)] -join ' '); command = ($tail[($cut + 1)..($tail.Count - 1)] -join ' '); kind = $kind }
     } elseif ($what -eq 'remove') { Need 2 'rule remove <id>'; App '/rule' @{ action = 'remove'; id = $rest[1] } }
     else { App '/rule' @{ action = 'list' } }
   }
@@ -1502,6 +1503,7 @@ With the Termant app (it must be running)
   pc ring [label]             pc stop
   pc ask <question> [choices ...]              waits for the answer and prints it
   pc rule add <at HH:MM | every 30m | startup | in 10m> do <command>
+  pc rule add <at HH:MM | every 30m | startup | in 10m> agent <prompt>   a job the agent takes on itself
   pc rule list                pc rule remove <id>
   pc note add <text>          pc note list     pc note remove <number>
   pc say <text>               speaks with ElevenLabs when keys are saved (they take turns), else with the PC's own voice

@@ -12,7 +12,7 @@ const WINDOWS = process.platform === 'win32';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 module.exports = async function selftest(ctx) {
-  const { app, win, dir, log, pcDir, agent, schedule, store } = ctx;
+  const { app, win, dir, log, pcDir, agent, schedule, store, tasks } = ctx;
   const results = [];
   const check = (name, ok, detail, soft) => {
     results.push({ name, ok: !!ok, soft: !!soft, detail: String(detail === undefined ? '' : detail).slice(0, 600) });
@@ -55,9 +55,13 @@ module.exports = async function selftest(ctx) {
       alarms: () => ['/alarms', { remove: tail[0] === 'remove' ? tail[1] : '' }],
       ask: () => ['/ask', { question: tail[0], choices: tail.slice(1) }],
       stop: () => ['/stop', {}],
-      rule: () => (tail[0] === 'add'
-        ? ['/rule', { action: 'add', trigger: tail.slice(1, tail.indexOf('do')).join(' '), command: tail.slice(tail.indexOf('do') + 1).join(' ') }]
-        : ['/rule', { action: tail[0] || 'list', id: tail[1] }]),
+      rule: () => {
+        if (tail[0] !== 'add') return ['/rule', { action: tail[0] || 'list', id: tail[1] }];
+        let cut = tail.indexOf('do');
+        const at = tail.indexOf('agent');
+        if (at > 0 && (cut < 0 || at < cut)) cut = at;
+        return ['/rule', { action: 'add', trigger: tail.slice(1, cut).join(' '), command: tail.slice(cut + 1).join(' '), kind: tail[cut] === 'agent' ? 'agent' : 'shell' }];
+      },
       note: () => ['/note', { action: tail[0] || 'list', text: rest(1), id: tail[1] }],
     };
     if (!routes[args[0]]) return resolve({ code: 0, out: '', err: 'skipped' });
@@ -122,6 +126,14 @@ module.exports = async function selftest(ctx) {
     check('a one-time rule removes itself', await until(() => schedule.rules.length === 2, 5000), schedule.rules.length);
     r = await pc('rule', 'list');
     check('pc rule list', /every 30m/.test(r.out) && /at 23:00/.test(r.out), JSON.stringify(r));
+
+    // ---- the agent's own jobs, and the board that shows them
+    r = await pc('rule', 'add', 'in', '3s', 'agent', 'What is 6 times 7? Answer with the number only.');
+    check('an agent job is added', r.code === 0 && schedule.rules.some((x) => x.kind === 'agent'), JSON.stringify(r));
+    check('the job runs as a task', await until(() => tasks().length === 1, 30000), JSON.stringify(tasks()));
+    check('the board shows the running job', await until(async () => (await js('!document.getElementById("tasks").hidden')) && tasks().length === 1, 30000));
+    await shot('board-running');
+    check('the agent job finishes and leaves the rules', await until(() => !schedule.rules.some((x) => x.kind === 'agent') && tasks().length === 0, 240000), JSON.stringify(tasks()));
 
     // ---- alarms and timers
     r = await pc('alarm', '07:00', 'Wake', 'up');

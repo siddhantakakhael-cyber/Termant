@@ -255,7 +255,9 @@
     S.chat = update.chat;
     S.busy = update.busy;
     S.working = update.working;
+    S.tasks = update.tasks || [];
     renderChat();
+    renderTasks();
   }
 
   function modelName() {
@@ -408,6 +410,37 @@
     shot.onclick = takeScreenshot;
     showAttached();
   }
+
+  /**
+   * The board: every task running now, in any chat. A click opens that
+   * chat; the cross stops only that task. The clock ticks while it is up.
+   */
+  function renderTasks() {
+    const row = $('tasks');
+    if (!row) return;
+    if (!S.tasks.length) { row.hidden = true; clear(row); return; }
+    row.hidden = false;
+    clear(row);
+    const now = Date.now();
+    for (const task of S.tasks) {
+      const secs = Math.max(0, Math.round((now - task.startedAt) / 1000));
+      const since = secs < 60 ? secs + 's' : Math.floor(secs / 60) + 'm ' + (secs % 60) + 's';
+      const chip = el('div', { class: 'task' + (S.chat && task.id === S.chat.id ? ' here' : ''), role: 'button', tabindex: '0', title: t('task_open') },
+        el('span', { class: 'dot' }),
+        el('span', { class: 'what grow' }, el('span', { class: 'name' }, task.title),
+          ' · ' + t('act_' + task.activity) + (task.detail ? ' · ' + task.detail : ''),
+          task.output ? el('code', { class: 'printed' }, task.output) : null),
+        el('span', { class: 'since' }, since),
+        el('button', { class: 'icon-button', type: 'button', title: t('stop'), 'aria-label': t('stop') + ': ' + task.title,
+          onclick: (e) => { e.stopPropagation(); call('chat:stop', task.id); } }, icon('stop')));
+      const open = async () => { applyChat(await call('chat:open', task.id)); show('chat'); };
+      chip.onclick = open;
+      chip.onkeydown = (e) => { if (e.key === 'Enter') open(); };
+      row.appendChild(chip);
+    }
+  }
+  // while the board is up, its clock keeps ticking
+  setInterval(() => { const row = $('tasks'); if (row && !row.hidden) renderTasks(); }, 1000);
 
   // The pictures and files that go with the next message (full paths).
   const attached = [];
@@ -604,8 +637,8 @@
       const toggle = el('button', { class: 'switch' + (r.enabled ? ' on' : ''), role: 'switch', 'aria-checked': String(!!r.enabled), 'aria-label': r.when,
         onclick: async () => { S.data = await call('rule:toggle', { id: r.id, enabled: !r.enabled }); renderAuto(); } });
       const last = r.lastRun ? t('rule_last', timeText(r.lastRun)) + (r.lastExit ? ' · ' + t('rule_failed') : '') : t('rule_never');
-      return el('div', { class: 'item' }, icon('bolt'),
-        el('span', { class: 'grow' }, el('span', { class: 'title' }, r.when), el('span', { class: 'sub' }, el('code', null, r.command)), el('span', { class: 'sub' }, last)),
+      return el('div', { class: 'item' }, icon(r.kind === 'agent' ? 'chat' : 'bolt'),
+        el('span', { class: 'grow' }, el('span', { class: 'title' }, r.when), el('span', { class: 'sub' }, el('code', null, (r.kind === 'agent' ? t('rule_agent') + ' ' : '') + r.command)), el('span', { class: 'sub' }, last)),
         toggle, bin(r.when, async () => { S.data = await call('rule:remove', r.id); renderAuto(); }));
     })));
 
