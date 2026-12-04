@@ -46,7 +46,27 @@ if (!SELFTEST && !app.requestSingleInstanceLock()) {
 
 let store, settings, agent, schedule, win, tray, quitting = false;
 let chats = [], current = null;
-let busy = null; // { chat, activity, detail, output, startedAt } while the agent works; output is the newest line a running command printed
+// the tasks running now: one per chat, a chat's own task never waits for another chat's
+const running = new Map();
+let busy = null; // the newest of them, for the robot and the quick chat: { chat, activity, detail, output, startedAt }
+
+/** The task the robot should watch: the newest one running. */
+function newestRun() {
+  let newest = null;
+  for (const run of running.values()) if (!newest || run.startedAt > newest.startedAt) newest = run;
+  return newest;
+}
+
+/**
+ * The task to show for a chat. Its agent task, or the fast answer being read
+ * in it — a fast answer cuts in on the chat, so while it streams it is what
+ * the chat shows.
+ */
+function visibleRun(chat) {
+  if (!chat) return null;
+  if (busy && busy.chat === chat && busy.activity === 'fast') return busy;
+  return running.get(chat.id);
+}
 let notes = [];
 let learned = null;
 let team = null;
@@ -131,9 +151,14 @@ function start() {
     dir: store.dir,
     log,
     settings: () => settings,
-    webState: () => ({ chat: current, busy, notices }),
+    webState: () => ({ chat: current, busy: visibleRun(current), notices }),
     sendMessage: (text, from) => sendMessage(text, false, undefined, from),
-    stop: () => agent && agent.stop(),
+    stop: () => {
+      if (!agent) return;
+      // the web chat mirrors this chat: closing it stops this chat's task, not another chat's
+      const run = running.get(current && current.id);
+      if (run && run.child) agent.stop(run.child);
+    },
     saveSettings: (patch) => saveSettings(patch),
     webChanged: () => send('web', webchat && webchat.status()),
     picture: (file) => {
@@ -239,8 +264,10 @@ function paintProgress() {
     win.setPosition(area.x + area.width - win.getBounds().width - 14, area.y + 14);
   }
   if (!win.isVisible()) win.showInactive();
-  const data = { activity: busy ? busy.activity : 'idle', detail: busy ? busy.detail : '',
-    output: busy ? (busy.output || '') : '', startedAt: busy ? busy.startedAt : 0, lang: settings.lang };
+  // the robot watches the chat that is in front; with two tasks running, the newest is the backup
+  const show = visibleRun(current) || busy;
+  const data = { activity: show ? show.activity : 'idle', detail: show ? show.detail : '',
+    output: show ? (show.output || '') : '', startedAt: show ? show.startedAt : 0, lang: settings.lang };
   const changed = !progressData
     || progressData.activity !== data.activity || progressData.detail !== data.detail
     || progressData.output !== data.output || progressData.lang !== data.lang;
@@ -294,10 +321,11 @@ function quickPush() {
   if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) return;
   const chat = current || { messages: [] };
   const tail = chat.messages.slice(-3).map((m) => ({ user: !!m.user, text: String(m.text || '').slice(0, 180) }));
+  const here = visibleRun(current);
   const data = {
     messages: tail,
-    busy: !!busy,
-    activity: busy ? busy.activity : 'idle',
+    busy: !!here,
+    activity: here ? here.activity : 'idle',
   };
   quickWin.webContents.executeJavaScript('update(' + JSON.stringify(data) + ')').catch(() => {});
 }
@@ -361,7 +389,7 @@ function startLiveCall() {
         store.save('settings.json', settings);
       }
       send('live:done', reason);
-      if (wasLive) robotState(busy ? 'working' : 'idle');
+      if (wasLive) robotState((running.size > 0 || busy) ? 'working' : 'idle');
     },
   });
   live.start();
@@ -481,10 +509,12 @@ function data() {
 }
 
 function chatState() {
+  const here = visibleRun(current);
   return {
     chat: current,
-    busy: busy && busy.chat === current ? { activity: busy.activity, detail: busy.detail, output: busy.output || '', startedAt: busy.startedAt } : null,
-    working: !!busy,
+    busy: here ? { activity: here.activity, detail: here.detail, output: here.output || '', startedAt: here.startedAt } : null,
+    // the chat's own button: stop when its own task runs, send when it is free
+    working: !!here,
   };
 }
 
@@ -599,13 +629,24 @@ async function sendMessage(text, own, files, from) {
       return false;
     }
   }).slice(0, attach.MOST);
-  if (busy || (!text && !files.length)) return false;
+  if (!text && !files.length) return false;
   clearDrawn();
   // the files go with the message as marks the agent can read: "[file: C:\Users\...\a.png]"
   text = attach.mark(text || 'Look at this file and tell me what is in it.', files);
   if (!current) newChat();
   const chat = current;
   if (!chats.includes(chat)) chats.push(chat);
+  // This chat's own task never waits for another chat's; and a fast question
+  // (it does not use the agent) may cut in even on a busy chat
+  const chatBusy = running.has(chat.id);
+  const fastHere = !!(busy && busy.chat === chat && busy.activity === 'fast');
+  const fastKey = voice.geminiKey();
+  const willBeFast = !own && !!fastKey && fast.eligible(text, files, settings.fast || 'auto');
+  // This chat's own task never waits for another chat's. A fast question may
+  // cut in on this chat's agent task — it does not touch the agent; one chat
+  // reads one fast answer at a time
+  if ((chatBusy || fastHere) && !willBeFast) return false;
+  if (fastHere && willBeFast) return false;
   if (!own) {
     // the title names an attached file, not its whole path
     if (!chat.title) chat.title = text.replace(/\[file: (?:[^\]\n]*[\\/])?([^\]\n\\/]+)\]/g, '$1').replace(/\s+/g, ' ').slice(0, 80);
@@ -616,36 +657,37 @@ async function sendMessage(text, own, files, from) {
   let seenBy = '';
   chat.messages.push(reply);
   chat.updated = Date.now();
-  busy = { chat, activity: agent.installed() ? 'start' : 'setup', detail: '', startedAt: Date.now() };
   saveChats();
   send('chat', chatState());
-  paintProgress();
   let handed = [];
+  let run = null;
   const attempt = (model) => agent.run({
     text, session: chat.session, model, cwd: settings.workspace, files: handed,
     log: SELFTEST ? (raw) => fs.appendFileSync(path.join(SELFTEST, 'events.jsonl'), raw + '\n') : null,
+    onChild: (child) => { if (run) run.child = child; },
     onEvent: (event) => {
       if (event.kind === 'session') chat.session = event.session;
       if (event.kind === 'text') reply.text = event.text;
       if (event.kind === 'step') reply.steps.push(event.step);
-      if (event.activity) {
-        busy.activity = event.activity;
-        busy.detail = event.detail || '';
+      if (event.activity && run) {
+        run.activity = event.activity;
+        run.detail = event.detail || '';
         // how far the command that runs now is: the newest line it printed (see src/progress.js)
-        busy.output = event.output || '';
+        run.output = event.output || '';
       }
       send('chat', chatState());
       paintProgress();
     },
   });
   try {
-    // the fast path: a plain question goes straight to the model — no agent,
-    // no tools, the words start sooner; a work request or any stumble takes
-    // the sure way
+    // The fast path: a plain question goes straight to the model — no agent,
+    // no tools, the words start sooner; it may cut in even while this chat's
+    // task runs, because it does not touch the agent. A work request or any
+    // stumble takes the sure way.
     let fastAnswered = false;
-    const fastKey = voice.geminiKey();
-    if (!own && fastKey && fast.eligible(text, files, settings.fast || 'auto')) {
-      busy.activity = 'fast';
+    if (willBeFast) {
+      const fastRun = { chat, activity: 'fast', detail: '', startedAt: Date.now(), child: null };
+      busy = fastRun;
       send('chat', chatState());
       paintProgress();
       try {
@@ -658,70 +700,87 @@ async function sendMessage(text, own, files, from) {
         });
         if (fastAnswered) {
           reply.note = 'fast';
-          reply.seconds = Math.round((Date.now() - busy.startedAt) / 100) / 10;
+          reply.seconds = Math.round((Date.now() - fastRun.startedAt) / 100) / 10;
         }
       } catch (e) {
         log('fast: ' + e.message + ' — the agent takes over');
       }
+      if (busy === fastRun) busy = newestRun();
     }
     if (!fastAnswered) {
-      if (!agent.installed()) {
-        await agent.install((fraction, done, total) => {
-          busy.detail = total ? Math.round(done) + ' / ' + Math.round(total) + ' MB' : Math.round(done) + ' MB';
-          send('chat', chatState());
-          paintProgress();
-        });
-        send('installed', true);
+      if (chatBusy) {
+        // the fast road could not answer, and this chat has a task running: leave nothing behind
+        chat.messages.splice(chat.messages.indexOf(reply), 1);
+        if (!own && chat.messages.length && chat.messages[chat.messages.length - 1].user) chat.messages.pop();
+        saveChats();
+        send('chat', chatState());
+        return false;
       }
-      busy.activity = 'start';
-      busy.detail = '';
-      send('chat', chatState());
-      paintProgress();
-      agent.writeConfig(path.join(pcDir, 'AGENTS.md'));
-      let first = settings.model;
-      if (files.length) {
-        // a picture goes to the model itself; when the chosen model cannot see, a free one that can is asked
-        const plan = attach.plan(settings.model, files, await modelFacts());
-        handed = plan.files;
-        first = plan.model || settings.model;
-        if (plan.switched) seenBy = first.replace(/^opencode\//, '');
-        log('attached: ' + files.length + ' file(s), ' + handed.length + ' handed to ' + (first || 'the default model'));
-      }
-      let result = await attempt(first);
-      // The chosen model gave nothing (down, or its free limit is used up): try other free ones.
-      if (result.failed && !result.stopped && !result.steps.length && settings.backup) {
-        if (!knownModels.length) {
-          knownModels = (await agent.models()) || [];
-          store.save('models.json', knownModels);
+      run = { chat, activity: agent.installed() ? 'start' : 'setup', detail: '', startedAt: Date.now(), child: null };
+      running.set(chat.id, run);
+      busy = run;
+      try {
+        if (!agent.installed()) {
+          await agent.install((fraction, done, total) => {
+            run.detail = total ? Math.round(done) + ' / ' + Math.round(total) + ' MB' : Math.round(done) + ' MB';
+            send('chat', chatState());
+            paintProgress();
+          });
+          send('installed', true);
         }
-        const others = knownModels.filter((m) => /^opencode\/.*(free|big-pickle)/.test(m) && m !== settings.model).slice(0, 3);
-        for (const model of others) {
-          busy.activity = 'switch';
-          busy.detail = model.replace(/^opencode\//, '');
-          busy.output = '';
-          reply.text = '';
-          reply.steps = [];
-          send('chat', chatState());
-          paintProgress();
-          log('backup model: ' + model);
-          const next = await attempt(model);
-          if (!next.failed || next.stopped) {
-            result = next;
-            if (!next.stopped) reply.note = 'model:' + model.replace(/^opencode\//, '');
-            break;
+        run.activity = 'start';
+        run.detail = '';
+        send('chat', chatState());
+        paintProgress();
+        agent.writeConfig(path.join(pcDir, 'AGENTS.md'));
+        let first = settings.model;
+        if (files.length) {
+          // a picture goes to the model itself; when the chosen model cannot see, a free one that can is asked
+          const plan = attach.plan(settings.model, files, await modelFacts());
+          handed = plan.files;
+          first = plan.model || settings.model;
+          if (plan.switched) seenBy = first.replace(/^opencode\//, '');
+          log('attached: ' + files.length + ' file(s), ' + handed.length + ' handed to ' + (first || 'the default model'));
+        }
+        let result = await attempt(first);
+        // The chosen model gave nothing (down, or its free limit is used up): try other free ones.
+        if (result.failed && !result.stopped && !result.steps.length && settings.backup) {
+          if (!knownModels.length) {
+            knownModels = (await agent.models()) || [];
+            store.save('models.json', knownModels);
+          }
+          const others = knownModels.filter((m) => /^opencode\/.*(free|big-pickle)/.test(m) && m !== settings.model).slice(0, 3);
+          for (const model of others) {
+            run.activity = 'switch';
+            run.detail = model.replace(/^opencode\//, '');
+            run.output = '';
+            reply.text = '';
+            reply.steps = [];
+            send('chat', chatState());
+            paintProgress();
+            log('backup model: ' + model);
+            const next = await attempt(model);
+            if (!next.failed || next.stopped) {
+              result = next;
+              if (!next.stopped) reply.note = 'model:' + model.replace(/^opencode\//, '');
+              break;
+            }
           }
         }
+        reply.text = result.text;
+        reply.failed = result.failed;
+        reply.steps = result.steps;
+        if (result.helpers && result.helpers.length) reply.helpers = result.helpers;
+        if (result.session) chat.session = result.session;
+        if (result.stopped) reply.note = 'stopped';
+        else if (seenBy && !reply.note) reply.note = 'saw:' + seenBy;
+        reply.seconds = Math.round((Date.now() - run.startedAt) / 100) / 10;
+        const drawn = readDrawn();
+        if (drawn.length) reply.pictures = drawn;
+      } finally {
+        running.delete(chat.id);
+        if (busy === run) busy = newestRun();
       }
-      reply.text = result.text;
-      reply.failed = result.failed;
-      reply.steps = result.steps;
-      if (result.helpers && result.helpers.length) reply.helpers = result.helpers;
-      if (result.session) chat.session = result.session;
-      if (result.stopped) reply.note = 'stopped';
-      else if (seenBy && !reply.note) reply.note = 'saw:' + seenBy;
-      reply.seconds = Math.round((Date.now() - busy.startedAt) / 100) / 10;
-      const drawn = readDrawn();
-      if (drawn.length) reply.pictures = drawn;
     }
   } catch (e) {
     reply.failed = true;
@@ -742,11 +801,11 @@ async function sendMessage(text, own, files, from) {
     if (!chat.messages.length) chats = chats.filter((c) => c !== chat);
   }
   chat.updated = Date.now();
-  busy = null;
   saveChats();
   send('chat', chatState());
   paintProgress();
-  robotState(reply.failed || !reply.text ? 'error' : 'happy');
+  // if another task is still running — in this chat or another's — the robot keeps working
+  if (running.size === 0 && !busy) robotState(reply.failed || !reply.text ? 'error' : 'happy');
   return true;
 }
 
@@ -929,7 +988,7 @@ function ring(label, late) {
 function stopRing() {
   ringing = null;
   send('ring', null);
-  robotState(busy ? 'working' : 'idle');
+  robotState((running.size > 0 || busy) ? 'working' : 'idle');
   if (win && !win.isDestroyed()) win.flashFrame(false);
 }
 
@@ -1177,7 +1236,7 @@ const handlers = {
     return chatState();
   },
   'chat:delete': (id) => {
-    if (busy && busy.chat.id === id) return summaries();
+    if (running.has(id) || (busy && busy.chat.id === id)) return summaries();
     chats = chats.filter((c) => c.id !== id);
     if (current && current.id === id) newChat();
     saveChats();
@@ -1216,7 +1275,8 @@ const handlers = {
     return '';
   },
   'chat:stop': () => {
-    agent.stop();
+    const run = running.get(current && current.id);
+    if (run && run.child) agent.stop(run.child);
     return true;
   },
   models: async () => {

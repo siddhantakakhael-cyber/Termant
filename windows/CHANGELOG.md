@@ -1,5 +1,12 @@
 # Termant for Windows
 
+## 0.13.0
+- Tasks no longer stand in one line: while a job runs in one chat, another
+  job can start in another chat, and the two go at the same time. Each chat
+  shows its own work, and its stop button stops only its own job.
+- A fast question may be asked even while a chat is working — it goes
+  straight to the model and does not wait for the agent.
+
 ## 0.10.0
 - A role for the chat: Settings -> "Chat persona" (Girlfriend, Employee,
   Secretary, Manager). It changes how the agent speaks, not what it can do.

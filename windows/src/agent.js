@@ -166,7 +166,9 @@ class Agent {
     this.learnedFile = path.join(dir, 'learned.md');
     this.guideFile = path.join(this.configDir, 'AGENTS.md');
     this.personaFile = path.join(this.configDir, 'persona');
-    this.running = null;
+    // the messages running now: child -> { child, result }; more than one at once
+    // is the point of the kept server
+    this.runs = new Map();
     this.installing = null;
     this.kept = null;
     /** Whether the last message went through the kept server. */
@@ -474,8 +476,10 @@ class Agent {
       const type = String(event.type || '');
       const d = event.data || {};
       if (type === 'session.execution.started' || type === 'session.step.started') {
-        // the first conversation that starts work is the one asked here; later ones are its helpers
-        if (!session) session = result.session || String(d.sessionID || '');
+        // the first conversation that starts work is the one asked here; later ones are its helpers.
+        // When another message runs too, the shared feed cannot say which is which, so each
+        // run takes its own conversation id from its own output
+        if (!session && !result.session && this.runs.size <= 1) session = String(d.sessionID || '');
       } else if (type === 'session.tool.input.started') {
         if (own(d.sessionID) && tools.size < 500) tools.set(d.id, d.name);
       } else if (type === 'session.tool.called') {
@@ -526,7 +530,7 @@ class Agent {
     };
   }
 
-  runOnce({ text, session, model, cwd, onEvent, log, files }, kept) {
+  runOnce({ text, session, model, cwd, onEvent, log, files, onChild }, kept) {
     return new Promise((resolve) => {
       const s = this.settings();
       const args = ['run', '--format', 'json'].concat(kept ? ['--server', kept.url] : ['--standalone']);
@@ -556,7 +560,8 @@ class Agent {
         result.text = String(e.message || e);
         return resolve(result);
       }
-      this.running = { child, result };
+      this.runs.set(child, { child, result });
+      if (onChild) onChild(child);
       let buffer = '', errors = '';
       const seen = new Set();
       const line = (raw) => {
@@ -615,7 +620,7 @@ class Agent {
       });
       const finish = (code) => {
         unfollow();
-        if (this.running && this.running.child === child) this.running = null;
+        this.runs.delete(child);
         if (buffer.trim()) line(buffer.trim());
         if (result.stopped) return resolve(result);
         if (!result.text && (result.failed || code !== 0)) {
@@ -632,18 +637,25 @@ class Agent {
     });
   }
 
-  /** Stops the message that is running, with everything it started. */
-  stop() {
-    const running = this.running;
-    // the server would go on with the answer by itself, so it goes too; the next message starts a new one
-    this.stopServer();
-    if (!running) return;
-    running.result.stopped = true;
-    if (WINDOWS) {
-      execFile('taskkill', ['/pid', String(running.child.pid), '/T', '/F'], { windowsHide: true }, () => {});
-    } else {
-      running.child.kill('SIGTERM');
+  /**
+   * Stops the message that is running, with everything it started. With a
+   * child, only that one: the others keep their work, and the server they
+   * share. Without one, everything goes (the app is ending).
+   */
+  stop(child) {
+    const all = child ? (this.runs.get(child) ? [this.runs.get(child)] : []) : [...this.runs.values()];
+    for (const running of all) {
+      running.result.stopped = true;
+      if (WINDOWS) {
+        execFile('taskkill', ['/pid', String(running.child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+      } else {
+        running.child.kill('SIGTERM');
+      }
+      this.runs.delete(running.child);
     }
+    // the server would go on with the stopped answer by itself, so it goes too —
+    // unless another message still runs on it; the one that stops last ends it
+    if (this.runs.size === 0) this.stopServer();
   }
 }
 
