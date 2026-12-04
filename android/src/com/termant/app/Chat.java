@@ -433,7 +433,11 @@ final class Chat {
                     // they are written, start its server here and copy the server's event feed to $6.
                     // If any of that fails, OpenCode starts its own server as before.
                     // Every message is one "turn": what `safe` keeps and deletes during it can be undone together.
-                    + "turn=${TERMANT_TURN:-$(date +%Y%m%d-%H%M%S)}; mkdir -p \"$HOME/.cache/termant\"; echo \"$turn\" > \"$HOME/.cache/termant/turn\"\n"
+                    // The run says which turn it is (TERMANT_TURN). Only the run that may take the kept server
+                    // also writes it to the shared file the kept server's tools read back: the kept server
+                    // outlives the run. A run on its own server carries the turn in its env alone, and must not
+                    // overwrite the turn of a kept-server run going on at the same time.
+                    + "turn=${TERMANT_TURN:-$(date +%Y%m%d-%H%M%S)}; mkdir -p \"$HOME/.cache/termant\"; [ -z \"$7\" ] && echo \"$turn\" > \"$HOME/.cache/termant/turn\"\n"
                     + "began=$(date +%s)\n"
                     // a job the agent does by itself: nobody is there to answer a question (see `safe rm`).
                     // The turn goes in the file, not just its presence: another chat running at the same
