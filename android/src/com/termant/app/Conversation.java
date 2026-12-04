@@ -471,7 +471,7 @@ final class Conversation {
         for (String picture : drawn()) {
             if (!reply.pictures.contains(picture)) reply.pictures.add(picture);
         }
-        if (!reply.pictures.isEmpty()) android.util.Log.i("Termant", "chat: pictures drawn: " + reply.pictures);
+        if (!reply.pictures.isEmpty()) android.util.Log.i("Termant", "chat: pictures drawn: " + reply.pictures.size());
     }
 
     /** The pictures `draw` listed since this message began (the list is emptied in begin()). */
