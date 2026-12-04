@@ -311,7 +311,8 @@ run safe undo
 check "undo without a name puts that message's change back" [ "$(cat "$d/chat.txt")" = "chat words" ]
 echo "undo said: $out"
 mkdir -p "$d/album2"; echo p > "$d/album2/p.jpg"
-: > "$TERMANT_KIT_DIR/cache/alone"; asked=$(grep -c '^ask ' "$TERMANT_KIT_DIR/phone.log")
+# the job's own message goes in the file, not just its presence (another chat may run at once)
+echo 20260101-101010 > "$TERMANT_KIT_DIR/cache/alone"; asked=$(grep -c '^ask ' "$TERMANT_KIT_DIR/phone.log")
 TERMANT_CHAT=1 FAKE_ANSWER=Haan run safe rm "$d/album2"
 check "in a job the agent does alone a folder is never deleted" refused "did not say yes" && check "the folder stays" [ -d "$d/album2" ]
 check "and nobody is asked" [ "$(grep -c '^ask ' "$TERMANT_KIT_DIR/phone.log")" -eq "$asked" ]
