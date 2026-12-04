@@ -807,6 +807,15 @@ wait_for_reply 60 || { shot 23e-picture-timeout; adb logcat -d -s Termant:I | ta
 sleep 3
 shot 23e-picture
 cp "$OUT/chat.json" "$OUT/chat-picture.json"
+# what the run named itself, and what `draw` listed where: the two must agree for the reply to carry the picture
+{
+  echo "== files/rootfs/root/.cache/termant"
+  run_as ls -la files/rootfs/root/.cache/termant
+  echo "== turn file:"
+  run_as cat files/rootfs/root/.cache/termant/turn 2>&1
+  echo "== drawn lists:"
+  run_as sh -c 'for f in files/rootfs/root/.cache/termant/drawn-*.txt; do echo "-- $f"; cat "$f"; done' 2>&1
+} > "$OUT/picture-cache.txt" 2>&1
 cat "$OUT/draw-asked.txt"
 python3 - "$OUT/chat-picture.json" "$OUT/picture-path.txt" <<'PY' || finish "FAIL picture: the reply does not carry the picture that was drawn"
 import json, sys
