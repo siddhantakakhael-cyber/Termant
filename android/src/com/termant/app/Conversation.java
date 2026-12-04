@@ -475,6 +475,8 @@ final class Conversation {
         try {
             if (drawnName == null || drawnName.length() == 0) return found;
             File f = new File(Ubuntu.rootfs(context), drawnName);
+            android.util.Log.i("Termant", "drawn list: " + drawnName
+                    + (f.isFile() ? " (" + f.length() + " bytes)" : " (missing)"));
             if (!f.isFile() || f.length() > 20000) return found;
             for (String line : read(f).split("\n")) {
                 String path = line.split("\t", 2)[0].trim();
