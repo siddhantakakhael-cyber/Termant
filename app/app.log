@@ -1,0 +1,210 @@
+11:21:36 skills that came with the app: remove-ai-marks
+11:21:36 selftest: main.js is there
+11:21:36 selftest: preload.js is there
+11:21:36 selftest: ui/index.html is there
+11:21:36 selftest: ui/app.js is there
+11:21:36 selftest: ui/bot.html is there
+11:21:36 selftest: ui/quick.html is there
+11:21:36 selftest: src/live.js is there
+11:21:36 selftest: test/selftest.js is there
+11:21:36 ready done
+11:21:36 bridge on port 60488
+11:21:36 web chat: https://10.1.0.4:3000/ (without the microphone: http://10.1.0.4:3001/)
+11:21:36 window: the dom is ready
+11:21:36 window: the page loaded
+11:21:36 selftest: starting
+11:21:36 selftest: sizing the window
+11:21:36 selftest: showing the window
+11:21:36 selftest: waiting for the page
+11:21:37 startup: checking the agent
+11:21:38 startup: the agent is not installed yet
+11:21:38 tick: quick (1)
+11:21:38 selftest: first look at the page
+11:21:38 PASS window loads
+11:21:38 PASS first-start notice is shown
+11:21:38 PASS notice is remembered
+11:21:39 PASS bridge file exists
+11:21:39 notify: Hello | from the test
+11:21:39 PASS pc notify :: {"code":0,"out":"Notification shown.","err":""}
+11:21:39 tick: quick (2)
+11:21:40 PASS pc note add reaches the agent's notes :: {"code":0,"out":"Noted (1).","err":""}
+11:21:40 PASS pc note list :: {"code":0,"out":"1  The user likes chai","err":""}
+11:21:41 PASS pc rule add every :: {"code":0,"out":"Rule 1 added: every 30m -> pc notify Paani Paani pee lo","err":""}
+11:21:41 tick: quick (3)
+11:21:41 PASS pc rule add at :: {"code":0,"out":"Rule 2 added: at 23:00 -> pc volume 0","err":""}
+11:21:41 PASS a wrong trigger is refused :: {"code":1,"out":"","err":"I do not understand the trigger \"sometimes\". Use: at HH:MM, every 30m, startup, in 10m"}
+11:21:42 clipboard: ENOENT: no such file or directory, open 'C:\Users\runneradmin\Documents\Termant\.termant-clipboard.json'
+11:21:42 PASS pc rule add in :: {"code":0,"out":"Rule 3 added: in 2s -> pc clipboard set rule-ran-ok","err":""}
+11:21:44 rule 3 runs: pc clipboard set rule-ran-ok
+11:21:45 rule 3 ended with 0
+11:21:46 PASS a rule runs its command, with pc on its PATH :: rule-ran-ok
+11:21:46 PASS a one-time rule removes itself :: 2
+11:21:46 PASS pc rule list :: {"code":0,"out":"1  on   every 30m  ->  pc notify Paani Paani pee lo\n2  on   at 23:00  ->  pc volume 0","err":""}
+11:21:46 main: alive
+11:21:47 clipboard: ENOENT: no such file or directory, open 'C:\Users\runneradmin\Documents\Termant\.termant-clipboard.json'
+11:21:47 PASS an agent job is added :: {"code":0,"out":"Rule 3 added: in 3s agent: What is 6 times 7? Answer with the number only.","err":""}
+11:21:50 rule 3 runs: What is 6 times 7? Answer with the number only.
+11:21:50 PASS the job runs as a task :: [{"id":"24af1c293f86","title":"What is 6 times 7? Answer with the number only.","activity":"setup","detail":"","output":"","startedAt":1796383310898}]
+11:21:51 PASS the board shows the running job
+11:21:56 main: alive
+11:22:01 reply: {"text":"42","steps":[],"failed":false,"note":"","fast":true,"seconds":11.1}
+11:22:02 PASS the agent job finishes and leaves the rules :: []
+11:22:02 PASS pc alarm :: {"code":0,"out":"Alarm 1 set for Sat Dec 05 07:00 (Wake up). It rings while Termant is running.","err":""}
+11:22:03 PASS a wrong alarm time is refused :: {"code":1,"out":"","err":"Give the time as HH:MM on the 24-hour clock, for example: pc alarm 07:00 Wake up"}
+11:22:05 PASS pc timer :: {"code":0,"out":"Timer 2 rings at 11:22 (Chai).","err":""}
+11:22:05 PASS rules page lists the rule
+11:22:06 main: alive
+11:22:07 ring: Chai
+11:22:07 notify: Chai | Termant
+11:22:07 PASS the timer rings
+11:22:08 PASS ringing stops
+11:22:08 ask: Which colour? | Red | Blue
+11:22:08 PASS the question appears
+11:22:09 PASS pc ask prints the answer :: {"code":0,"out":"Blue","err":""}
+11:22:10 PASS a terminal tab opens
+11:22:13 PASS the terminal runs a command :: PS C:\Users\runneradmin\Documents\Termant> echo "termant-ok-$(6*7)"
+termant-ok-42
+PS C:\Users\runneradmin\Documents\Termant> 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+11:22:14 PASS pc works inside the terminal :: ermant> echo "termant-ok-$(6*7)"
+termant-ok-42
+PS C:\Users\runneradmin\Documents\Termant> pc info
+Microsoft Windows Server 2025 Datacenter 10.0.26100, computer runnervmop6rv, user runneradmin
+Processor: AMD EPYC 9V45 96-Core Processor
+Memory: 12.7 GB free of 16.0 GB
+Disk C: 26 GB free of 150 GB
+Disk
+11:22:15 PASS language changes to Hindi
+11:22:15 PASS theme changes to light
+11:22:16 PASS settings are saved to disk
+11:22:16 main: alive
+11:22:17 PASS pc youtube search lists videos :: {"code":0,"out":"YouTube, \"table in word\": 1 videos\n1. Make a table in Word\n   Office Guru | 4:05\n   id dQw4w9WgXcQ\nRead what is said in one of them:  youtube read ID","err":""}
+11:22:17 PASS pc youtube read prints what is said :: {"code":0,"out":"YouTube video dQw4w9WgXcQ: Make a table in Word\nBy Office Guru, 4:05 long. Link: https://youtu.be/dQw4w9WgXcQ\nWhat is said (en):\n[0:00] click insert then table","err":""}
+11:22:18 PASS pc skill save :: {"code":0,"out":"Skill learned: word-table (Make a table in Word). You will find it in every chat from now on.","err":""}
+11:22:18 PASS the skill is named in the agent's guide
+11:22:18 PASS pc skill show prints the steps :: {"code":0,"out":"# word-table\nwhat: Make a table in Word\nfrom: https://youtu.be/dQw4w9WgXcQ\nlearned: 2026-12-04\n---\n1. Open Word.\n2. Insert > Table.\n3. Pick 3 x 3.","err":""}
+11:22:19 PASS a wrong skill name is refused :: {"code":1,"out":"","err":"The name must be 2 to 40 small letters, digits or dashes and start with a letter, like word-table."}
+11:22:19 PASS the skill that comes with the app is among the skills :: {"code":0,"out":"remove-ai-marks: Find and remove the marks AI tools leave in the user's own text and files: invisible letters, C2PA, EXIF, XMP, document properties  (2026-12-04)\nword-table: Make a table in Word  (2026-12-04)","err":""}
+11:22:19 PASS and is named in the agent's guide
+11:22:20 PASS pc skill show prints its steps :: {"code":0,"out":"# remove-ai-marks\nwhat: Find and remove the marks AI tools leave in the user's own text and files: invisible letters, C2PA, EXIF, XMP, document properties\nfrom: https://github.com/guillaumemeyer/watermarks-remover\nlearned: 2026-12-04\n---\nThis skill comes from the project waterm
+11:22:20 PASS pc marks check finds invisible letters in a text file :: {"code":0,"out":"File: D:\\a\\Termant\\Termant\\ci-out\\app\\marked note.txt\nKind: text\nLength: 36 chars\nSuspicious: 3\nHits:\n  [zwj_family/probable] U+200B ZERO WIDTH SPACE (Cf) x1 @ [7]\n  [space/informational] U+202F NARROW NO-BREAK SPACE (Zs) x1 @ [24]\n  [zwj_family/probable] U+2060 WORD JO
+11:22:21 PASS pc marks clean makes a cleaned copy and keeps the original :: {"code":0,"out":"Cleaned copy: D:\\a\\Termant\\Termant\\ci-out\\app\\marked note.cleaned.txt\r\n  - invisible letters removed: 2, odd spaces made plain: 1\r\nThe original was not changed.\r\nNot removed: a logo or writing that can be seen, and a watermark inside the pixels, the sound or the choice o
+11:22:22 PASS the copy has no marks :: {"code":0,"out":"File: D:\\a\\Termant\\Termant\\ci-out\\app\\marked note.cleaned.txt\nKind: text\nLength: 34 chars\nSuspicious: 0\r\nResult: no marks found in this file.\r\nNot seen by this check: a watermark that sits in the choice of the words themselves (SynthID-Text and alike).","err":""}
+11:22:22 PASS pc learned tells what was learned today :: {"code":0,"out":"Learned today (2026-12-04): 2\n- note: The user likes chai\n- skill word-table: Make a table in Word (from https://youtu.be/dQw4w9WgXcQ)","err":""}
+11:22:23 PASS pc team add makes a helper :: {"code":0,"out":"Made the helper \"poet\": Writes one short line of verse on a given subject. It can be used from the next message on.","err":""}
+11:22:23 PASS pc team lists the helpers :: {"code":0,"out":"Helpers that come with Termant: 6\n- researcher: Finds things out: searches the web and YouTube, reads pages and videos, and reports the facts or steps with their links. Give it one question or topic. It changes nothing.\n- writer: Writes or rewrites text: a letter, a report, a summ
+11:22:24 PASS pc team show prints the instructions :: {"code":0,"out":"Helper poet\nFor: Writes one short line of verse on a given subject.\n\nPOET-MARK You write one short line of verse about the subject you are given.","err":""}
+11:22:24 PASS a helper of Termant cannot be replaced :: {"code":1,"out":"","err":"\"checker\" is a helper that is already there and cannot be changed. Choose another name."}
+11:22:25 PASS a new helper is in today's diary :: {"code":0,"out":"Learned today (2026-12-04): 3\n- note: The user likes chai\n- skill word-table: Make a table in Word (from https://youtu.be/dQw4w9WgXcQ)\n- helper poet: Writes one short line of verse on a given subject.","err":""}
+11:22:25 PASS Settings lists the helpers
+11:22:25 PASS a helper is made in Settings :: researcherFinds things out: searches the web and YouTube, reads pages and videos, and reports the facts or steps with their links. Give it one question or topic. It changes nothing.Comes with TermantwriterWrites or rewrites text: a letter, a report, a summary, a translation, a document. Give it the 
+11:22:25 PASS a helper is removed in Settings
+11:22:25 PASS Settings shows what was learned today
+11:22:26 PASS pc voice add saves two keys :: {"code":0,"out":"2 key(s) added; 2 ElevenLabs key(s) are saved now.","err":""}
+11:22:26 main: alive
+11:22:27 PASS pc say moves to the second key when the first is used up :: {"code":0,"out":"Said with ElevenLabs, key 2 of 2 (key 1 (...up-1): quota_exceeded).","err":""}
+11:22:27 PASS the used-up key is left out the next time :: {"code":0,"out":"Said with ElevenLabs, key 2 of 2.","err":""}
+11:22:27 PASS pc voice shows each key without printing it :: {"code":0,"out":"1. ...up-1  10000 of 10000 letters used (free)  resting until 12/4/2026, 5:22:26 PM: quota_exceeded\n2. ...-333  40 of 10000 letters used (free)  in use","err":""}
+11:22:27 PASS the chat shows the working folder :: Working folder: C:\Users\runneradmin\Documents\Termant
+11:22:28 PASS the real YouTube: search :: {"code":0,"out":"YouTube, \"how to make a table in Word\": 8 videos\n1. How To Create Tables In Word (COMPLETE Guide!)\n   Steven Bradburn | 8:34 | 111,109 views | 2 years ago\n   id HIOZca4iwYk\n2. How to Insert Table In Microsoft Word\n   Office Master Tutorials | 3:17 | 736,053 views | 3 years ag
+11:22:30 SOFT-FAIL the real YouTube: what a video says :: {"code":1,"out":"","err":"YouTube did not give this video (Sign in to confirm you’re not a bot). Try another video from the search."}
+11:22:30 PASS draw: a picture is made and saved in the Pictures folder :: {"code":0,"out":"Picture saved: C:\\Users\\runneradmin\\pictures\\a-red-apple-on-a-table-photo-20261204-112230.png (8x8, 75 bytes, drawn by Pollinations)\r\nThe chat shows this picture under your answer by itself: do not paste its path or a link, just say in one line what you drew.","err":""}
+11:22:30 PASS draw: the saved file is the picture the service gave :: C:\Users\runneradmin\pictures\a-red-apple-on-a-table-photo-20261204-112230.png
+11:22:30 PASS draw: the chat gets the picture to show under the answer :: C:\Users\runneradmin\pictures\a-red-apple-on-a-table-photo-20261204-112230.png
+
+11:22:31 PASS draw last: the newest picture is named :: {"code":0,"out":"C:\\Users\\runneradmin\\pictures\\a-red-apple-on-a-table-photo-20261204-112230.png","err":""}
+11:22:31 PASS draw: a wrong seed is refused at once :: {"code":1,"out":"","err":"draw: --seed takes a number"}
+11:22:36 PASS draw: when no service answers, it says so plainly :: {"code":1,"out":"","err":"Pollinations did not draw ( could not be reached (not reached)). Asking AI Horde, which takes a minute or more...\r\ndraw: no picture this time. Pollinations: could not be reached (not reached). AI Horde: could not be reached (not reached). Is the internet on? Tell the user
+11:22:36 PASS the agent downloads and starts :: 0 s
+11:22:36 PASS the persona file is written before the agent (none chosen: empty) :: D:\a\_temp\termant-data\agent\config\opencode\persona
+11:22:36 main: alive
+11:22:37 PASS the model list loads :: 10 models, first: opencode/big-pickle, opencode/deepseek-v4.1-flash-free, opencode/flint-40b-free, opencode/hy4-flash-free
+11:22:44 reply: {"text":"pong","steps":[],"failed":false,"note":"","fast":true,"seconds":4.7}
+11:22:44 PASS the agent answers :: {"user":false,"text":"pong","steps":[],"failed":false,"note":"","own":false,"seconds":4.7}
+11:22:46 reply: {"text":"ping","steps":[],"failed":false,"note":"","fast":true,"seconds":2.5}
+11:22:46 PASS the second message goes through the kept server :: first 4.7 s (kept server: true), second 2.5 s (kept server: true) {"user":false,"text":"ping","steps":[],"failed":false,"note":"","own":false,"seconds":2.5}
+11:22:46 main: alive
+11:22:56 main: alive
+11:23:03 reply: {"text":"done","steps":["pc clipboard set termant-agent-ok"],"failed":false,"note":"","fast":true,"seconds":15.9}
+11:23:03 PASS the agent controls the PC with pc :: {"user":false,"text":"done","steps":["pc clipboard set termant-agent-ok"],"failed":false,"note":"","own":false,"seconds":15.9} clipboard=termant-agent-ok
+11:23:06 main: alive
+11:23:16 main: alive
+11:23:19 reply: {"text":"Ho gaya:\n\n1. `pc open notepad` se Notepad khola, phir `pc focus Notepad` se usse aage laya.\n2. `pc type \"namaste from termant\"` se text likha.\n3. `pc screen` se check kiya — Notepad mein \"namaste from termant\" likha hua hai (title `*Untitled` hai, matlab file abhi save nahi hui).\n\nNote: text save na","steps":["pc open notepad; Start-Sleep 2; pc focus Notepad","pc type \"namaste from termant\"; Start-Sleep 1; pc screen"],"failed":false,"note":"","fast":true,"seconds":15.7}
+11:23:21 PASS the agent opens Notepad :: {"user":false,"text":"Ho gaya:\n\n1. `pc open notepad` se Notepad khola, phir `pc focus Notepad` se usse aage laya.\n2. `pc type \"namaste from termant\"` se text likha.\n3. `pc screen` se check kiya — Notepad mein \"namaste from termant\" likha hua hai (title `*Untitled` hai, matlab file abhi save 
+11:23:26 main: alive
+11:23:27 reply: {"text":"I started two helpers.\n\nTEAM RESULT (1): POEM REPORT: garam chai, meethi baat.\n\nTEAM RESULT (2): POEM REPORT: garam chai, meethi baat. | RESEARCH REPORT: chai is tea.","steps":["Helper researcher: Find out about chai","Helper poet: A poem about chai"],"failed":false,"note":"","fast":true,"seconds":4,"helpers":["researcher","poet"]}
+11:23:27 PASS helpers: the main agent hands parts to two helpers :: ["Helper researcher: Find out about chai","Helper poet: A poem about chai"]
+11:23:27 PASS helpers: the helpers' reports come back into the answer :: "I started two helpers.\n\nTEAM RESULT (1): POEM REPORT: garam chai, meethi baat.\n\nTEAM RESULT (2): POEM REPORT: garam chai, meethi baat. | RESEARCH REPORT: chai is tea."
+11:23:27 PASS helpers: the helpers work at the same time :: poet asked at 1796383405143, researcher reported at 1796383407226
+11:23:27 PASS helpers: a helper runs a command by itself :: .termant-clipboard.json helper-ran.txt
+11:23:27 PASS helpers: the chat shows who got which part :: {"user":false,"text":"I started two helpers.\n\nTEAM RESULT (1): POEM REPORT: garam chai, meethi baat.\n\nTEAM RESULT (2): POEM REPORT: garam chai, meethi baat. | RESEARCH REPORT: chai is tea.","steps":["Helper researcher: Find out about chai","Helper poet: A poem about chai"],"failed":false,"note":
+11:23:33 reply: {"text":"RAN: got 1 of 6 MB\ngot 2 of 6 MB\ngot 3 of 6 MB\ngot 4 of 6 MB\ngot 5 of 6 MB\ngot 6 of 6 MB","steps":["node slow.js"],"failed":false,"note":"","fast":true,"seconds":4.9}
+11:23:33 PASS progress: the command is named while it runs :: {"activity":"command","detail":"node slow.js","output":"got 2 of 6 MB"}
+11:23:33 PASS progress: what the running command prints is followed :: ["got 1 of 6 MB","got 2 of 6 MB","got 3 of 6 MB","got 4 of 6 MB","got 5 of 6 MB"]
+11:23:33 PASS progress: the newest line is on the screen under the command :: ["Running a command · node slow.js","got 2 of 6 MB"]
+11:23:33 PASS progress: the answer has what the command printed :: {"user":false,"text":"RAN: got 1 of 6 MB\ngot 2 of 6 MB\ngot 3 of 6 MB\ngot 4 of 6 MB\ngot 5 of 6 MB\ngot 6 of 6 MB","steps":["node slow.js"],"failed":false,"note":"","own":false,"seconds":4.9}
+11:23:33 PASS progress: the corner card says what is done and for how long :: {"visible":true,"text":"Running a command\n2s\ngot 2 of 6 MB","data":{"activity":"command","detail":"node slow.js","output":"got 2 of 6 MB","startedAt":1796383408440,"lang":"en"}}
+11:23:33 PASS progress: the line is gone when the work is done
+11:23:33 PASS progress: the corner robot stays but goes idle when the work is done :: {"visible":true,"text":"","data":{"activity":"idle","detail":"","output":"","startedAt":0,"lang":"en"}}
+11:23:34 PASS live call: without a key it says what is missing :: No Gemini key yet: Settings → Your own API key.
+11:23:34 PASS live call: the end button closes the overlay :: true
+11:23:34 PASS web chat: the page is served :: {"on":true,"https":"https://10.1.0.4:3000/","http":"http://10.1.0.4:3001/","password":"3r89gkfr"}
+11:23:34 PASS web chat: the phone gets the page with the wake word :: code 200
+11:23:34 PASS web chat: without the password the chat is hidden :: "{\"ok\":false,\"error\":\"the password is wanted\"}"
+11:23:34 PASS web chat: a wrong password is refused :: "{\"ok\":false,\"error\":\"wrong password\"}"
+11:23:34 PASS web chat: the password from Settings opens it :: "termant=57a5563842b475137bcb4021abb7376177e6705507d1048b891106d7c3233825; Path=/; HttpOnly; SameSite=Strict"
+11:23:34 PASS web chat: a message from the phone is taken :: "{\"ok\":true}"
+11:23:34 PASS web chat: while the phone waits, a second message is refused :: "{\"ok\":false,\"error\":\"busy\"}"
+11:23:34 reply: {"text":"RAN: pong","steps":["echo pong"],"failed":false,"note":"","fast":true,"seconds":0.7}
+11:23:34 PASS web chat: the phone’s message is in the chat on the screen :: {"user":true,"text":"RUN echo pong","from":"web"}
+11:23:34 PASS web chat: the answer appears in both :: {"user":false,"text":"RAN: pong","steps":["echo pong"],"failed":false,"note":"","own":false,"seconds":0.7}
+11:23:34 PASS web chat: the phone sees the same answer :: code 200 {"ok":true,"assistant":"Termant","name":"Siddhanta","lang":"en","title":"RUN node slow.js","busy":null,"notices":[{"at":1796383299681,"title":"Hello","body":"from the test"},{"at":1796383327748,"title
+11:23:35 PASS files: the button to add a picture or file is there
+11:23:36 attached: 1 file(s), 1 handed to termanttest/fake
+11:23:36 reply: {"text":"SAW pictures=1 words=no","steps":[],"failed":false,"note":"","fast":true,"seconds":0.9}
+11:23:36 main: alive
+11:23:42 PASS files: a picture sent with a message reaches the model :: {"user":false,"text":"SAW pictures=1 words=no","steps":[],"failed":false,"note":"","own":false,"seconds":0.9}
+11:23:42 PASS files: the message names the file, not its path
+11:23:46 reply: {"text":"RAN: Picture saved: C:\\Users\\runneradmin\\pictures\\a-picture-for-the-test-20261204-112345.png (8x8, 75 bytes, drawn by Pollinations)\r\nThe chat shows this picture under your answer by itself: do not paste its path or a link, just say in one line what you drew.","steps":["draw \"a picture for the test\""],"failed":false,"note":"","fast":true,"seconds":2.9,"pictures":["C:\\Users\\runneradmin\\pictures\\a-picture-for-the-test-20261204-112345.png"]}
+11:23:46 PASS draw: the agent made a picture and the answer names it :: {"user":false,"text":"RAN: Picture saved: C:\\Users\\runneradmin\\pictures\\a-picture-for-the-test-20261204-112345.png (8x8, 75 bytes, drawn by Pollinations)\r\nThe chat shows this picture under your answer by itself: do not paste its path or a link, just say in one line what you drew.","steps":["dr
+11:23:46 PASS draw: the chat shows the picture under the answer :: C:\Users\runneradmin\pictures\a-picture-for-the-test-20261204-112345.png
+11:23:46 PASS draw: the phone sees the picture in the same answer :: {"user":false,"text":"RAN: Picture saved: C:\\Users\\runneradmin\\pictures\\a-picture-for-the-test-20261204-112345.png (8x8, 75 bytes, drawn by Pollinations)\r\nThe chat shows this picture under your 
+11:23:46 PASS draw: the phone can load the picture :: code 200 image/png
+11:23:46 PASS draw: without the password the picture is not given :: code 401
+11:23:46 RESULT: PASS (106 checks, 0 failed, 1 soft-failed)
