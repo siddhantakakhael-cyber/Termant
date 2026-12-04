@@ -112,8 +112,10 @@ def turn_dir(turn):
 def drawn_list():
     """Where `draw` lists the pictures it made for the reply being written.
 
-    One list per chat when two chats run at once (TERMANT_DRAWN), otherwise the shared file."""
-    path = os.environ.get("TERMANT_DRAWN") or os.path.join(CACHE, "drawn.txt")
+    One list per message: named for that message. The app says so in
+    TERMANT_DRAWN when it can (its own server); the kept server, which
+    outlives the message, only knows the turn, so the list is named for it."""
+    path = os.environ.get("TERMANT_DRAWN") or os.path.join(CACHE, "drawn-" + turn_id() + ".txt")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     return path
 

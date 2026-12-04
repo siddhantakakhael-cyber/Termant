@@ -34,11 +34,10 @@ final class Conversation {
         this.host = host;
         this.context = host.context();
         this.id = id;
-        // the feed and the drawn list, one of each per chat, so two runs do not mix (inside Ubuntu)
+        // the event feed is per chat (the app opens it per run); the drawn list is per message,
+        // named when the message begins (see begin())
         eventsPath = "/root/.cache/termant/events-" + id + ".txt";
-        drawnPath = "/root/.cache/termant/drawn-" + id + ".txt";
         eventsName = eventsPath.substring(1);
-        drawnName = drawnPath.substring(1);
         if (from != null) load(from);
     }
 
@@ -179,7 +178,13 @@ final class Conversation {
         final String known = session;
         final List<String> models = Config.attempts(context);
         carried.clear();
-        // `draw` lists the pictures it makes for this message here; they are shown under the reply
+        // Every message is one "turn": its number names the things that go with it
+        // (`safe` keeps it, `draw` lists its pictures in it)
+        final String turn = Long.toString(System.currentTimeMillis(), 36) + "-" + Integer.toString(run, 36);
+        // `draw` lists the pictures it makes for this message in the file named for it; they are
+        // shown under the reply. The kept server outlives the message and only knows the turn,
+        // so the list is named for the turn, not the chat.
+        drawnName = "root/.cache/termant/drawn-" + turn + ".txt";
         new File(Ubuntu.rootfs(context), drawnName).delete();
         if (Config.freeLimitUntil(context) > 0 && !Config.onFreeAllowance(models.get(0))
                 && Config.onFreeAllowance(Config.activeModel(context))) {
@@ -192,7 +197,6 @@ final class Conversation {
         solo = host.mayUseKeptServer(this);
         final String alone = solo ? "" : "alone";
         android.util.Log.i("Termant", "chat " + id + (solo ? " takes the kept server" : " runs alone with its own server"));
-        final String turn = Long.toString(System.currentTimeMillis(), 36) + "-" + Integer.toString(run, 36);
         save();
         host.changed();
 
@@ -271,9 +275,10 @@ final class Conversation {
                         }
                         env.put("TERMANT_PERSONA", Chat.personaText(Config.persona(context)));
                         // which message this is, and where its pictures are listed: their own,
-                        // so the other task running at once does not pick them up
+                        // so the other task running at once does not pick them up. (The kept
+                        // server, which outlives this run, only knows the turn.)
                         env.put("TERMANT_TURN", turn);
-                        env.put("TERMANT_DRAWN", drawnPath);
+                        env.put("TERMANT_DRAWN", "/" + drawnName);
                         pb.redirectErrorStream(true);
                         final Process p = pb.start();
                         p.getOutputStream().close();
@@ -468,6 +473,7 @@ final class Conversation {
     private List<String> drawn() {
         List<String> found = new ArrayList<>();
         try {
+            if (drawnName == null || drawnName.length() == 0) return found;
             File f = new File(Ubuntu.rootfs(context), drawnName);
             if (!f.isFile() || f.length() > 20000) return found;
             for (String line : read(f).split("\n")) {
@@ -1051,11 +1057,10 @@ final class Conversation {
     final List<Chat.Message> messages = new ArrayList<>();
     private final Chat host;
 
-    /** The feed and the drawn list, one of each per chat, so two runs do not mix (inside Ubuntu). */
+    /** The feed, per chat, and the drawn list of the message that runs now, per message. */
     private final String eventsName;
-    private final String drawnName;
+    private String drawnName;
     private final String eventsPath;
-    private final String drawnPath;
 
     /** OpenCode's own progress lines and block heads. */
     private static final Pattern HEADER = Pattern.compile("^> \\S+ \u00b7 \\S.*$");
