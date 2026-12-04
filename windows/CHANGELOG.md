@@ -1,5 +1,14 @@
 # Termant for Windows
 
+## 0.14.0
+- A board above the chat shows every task running now, in any chat: what
+  each is doing, how long, the newest line it printed. A click opens that
+  chat; the cross stops only that task. When a task you were not watching
+  finishes, the app tells you.
+- Rules can be jobs for the agent itself: ask "every morning at 8, plan my
+  day from yesterday's files" and it runs at the time with the agent's own
+  work, not a PowerShell command.
+
 ## 0.13.0
 - Tasks no longer stand in one line: while a job runs in one chat, another
   job can start in another chat, and the two go at the same time. Each chat
