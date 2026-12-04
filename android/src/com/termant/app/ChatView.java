@@ -78,6 +78,25 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     private Chat seenChat;
     private int seenCount;
     private String shape = "";
+    /** The tasks running behind this chat: one chip a task, above the messages. */
+    private LinearLayout taskRow;
+    private android.widget.HorizontalScrollView taskScroll;
+    private final java.util.LinkedHashMap<Conversation, TextView> taskChips = new java.util.LinkedHashMap<>();
+    private final android.os.Handler tick = new android.os.Handler();
+    /** Once a second the chips say how long the task has run; the chips themselves change less often. */
+    private final Runnable tickRun = new Runnable() {
+        @Override
+        public void run() {
+            if (chat == null || taskChips.isEmpty()) return;
+            boolean any = false;
+            for (java.util.Map.Entry<Conversation, TextView> e : taskChips.entrySet()) {
+                if (!e.getKey().isBusy()) continue;
+                e.getValue().setText(chipLine(e.getKey()));
+                any = true;
+            }
+            if (any) tick.postDelayed(this, 1000);
+        }
+    };
 
     ChatView(Context context, Host host) {
         super(context);
@@ -150,6 +169,16 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         pressScale(terminal);
         bar.addView(terminal, terminalSize);
         addView(bar);
+
+        // tasks running behind this chat: a chip each, a tap brings that chat on screen
+        taskRow = new LinearLayout(context);
+        taskRow.setOrientation(HORIZONTAL);
+        taskRow.setGravity(Gravity.CENTER_VERTICAL);
+        taskRow.setPadding(dp(10), dp(2), dp(10), dp(2));
+        taskScroll = new android.widget.HorizontalScrollView(context);
+        taskScroll.setHorizontalScrollBarEnabled(false);
+        taskScroll.addView(taskRow);
+        addView(taskScroll);
 
         // messages
         list = new LinearLayout(context);
@@ -293,6 +322,12 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     void detach() {
         if (chat != null) chat.setListener(null);
         chat = null;
+        tick.removeCallbacks(tickRun);
+        taskChips.clear();
+        if (taskRow != null) {
+            taskRow.removeAllViews();
+            taskScroll.setVisibility(GONE);
+        }
     }
 
     /** Shows the chosen folder and model under the messages. */
@@ -412,22 +447,114 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         });
     }
 
+    /** The strip of tasks that run behind this chat; empty and gone when none does. */
+    private void refreshTasks() {
+        if (taskRow == null || chat == null) return;
+        List<Conversation> running = chat.tasks();
+        boolean same = taskChips.size() == running.size();
+        for (Conversation c : running) {
+            if (!taskChips.containsKey(c)) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            for (Conversation c : running) taskChips.get(c).setText(chipLine(c));
+            return;
+        }
+        taskRow.removeAllViews();
+        taskChips.clear();
+        for (Conversation c : running) taskRow.addView(makeTaskChip(c));
+        taskScroll.setVisibility(running.isEmpty() ? GONE : VISIBLE);
+        tick.removeCallbacks(tickRun);
+        if (!running.isEmpty()) tick.postDelayed(tickRun, 1000);
+    }
+
+    /** One line that fits a chip: what the task is, and for how long it has run. */
+    private String chipLine(Conversation c) {
+        String t = c.title();
+        if (t.isEmpty()) t = getContext().getString(R.string.task_title);
+        if (t.length() > 28) t = t.substring(0, 27) + "\u2026";
+        return t + "  \u00b7  " + Working.clock(android.os.SystemClock.elapsedRealtime() - c.startedAt);
+    }
+
+    private LinearLayout makeTaskChip(final Conversation c) {
+        final Context ctx = getContext();
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Ui.chip(ctx, SURFACE_HIGH, 18));
+        LayoutParams chipSize = new LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chipSize.rightMargin = dp(6);
+        chipSize.bottomMargin = dp(2);
+        row.setLayoutParams(chipSize);
+
+        ImageView icon = new ImageView(ctx);
+        icon.setImageDrawable(Ui.icon(ctx, Working.iconRes(c.activity()), TEXT));
+        row.addView(icon, new LayoutParams(dp(18), dp(18)));
+
+        TextView text = new TextView(ctx);
+        text.setText(chipLine(c));
+        text.setTextColor(TEXT);
+        text.setTextSize(12.5f);
+        text.setSingleLine(true);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        text.setPadding(dp(6), dp(5), dp(2), dp(5));
+        row.addView(text, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        taskChips.put(c, text);
+
+        TextView stop = new TextView(ctx);
+        stop.setText("\u2715");
+        stop.setTextColor(MUTED);
+        stop.setTextSize(12.5f);
+        stop.setSingleLine(true);
+        stop.setGravity(Gravity.CENTER);
+        stop.setPadding(dp(8), dp(2), dp(8), dp(2));
+        stop.setClickable(true);
+        stop.setFocusable(true);
+        stop.setContentDescription(ctx.getString(R.string.task_stop));
+        stop.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (chat != null) chat.stopTask(c.id());
+            }
+        });
+        row.addView(stop, new LayoutParams(dp(30), dp(24)));
+
+        String name = c.title().isEmpty() ? ctx.getString(R.string.task_title) : c.title();
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setContentDescription(ctx.getString(R.string.task_running, name,
+                Working.clock(android.os.SystemClock.elapsedRealtime() - c.startedAt)));
+        row.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (chat != null) chat.open(c.id());
+            }
+        });
+        pressScale(row);
+        return row;
+    }
+
     @Override
     public void onChatChanged() {
         if (chat == null) return;
+        refreshTasks();
         refreshChips(); // auto-switch may have moved to another model
         boolean busy = chat.isBusy();
         send.setImageDrawable(Ui.icon(getContext(), busy ? R.drawable.ic_stop : R.drawable.ic_arrow_up, ON_ACCENT));
         send.setContentDescription(getContext().getString(busy ? R.string.chat_stop : R.string.ask_send));
 
-        int last = chat.messages.size() - 1;
+        int last = chat.messages().size() - 1;
         // While a reply is being written only its words change, many times a
         // second: put them in the bubble that is there instead of rebuilding
         // the whole list, and follow them only if the reader is at the end.
         String now = shape(busy);
         if (busy && writing != null && now.equals(shape)) {
             boolean atEnd = scroll.getScrollY() + scroll.getHeight() >= list.getBottom() - dp(96);
-            writing.setText(format(chat.messages.get(last).text));
+            writing.setText(format(chat.messages().get(last).text));
             if (atEnd) {
                 scroll.post(new Runnable() {
                     @Override
@@ -442,18 +569,18 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         writing = null;
 
         list.removeAllViews();
-        if (chat.messages.isEmpty()) {
+        if (chat.messages().isEmpty()) {
             addWelcome();
             return;
         }
         for (int i = 0; i <= last; i++) {
-            Chat.Message m = chat.messages.get(i);
+            Chat.Message m = chat.messages().get(i);
             if (m.user) addMine(m);
             else addReply(m, busy && i == last);
         }
         // a row that arrived since the last render comes in: a big rise, a fade,
         // an overshoot, staggered
-        int arrived = chat.messages.size() - seenCount;
+        int arrived = chat.messages().size() - seenCount;
         if (seenChat == chat && arrived > 0 && list.getChildCount() > 0) {
             int from = (int) Math.max(0, list.getChildCount() - Math.min(arrived, 4));
             for (int i = from; i < list.getChildCount(); i++) {
@@ -468,7 +595,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         // the live button is dimmed while the live quota is used up
         live.setAlpha(Config.liveBlocked(getContext()) > System.currentTimeMillis() ? 0.35f : 1f);
         seenChat = chat;
-        seenCount = chat.messages.size();
+        seenCount = chat.messages().size();
         scroll.post(new Runnable() {
             @Override
             public void run() {
@@ -479,11 +606,11 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
     /** Everything about the list except the words of the last reply; the list is rebuilt when this changes. */
     private String shape(boolean busy) {
-        int last = chat.messages.size() - 1;
+        int last = chat.messages().size() - 1;
         if (last < 0) return "";
-        Chat.Message m = chat.messages.get(last);
+        Chat.Message m = chat.messages().get(last);
         return last + "|" + busy + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + chat.status + "|" + m.steps + "|" + m.pictures.size();
+                + "|" + chat.status() + "|" + m.steps + "|" + m.pictures.size();
     }
 
     private void addWelcome() {
@@ -1172,25 +1299,30 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             return 6 * dp + (20 * sp + 18 * sp) / 2;
         }
 
-        private static String clock(long ms) {
+        static String clock(long ms) {
             long s = ms / 1000;
             return s < 60 ? s + "s" : s / 60 + ":" + (s % 60 < 10 ? "0" : "") + s % 60;
+        }
+
+        /** The picture for a kind of work, for the task strip above the messages. */
+        static int iconRes(int kind) {
+            return ICONS[Math.max(0, Math.min(kind, ICONS.length - 1))];
         }
 
         @Override
         protected void onDraw(android.graphics.Canvas canvas) {
             long now = android.os.SystemClock.elapsedRealtime();
-            long waited = Math.max(0, now - chat.startedAt);
+            long waited = Math.max(0, now - chat.startedAt());
             int w = getWidth();
 
             // what is going on: the agent being installed, or one of the kinds of work
-            String status = chat.status;
-            int kind = Math.max(0, Math.min(titles.length - 1, chat.activity));
+            String status = chat.status();
+            int kind = Math.max(0, Math.min(titles.length - 1, chat.activity()));
             String name = status.isEmpty() ? titles[kind] : setupTitle;
-            String detail = status.isEmpty() ? chat.activityDetail : status;
+            String detail = status.isEmpty() ? chat.activityDetail() : status;
             // a command that has printed something: its newest line says more than the command does
             // (how far a download is, which package is being unpacked)
-            String printed = status.isEmpty() ? chat.activityOutput : "";
+            String printed = status.isEmpty() ? chat.activityOutput() : "";
             if (!printed.isEmpty()) detail = printed;
             boolean writing = false;
             if (followWriting && status.isEmpty() && kind == Chat.ACT_WRITE && detail.isEmpty()) {

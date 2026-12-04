@@ -62,6 +62,8 @@ final class Care {
     private static final String CHANNEL = "care";
     private static final int NOTIFICATION_ID = 4;
     static final String REPLY_KEY = "care_reply";
+    /** The chat the notification's question is in; the app opens it when the notification is tapped. */
+    static final String EXTRA_OPEN_CHAT = "termant.open_chat";
 
     static final String USAGE =
             "Check-ins: the agent writes to the user first, like a friend who asks how things are.\n\n"
@@ -87,6 +89,8 @@ final class Care {
     private boolean byHand;
     /** The message that is in the notification now, or null. */
     private Chat.Message shown;
+    /** The chat the check-in or job was begun in: it may go on behind the screen while the user moves on. */
+    private Conversation askedIn;
     private PowerManager.WakeLock awake;
 
     Care(TermService service) {
@@ -251,7 +255,9 @@ final class Care {
 
     /** How many check-ins in a row stand at the end of the chat with no word from the user. */
     private int unanswered() {
-        List<Chat.Message> all = service.chat.messages;
+        // the check-ins live where they were asked, which may be behind the screen now
+        Conversation conv = askedIn != null ? askedIn : service.chat.onScreen();
+        List<Chat.Message> all = conv.messages();
         int n = 0;
         for (int i = all.size() - 1; i >= 0 && all.get(i).first; i--) n++;
         return n;
@@ -267,8 +273,12 @@ final class Care {
     /** Lets the agent write to the user now. False if it is busy with something. */
     private boolean begin(String topic) {
         if (asking != null || service.chat.isBusy()) return false;
+        askedIn = service.chat.onScreen();
         asking = service.chat.checkIn(prompt(topic));
-        if (asking == null) return false;
+        if (asking == null) {
+            askedIn = null;
+            return false;
+        }
         PowerManager pm = (PowerManager) service.getSystemService(Context.POWER_SERVICE);
         release();
         awake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "termant:care");
@@ -296,6 +306,7 @@ final class Care {
             throw new PhoneBridge.Refused("The agent is busy right now, so the job was not started. "
                     + "phone job is for rules and watches, not for the middle of a chat: do the work yourself now.");
         }
+        askedIn = service.chat.onScreen();
         asking = service.chat.checkIn("Here is a job to do by yourself now. The user asked earlier for it to be done at this time "
                 + "and will read your report later.\n\nThe job: " + task + "\n\n"
                 + "- Do it with your tools, and with helpers if it has separate parts.\n"
@@ -367,10 +378,22 @@ final class Care {
     /** The chat changed, or Termant came to the screen or left it. Main thread. */
     void sync() {
         NotificationManager nm = service.getSystemService(NotificationManager.class);
-        List<Chat.Message> all = service.chat.messages;
+        // the check-in runs in the chat it was begun in, which may be behind the screen now
+        if (askedIn != null && !service.chat.isLive(askedIn)) {
+            // its chat was stopped or made room for another: the answer, if any, is gone with it
+            if (shown != null) nm.cancel(NOTIFICATION_ID);
+            shown = null;
+            asking = null;
+            answering = false;
+            askedIn = null;
+            release();
+            return;
+        }
+        Conversation conv = askedIn != null ? askedIn : service.chat.onScreen();
+        List<Chat.Message> all = conv.messages();
         Chat.Message last = all.isEmpty() ? null : all.get(all.size() - 1);
-        boolean onScreen = MainActivity.isOnScreen();
-        if ((asking != null || answering) && !service.chat.isBusy()) {
+        boolean looking = MainActivity.isOnScreen() && conv.id().equals(service.chat.id());
+        if ((asking != null || answering) && !conv.isBusy()) {
             Chat.Message asked = asking;
             asking = null;
             answering = false;
@@ -387,15 +410,16 @@ final class Care {
                 }
                 byHand = false;
             }
-            if (good && !onScreen) {
+            if (good && !looking) {
                 show(last);
                 return;
             }
         }
-        if (shown != null && !answering && (onScreen || last != shown)) {
-            // it is in front of the user in the chat, or the conversation has moved on (answered from the card)
+        if (shown != null && !answering && (looking || last != shown)) {
+            // it is in front of the user in that chat, or the conversation has moved on (answered from the card)
             nm.cancel(NOTIFICATION_ID);
             shown = null;
+            askedIn = null;
         }
     }
 
@@ -416,8 +440,11 @@ final class Care {
         int immutable = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         // Android writes the typed answer into this one, so it must stay changeable
         int mutable = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? 1 << 25 : 0);
+        // the question may sit in the chat behind the screen: opening the app comes to it
         PendingIntent open = PendingIntent.getActivity(service, 4,
-                new Intent(service, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), immutable);
+                new Intent(service, MainActivity.class)
+                        .putExtra(EXTRA_OPEN_CHAT, askedIn == null ? "" : askedIn.id())
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), immutable);
         PendingIntent reply = PendingIntent.getService(service, 5,
                 new Intent(service, TermService.class).setAction(TermService.ACTION_CARE_REPLY), mutable);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
@@ -452,7 +479,15 @@ final class Care {
         Bundle typed = RemoteInput.getResultsFromIntent(intent);
         CharSequence answer = typed == null ? null : typed.getCharSequence(REPLY_KEY);
         NotificationManager nm = service.getSystemService(NotificationManager.class);
-        if (answer == null || answer.toString().trim().isEmpty() || service.chat.isBusy()) {
+        // the answer goes to the chat the check-in was in; if that chat is gone, there is no place for it
+        Conversation conv = askedIn != null ? askedIn : service.chat.onScreen();
+        if (askedIn != null && !service.chat.isLive(askedIn)) {
+            nm.cancel(NOTIFICATION_ID);
+            shown = null;
+            askedIn = null;
+            return;
+        }
+        if (answer == null || answer.toString().trim().isEmpty() || conv.isBusy()) {
             // nothing to send, or the agent is in the middle of something else: the chat is the place
             nm.cancel(NOTIFICATION_ID);
             shown = null;
@@ -470,7 +505,7 @@ final class Care {
             nm.cancel(NOTIFICATION_ID);
         }
         answering = true;
-        service.chat.send(text);
+        conv.send(text);
     }
 
     // ------------------------------------------------------------ the command

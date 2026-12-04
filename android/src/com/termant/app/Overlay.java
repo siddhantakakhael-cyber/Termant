@@ -101,13 +101,13 @@ final class Overlay {
     }
 
     private static boolean hasAnswer(Chat chat) {
-        if (chat.messages.isEmpty()) return false;
+        if (chat.messages().isEmpty()) return false;
         Chat.Message last = last(chat);
         return !last.user && !last.text.trim().isEmpty();
     }
 
     private static Chat.Message last(Chat chat) {
-        return chat.messages.get(chat.messages.size() - 1);
+        return chat.messages().get(chat.messages().size() - 1);
     }
 
     /** Shows, changes or removes the card to match what is going on. */
@@ -491,7 +491,7 @@ final class Overlay {
     // ------------------------------------------------------------ the answer
 
     private void addResult() {
-        Chat.Message answer = service.chat.messages.get(service.chat.messages.size() - 1);
+        Chat.Message answer = service.chat.messages().get(service.chat.messages().size() - 1);
         LinearLayout box = box();
         addHead(box, context.getString(answer.failed ? R.string.result_failed
                         : answer.first ? R.string.care_card : R.string.result_done),

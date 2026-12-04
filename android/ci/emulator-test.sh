@@ -714,7 +714,10 @@ sleep 2
 shot 23-stream-done
 adb logcat -d -s Termant:I | grep 'stream:' > "$OUT/stream.txt"
 cat "$OUT/stream.txt"
-feed=files/rootfs/root/.cache/termant/events.txt
+# the reply's words went into this chat's own feed file, not a shared one
+feedid=$(run_as cat files/chat.json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' 2>/dev/null)
+[ -n "$feedid" ] || finish "FAIL streaming: could not read the chat id"
+feed=files/rootfs/root/.cache/termant/events-$feedid.txt
 run_as cat "$feed.log" 2>&1 | tail -n 60 > "$OUT/stream-server-log.txt"
 run_as cat "$feed" 2>/dev/null | grep -o '"type":"[^"]*"' | sort | uniq -c > "$OUT/stream-event-types.txt"
 run_as cat "$feed" 2>/dev/null | grep -m 3 'session.text.delta' | cut -c 1-600 > "$OUT/stream-sample.txt"
@@ -804,6 +807,17 @@ wait_for_reply 60 || { shot 23e-picture-timeout; adb logcat -d -s Termant:I | ta
 sleep 3
 shot 23e-picture
 cp "$OUT/chat.json" "$OUT/chat-picture.json"
+# what the run named itself, and what `draw` listed where: the two must agree for the reply to carry the picture
+{
+  echo "== files/rootfs/root/.cache/termant"
+  run_as ls -la files/rootfs/root/.cache/termant
+  echo "== turn file:"
+  adb shell "run-as $PKG cat files/rootfs/root/.cache/termant/turn" 2>&1
+  echo "== drawn lists:"
+  adb shell "run-as $PKG sh -c 'for f in files/rootfs/root/.cache/termant/drawn-*.txt; do echo -- \$f; cat \$f; done'" 2>&1 || true
+  echo "== any drawn list or turn file anywhere in Ubuntu:"
+  adb shell "run-as $PKG sh -c 'find files/rootfs/root -name drawn-*.txt -o -path *cache/termant/turn 2>/dev/null | while read -r f; do echo -- \$f; cat \$f 2>/dev/null; done'" 2>&1 || true
+} > "$OUT/picture-cache.txt" 2>&1
 cat "$OUT/draw-asked.txt"
 python3 - "$OUT/chat-picture.json" "$OUT/picture-path.txt" <<'PY' || finish "FAIL picture: the reply does not carry the picture that was drawn"
 import json, sys
@@ -868,6 +882,60 @@ adb logcat -d -s Termant:I | grep 'progress:' | tail -n 1 > "$OUT/progress.txt"
 cat "$OUT/progress.txt"
 # at least three of the six lines must have been seen while the command was still running
 grep -q 'progress: \([3-9]\|[1-9][0-9]\) lines of running commands shown' "$OUT/progress.txt" || finish "FAIL progress: the app did not follow what the running command printed"
+
+echo "Two chats at a time: the task in one goes on running while the other answers"
+# The model is the pretend one; the two chats, their own event feeds and the app are real.
+# Chat A gets a command that runs for 45 s; the user starts chat B while it runs and asks its
+# own (a few seconds). Each chat must answer with the output of its own command, no words of
+# the other's, and A must still be running when B has answered.
+printf '%s\n' 'sleep 45; echo PARALLEL-A-DONE' > "$OUT/parallel-a.sh"
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/parallel-a.sh'" < "$OUT/parallel-a.sh"
+printf '%s\n' 'sleep 2; echo PARALLEL-B-DONE' > "$OUT/parallel-b.sh"
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/parallel-b.sh'" < "$OUT/parallel-b.sh"
+tap_on 'content-desc="Start a new chat"' || finish "FAIL parallel: New chat button not found"
+sleep 2
+ask 'RUN%sbash%s/root/parallel-a.sh' || finish "FAIL parallel: could not send to chat A"
+sleep 6 # the model has asked for the command and OpenCode is running it now
+run_as cat files/chat.json > "$OUT/chat-a.json" 2>/dev/null
+a_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$OUT/chat-a.json" 2>/dev/null)
+[ -n "$a_id" ] || finish "FAIL parallel: could not read the id of chat A"
+tap_on 'content-desc="Start a new chat"' || finish "FAIL parallel: New chat button not found (the second)"
+sleep 3
+# the task that runs behind the screen is shown above the messages
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'Running behind this chat' /sdcard/ui.xml" || { shot 24a-parallel-no-chip; adb logcat -d -s Termant:I | tail -30; finish "FAIL parallel: the task running behind the chat is not shown"; }
+shot 24a-parallel-chip
+ask 'RUN%sbash%s/root/parallel-b.sh' || finish "FAIL parallel: could not send to chat B"
+wait_for_reply 80 || { shot 24b-parallel-b-timeout; adb logcat -d -s Termant:I | tail -30; finish "FAIL parallel: no reply in chat B while A runs"; }
+# B has answered; A must still be running (its command takes 45 s, B a moment)
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'Running behind this chat' /sdcard/ui.xml" || { shot 24b-parallel-a-finished-early; finish "FAIL parallel: chat A was not still running when B answered"; }
+shot 24b-parallel-both-running
+run_as cat files/chat.json > "$OUT/chat-b.json" 2>/dev/null
+b_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$OUT/chat-b.json" 2>/dev/null)
+[ -n "$b_id" ] && [ "$b_id" != "$a_id" ] || finish "FAIL parallel: chat B is not a different chat from A"
+# the parked chat finishes behind the screen: it is saved to its own file, and told of
+a_file="files/chats/$a_id.json"
+for _ in $(seq 1 40); do
+  run_as cat "$a_file" 2>/dev/null | grep -q 'PARALLEL-A-DONE' && break
+  sleep 3
+done
+run_as cat "$a_file" > "$OUT/chat-a-done.json" 2>/dev/null
+python3 - "$OUT/chat-a-done.json" "$OUT/chat-b.json" <<'PY' || { shot 24c-parallel-mixed; adb logcat -d -s Termant:I | tail -40; finish "FAIL parallel: the two chats mixed each other's words"; }
+import json, sys
+a = json.load(open(sys.argv[1]))["messages"][-1]
+b = json.load(open(sys.argv[2]))["messages"][-1]
+print("A replied:", a["text"][:120])
+print("B replied:", b["text"][:120])
+ok = (not a["failed"] and not b["failed"]
+      and "PARALLEL-A-DONE" in a["text"] and "PARALLEL-B-DONE" not in a["text"]
+      and "PARALLEL-B-DONE" in b["text"] and "PARALLEL-A-DONE" not in b["text"])
+sys.exit(0 if ok else 1)
+PY
+shot 24c-parallel-both-done
+# the chat on screen comes back to where the test begins: a fresh chat
+tap_on 'content-desc="Start a new chat"' || finish "FAIL parallel: New chat button not found (the third)"
+sleep 2
 
 echo "APILayer in the chat: the key typed as a message is saved without a model, then the agent calls an API with it"
 # `apilayer`, the app and the chat are the real ones; APILayer is the pretend one, the model too.
@@ -1280,6 +1348,17 @@ adb logcat -d -s Termant:I | grep 'activity:' > "$OUT/activity.txt"
 # the look test reads the screen with a tool that pauses services like ours; leave it off from here
 adb shell settings delete secure enabled_accessibility_services
 sleep 2
+
+# the screen step can leave the agent's question open over the chat (the test does not
+# answer it), and a dialog on the screen keeps the dump of the chat behind it away:
+# close the question, and come back to the chat before reading the look
+for _ in $(seq 1 4); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell grep -q 'content-desc="Settings"' /sdcard/ui.xml 2>/dev/null && break
+  adb shell grep -q 'Termant asks' /sdcard/ui.xml 2>/dev/null && tap_on 'text="Skip"'
+  adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+  sleep 4
+done
 
 echo "Look: light theme, then Hindi"
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the look test"

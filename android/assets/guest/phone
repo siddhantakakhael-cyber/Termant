@@ -8,11 +8,24 @@ if ! read -r port token 2>/dev/null < /etc/termant/bridge; then
   exit 1
 fi
 [ $# -gt 0 ] || set -- help
+# Which message this is: the run says so (TERMANT_TURN), else the chat's last one, else by hand.
+# The same rule as the kit's turn_id(), so the two agree on who is at the screen.
+termant_turn() {
+  local t="${TERMANT_TURN:-}"
+  if [ -z "$t" ] && [ -n "${TERMANT_CHAT:-}" ]; then
+    t=$(cat "$HOME/.cache/termant/turn" 2>/dev/null)
+  fi
+  t=$(printf '%s' "$t" | tr -cd 'A-Za-z0-9._-' | cut -c1-60)
+  [ -n "$t" ] || t="by-hand-$(date +%Y%m%d)"
+  printf '%s' "$t"
+}
 # A text message costs money and cannot be taken back. Sent by the agent in a chat, the user
 # says yes on the screen first; in a job the agent does alone there is nobody to say yes.
 # Typed by the user, or run by a rule the user set up, it goes out as before.
+# The run that went unattended names itself in the alone file, not just its presence:
+# another chat may run at the same time, and its run is attended.
 if [ "$1" = sms ] && [ -n "$TERMANT_CHAT" ] && [ -z "$TERMANT_UNATTENDED" ]; then
-  if [ -e "$HOME/.cache/termant/alone" ]; then
+  if [ "$(cat "$HOME/.cache/termant/alone" 2>/dev/null)" = "$(termant_turn)" ]; then
     echo "phone sms: not sent. This job runs by itself and nobody is there to say yes to a message." >&2
     echo "Say in your report which message is waiting, so the user can ask for it in the chat." >&2
     exit 1

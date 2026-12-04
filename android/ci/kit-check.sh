@@ -311,7 +311,8 @@ run safe undo
 check "undo without a name puts that message's change back" [ "$(cat "$d/chat.txt")" = "chat words" ]
 echo "undo said: $out"
 mkdir -p "$d/album2"; echo p > "$d/album2/p.jpg"
-: > "$TERMANT_KIT_DIR/cache/alone"; asked=$(grep -c '^ask ' "$TERMANT_KIT_DIR/phone.log")
+# the job's own message goes in the file, not just its presence (another chat may run at once)
+echo 20260101-101010 > "$TERMANT_KIT_DIR/cache/alone"; asked=$(grep -c '^ask ' "$TERMANT_KIT_DIR/phone.log")
 TERMANT_CHAT=1 FAKE_ANSWER=Haan run safe rm "$d/album2"
 check "in a job the agent does alone a folder is never deleted" refused "did not say yes" && check "the folder stays" [ -d "$d/album2" ]
 check "and nobody is asked" [ "$(grep -c '^ask ' "$TERMANT_KIT_DIR/phone.log")" -eq "$asked" ]
@@ -329,6 +330,8 @@ if [ -s "$work/draw-port" ]; then
   export TERMANT_DRAW_GAP=0 TERMANT_DRAW_POLL=0.1 TERMANT_DRAW_WAIT=3
   services() { export TERMANT_DRAW_POLLINATIONS="$at/$1" TERMANT_DRAW_HORDE="$at/$2"; }
   drawn() { printf '%s\n' "$out" | sed -n 's/^Picture saved: \(.*\) (.*/\1/p' | head -n 1; }
+  # the file `draw` lists its pictures in for a turn (no TERMANT_DRAWN, so it is named for the turn)
+  dl() { printf '%s' "$TERMANT_KIT_DIR/cache/drawn-${1:-$TERMANT_TURN}.txt"; }
   kind() { head -c 12 "$1" 2>/dev/null | od -An -c | tr -d ' \n'; }
   unset TERMANT_CHAT; export TERMANT_TURN=draw-by-hand
 
@@ -342,7 +345,7 @@ if [ -s "$work/draw-port" ]; then
   check "and draw says where the copy is" has "A copy is in the phone's gallery: Pictures/Termant/$(basename "$f")"
   check "the first service was asked for the words and a square picture" grep -q "^GET /ok/prompt/a%20cat%20drinking%20tea%2C%20photo?width=768&height=768&seed=[0-9]*" "$work/draw.log"
   check "the second service was left alone" [ "$(grep -c '/horde/' "$work/draw.log")" -eq 0 ]
-  check "typed by hand, nothing is listed for a chat" [ ! -e "$TERMANT_KIT_DIR/cache/drawn.txt" ]
+  check "typed by hand, nothing is listed for a chat" [ ! -e "$(dl)" ]
   run draw last
   check "draw last names the newest picture" [ "$out" = "$f" ]
 
@@ -356,8 +359,20 @@ if [ -s "$work/draw-port" ]; then
   check "the request asks for a safe picture" grep -q '^POST /horde/generate/async .*"nsfw": false, "censor_nsfw": true' "$work/draw.log"
   check "the seed that was given is used" grep -q '^POST /horde/generate/async .*"seed": "7"' "$work/draw.log"
   check "it waits in the queue, looking again" [ "$(grep -c '^GET /horde/generate/check/' "$work/draw.log")" -ge 3 ]
-  check "in a chat the picture is listed for the reply, with its address on the phone" [ "$(cat "$TERMANT_KIT_DIR/cache/drawn.txt" 2>/dev/null)" = "$g	content://media/external/images/media/41" ]
+  check "in a chat the picture is listed for the reply, with its address on the phone" [ "$(cat "$(dl draw-turn)" 2>/dev/null)" = "$g	content://media/external/images/media/41" ]
   check "the agent is told the chat shows it" has "The chat shows this picture under your answer by itself"
+
+  # two chats at a time: each lists its pictures in its own file (TERMANT_DRAWN), never the other's
+  rm -f "$(dl draw-a)" "$(dl draw-b)"
+  draw_a="$work/drawn-a.txt"; draw_b="$work/drawn-b.txt"
+  TERMANT_CHAT=1 TERMANT_TURN=draw-a TERMANT_DRAWN="$draw_a" run draw --seed 3 "chat A picture"
+  pa=$(drawn)
+  check "chat A lists its picture in its own file" [ "$(cat "$draw_a" 2>/dev/null)" = "$pa	content://media/external/images/media/41" ]
+  check "chat A leaves the shared list alone" [ ! -e "$(dl draw-a)" ]
+  TERMANT_CHAT=1 TERMANT_TURN=draw-b TERMANT_DRAWN="$draw_b" run draw --seed 4 "chat B picture"
+  pb=$(drawn)
+  check "chat B lists its picture in its own file" [ "$(cat "$draw_b" 2>/dev/null)" = "$pb	content://media/external/images/media/41" ]
+  check "chat A's list is untouched by chat B" [ "$(cat "$draw_a" 2>/dev/null)" = "$pa	content://media/external/images/media/41" ] && [ "$(grep -c "$pb" "$draw_a")" -eq 0 ]
 
   services wait horde
   run draw --tall "an old banyan tree"
@@ -401,9 +416,9 @@ if [ -s "$work/draw-port" ]; then
   services png horde
   run draw --out "$d/made/kite.jpg" "a red kite over a field"
   check "draw --out saves where asked, with the ending the picture really has" [ -f "$d/made/kite.png" ] && check "and says so" has "Picture saved: $d/made/kite.png (768x768, "
-  rm -f "$TERMANT_KIT_DIR/cache/drawn.txt"
+  rm -f "$(dl)"
   TERMANT_CHAT=1 run draw --out "$d/made/field.png" "a red kite over a field"
-  check "in a chat a picture saved outside the home folder is listed by a copy the chat can read" [ "$(cut -f1 "$TERMANT_KIT_DIR/cache/drawn.txt" 2>/dev/null)" = "$HOME/pictures/field.png" ] && check "and the copy is there" cmp -s "$d/made/field.png" "$HOME/pictures/field.png"
+  check "in a chat a picture saved outside the home folder is listed by a copy the chat can read" [ "$(cut -f1 "$(dl)" 2>/dev/null)" = "$HOME/pictures/field.png" ] && check "and the copy is there" cmp -s "$d/made/field.png" "$HOME/pictures/field.png"
   FAKE_NO_GALLERY=1 run draw "a red kite over a field"
   check "when the gallery refuses, the picture is still saved" [ "$code" -eq 0 ] && check "and draw says it is only in Ubuntu" has "Not copied to the phone's gallery (phone gallery: Termant may not write"
   run draw
@@ -431,7 +446,7 @@ if [ -s "$work/al-port" ]; then
   unset TERMANT_CHAT APILAYER_KEY
   good=goodkey0123456789goodkey01234567
   keyfile="$TERMANT_KIT_DIR/data/apilayer.json"
-  rm -f "$TERMANT_KIT_DIR/cache/drawn.txt"
+  rm -f "$(dl)"
   run apilayer help
   check "apilayer help says how the key is saved" has "apilayer key THE_KEY" && check "and that nothing there draws" has "that is \`draw\`"
 
@@ -551,11 +566,11 @@ PY
   check "a picture that comes back is saved" has "/pictures/screenshot-" && check "and described" has "(a picture, 64x40, "
   f=$(printf '%s\n' "$out" | sed -n 's/^Saved: \(.*\) (a picture.*/\1/p')
   check "the file is the picture" [ "$(head -c 4 "$f" | tail -c 3)" = PNG ]
-  check "typed by hand, it is not listed for a chat" [ ! -e "$TERMANT_KIT_DIR/cache/drawn.txt" ]
+  check "typed by hand, it is not listed for a chat" [ ! -e "$(dl)" ]
   TERMANT_CHAT=1 run apilayer get screenshot url=https://example.com --out "$work/shot.png"
-  check "in a chat the picture is listed for the reply, from the home folder" [ "$(cat "$TERMANT_KIT_DIR/cache/drawn.txt" 2>/dev/null)" = "$HOME/pictures/shot.png	" ] && check "which is said" has "The chat shows this picture under your answer by itself"
+  check "in a chat the picture is listed for the reply, from the home folder" [ "$(cat "$(dl)" 2>/dev/null)" = "$HOME/pictures/shot.png	" ] && check "which is said" has "The chat shows this picture under your answer by itself"
   check "and it is where it was told to be as well" [ -s "$work/shot.png" ]
-  rm -f "$TERMANT_KIT_DIR/cache/drawn.txt"
+  rm -f "$(dl)"
   run apilayer get url_to_pdf url=https://example.com
   check "a PDF that comes back is saved" has "/apilayer/url_to_pdf-" && check "as a PDF" has ".pdf (PDF, "
 

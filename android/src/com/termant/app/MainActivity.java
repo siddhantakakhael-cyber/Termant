@@ -108,6 +108,8 @@ public class MainActivity extends Activity
     private SharedPreferences prefs;
     private TermService service;
     private TerminalSession current;
+    /** The chat a tapped notification points at, until the service is bound to open it. */
+    private String openChat = "";
 
     private View setupPanel;
     private TextView setupStatus, setupError;
@@ -319,6 +321,7 @@ public class MainActivity extends Activity
         if (!bindService(intent, this, 0)) {
             throw new IllegalStateException("Cannot bind terminal service");
         }
+        noteOpenChat(getIntent()); // a notification may have opened the app, to a chat behind the screen
     }
 
     @Override
@@ -329,6 +332,31 @@ public class MainActivity extends Activity
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
+        finishOpenChat();
+    }
+
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        noteOpenChat(intent);
+    }
+
+    /** A tapped notification may name the chat its question is in (see Care.EXTRA_OPEN_CHAT). */
+    private void noteOpenChat(Intent intent) {
+        if (intent == null) return;
+        openChat = intent.getStringExtra(Care.EXTRA_OPEN_CHAT);
+        if (openChat == null) openChat = "";
+        intent.removeExtra(Care.EXTRA_OPEN_CHAT);
+    }
+
+    /** Brings the chat a notification pointed at to the screen, once the service is bound. */
+    private void finishOpenChat() {
+        if (openChat.isEmpty() || service == null) return;
+        String want = openChat;
+        openChat = "";
+        if (want.equals(service.chat.id())) return;
+        service.chat.open(want);
     }
 
     @Override
@@ -449,6 +477,7 @@ public class MainActivity extends Activity
     public void onServiceConnected(ComponentName name, IBinder binder) {
         service = ((TermService.LocalBinder) binder).service();
         service.setScreen(this);
+        finishOpenChat(); // the notification may have pointed at a chat while the service was unbound
         if (Ubuntu.isInstalled(this) && !Installer.isRunning()) {
             showReady();
         } else {
@@ -1520,7 +1549,7 @@ public class MainActivity extends Activity
                     public void onClick(DialogInterface dialog, int which) {
                         if (service == null) return;
                         service.killAll();
-                        service.chat.stop();
+                        service.chat.stopAll();
                         service.terminalShown = false;
                         current = null;
                         Ubuntu.marker(MainActivity.this).delete();

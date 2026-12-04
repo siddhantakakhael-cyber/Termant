@@ -109,6 +109,17 @@ def turn_dir(turn):
     return os.path.join(BIN, turn)
 
 
+def drawn_list():
+    """Where `draw` lists the pictures it made for the reply being written.
+
+    One list per message: named for that message. The app says so in
+    TERMANT_DRAWN when it can (its own server); the kept server, which
+    outlives the message, only knows the turn, so the list is named for it."""
+    path = os.environ.get("TERMANT_DRAWN") or os.path.join(CACHE, "drawn-" + turn_id() + ".txt")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path
+
+
 def turn_log(turn):
     try:
         with open(os.path.join(turn_dir(turn), "log.jsonl"), encoding="utf-8") as f:
@@ -180,7 +191,15 @@ def nobody_there():
     """A rule's command, or a job the agent does by itself: no one to answer a question."""
     if os.environ.get("TERMANT_UNATTENDED"):
         return True
-    return bool(os.environ.get("TERMANT_CHAT")) and os.path.exists(os.path.join(CACHE, "alone"))
+    if not os.environ.get("TERMANT_CHAT"):
+        return False
+    try:
+        with open(os.path.join(CACHE, "alone")) as f:
+            # the turn that went unattended goes in the file, not just its presence:
+            # another chat may be running at the same time, and its run is attended
+            return f.read().strip() == turn_id()
+    except OSError:
+        return False
 
 
 def said_yes(question):
@@ -1662,7 +1681,7 @@ Pictures are kept in ~/pictures, with a copy in the phone's gallery (Pictures/Te
                 os.makedirs(os.path.dirname(shown), exist_ok=True)
                 shutil.copyfile(target, shown)
             os.makedirs(CACHE, exist_ok=True)
-            with open(os.path.join(CACHE, "drawn.txt"), "a", encoding="utf-8") as f:
+            with open(drawn_list(), "a", encoding="utf-8") as f:
                 f.write(shown + "\t" + address + "\n")
         except OSError:
             pass
@@ -2372,7 +2391,7 @@ There is no API here that draws a picture from words: that is `draw`.""")
                     os.makedirs(os.path.dirname(shown), exist_ok=True)
                     shutil.copyfile(target_file, shown)
                 os.makedirs(CACHE, exist_ok=True)
-                with open(os.path.join(CACHE, "drawn.txt"), "a", encoding="utf-8") as f:
+                with open(drawn_list(), "a", encoding="utf-8") as f:
                     f.write(shown + "\t\n")
                 out("The chat shows this picture under your answer by itself: do not paste its path or a link.")
             except OSError:
