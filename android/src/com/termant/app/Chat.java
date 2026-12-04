@@ -187,7 +187,7 @@ final class Chat {
         return current.id();
     }
 
-    List<Conversation.Message> messages() {
+    List<Message> messages() {
         return current.messages();
     }
 
@@ -233,7 +233,7 @@ final class Chat {
      * The agent speaks first: "prompt" tells it why and is not shown; its
      * message appears in the chat on screen with no message of the user before it.
      */
-    Conversation.Message checkIn(String prompt) {
+    Message checkIn(String prompt) {
         return current.checkIn(prompt);
     }
 
@@ -671,6 +671,12 @@ final class Chat {
             String path = picture.split("\t", 2)[0].trim();
             if (!path.startsWith("/")) return null;
             return new File(Ubuntu.rootfs(c), path.substring(1));
+        }
+
+        /** Where the copy of the picture is on the phone, as the drawn list says; empty when it has no copy. */
+        static String pictureAddress(String picture) {
+            String[] parts = picture.split("\t", 2);
+            return parts.length > 1 ? parts[1].trim() : "";
         }
     }
 }

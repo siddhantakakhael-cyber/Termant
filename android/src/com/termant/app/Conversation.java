@@ -423,7 +423,7 @@ final class Conversation {
                     if (exit == 0 && noModel) android.util.Log.i("Termant", "chat " + id + ": answered without a model");
                     if (exit == 0 && !noModel) {
                         continues = true;
-                        Config.setLastChat(context, id);
+                        Config.setLastChat(context, Conversation.this.id); // "id" here is the run's number
                         int at = output.indexOf(Chat.SESSION_MARKER);
                         Matcher found = at < 0 ? null : Chat.SESSION_ID.matcher(output.substring(at));
                         if (found != null && found.find()) session = found.group();
