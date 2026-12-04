@@ -1349,6 +1349,17 @@ adb logcat -d -s Termant:I | grep 'activity:' > "$OUT/activity.txt"
 adb shell settings delete secure enabled_accessibility_services
 sleep 2
 
+# the screen step can leave the agent's question open over the chat (the test does not
+# answer it), and a dialog on the screen keeps the dump of the chat behind it away:
+# close the question, and come back to the chat before reading the look
+for _ in $(seq 1 4); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell grep -q 'content-desc="Settings"' /sdcard/ui.xml 2>/dev/null && break
+  adb shell grep -q 'Termant asks' /sdcard/ui.xml 2>/dev/null && tap_on 'text="Skip"'
+  adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+  sleep 4
+done
+
 echo "Look: light theme, then Hindi"
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the look test"
 sleep 2
