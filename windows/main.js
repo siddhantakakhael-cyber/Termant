@@ -190,6 +190,18 @@ function start() {
     ring: (label, late) => ring(label, late),
     changed: () => send('data', data()),
     log,
+    // a scheduled job for the agent itself: it takes the job on, in a chat of its
+    // own, so it never waits for a task that is running somewhere else
+    job: (prompt) => {
+      const before = current;
+      const jobChat = { id: crypto.randomBytes(6).toString('hex'), title: prompt.slice(0, 60), updated: Date.now(), session: '', messages: [] };
+      current = jobChat;
+      chats.push(jobChat);
+      send('data', data());
+      send('chat', chatState());
+      const back = () => { if (current === jobChat) current = before; send('chat', chatState()); };
+      sendMessage(prompt, true).then(back, (e) => { log('job: ' + (e && e.message || e)); back(); });
+    },
   });
   writeNotes();
   startBridge();
@@ -216,6 +228,7 @@ function start() {
         require('./test/selftest')({
           app, win, dir: SELFTEST, log, pcDir, agent, schedule, store, shellEnv,
           settings: () => settings, chats: () => chats, logs: () => logLines, busy: () => busy, current: () => current,
+          tasks: () => chatState().tasks,
           web: () => webchat && webchat.status(), rendererError: () => rendererError, busyWindow: () => busyWindow(),
           liveOpen: () => { if (win && !win.isDestroyed()) { send('live:open', true); startLiveCall(); } },
         });
@@ -515,6 +528,15 @@ function chatState() {
     busy: here ? { activity: here.activity, detail: here.detail, output: here.output || '', startedAt: here.startedAt } : null,
     // the chat's own button: stop when its own task runs, send when it is free
     working: !!here,
+    // the board: every task running now, in any chat (a fast answer is too quick to board)
+    tasks: [...running.values()].map((r) => ({
+      id: r.chat.id,
+      title: r.chat.title || 'chat',
+      activity: r.activity,
+      detail: r.detail || '',
+      output: r.output || '',
+      startedAt: r.startedAt,
+    })),
   };
 }
 
@@ -804,6 +826,8 @@ async function sendMessage(text, own, files, from) {
   saveChats();
   send('chat', chatState());
   paintProgress();
+  // a task that finished while the user was in another chat is told off
+  if (run && current && current.id !== chat.id) notify('Termant', (reply.failed ? 'Task did not finish: ' : 'Task done: ') + (chat.title || 'chat').slice(0, 60));
   // if another task is still running — in this chat or another's — the robot keeps working
   if (running.size === 0 && !busy) robotState(reply.failed || !reply.text ? 'error' : 'happy');
   return true;
@@ -1189,12 +1213,12 @@ async function command(route, body) {
   }
   if (route === '/rule') {
     if (body.action === 'add') {
-      const rule = schedule.addRule(body.trigger, body.command);
-      return 'Rule ' + rule.id + ' added: ' + schedule.describe(rule) + ' -> ' + rule.command;
+      const rule = schedule.addRule(body.trigger, body.command, body.kind);
+      return 'Rule ' + rule.id + ' added: ' + schedule.describe(rule) + (rule.kind === 'agent' ? ' agent: ' : ' -> ') + rule.command;
     }
     if (body.action === 'remove') return schedule.removeRule(body.id) ? 'Rule removed.' : 'There is no rule ' + body.id + '.';
     if (!schedule.rules.length) return 'No rules yet.';
-    return schedule.rules.map((r) => r.id + '  ' + (r.enabled ? 'on ' : 'off') + '  ' + schedule.describe(r) + '  ->  ' + r.command).join('\n');
+    return schedule.rules.map((r) => r.id + '  ' + (r.enabled ? 'on ' : 'off') + '  ' + schedule.describe(r) + (r.kind === 'agent' ? ' agent: ' : '  ->  ') + r.command).join('\n');
   }
   if (route === '/note') {
     if (body.action === 'add') {
@@ -1274,8 +1298,8 @@ const handlers = {
     } catch (e) { /* the capture did not land */ }
     return '';
   },
-  'chat:stop': () => {
-    const run = running.get(current && current.id);
+  'chat:stop': (id) => {
+    const run = (id && running.get(id)) || (current && running.get(current.id));
     if (run && run.child) agent.stop(run.child);
     return true;
   },

@@ -93,12 +93,13 @@ class Schedule {
   }
 
   // ---- rules
-  addRule(triggerText, command) {
+  /** kind: "agent" makes the agent itself take the job on at the time; the rest is a shell command. */
+  addRule(triggerText, command, kind) {
     const trigger = parseTrigger(triggerText);
     if (!trigger) throw new Error('I do not understand the trigger "' + triggerText + '". Use: at HH:MM, every 30m, startup, in 10m');
     if (!String(command || '').trim()) throw new Error('The rule has no command.');
     const id = (this.rules.reduce((max, r) => Math.max(max, r.id), 0) || 0) + 1;
-    const rule = { id, trigger, command: String(command).trim(), enabled: true, created: Date.now(), lastRun: 0, lastExit: 0, lastKey: '' };
+    const rule = { id, trigger, kind: kind === 'agent' ? 'agent' : 'shell', command: String(command).trim(), enabled: true, created: Date.now(), lastRun: 0, lastExit: 0, lastKey: '' };
     this.rules.push(rule);
     this.save();
     return rule;
@@ -154,10 +155,16 @@ class Schedule {
     }
   }
 
-  /** Runs a rule's command in PowerShell and notes how it went. */
+  /** Runs a rule: the agent takes an agent rule on itself, a shell rule goes to PowerShell. */
   run(rule) {
     rule.lastRun = Date.now();
     this.hooks.log('rule ' + rule.id + ' runs: ' + rule.command);
+    if (rule.kind === 'agent') {
+      // the agent's own job: it answers in the chat, and the chat tells the user when it is done
+      this.save();
+      this.hooks.job(rule.command);
+      return;
+    }
     let child;
     try {
       child = WINDOWS

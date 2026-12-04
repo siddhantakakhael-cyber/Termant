@@ -97,6 +97,16 @@ textarea.field { min-height: 150px; resize: vertical; font-family: Consolas, mon
 .idea:hover { border-color: var(--accent); }
 .idea svg.icon { color: var(--accent); width: 18px; height: 18px; }
 
+#tasks { max-width: 780px; width: 100%; margin: 0 auto; padding: 4px 20px 0; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+#tasks .task { display: flex; gap: 8px; align-items: flex-start; background: var(--surface); border: 1px solid var(--outline); border-radius: 12px; padding: 6px 10px; cursor: pointer; }
+#tasks .task.here { border-color: var(--accent); }
+#tasks .task .dot { width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite ease-in-out; flex: none; }
+#tasks .task .what { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+#tasks .task span, #tasks .task .printed { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#tasks .task .name { font-weight: 600; color: var(--text); }
+#tasks .task .printed { display: block; font-size: 12px; background: none; padding: 0; color: var(--text); opacity: .85; }
+#tasks .task .since { flex: none; font-size: 12px; margin-top: 2px; }
+#tasks .task .icon-button { flex: none; }
 #status { max-width: 780px; width: 100%; margin: 0 auto; padding: 4px 20px 6px; color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: flex-start; }
 #status .dot { width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite ease-in-out; flex: none; }
 #status .what { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
