@@ -185,6 +185,7 @@ final class Conversation {
         // shown under the reply. The kept server outlives the message and only knows the turn,
         // so the list is named for the turn, not the chat.
         drawnName = "root/.cache/termant/drawn-" + turn + ".txt";
+        final String drawnEnv = "/" + drawnName;
         new File(Ubuntu.rootfs(context), drawnName).delete();
         if (Config.freeLimitUntil(context) > 0 && !Config.onFreeAllowance(models.get(0))
                 && Config.onFreeAllowance(Config.activeModel(context))) {
@@ -264,7 +265,17 @@ final class Conversation {
                         Ubuntu.prepareHost(context);
                         if (attempt == 0 && !moved) host.keepServer();
                         stream.start();
+                        // The guest starts with a clean environment (see Ubuntu.command): these
+                        // are the run's own variables. The kept server, which outlives the run,
+                        // only learns the turn from the file the chat script writes from it.
                         ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(context,
+                                new String[]{
+                                        "TERMANT_PERSONA=" + Chat.personaText(Config.persona(context)),
+                                        // which message this is, and where its pictures are listed:
+                                        // their own, so the other task running at once does not pick them up
+                                        "TERMANT_TURN=" + turn,
+                                        "TERMANT_DRAWN=" + drawnEnv,
+                                },
                                 "/bin/bash", "-c", Chat.SCRIPT, "termant-chat", prompt, how,
                                 workspace, model, wantSession, eventsPath, alone));
                         Map<String, String> env = pb.environment();
@@ -273,12 +284,6 @@ final class Conversation {
                             int eq = e.indexOf('=');
                             env.put(e.substring(0, eq), e.substring(eq + 1));
                         }
-                        env.put("TERMANT_PERSONA", Chat.personaText(Config.persona(context)));
-                        // which message this is, and where its pictures are listed: their own,
-                        // so the other task running at once does not pick them up. (The kept
-                        // server, which outlives this run, only knows the turn.)
-                        env.put("TERMANT_TURN", turn);
-                        env.put("TERMANT_DRAWN", "/" + drawnName);
                         pb.redirectErrorStream(true);
                         final Process p = pb.start();
                         p.getOutputStream().close();

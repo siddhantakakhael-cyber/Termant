@@ -111,6 +111,15 @@ final class Ubuntu {
 
     /** Full argv (argv[0] included) that runs {@code guest} as root inside Ubuntu. */
     static String[] command(Context c, String... guest) {
+        return command(c, null, guest);
+    }
+
+    /**
+     * As command, with more variables for the guest. The guest's environment starts clean
+     * (env -i, further down): only what is named here or in that list reaches it, so a run's
+     * own variables must be passed in guestEnv, NAME=value form.
+     */
+    static String[] command(Context c, String[] guestEnv, String... guest) {
         String root = rootfs(c).getPath();
         List<String> a = new ArrayList<>();
         a.add(proot(c).getPath());
@@ -161,6 +170,7 @@ final class Ubuntu {
         a.add("LANG=C.UTF-8");
         a.add("TMPDIR=/tmp");
         a.add("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+        if (guestEnv != null) Collections.addAll(a, guestEnv);
         Collections.addAll(a, guest);
         return a.toArray(new String[0]);
     }
