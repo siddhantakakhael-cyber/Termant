@@ -814,9 +814,9 @@ cp "$OUT/chat.json" "$OUT/chat-picture.json"
   echo "== turn file:"
   adb shell "run-as $PKG cat files/rootfs/root/.cache/termant/turn" 2>&1
   echo "== drawn lists:"
-  adb shell "run-as $PKG sh -c 'for f in files/rootfs/root/.cache/termant/drawn-*.txt; do echo -- $f; cat $f; done'" 2>&1
+  adb shell "run-as $PKG sh -c 'for f in files/rootfs/root/.cache/termant/drawn-*.txt; do echo -- \$f; cat \$f; done'" 2>&1 || true
   echo "== any drawn list or turn file anywhere in Ubuntu:"
-  adb shell "run-as $PKG sh -c 'find files/rootfs/root -name drawn-*.txt -o -path *cache/termant/turn 2>/dev/null | while read -r f; do echo -- $f; cat $f 2>/dev/null; done'" 2>&1
+  adb shell "run-as $PKG sh -c 'find files/rootfs/root -name drawn-*.txt -o -path *cache/termant/turn 2>/dev/null | while read -r f; do echo -- \$f; cat \$f 2>/dev/null; done'" 2>&1 || true
 } > "$OUT/picture-cache.txt" 2>&1
 cat "$OUT/draw-asked.txt"
 python3 - "$OUT/chat-picture.json" "$OUT/picture-path.txt" <<'PY' || finish "FAIL picture: the reply does not carry the picture that was drawn"
