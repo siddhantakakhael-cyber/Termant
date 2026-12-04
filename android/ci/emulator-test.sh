@@ -1355,7 +1355,7 @@ sleep 2
 for _ in $(seq 1 4); do
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb shell grep -q 'content-desc="Settings"' /sdcard/ui.xml 2>/dev/null && break
-  adb shell grep -q 'Termant asks' /sdcard/ui.xml 2>/dev/null && tap_on 'text="Skip"'
+  adb shell grep -q 'Termant asks' /sdcard/ui.xml 2>/dev/null && tap_on 'text="SKIP"'
   adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
   sleep 4
 done
