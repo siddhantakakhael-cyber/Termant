@@ -1268,6 +1268,7 @@ public class MainActivity extends Activity
         }
         names[names.length - 1] = getString(R.string.model_refresh);
         final int refreshAt = names.length - 1;
+        final int localAtHere = localAt;
         new AlertDialog.Builder(this)
                 .setTitle(R.string.model_title)
                 .setSingleChoiceItems(names, current, new DialogInterface.OnClickListener() {
@@ -1278,7 +1279,7 @@ public class MainActivity extends Activity
                             loadModels();
                             return;
                         }
-                        String pick = which == 0 ? "" : (which == localAt ? Config.LOCAL_MODEL_ID : models.get(which - 1));
+                        String pick = which == 0 ? "" : (which == localAtHere ? Config.LOCAL_MODEL_ID : models.get(which - 1));
                         Config.setModel(MainActivity.this, pick);
                         settingsChanged();
                     }

@@ -818,12 +818,12 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         switch (LocalModel.state(c)) {
             case LocalModel.READY:
                 return Config.model(c).equals(Config.LOCAL_MODEL_ID)
-                        ? getString(R.string.local_in_use) : getString(R.string.local_ready);
+                        ? c.getString(R.string.local_in_use) : c.getString(R.string.local_ready);
             case LocalModel.INSTALLING:
                 return LocalModel.installRunning()
-                        ? LocalModel.progressText(c) : getString(R.string.local_continue);
+                        ? LocalModel.progressText(c) : c.getString(R.string.local_continue);
             default:
-                return getString(R.string.local_download);
+                return c.getString(R.string.local_download);
         }
     }
 
