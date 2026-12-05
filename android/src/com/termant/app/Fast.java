@@ -59,6 +59,9 @@ final class Fast {
     /** A direct command line, in any mode: never a question. */
     static final Pattern COMMAND = Pattern.compile("^(run|pc)\\b", Pattern.CASE_INSENSITIVE);
 
+    /** A @name points at a learned skill: only the agent can read it, never the fast road. */
+    static final Pattern SKILL_AT = Pattern.compile("(^|\\s)@[a-z0-9-]");
+
     /** May this message take the fast path? mode: "auto" (default), "on", "off". */
     static boolean eligible(String text, String mode) {
         if (mode == null) mode = "auto";
@@ -66,6 +69,7 @@ final class Fast {
         String t = text == null ? "" : text.trim();
         if (t.isEmpty() || t.length() > 200) return false;
         if (COMMAND.matcher(t).find()) return false;
+        if (SKILL_AT.matcher(t).find()) return false; // a skill is the agent's to read
         if (!mode.equals("on") && WORK.matcher(t).find()) return false;
         return true;
     }
