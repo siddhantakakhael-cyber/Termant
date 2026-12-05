@@ -1,0 +1,72 @@
+build-tools: /usr/local/lib/android/sdk/build-tools/37.0.0
+platform:    /usr/local/lib/android/sdk/platforms/android-37.2/android.jar
+ndk:         /usr/local/lib/android/sdk/ndk/27.3.13750724
+== proot (from Termux packages)
+arm64-v8a:
+  proot 5.1.107.104 (aarch64)
+  libtalloc 2.5.0 (aarch64)
+  libandroid-shmem 0.7 (aarch64)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+armeabi-v7a:
+  proot 5.1.107.104 (arm)
+  libtalloc 2.5.0 (arm)
+  libandroid-shmem 0.7 (arm)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+x86_64:
+  proot 5.1.107.104 (x86_64)
+  libtalloc 2.5.0 (x86_64)
+  libandroid-shmem 0.7 (x86_64)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+== reader of pictures (Mirage; the Cactus engine from Hugging Face, linked with Zig)
+mirage reader, arm64-v8a: 908848 bytes
+mirage reader, x86_64: 992752 bytes
+mirage reader, armeabi-v7a: the 64-bit program
+== terminal pty helper (NDK)
+-rwxr-xr-x 1 runner runner  14432 Dec  5 10:48 lib/arm64-v8a/libandroid-shmem.so
+-rwxr-xr-x 1 runner runner 908848 Dec  5 10:49 lib/arm64-v8a/libmirage.so
+-rwxr-xr-x 1 runner runner  18136 Dec  5 10:48 lib/arm64-v8a/libproot-loader.so
+-rwxr-xr-x 1 runner runner   6244 Dec  5 10:48 lib/arm64-v8a/libproot-loader32.so
+-rwxr-xr-x 1 runner runner 295928 Dec  5 10:48 lib/arm64-v8a/libproot.so
+-rwxr-xr-x 1 runner runner  33592 Dec  5 10:48 lib/arm64-v8a/libtalloc.so
+-rwxr-xr-x 1 runner runner   9496 Dec  5 10:50 lib/arm64-v8a/libtermux.so
+-rwxr-xr-x 1 runner runner  11028 Dec  5 10:48 lib/armeabi-v7a/libandroid-shmem.so
+-rwxr-xr-x 1 runner runner 908848 Dec  5 10:50 lib/armeabi-v7a/libmirage.so
+-rwxr-xr-x 1 runner runner   5632 Dec  5 10:48 lib/armeabi-v7a/libproot-loader.so
+-rwxr-xr-x 1 runner runner 195796 Dec  5 10:48 lib/armeabi-v7a/libproot.so
+-rwxr-xr-x 1 runner runner  21168 Dec  5 10:48 lib/armeabi-v7a/libtalloc.so
+-rwxr-xr-x 1 runner runner   6556 Dec  5 10:50 lib/armeabi-v7a/libtermux.so
+-rwxr-xr-x 1 runner runner  14368 Dec  5 10:48 lib/x86_64/libandroid-shmem.so
+-rwxr-xr-x 1 runner runner 992752 Dec  5 10:50 lib/x86_64/libmirage.so
+-rwxr-xr-x 1 runner runner  18368 Dec  5 10:48 lib/x86_64/libproot-loader.so
+-rwxr-xr-x 1 runner runner   6036 Dec  5 10:48 lib/x86_64/libproot-loader32.so
+-rwxr-xr-x 1 runner runner 313800 Dec  5 10:48 lib/x86_64/libproot.so
+-rwxr-xr-x 1 runner runner  32536 Dec  5 10:48 lib/x86_64/libtalloc.so
+-rwxr-xr-x 1 runner runner   9416 Dec  5 10:50 lib/x86_64/libtermux.so
+== resources
+== java
+src/com/termant/app/MainActivity.java:1281: error: local variables referenced from an inner class must be final or effectively final
+                        String pick = which == 0 ? "" : (which == localAt ? Config.LOCAL_MODEL_ID : models.get(which - 1));
+                                                                  ^
+src/com/termant/app/SettingsView.java:821: error: cannot find symbol
+                        ? getString(R.string.local_in_use) : getString(R.string.local_ready);
+                          ^
+  symbol:   method getString(int)
+  location: class SettingsView
+src/com/termant/app/SettingsView.java:821: error: cannot find symbol
+                        ? getString(R.string.local_in_use) : getString(R.string.local_ready);
+                                                             ^
+  symbol:   method getString(int)
+  location: class SettingsView
+src/com/termant/app/SettingsView.java:824: error: cannot find symbol
+                        ? LocalModel.progressText(c) : getString(R.string.local_continue);
+                                                       ^
+  symbol:   method getString(int)
+  location: class SettingsView
+src/com/termant/app/SettingsView.java:826: error: cannot find symbol
+                return getString(R.string.local_download);
+                       ^
+  symbol:   method getString(int)
+  location: class SettingsView
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+5 errors
