@@ -64,6 +64,12 @@ final class Skills {
             fill(prefix);
         }
 
+        /**
+         * The most rows the sheet holds: enough for a glance, and more skills
+         * are found by typing the name on, which narrows the list.
+         */
+        private static final int MAX_ROWS = 10;
+
         private void fill(final String prefix) {
             rows.removeAllViews();
             Context c = rows.getContext();
@@ -71,6 +77,7 @@ final class Skills {
             List<Skill> skills = new ArrayList<>();
             for (Skill s : list(c))
                 if (TextUtils.isEmpty(prefix) || s.name.startsWith(prefix)) skills.add(s);
+            if (skills.size() > MAX_ROWS) skills = skills.subList(0, MAX_ROWS);
             if (skills.isEmpty()) {
                 TextView empty = new TextView(c);
                 empty.setText(R.string.skills_empty);
@@ -194,8 +201,6 @@ final class Skills {
         ScrollView scroller = new ScrollView(c);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.setVerticalScrollBarEnabled(false);
-        // with many learned skills the sheet stays a sheet: a little under half the screen
-        scroller.setMaxHeight((int) (c.getResources().getDisplayMetrics().heightPixels * 0.45f));
         scroller.addView(rows, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.addView(scroller, new LinearLayout.LayoutParams(
