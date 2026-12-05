@@ -513,12 +513,13 @@ public class MainActivity extends Activity
                 v.setAlpha(1f);
                 v.setTranslationY(0f);
             } else {
-                v.animate().alpha(0f).setDuration(140)
+                final View out = v; // the loop's variable may not cross into the runnable
+                out.animate().alpha(0f).setDuration(140)
                         .withEndAction(new Runnable() {
                             @Override
                             public void run() {
-                                v.setVisibility(View.GONE);
-                                v.setAlpha(1f);
+                                out.setVisibility(View.GONE);
+                                out.setAlpha(1f);
                             }
                         }).start();
             }
