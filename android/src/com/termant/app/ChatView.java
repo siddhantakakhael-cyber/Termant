@@ -266,11 +266,15 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
             @Override
             public void onTextChanged(CharSequence s, int a, int b, int c) {
+                // A letter arrived: offer the skills that fit. A letter went away:
+                // the sheet goes with it, and a sheet that is gone stays gone, so
+                // it can never rise again over a message that is being corrected.
+                if (c > 0) offerSkills();
+                else hideSkillSheet();
             }
 
             @Override
             public void afterTextChanged(android.text.Editable s) {
-                offerSkills();
             }
         });
         pill.addView(input, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
