@@ -37,6 +37,7 @@ check "the local model can be chosen (English)" grep -q "local_title" $A/res/val
 check "the local model can be chosen (Hindi)" grep -q "local_title" $A/res/values-hi/strings.xml
 check "the local model is in the settings" grep -q "onLocalModel" $A/src/com/termant/app/SettingsView.java
 check "a message that is for the local model waits for it" grep -q "LocalModel.ensureServer" $A/src/com/termant/app/Conversation.java
+check "the local model is the last model in the line" grep -q "models.add(Config.LOCAL_MODEL_ID)" $A/src/com/termant/app/Conversation.java
 
 # Two chats at a time: the one on screen, and one kept running behind it.
 check "the chat keeps a slot behind the screen" grep -q "private Conversation parked" $A/src/com/termant/app/Chat.java

@@ -178,14 +178,18 @@ final class Conversation {
         final String known = session;
         List<String> models = new java.util.ArrayList<>(Config.attempts(context));
         // The model that runs on the phone itself loads its weights before it can answer;
-        // when it cannot be up in time, the next model takes its place in the order
-        int localAt = models.indexOf(Config.LOCAL_MODEL_ID);
-        if (localAt >= 0) {
+        // when it cannot be up in time, the next model takes its place in the order. When
+        // the user has not chosen it, it is still the last model in the line (auto-switch
+        // on): the online free allowances run out — at night most of all — and the phone's
+        // own model does not. Its server is then started only when the line reaches it.
+        if (models.indexOf(Config.LOCAL_MODEL_ID) >= 0) {
             doing(Chat.ACT_WAIT, Lang.of(context).getString(R.string.local_starting));
             if (!LocalModel.ensureServer(context)) {
-                models.remove(localAt);
+                models.remove(Config.LOCAL_MODEL_ID);
                 android.util.Log.i("Termant", "local model: the server is not up, the other models take over");
             }
+        } else if (LocalModel.isReady(context) && Config.autoSwitch(context)) {
+            models.add(Config.LOCAL_MODEL_ID);
         }
         carried.clear();
         // Every message is one "turn": its number names the things that go with it
@@ -264,6 +268,14 @@ final class Conversation {
                 boolean moved = false;
                 for (int attempt = 0; ; ) {
                     final String model = models.get(attempt);
+                    // The last-resort model starts only when the line reaches it; when it
+                    // cannot be up, the turn ends here with the same words as a model that
+                    // gave no answer
+                    if (model.equals(Config.LOCAL_MODEL_ID) && !LocalModel.ensureServer(context)) {
+                        android.util.Log.i("Termant", "local model: the server is not up when its turn came, the turn ends");
+                        publish(id, reply, Chat.MARKER, 1, Lang.of(context).getString(R.string.chat_all_failed), false);
+                        return;
+                    }
                     int exit = -1;
                     boolean stuck = false;
                     final StringBuilder out = new StringBuilder();
