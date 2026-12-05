@@ -27,6 +27,8 @@
     <string name="alarm_stop">Stop</string>
     <string name="ask_hint">Ask in Hindi or English…</string>
     <string name="attach_file">Add a picture or file</string>
+    <string name="skills_title">Skills</string>
+    <string name="skills_empty">No skills yet. When Termant learns a way of doing a job, it keeps it here, and you can point at it with @.</string>
     <string name="attach_remove">Take off %1$s</string>
     <string name="attach_default">Look at this file and tell me what is in it.</string>
     <string name="attach_failed">That file could not be added (too big, or it cannot be read).</string>
@@ -164,14 +166,6 @@
     <string name="theme_light">Light</string>
     <string name="theme_ember">Ember</string>
     <string name="theme_note">Dark, light or ember for the whole app. Tap to switch.</string>
-    <string name="live_title">Live</string>
-    <string name="live_call">Live call: talk out loud, and the work runs while you talk</string>
-    <string name="live_end">End</string>
-    <string name="live_working">working: %1$s</string>
-    <string name="live_no_key">Live needs a Google Gemini key: Settings → Your own API key.</string>
-    <string name="live_quota">Live is off for now: the live quota is used up. Try again tomorrow.</string>
-    <string name="live_ended">Live call ended (%1$s)</string>
-    <string name="live_error">Live stopped: %1$s</string>
     <string name="lang_title">Language</string>
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>

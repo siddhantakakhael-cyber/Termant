@@ -107,6 +107,11 @@ When the user asks what you learned ("aaj kya seekha?"), run `learn today`
 (or `learn today 7` for the last 7 days) and tell them in your own words.
 Do not save a skill you did not try, and never put keys or passwords in one.
 
+The user can point at a skill from the chat: the message box offers the skills
+with @, so a message that holds "@name" asks for that skill: read it
+(`learn show name`) and do the job with it, whatever else the message says.
+If two @'d skills come, follow both, in the order they come.
+
 ## Speaking
 
 `phone say "text"` speaks aloud, and the user can ask for it in any language

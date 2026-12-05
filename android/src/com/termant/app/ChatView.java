@@ -46,8 +46,6 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         /** The user wants to send a picture or a file with the message. */
         void onAttach();
 
-        /** The user wants a live voice call. */
-        void onLive();
     }
 
     private final int BG = Theme.bg(), SURFACE = Theme.surface(),
@@ -71,9 +69,12 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     /** Files waiting to go with the next message, as paths inside Ubuntu. */
     private final java.util.List<String> attached = new java.util.ArrayList<>();
     private LinearLayout attachRow;
+    /** The offer of skills that rises while the user types an @ in the box. */
+    private Skills.Sheet skillSheet;
+    private int skillSheetStart = -1;
+    private boolean skillSheetSkipped;
     /** The text of the reply being written, and what the list looked like when it was built. */
     private TextView writing;
-    private ImageView live;
     /** The last rendered chat and its message count: a row that arrived after that may come in. */
     private Chat seenChat;
     private int seenCount;
@@ -258,19 +259,21 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        pill.addView(input, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        live = Ui.iconButton(context, R.drawable.ic_phone, context.getString(R.string.live_call),
-                0xffffffff, 42, 21);
-        live.setBackground(Ui.pressable(context, ERROR, 21));
-        live.setOnClickListener(new OnClickListener() {
+        input.addTextChangedListener(new android.text.TextWatcher() {
             @Override
-            public void onClick(View v) {
-                ChatView.this.host.onLive();
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                offerSkills();
             }
         });
-        pressScale(live);
-        pill.addView(live, new LayoutParams(dp(42), dp(42)));
+        pill.addView(input, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         mic = Ui.iconButton(context, R.drawable.ic_mic, context.getString(R.string.ask_voice), MUTED, 42, 22);
         mic.setOnClickListener(new OnClickListener() {
@@ -322,6 +325,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     void detach() {
         if (chat != null) chat.setListener(null);
         chat = null;
+        hideSkillSheet();
         tick.removeCallbacks(tickRun);
         taskChips.clear();
         if (taskRow != null) {
@@ -379,7 +383,6 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
     private void showAttached() {
         attachRow.removeAllViews();
-        attachRow.setVisibility(attached.isEmpty() ? GONE : VISIBLE);
         for (final String path : attached) {
             String name = path.substring(path.lastIndexOf('/') + 1);
             TextView v = chip(getContext().getString(R.string.attach_remove, name), R.drawable.ic_file, R.drawable.ic_close);
@@ -396,6 +399,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             size.rightMargin = dp(6);
             attachRow.addView(v, size);
         }
+        settle(attachRow, !attached.isEmpty());
     }
 
     /** "[file: /root/uploads/a.jpg]" in a message is shown as the file's name. */
@@ -418,6 +422,91 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(getWindowToken(), 0);
         chat.send(text);
+    }
+
+    // ------------------------------------------------------------ the @ offer
+
+    /**
+     * If the box, at the cursor, ends in an @token, the skills that fit it rise in
+     * a sheet from the bottom edge; when the @ goes, so does the sheet. A pick
+     * points the message at the skill with @name, and the agent follows it.
+     */
+    private void offerSkills() {
+        if (chat == null) {
+            hideSkillSheet();
+            return;
+        }
+        android.text.Editable e = input.getText();
+        int caret = input.getSelectionStart();
+        if (caret < 0) caret = e.length();
+        int i = caret;
+        while (i > 0) {
+            char ch = e.charAt(i - 1);
+            if (ch == '@') break;
+            if (!isSkillNameChar(ch)) break;
+            i--;
+        }
+        if (i == 0 || e.charAt(i - 1) != '@') {
+            hideSkillSheet();
+            return;
+        }
+        int at = i - 1;
+        // the @ stands alone: at the start of the box, or after a space or a line break
+        if (at > 0 && e.charAt(at - 1) != ' ' && e.charAt(at - 1) != '\n') {
+            hideSkillSheet();
+            return;
+        }
+        showSkillSheet(at, e.subSequence(i, caret).toString());
+    }
+
+    private void showSkillSheet(int at, String token) {
+        if (skillSheet != null && skillSheet.isShowing() && skillSheetStart == at) {
+            skillSheet.filter(token); // the same @, more letters: refilter, do not rise again
+            return;
+        }
+        if (skillSheetSkipped && skillSheetStart == at) return; // the user took it away for this @
+        if (skillSheet != null) skillSheet.dialog.dismiss();
+        skillSheetStart = at;
+        skillSheetSkipped = false;
+        skillSheet = Skills.offer(getContext(), token, new Skills.Pick() {
+            @Override
+            public void onPick(String name) {
+                pickSkill(name);
+            }
+        });
+        skillSheet.dialog.setOnCancelListener(new android.content.DialogInterface.OnCancelListener() {
+            @Override
+            public void onCancel(android.content.DialogInterface d) {
+                skillSheetSkipped = true;
+                skillSheet = null;
+            }
+        });
+    }
+
+    private void pickSkill(String name) {
+        android.text.Editable e = input.getText();
+        int caret = input.getSelectionStart();
+        if (caret < 0) caret = e.length();
+        int at = skillSheetStart;
+        if (at < 0 || at > caret) at = caret;
+        // take the sheet away first, so the watcher the edit triggers sees a clean state
+        skillSheet = null;
+        skillSheetStart = -1;
+        skillSheetSkipped = false;
+        String insert = "@" + name + " ";
+        e.replace(at, caret, insert);
+        input.setSelection(at + insert.length());
+    }
+
+    private void hideSkillSheet() {
+        if (skillSheet != null && skillSheet.isShowing()) skillSheet.dialog.dismiss();
+        skillSheet = null;
+        skillSheetStart = -1;
+        skillSheetSkipped = false;
+    }
+
+    private static boolean isSkillNameChar(char ch) {
+        return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-';
     }
 
     // ------------------------------------------------------------ drawing
@@ -447,6 +536,38 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         });
     }
 
+    /**
+     * A strip that fades in as it appears and fades out as it empties: the attached
+     * files, the tasks that run behind the chat.
+     */
+    private void settle(final View v, boolean show) {
+        if (show) {
+            boolean was = v.getVisibility() == View.VISIBLE;
+            if (!was) {
+                v.setVisibility(View.VISIBLE);
+                v.setAlpha(0f);
+                v.setTranslationY(-dp(8));
+            } else if (v.getAlpha() >= 1f && v.getTranslationY() == 0f) {
+                return; // fully settled already
+            }
+            v.animate().cancel();
+            v.animate().alpha(1f).translationY(0f).setDuration(180)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        } else {
+            if (v.getVisibility() != View.VISIBLE) return;
+            v.animate().cancel();
+            v.animate().alpha(0f).setDuration(120)
+                    .withEndAction(new Runnable() {
+                        @Override
+                        public void run() {
+                            v.setVisibility(View.GONE);
+                            v.setAlpha(1f);
+                            v.setTranslationY(0f);
+                        }
+                    }).start();
+        }
+    }
+
     /** The strip of tasks that run behind this chat; empty and gone when none does. */
     private void refreshTasks() {
         if (taskRow == null || chat == null) return;
@@ -465,7 +586,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         taskRow.removeAllViews();
         taskChips.clear();
         for (Conversation c : running) taskRow.addView(makeTaskChip(c));
-        taskScroll.setVisibility(running.isEmpty() ? GONE : VISIBLE);
+        settle(taskScroll, !running.isEmpty());
         tick.removeCallbacks(tickRun);
         if (!running.isEmpty()) tick.postDelayed(tickRun, 1000);
     }
@@ -592,8 +713,6 @@ final class ChatView extends LinearLayout implements Chat.Listener {
                         .setInterpolator(new android.view.animation.OvershootInterpolator(1.25f)).start();
             }
         }
-        // the live button is dimmed while the live quota is used up
-        live.setAlpha(Config.liveBlocked(getContext()) > System.currentTimeMillis() ? 0.35f : 1f);
         seenChat = chat;
         seenCount = chat.messages().size();
         scroll.post(new Runnable() {

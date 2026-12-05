@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The app, checked as source: the theme the user picks, the live call that runs
-# on the phone, and the rules the guest agent must keep. Nothing here needs a
+# The app, checked as source: the theme the user picks, the skills the user points
+# at with an @, and the rules the guest agent must keep. Nothing here needs a
 # device or the internet; the build job compiles the rest.
 set -u
 failed=0
@@ -14,20 +14,17 @@ A=android
 check "the ember theme exists" grep -q "EMBER = {" $A/src/com/termant/app/Theme.java
 check "the theme can be chosen (English)" grep -q "theme_ember" $A/res/values/strings.xml
 check "the theme can be chosen (Hindi)" grep -q "theme_ember" $A/res/values-hi/strings.xml
-check "the live call speaks to Gemini" grep -q "bidiGenerateContent" $A/src/com/termant/app/LiveCall.java
-check "the live call uses the native audio model" grep -q "native-audio" $A/src/com/termant/app/LiveCall.java
-check "the live call can run a command" grep -q "functionDeclarations" $A/src/com/termant/app/LiveCall.java
-check "the live call remembers a used-up quota" grep -q "liveBlocked" $A/src/com/termant/app/Config.java
 check "the fast answer speaks to the model" grep -q "streamGenerateContent" $A/src/com/termant/app/Fast.java
 check "the fast answer keeps a work smell" grep -q "WORK" $A/src/com/termant/app/Fast.java
 check "the chat may take the fast road" grep -q "Fast.eligible" $A/src/com/termant/app/Conversation.java
 check "the fast answer can be chosen (English)" grep -q "fast_title" $A/res/values/strings.xml
 check "the fast answer can be chosen (Hindi)" grep -q "fast_title" $A/res/values-hi/strings.xml
-check "the live screen exists" test -f $A/src/com/termant/app/LiveCallView.java
-check "the chat has the live button" grep -q "onLive()" $A/src/com/termant/app/ChatView.java
+# Typing @ in the message box offers the skills the agent has learned on this phone.
+check "the @ offer reads the learned skills" grep -q "learned/skills" $A/src/com/termant/app/Skills.java
+check "the @ offer rises from the bottom" grep -q "SheetMotion" $A/res/values/styles.xml
+check "a picked skill is pointed at with @" grep -q "Skills.offer" $A/src/com/termant/app/ChatView.java
+check "the agent knows an @ is a skill" grep -q "@name" $A/assets/guest/AGENTS.md
 check "the microphone is declared" grep -q "RECORD_AUDIO" $A/AndroidManifest.xml
-check "the live strings are in English" grep -q "live_quota" $A/res/values/strings.xml
-check "the live strings are in Hindi" grep -q "live_quota" $A/res/values-hi/strings.xml
 
 # Two chats at a time: the one on screen, and one kept running behind it.
 check "the chat keeps a slot behind the screen" grep -q "private Conversation parked" $A/src/com/termant/app/Chat.java

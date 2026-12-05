@@ -56,7 +56,6 @@ public class MainActivity extends Activity
     private static final int REQUEST_VOICE = 2;
     private static final int REQUEST_SMS = 3;
     private static final int REQUEST_MIC = 4;
-    private static final int REQUEST_LIVE = 5;
     private static final int REQUEST_ATTACH = 5;
     /** The biggest file the chat takes with a message. */
     private static final long ATTACH_LIMIT = 200L * 1024 * 1024;
@@ -119,8 +118,6 @@ public class MainActivity extends Activity
     private View terminalPanel;
     private ChatView chatPanel;
     private SettingsView settingsPanel;
-    private LiveCallView livePanel;
-    private boolean liveWanted;
     private static MainActivity visible;
     private TerminalView terminal;
     private LinearLayout tabs;
@@ -202,10 +199,6 @@ public class MainActivity extends Activity
                 pickAttachment();
             }
 
-            @Override
-            public void onLive() {
-                startLive();
-            }
         });
         settingsPanel = new SettingsView(this, new SettingsView.Host() {
             @Override
@@ -287,28 +280,10 @@ public class MainActivity extends Activity
             }
         });
         settingsPanel.setVisibility(View.GONE);
-        livePanel = new LiveCallView(this, new LiveCallView.Host() {
-            @Override
-            public void onLiveEnded(String reason, long millis) {
-                if (service != null) service.resumeWake();
-                if (reason.equals("quota")) {
-                    Toast.makeText(MainActivity.this, R.string.live_quota, Toast.LENGTH_LONG).show();
-                } else if (reason.equals("no-key")) {
-                    Toast.makeText(MainActivity.this, R.string.live_no_key, Toast.LENGTH_LONG).show();
-                } else if (reason.startsWith("error:")) {
-                    Toast.makeText(MainActivity.this, reason, Toast.LENGTH_LONG).show();
-                } else {
-                    long s = millis / 1000;
-                    Toast.makeText(MainActivity.this,
-                            getString(R.string.live_ended, (s / 60) + " min"), Toast.LENGTH_LONG).show();
-                }
-            }
-        });
         rootView.addView(chatPanel, match());
         rootView.addView(settingsPanel, match());
         rootView.addView(terminalPanel, match());
         rootView.addView(setupPanel, match());
-        rootView.addView(livePanel, match());
         chatPanel.setVisibility(View.GONE);
         terminalPanel.setVisibility(View.GONE);
         setupPanel.setVisibility(View.GONE);
@@ -524,6 +499,43 @@ public class MainActivity extends Activity
                 TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
     }
 
+    /**
+     * The panels change with a short cross-fade: the new one rises gently into place
+     * while every other panel sinks away. A panel that is already on screen is
+     * untouched, so showing the same place twice is as quiet as it was.
+     */
+    private void swapPanel(final View in) {
+        for (View v : new View[]{setupPanel, chatPanel, terminalPanel, settingsPanel}) {
+            if (v == in || v.getVisibility() != View.VISIBLE) continue;
+            if (v.getAlpha() < 1f) {
+                v.animate().cancel();
+                v.setVisibility(View.GONE);
+                v.setAlpha(1f);
+                v.setTranslationY(0f);
+            } else {
+                v.animate().alpha(0f).setDuration(140)
+                        .withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                v.setVisibility(View.GONE);
+                                v.setAlpha(1f);
+                            }
+                        }).start();
+            }
+        }
+        if (in.getVisibility() == View.VISIBLE) {
+            in.animate().cancel(); // a fade-out may still be pending on it
+            in.setAlpha(1f);
+            in.setTranslationY(0f);
+            return;
+        }
+        in.setAlpha(0f);
+        in.setTranslationY(dp(10));
+        in.setVisibility(View.VISIBLE);
+        in.animate().alpha(1f).translationY(0f).setDuration(220)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+
     // ------------------------------------------------------------ first-run setup
 
     private View buildSetupPanel() {
@@ -615,10 +627,7 @@ public class MainActivity extends Activity
     }
 
     private void startInstall() {
-        terminalPanel.setVisibility(View.GONE);
-        chatPanel.setVisibility(View.GONE);
-        settingsPanel.setVisibility(View.GONE);
-        setupPanel.setVisibility(View.VISIBLE);
+        swapPanel(setupPanel);
         setupError.setVisibility(View.GONE);
         retryButton.setVisibility(View.GONE);
         setupBar.setVisibility(View.VISIBLE);
@@ -877,36 +886,6 @@ public class MainActivity extends Activity
         }
     }
 
-    /**
-     * The live voice call: talk to the phone out loud and it talks back, and while
-     * you talk it can run a command in the phone's terminal. The Gemini key comes
-     * from Settings, and a used-up live quota keeps the button off until tomorrow.
-     */
-    private void startLive() {
-        if (Config.liveBlocked(this) > System.currentTimeMillis()) {
-            Toast.makeText(this, R.string.live_quota, Toast.LENGTH_LONG).show();
-            return;
-        }
-        String key = Config.keys(this).get("GOOGLE_GENERATIVE_AI_API_KEY");
-        if (key == null || key.trim().isEmpty()) {
-            Toast.makeText(this, R.string.live_no_key, Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            liveWanted = true;
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_LIVE);
-            return;
-        }
-        openLive();
-    }
-
-    private void openLive() {
-        liveWanted = false;
-        if (service != null) service.pauseWake(); // the wake word must not hear the call
-        livePanel.setVisibility(View.VISIBLE);
-        livePanel.begin();
-    }
-
     /** Shown in the box first, so a misheard request can be fixed before sending. */
     private void heard(String text) {
         if (voiceInChat) {
@@ -1115,19 +1094,15 @@ public class MainActivity extends Activity
     private void showChat() {
         if (service != null) service.terminalShown = false;
         hideKeyboard();
-        setupPanel.setVisibility(View.GONE);
-        terminalPanel.setVisibility(View.GONE);
-        settingsPanel.setVisibility(View.GONE);
         chatPanel.refreshChips();
-        chatPanel.setVisibility(View.VISIBLE);
+        swapPanel(chatPanel);
     }
 
     private void showSettings() {
         hideKeyboard();
         settingsPanel.refresh();
         settingsPanel.toTop();
-        chatPanel.setVisibility(View.GONE);
-        settingsPanel.setVisibility(View.VISIBLE);
+        swapPanel(settingsPanel);
     }
 
     /** Opens the Arena.ai website in the phone's browser; signing in happens there. */
@@ -1337,9 +1312,7 @@ public class MainActivity extends Activity
     private void showTerminal() {
         if (service == null) return;
         service.terminalShown = true;
-        setupPanel.setVisibility(View.GONE);
-        chatPanel.setVisibility(View.GONE);
-        terminalPanel.setVisibility(View.VISIBLE);
+        swapPanel(terminalPanel);
         if (service.sessions.isEmpty()) {
             service.createSession();
         }
@@ -1526,12 +1499,6 @@ public class MainActivity extends Activity
         }
         if (request == REQUEST_MIC) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) listen();
-            else Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (request == REQUEST_LIVE) {
-            liveWanted = false;
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) openLive();
             else Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
             return;
         }

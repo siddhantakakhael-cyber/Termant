@@ -201,6 +201,31 @@ if wait_for_reply 60; then echo "second chat message answered" > "$OUT/chat2.txt
 sleep 2
 shot 9-chat-code
 
+# Typing @ in the box offers the skills the agent learned on this phone; a pick
+# points the message at one of them with @name.
+adb shell "run-as $PKG sh -c 'mkdir -p files/rootfs/root/.config/termant/learned/skills && printf \"# ci-skill\\nwhat: A skill the test taught\\nlearned: 2026-12-04\\n---\\n1. Do the thing\\n\" > files/rootfs/root/.config/termant/learned/skills/ci-skill.md'" || finish "FAIL @: could not write the test skill"
+tap_on 'class="android.widget.EditText"' || finish "FAIL @: message box not found"
+sleep 2
+adb shell input text '@'
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"Skills\"' /sdcard/ui.xml" || { shot 11a-skill-offer; finish "FAIL @: the offer of skills did not rise from the box"; }
+adb shell "grep -q 'text=\"@ci-skill\"' /sdcard/ui.xml" || finish "FAIL @: the learned skill is not in the offer"
+shot 11a-skill-offer
+tap_on 'text="@ci-skill"' || finish "FAIL @: the skill cannot be picked"
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"@ci-skill \"' /sdcard/ui.xml" || { shot 11b-skill-picked; finish "FAIL @: the pick did not put @ci-skill in the box"; }
+shot 11b-skill-picked
+# the box is empty again, so the next message does not carry the old @
+tap_on 'class="android.widget.EditText"'
+sleep 1
+for _ in $(seq 1 20); do adb shell input keyevent 67; done
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"@ci-skill' /sdcard/ui.xml" && finish "FAIL @: the box kept the old @ after the letters were deleted"
+run_as rm -f files/rootfs/root/.config/termant/learned/skills/ci-skill.md
+
 echo "Rule from the chat"
 tap_on 'class="android.widget.EditText"' && sleep 2
 adb shell input text 'roz%sraat%s11%sbaje%sWiFi%sband%skaro'
