@@ -217,10 +217,16 @@ sleep 1
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'text=\"@ci-skill \"' /sdcard/ui.xml" || { shot 11b-skill-picked; finish "FAIL @: the pick did not put @ci-skill in the box"; }
 shot 11b-skill-picked
-# the box is empty again, so the next message does not carry the old @
+# the box is empty again, so the next message does not carry the old @.
+# Deleted from the end, the @ would survive most of the deleting and wake
+# the offer again in between, and a sheet on the screen takes the keys
+# from the box. So the cursor goes to the start and the letters are cut
+# forward: the @ is gone with the first key, and the offer never wakes.
 tap_on 'class="android.widget.EditText"'
 sleep 1
-for _ in $(seq 1 20); do adb shell input keyevent 67; done
+adb shell input keyevent 122
+sleep 1
+for _ in $(seq 1 12); do adb shell input keyevent 111; done
 sleep 1
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'text=\"@ci-skill' /sdcard/ui.xml" && finish "FAIL @: the box kept the old @ after the letters were deleted"
