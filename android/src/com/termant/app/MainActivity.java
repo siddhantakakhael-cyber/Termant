@@ -118,6 +118,8 @@ public class MainActivity extends Activity
     private View terminalPanel;
     private ChatView chatPanel;
     private SettingsView settingsPanel;
+    private Runnable localModelWatcher;
+    private int lastLocalState;
     private static MainActivity visible;
     private TerminalView terminal;
     private LinearLayout tabs;
@@ -278,7 +280,32 @@ public class MainActivity extends Activity
                     Toast.makeText(MainActivity.this, url, Toast.LENGTH_LONG).show();
                 }
             }
+
+            @Override
+            public void onLocalModel() {
+                localModelDialog();
+            }
         });
+        // The install and the model report on a worker thread; the settings row follows them
+        lastLocalState = LocalModel.state(this);
+        localModelWatcher = new Runnable() {
+            @Override
+            public void run() {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        int now = LocalModel.state(MainActivity.this);
+                        // the OpenCode server kept from a message before does not know the model;
+                        // once the model comes (or goes), the next message takes a fresh one
+                        if (now != lastLocalState && (now == LocalModel.READY || lastLocalState == LocalModel.READY)
+                                && service != null) service.chat.dropServer();
+                        lastLocalState = now;
+                        if (settingsPanel != null && settingsPanel.isShown()) settingsPanel.refresh();
+                    }
+                });
+            }
+        };
+        LocalModel.addListener(localModelWatcher);
         settingsPanel.setVisibility(View.GONE);
         rootView.addView(chatPanel, match());
         rootView.addView(settingsPanel, match());
@@ -433,6 +460,8 @@ public class MainActivity extends Activity
             questionDialog = null;
         }
         if (voice != null) voice.destroy();
+        if (localModelWatcher != null) LocalModel.removeListener(localModelWatcher);
+        LocalModel.shutdown();
         Installer.detach(this);
         chatPanel.detach();
         settingsPanel.detach();
@@ -1223,26 +1252,111 @@ public class MainActivity extends Activity
             loadModels();
             return;
         }
-        String[] names = new String[models.size() + 2];
+        final boolean hasLocal = LocalModel.isReady(this) && !models.contains(Config.LOCAL_MODEL_ID);
+        String[] names = new String[models.size() + 2 + (hasLocal ? 1 : 0)];
         names[0] = getString(R.string.model_auto_long);
         int current = Config.model(this).isEmpty() ? 0 : -1;
         for (int i = 0; i < models.size(); i++) {
             names[i + 1] = models.get(i);
             if (models.get(i).equals(Config.model(this))) current = i + 1;
         }
-        names[models.size() + 1] = getString(R.string.model_refresh);
+        int localAt = -1;
+        if (hasLocal) {
+            localAt = models.size() + 1;
+            names[localAt] = getString(R.string.model_local);
+            if (Config.LOCAL_MODEL_ID.equals(Config.model(this))) current = localAt;
+        }
+        names[names.length - 1] = getString(R.string.model_refresh);
+        final int refreshAt = names.length - 1;
         new AlertDialog.Builder(this)
                 .setTitle(R.string.model_title)
                 .setSingleChoiceItems(names, current, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         dialog.dismiss();
-                        if (which == models.size() + 1) {
+                        if (which == refreshAt) {
                             loadModels();
                             return;
                         }
-                        Config.setModel(MainActivity.this, which == 0 ? "" : models.get(which - 1));
+                        String pick = which == 0 ? "" : (which == localAt ? Config.LOCAL_MODEL_ID : models.get(which - 1));
+                        Config.setModel(MainActivity.this, pick);
                         settingsChanged();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** The model that runs on the phone itself: download it, watch it work, use it, take it away. */
+    /** The download starts, with its own words when it cannot. */
+    private void startLocalDownload() {
+        if (!Ubuntu.rootfs(this).exists()) {
+            Toast.makeText(this, R.string.local_needs_ubuntu, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!LocalModel.start(this)) {
+            Toast.makeText(this, R.string.local_no_room, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void localModelDialog() {
+        int s = LocalModel.state(this);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.local_title);
+        if (s == LocalModel.READY) {
+            b.setMessage(R.string.local_ready_msg);
+            b.setPositiveButton(R.string.local_use, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    Config.setModel(MainActivity.this, Config.LOCAL_MODEL_ID);
+                    settingsChanged();
+                }
+            });
+            b.setNeutralButton(R.string.local_remove, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    confirmLocalRemove();
+                }
+            });
+        } else if (s == LocalModel.INSTALLING && LocalModel.installRunning()) {
+            b.setMessage(LocalModel.progressText(this));
+            b.setNeutralButton(R.string.local_cancel_install, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    LocalModel.cancelInstall();
+                }
+            });
+        } else if (s == LocalModel.INSTALLING) {
+            // the phone went to sleep or the app closed in the middle of it; the script goes on from there
+            b.setMessage(R.string.local_paused);
+            b.setPositiveButton(R.string.local_continue, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    startLocalDownload();
+                }
+            });
+        } else {
+            b.setMessage(R.string.local_none_msg);
+            b.setPositiveButton(R.string.local_download_btn, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    startLocalDownload();
+                }
+            });
+        }
+        b.setNegativeButton(R.string.cancel, null).show();
+    }
+
+    private void confirmLocalRemove() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.local_remove)
+                .setMessage(R.string.local_remove_msg)
+                .setPositiveButton(R.string.local_remove, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        if (Config.model(MainActivity.this).equals(Config.LOCAL_MODEL_ID)) {
+                            Config.setModel(MainActivity.this, "");
+                        }
+                        LocalModel.remove(MainActivity.this);
                     }
                 })
                 .setNegativeButton(R.string.cancel, null)

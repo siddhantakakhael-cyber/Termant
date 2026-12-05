@@ -454,8 +454,10 @@ final class Chat {
                     + "where=--standalone; srv=; feed=; url=\n"
                     // The server Termant kept from the message before is used when it is there
                     // (server.sh) and no other task runs on it ($7 empty): then this message
-                    // does not wait for OpenCode to start.
-                    + "[ -z \"$7\" ] && [ -n \"$6\" ] && . /usr/local/lib/termant/server.sh 2>/dev/null && use_kept \"$6\"\n"
+                    // does not wait for OpenCode to start. The model that runs on the phone
+                    // itself ($4 local/*) always takes a fresh server: the kept one started
+                    // before the model existed and its config does not know it.
+                    + "case \"$4\" in local/*) : ;; *) [ -z \"$7\" ] && [ -n \"$6\" ] && . /usr/local/lib/termant/server.sh 2>/dev/null && use_kept \"$6\" ;; esac\n"
                     + "if [ -z \"$url\" ] && [ -n \"$6\" ] && command -v curl >/dev/null 2>&1 && mkdir -p \"$(dirname \"$6\")\"; then\n"
                     + "  export OPENCODE_PASSWORD=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n')\n"
                     + "  : > \"$6.server\"\n"

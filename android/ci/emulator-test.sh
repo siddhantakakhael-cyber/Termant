@@ -291,6 +291,12 @@ scroll_to() { # <content-desc of a Settings row>: scrolls down until it is on sc
   done
   return 1
 }
+# The model that runs on the phone itself: the settings offer its download
+# (the download itself is not run in the test: it is 2.7 GB).
+scroll_to 'Local model' || finish "FAIL the Local model row is not in Settings"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"Download (2.7 GB)\"' /sdcard/ui.xml" || { shot 14b-local-model; finish "FAIL the local model row does not offer the download"; }
+shot 14b-local-model
 scroll_to GitHub || finish "FAIL GitHub row not found in Settings"
 shot 14-settings-tools
 scroll_to 'Web search' || finish "FAIL Web search row not found in Settings"
