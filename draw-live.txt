@@ -1,0 +1,65 @@
+Sat Dec  5 10:59:32 UTC 2026
+== first-as-the-app-asks
+Picture saved: /home/runner/work/Termant/Termant/draw-out/1-cat.jpg (768x768, 50.1 kB, drawn by Pollinations)
+Not copied to the phone's gallery (no answer). It is in Ubuntu, at the path above.
+first-as-the-app-asks: exit=0 seconds=5
+== second-at-once
+The service asks to wait 41 s...
+Picture saved: /home/runner/work/Termant/Termant/draw-out/2-mountain.jpg (768x432, 53.9 kB, drawn by Pollinations)
+Not copied to the phone's gallery (no answer). It is in Ubuntu, at the path above.
+second-at-once: exit=0 seconds=46
+== third-after-the-wait
+Waiting 41 s (the free service draws one picture at a time)...
+The service asks to wait 1 s...
+Picture saved: /home/runner/work/Termant/Termant/draw-out/3-tree.jpg (432x768, 56.7 kB, drawn by Pollinations)
+Not copied to the phone's gallery (no answer). It is in Ubuntu, at the path above.
+third-after-the-wait: exit=0 seconds=48
+== slow-service
+Asking AI Horde, which takes a minute or more...
+In the queue: place 627, about 627 s more...
+In the queue: place 0, about 2 s more...
+Picture saved: /home/runner/work/Termant/Termant/draw-out/4-boat.webp (512x512, 77.1 kB, drawn by AI Horde)
+Not copied to the phone's gallery (no answer). It is in Ubuntu, at the path above.
+slow-service: exit=0 seconds=45
+== what the services say when asked plainly
+-- image.pollinations.ai without a key
+HTTP/2 200 
+date: Sat, 05 Dec 2026 11:01:57 GMT
+content-type: image/jpeg
+content-length: 13529
+access-control-allow-origin: *
+cache-control: public, max-age=31536000, immutable
+content-disposition: inline; filename="a-red-apple-on-a-table.jpg"
+link: <https://pollinations.ai>; rel="service"
+access-control-expose-headers: Link,X-Pollinations-Logo,X-Powered-By,Payment-Required,Payment-Response,Retry-After
+x-cache: HIT
+x-cache-type: EXACT
+x-pollinations-logo: https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/lockup-horizontal-black.svg
+x-powered-by: Pollinations.AI
+server: cloudflare
+cf-ray: a6528e465d0ec28f-LAX
+
+draw-out/raw-pollinations: JPEG image data, Exif standard: [TIFF image data, little-endian, direntries=8, manufacturer=sana, orientation=upper-left, xresolution=110, yresolution=118, resolutionunit=2], baseline, precision 8, 256x256, components 3
+.....jExif..II*...............~.......................n...........v...(.......................i...........................H.......H.......sana..ASCII...{"prompt":"a red apple on a table","originalPrompt":"a red apple on a table","width":256,"height":256,"seed":5,"model":"sana","enhance":false,"nolog
+-- gen.pollinations.ai without a key
+HTTP/2 401 
+date: Sat, 05 Dec 2026 11:01:57 GMT
+content-type: application/json
+content-length: 379
+access-control-allow-origin: *
+www-authenticate: Bearer resource_metadata="https://gen.pollinations.ai/.well-known/oauth-protected-resource"
+access-control-expose-headers: *
+x-cache: MISS
+x-request-id: 5e79a99e-5331-4ef4-925f-54a5c2dfd0ee
+x-robots-tag: noindex, nofollow
+x-model-requested: tongyi-mai/z-image-turbo
+server: cloudflare
+cf-ray: a6528e48d9a9d8fe-LAX
+
+draw-out/raw-gen: JSON text data
+{"success":false,"error":{"message":"A valid API key is required. Get one at https://enter.pollinations.ai/keys, or buy one with USDC (x402) at https://enter.pollinations.ai/api/x402/keys. From a terminal, run `npx @pollinations/cli auth login --no-browser` and have the user approve the link it prin
+-- AI Horde: how busy
+{"queued_requests":962,"queued_text_requests":81,"worker_count":23,"text_worker_count":41,"thread_count":23,"text_thread_count":70,"queued_megapixelsteps":8562.92,"past_minute_megapixelsteps":1759.75,"queued_forms":0.0,"interrogator_count":13,"interrogator_thread_count":16,"queued_tokens":42501.0,"past_minute_tokens":56054.0}
+
+-- AI Horde: who it thinks the nameless key is
+{"username":"Anonymous#0","id":0,"kudos":-50.0,"concurrency":500,"worker_invited":0,"moderator":false,"kudos_details":{"accumulated":-9711139692.0,"gifted":0.0,"donated":0,"admin":0,"received":196270.0,"recurring":0,"awarded":99758.0,"styled":0},"worker_count":0,"worker_ids":[],"styles":[],"sharedkey_ids":[],"active_generations":{"text":[]},"trusted":false,"flagged":false,"vpn":false,"service":false,"education":false,"customizer":false,"special":false,"deleted":false,"pseudonymous":false,"account_age":133309348,"usage":{"megapixelsteps":null,"requests":null},"contributions":{"megapixelsteps":n
