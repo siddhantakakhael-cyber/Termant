@@ -51,6 +51,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         /** The language or the theme was changed: every screen has to be built again. */
         void onLookChanged();
 
+        /** The model that runs on the phone itself: download it, go on with it, or take it away. */
+        void onLocalModel();
+
         /** Opens Android's Accessibility settings, where Screen control is turned on. */
         void onOpenScreenSettings();
 
@@ -221,6 +224,15 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     public void onClick(View v) {
                         host.onToggleWake();
                         refresh();
+                    }
+                });
+
+        heading(R.string.settings_local, R.string.settings_local_note);
+        row(c.getString(R.string.local_title), localValue(c),
+                c.getString(R.string.local_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onLocalModel();
                     }
                 });
 
@@ -801,10 +813,25 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
     // ------------------------------------------------------------ pieces
 
+    /** What the row says right now: not there, working (which step, how far), or in use. */
+    private String localValue(Context c) {
+        switch (LocalModel.state(c)) {
+            case LocalModel.READY:
+                return Config.model(c).equals(Config.LOCAL_MODEL_ID)
+                        ? getString(R.string.local_in_use) : getString(R.string.local_ready);
+            case LocalModel.INSTALLING:
+                return LocalModel.installRunning()
+                        ? LocalModel.progressText(c) : getString(R.string.local_continue);
+            default:
+                return getString(R.string.local_download);
+        }
+    }
+
     /** The picture that stands before the title of a part of the settings. */
     private static int headingIcon(int title) {
         if (title == R.string.settings_look) return R.drawable.ic_theme;
         if (title == R.string.settings_agent) return R.drawable.ic_sparkle;
+        if (title == R.string.settings_local) return R.drawable.ic_download;
         if (title == R.string.settings_tools) return R.drawable.ic_globe;
         if (title == R.string.settings_keys) return R.drawable.ic_key;
         if (title == R.string.mcp_title) return R.drawable.ic_plug;

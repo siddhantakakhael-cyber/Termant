@@ -176,7 +176,17 @@ final class Conversation {
                 : continues && this.id.equals(Config.lastChat(context)) ? "--continue" : "";
         final String wantSession = session.isEmpty() ? "1" : "";
         final String known = session;
-        final List<String> models = Config.attempts(context);
+        List<String> models = new java.util.ArrayList<>(Config.attempts(context));
+        // The model that runs on the phone itself loads its weights before it can answer;
+        // when it cannot be up in time, the next model takes its place in the order
+        int localAt = models.indexOf(Config.LOCAL_MODEL_ID);
+        if (localAt >= 0) {
+            doing(Chat.ACT_WAIT, Lang.of(context).getString(R.string.local_starting));
+            if (!LocalModel.ensureServer(context)) {
+                models.remove(localAt);
+                android.util.Log.i("Termant", "local model: the server is not up, the other models take over");
+            }
+        }
         carried.clear();
         // Every message is one "turn": its number names the things that go with it
         // (`safe` keeps it, `draw` lists its pictures in it)

@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
 
 /** The agent's settings: model, workspace folder and the user's own API keys. */
 final class Config {
+    /** The model that runs on the phone itself (see LocalModel); a name OpenCode knows. */
+    static final String LOCAL_MODEL_ID = LocalModel.MODEL_ID;
     /** Model services a key can be entered for: {name shown, environment variable OpenCode reads}. */
     static final String[][] PROVIDERS = {
             {"Anthropic (Claude)", "ANTHROPIC_API_KEY"},
@@ -496,6 +498,10 @@ final class Config {
                 servers.put(e.getKey(), s);
             }
             if (servers.length() > 0) o.put("mcp", new JSONObject().put("servers", servers));
+            // The model that runs on the phone itself: OpenCode reaches it through the loopback
+            // the service keeps the server on (see LocalModel). Written only once it is there,
+            // so a chat that is not for it never waits for a dead server.
+            if (LocalModel.isReady(c)) o.put("provider", new JSONObject().put("local", LocalModel.opencodeProvider()));
             Installer.write(conf, o.toString(2) + "\n");
             try { Os.chmod(conf.getPath(), 0644); } catch (Exception ignored) {}
         } catch (Exception e) {
