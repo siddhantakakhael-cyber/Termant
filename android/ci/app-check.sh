@@ -26,6 +26,18 @@ check "a picked skill is pointed at with @" grep -q "Skills.offer" $A/src/com/te
 check "the agent knows an @ is a skill" grep -q "@name" $A/assets/guest/AGENTS.md
 check "the microphone is declared" grep -q "RECORD_AUDIO" $A/AndroidManifest.xml
 
+# The model that runs on the phone itself: downloaded from the settings, served by
+# llama.cpp built in the guest, and reached by OpenCode through the loopback.
+check "the local model keeps its own engine and weights" grep -q "/opt/llama.cpp" $A/src/com/termant/app/LocalModel.java
+check "the local weights are checked against their hash" grep -q "sha256sum" $A/src/com/termant/app/LocalModel.java
+check "the local model answers on the loopback only" grep -q "127.0.0.1" $A/src/com/termant/app/LocalModel.java
+check "OpenCode is told how to reach the local model" grep -q "LocalModel.opencodeProvider" $A/src/com/termant/app/Config.java
+check "a message for the local model takes a fresh server" grep -q 'local/\*' $A/src/com/termant/app/Chat.java
+check "the local model can be chosen (English)" grep -q "local_title" $A/res/values/strings.xml
+check "the local model can be chosen (Hindi)" grep -q "local_title" $A/res/values-hi/strings.xml
+check "the local model is in the settings" grep -q "onLocalModel" $A/src/com/termant/app/SettingsView.java
+check "a message that is for the local model waits for it" grep -q "LocalModel.ensureServer" $A/src/com/termant/app/Conversation.java
+
 # Two chats at a time: the one on screen, and one kept running behind it.
 check "the chat keeps a slot behind the screen" grep -q "private Conversation parked" $A/src/com/termant/app/Chat.java
 check "a third chat stops the parked task" grep -q "makeRoom" $A/src/com/termant/app/Chat.java

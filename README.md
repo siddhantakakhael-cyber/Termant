@@ -47,6 +47,7 @@ browser, hosted on your own server with Docker.
 - Chat is the home screen: type or dictate, the answer appears word by word, and the commands the agent ran are listed above it.
 - Powered by [OpenCode](https://github.com/sst/opencode) with free models, so it works without an account. Your own key for Anthropic, OpenAI, Gemini, OpenRouter, Groq, DeepSeek, Cerebras or Mistral is optional.
 - When a model stops answering, Termant moves to a backup model and carries on where the work stopped.
+- A local model runs on the phone itself: Settings offers Qwen 3.5 4B (abliterated, 2.7 GB), whose engine Termant builds in its own Ubuntu. It needs no internet, nothing is read by anyone, and it does not say no; it answers slower than the online models, which take over if it cannot start.
 - Web search, GitHub (clone, commit, push, pull requests) and your own MCP servers.
 
 </td>
