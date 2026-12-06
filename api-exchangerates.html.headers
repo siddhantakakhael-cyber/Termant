@@ -1,0 +1,20 @@
+HTTP/2 200 
+date: Sun, 06 Dec 2026 10:51:38 GMT
+content-type: text/html; charset=utf-8
+x-frame-options: SAMEORIGIN
+x-content-type-options: nosniff
+content-security-policy: frame-ancestors 'self' https://assets.apilayer.com
+vary: Cookie
+set-cookie: session=.eJwVy0EKgzAQBdC7zLpFIxkTvEwYzR8tLalMIhRK717dPnhfSmqoG00qr4obLdU0tfcThSbiMDjulf0sQ_TQOfN4gQujBM0hquvZx0znO8xQWtplxTk7fJZNygqThpqyNLnL_qDfH_JCJIo.axU-Og.D8gVNy0oyRWKJILcQGtXR-jWHf4; Secure; HttpOnly; Path=/; SameSite=None
+set-cookie: GAESA=CrgBMDBlOGE0MDhiZGEyNDEyMGM2Yjc5ZTM4NjM5Y2U5OTVkN2MwYjBkZTAxZWUzODdlMjUwMGYzZjljYjUxMWZkYzhlNWM4ODA1ZWNmN2FhZjliYjY0ZjUxMTkzZTE1MTllM2Q5N2VlOTg1ZmYyNWY2NDZmNWUzNDkxZWZkZjVkOTYyYmQxNjQ2ZDQ4MzRmMmFjYzBlNTFlODk2NTM3NzA5YTJjMmZlY2VmMjA5OWRlY2NkZGZkZjYwZhCJp-zXpDQ; expires=Tue, 05-Jan-2027 10:51:38 GMT; path=/
+x-cloud-trace-context: a91d9a32395bb60c7576ce2b517b6ef8;o=1
+server: cloudflare
+expires: Sun, 06 Dec 2026 10:51:38 GMT
+cache-control: private
+cf-cache-status: DYNAMIC
+strict-transport-security: max-age=2592000; includeSubDomains
+report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=HetKR7AI7SwFFtDnWWov5v2HKTI0XXQRfW8Z9CurmH08dqaaU6dF9gSOo8bU6TYK0sy11QJ%2FT24flComS01UDhoMHqT7RCU5J%2BHBksd9KRN0zeJeVtQ%2BLnUezH4Y3gLqW5GwxkNHgXl4Pw%3D%3D"}]}
+nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+cf-ray: a65abc8aecdab165-ORD
+alt-svc: h3=":443"; ma=86400
+

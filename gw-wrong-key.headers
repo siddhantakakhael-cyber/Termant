@@ -1,0 +1,14 @@
+HTTP/2 401 
+date: Sun, 06 Dec 2026 10:51:39 GMT
+content-type: application/json; charset=utf-8
+content-length: 48
+server: cloudflare
+nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+access-control-allow-origin: *
+cf-cache-status: DYNAMIC
+strict-transport-security: max-age=2592000; includeSubDomains
+x-content-type-options: nosniff
+report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=8gbNJ30CGo8QOJoRuuk5WH%2BWWKA%2FDL6IWImZH%2BdrN4i3UAAoW5j08QWrYG9NtMMXF9fOTrbAiBHX9f4fL8gpQFCjimYK0I%2BJzIklnWFQf2U8nLN%2Fjk%2FevdDIFRIk2Aefb3Y%3D"}]}
+cf-ray: a65abc9569d9da7a-ORD
+alt-svc: h3=":443"; ma=86400
+
