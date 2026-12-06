@@ -1131,7 +1131,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         send.setType("text/plain");
         send.putExtra(android.content.Intent.EXTRA_TEXT, note);
         send.putExtra(android.content.Intent.EXTRA_SUBJECT, c.getString(R.string.app_name));
-        startActivity(android.content.Intent.createChooser(send, c.getString(R.string.history_share)));
+        c.startActivity(android.content.Intent.createChooser(send, c.getString(R.string.history_share)));
     }
 
     private void addMine(Chat.Message m) {
