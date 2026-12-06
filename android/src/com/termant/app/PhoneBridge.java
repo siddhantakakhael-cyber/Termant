@@ -786,7 +786,7 @@ final class PhoneBridge {
      * A number as given; a name, looked up in the phone's contacts when the
      * user has allowed that. Returns the number with no spaces.
      */
-    private String phoneNumberOf(String to) {
+    private String phoneNumberOf(String to) throws Exception {
         String t = to.trim();
         if (t.matches("\\+?[0-9][0-9 -]{2,18}")) return t.replaceAll("[ -]", "");
         if (service.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
