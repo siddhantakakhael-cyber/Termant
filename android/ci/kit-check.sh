@@ -320,13 +320,16 @@ rm -f "$TERMANT_KIT_DIR/cache/alone"
 TERMANT_CHAT=1 FAKE_ANSWER=Haan run safe rm "$d/album2"
 check "in a chat with the user there, a yes deletes it" [ ! -e "$d/album2" ]
 
-# ---- draw: a picture made from words, by two free services (here: a pretend one that plays both)
+# ---- draw: a picture made from words, by three services (here: a pretend one that plays all)
 if [ -f "$here/fake_draw.py" ]; then
   python3 "$here/fake_draw.py" "$work/draw-port" "$work/draw.log" > "$work/draw-server.txt" 2>&1 < /dev/null & fake_draw=$!
   i=0; while [ ! -s "$work/draw-port" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
 fi
 if [ -s "$work/draw-port" ]; then
   at="http://127.0.0.1:$(cat "$work/draw-port")"
+  # a token or an address the chat's keys.env left behind must not steer these tests
+  rm -f "$HOME/.config/termant/puter.token" "$TERMANT_KIT_DIR/data/puter.token"
+  unset TERMANT_DRAW_PUTER TERMANT_DRAW_PUTER_MODEL
   export TERMANT_DRAW_GAP=0 TERMANT_DRAW_POLL=0.1 TERMANT_DRAW_WAIT=3
   services() { export TERMANT_DRAW_POLLINATIONS="$at/$1" TERMANT_DRAW_HORDE="$at/$2"; }
   drawn() { printf '%s\n' "$out" | sed -n 's/^Picture saved: \(.*\) (.*/\1/p' | head -n 1; }
@@ -348,6 +351,36 @@ if [ -s "$work/draw-port" ]; then
   check "typed by hand, nothing is listed for a chat" [ ! -e "$(dl)" ]
   run draw last
   check "draw last names the newest picture" [ "$out" = "$f" ]
+
+  # puter: the user's own free account draws first, when a token is saved
+  services ok horde
+  export TERMANT_DRAW_PUTER="$at/puterok"
+  run draw puter
+  check "no token yet: it says the keyless services draw" has "the two keyless services draw"
+  run draw puter add ci-puter-token-1234567
+  check "draw puter add saves the token, saying so" has "Saved" && check "and does not repeat the token in the answer" hasnt "ci-puter-token"
+  check "the token is in a file of its own" [ -f "$TERMANT_KIT_DIR/data/puter.token" ]
+  check "and that file is hidden from others" [ "$(stat -c %a "$TERMANT_KIT_DIR/data/puter.token" 2>/dev/null)" = "600" ]
+  run draw "a white house by the sea"
+  check "with a token, Puter draws first" has "drawn by Puter" && check "at Puter's size" has "(1024x1024, "
+  check "the request is the one Puter.js sends" grep -q '^POST /puterok/drivers/call .*"interface": "puter-image-generation".*"prompt": "a white house by the sea".*"auth_token": "ci-puter-token-1234567"' "$work/draw.log"
+  run draw puter
+  check "draw puter says the token is saved" has "A Puter token is saved"
+  export TERMANT_DRAW_PUTER="$at/puterbad"
+  run draw "a red boat in a harbour"
+  check "a token Puter refuses is said plainly" has "the Puter token was not accepted" && check "and the next service draws" has "drawn by Pollinations"
+  export TERMANT_DRAW_PUTER="$at/puterbusy"
+  run draw "a red boat in a harbour"
+  check "an allowance that is used up is said plainly" has "free allowance is used up or it is busy (HTTP 402)" && check "and the next service draws" has "drawn by Pollinations"
+  export TERMANT_DRAW_PUTER="$at/puterjson"
+  run draw --wide "a long row of boats"
+  check "a picture inside a JSON answer is read" has "drawn by Puter" && check "at the wide ratio" has "(1024x1024, "
+  check "the wide ratio was asked" grep -q '^POST /puterjson/drivers/call .*"ratio": {"w": 1536, "h": 1024}' "$work/draw.log"
+  run draw puter remove
+  check "draw puter remove takes it away" has "gone" && check "the file is gone" [ ! -f "$TERMANT_KIT_DIR/data/puter.token" ]
+  run draw "a white house by the sea again"
+  check "without a token, the keyless services draw" has "drawn by Pollinations" && check "and Puter is left alone" [ "$(grep -c '/drivers/call' "$work/draw.log")" -eq 4 ]
+  unset TERMANT_DRAW_PUTER
 
   services busy horde
   TERMANT_CHAT=1 TERMANT_TURN=draw-turn run draw --wide --seed 7 "snowy mountains at sunrise"

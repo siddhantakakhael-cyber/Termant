@@ -479,6 +479,8 @@ draw --wide "..."     wider than high (wallpaper for a computer, a banner)
 draw --tall "..."     higher than wide (a phone wallpaper, a poster)
 draw --seed 7 "..."   the same number and words draw the same picture again
 draw --slow "..."     no logo in the corner, but a minute or more, and smaller
+draw puter add TOKEN  the user's own free Puter account draws first (see below)
+draw puter            is a Puter token saved?    draw puter remove  take it away
 ```
 
 - Write the words in English, whatever language the user asked in, and add
@@ -489,12 +491,23 @@ draw --slow "..."     no logo in the corner, but a minute or more, and smaller
   do not describe the picture as if you had seen it; say in one line what you
   asked for. To see it yourself, use `phone look FILE` with the path it
   printed.
-- It is free, from two services that belong to other people. The quick one
-  (a few seconds) puts its small logo in a corner and draws only once in 45
-  seconds, so a second picture waits; when it does not draw, the slow one
-  does (a minute or more, smaller, no logo). Tell the user it can take a
-  minute. Make one picture per request unless more are asked for. Use
-  `--slow` when the user wants no logo.
+- It is free, from three services asked in order. The first is the user's
+  own free Puter account (puter.com) -- better models (GPT image, Nano
+  Banana), 1024 a side, from the account's free allowance -- but only when a
+  token is saved (`draw puter`). Then the quick one, Pollinations: a few
+  seconds, 768 a side, its small logo in a corner, and it draws for one
+  address only every 45 seconds, so a second picture waits. Then the slow
+  one, AI Horde: volunteers' computers, a minute or more, smaller, no logo.
+  Tell the user it can take a minute. Make one picture per request unless
+  more are asked for. Use `--slow` when the user wants no logo.
+- A Puter token, when the user wants their own account to draw: they make a
+  free account on puter.com and send the token, and you save it once with
+  `draw puter add TOKEN` (it is kept with the other keys, never in a note or
+  in chat -- never repeat it). Where the token is: on puter.com, signed in,
+  open the developer tools (F12), the Network tab, and copy the value after
+  "Bearer " in any request's Authorization header. When Puter is busy or its
+  free allowance is used up, the other two services draw by themselves; say
+  that in one line when it happens.
 - They follow the words only roughly: the main thing comes out, details are
   often missing. When the user says it is not right, draw again with other
   words rather than promising it will match.

@@ -811,11 +811,14 @@ had_keys=; run_as test -f "$KEYS" && had_keys=1 && run_as cat "$KEYS" > "$keys_b
 {
   cat "$keys_before"
   echo "export OPENCODE_CONFIG_CONTENT='{\"provider\":{\"termanttest\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"Termant test\",\"options\":{\"baseURL\":\"http://10.0.2.2:$(cat "$OUT/fake-model-port")/v1\",\"apiKey\":\"x\"},\"models\":{\"fake\":{\"name\":\"Fake\"}}}}}'"
-  # and `draw` at the pretend picture service: the first service answers with a picture
-  echo "export TERMANT_DRAW_POLLINATIONS=http://10.0.2.2:$(cat "$OUT/fake-draw-port")/png TERMANT_DRAW_HORDE=http://10.0.2.2:$(cat "$OUT/fake-draw-port")/horde TERMANT_DRAW_GAP=0 TERMANT_DRAW_POLL=0.2"
+  # and `draw` at the pretend picture services: the user's own (pretend) Puter
+  # account first, then the keyless services
+  echo "export TERMANT_DRAW_PUTER=http://10.0.2.2:$(cat "$OUT/fake-draw-port")/puterok TERMANT_DRAW_POLLINATIONS=http://10.0.2.2:$(cat "$OUT/fake-draw-port")/png TERMANT_DRAW_HORDE=http://10.0.2.2:$(cat "$OUT/fake-draw-port")/horde TERMANT_DRAW_GAP=0 TERMANT_DRAW_POLL=0.2"
   # and `apilayer` at the pretend APILayer
   echo "export TERMANT_APILAYER=http://10.0.2.2:$(cat "$OUT/fake-apilayer-port")/gw TERMANT_APILAYER_MARKET=http://10.0.2.2:$(cat "$OUT/fake-apilayer-port")"
 } | adb shell "run-as $PKG sh -c 'mkdir -p files/rootfs/root/.config/termant && cat > $KEYS'"
+# the token of the pretend Puter account, as "draw puter add" would save it
+adb shell "run-as $PKG sh -c 'umask 077 && echo ci-puter-token > files/rootfs/root/.config/termant/puter.token'"
 change_prefs model=termanttest/fake switched= switched_at= free_limit_until= || finish "FAIL helpers: could not prepare the settings"
 run_as rm -f files/rootfs/root/helper-ran.txt
 # a helper of the user's own, as "team add poet ..." writes it
@@ -880,7 +883,7 @@ import json, sys
 m = json.load(open(sys.argv[1]))["messages"][-1]
 print("picture: reply:", m)
 pictures = m.get("pictures") or []
-ok = (not m["failed"] and len(pictures) == 1 and "drawn by Pollinations" in m["text"]
+ok = (not m["failed"] and len(pictures) == 1 and "drawn by Puter" in m["text"]
       and "A copy is in the phone's gallery: Pictures/Termant/sunrise-over-green-hills-" in m["text"])
 if ok:
     path, _, address = pictures[0].partition("\t")
@@ -891,7 +894,8 @@ if ok:
 sys.exit(0 if ok else 1)
 PY
 run_as test -s "files/rootfs$(cat "$OUT/picture-path.txt")" || finish "FAIL picture: the picture's file is not in Ubuntu"
-grep -q '^GET /png/prompt/sunrise%20over%20green%20hills?width=768&height=432' "$OUT/draw-asked.txt" || finish "FAIL picture: the picture service was not asked for a wide picture of these words"
+grep -q '^POST /puterok/drivers/call .*"prompt": "sunrise over green hills".*"ratio": {"w": 1536, "h": 1024}' "$OUT/draw-asked.txt" || finish "FAIL picture: Puter was not asked for a wide picture of these words"
+grep -q '^POST /puterok/drivers/call .*"auth_token": "ci-puter-token"' "$OUT/draw-asked.txt" || finish "FAIL picture: the saved Puter token was not sent"
 adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path:mime_type:_size > "$OUT/gallery.txt" 2>&1
 cat "$OUT/gallery.txt"
 grep -q "_display_name=$(basename "$(cat "$OUT/picture-path.txt")"), relative_path=Pictures/Termant/, mime_type=image/png" "$OUT/gallery.txt" || finish "FAIL picture: the phone's gallery has no copy in Pictures/Termant"

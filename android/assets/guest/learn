@@ -25,6 +25,12 @@ mkdir -p "$dir" && touch "$notes" || { echo "learn: cannot use $dir" >&2; exit 1
 
 fail() { echo "learn: $*" >&2; exit 1; }
 one_line() { printf '%s' "$1" | tr '\n\r\t' '   ' | sed 's/  */ /g; s/^ //; s/ $//'; }
+# Everything saved as a secret: the keys.env lines and the Puter token, one per line
+saved_secrets() {
+  [ -f "$HOME/.config/termant/keys.env" ] && sed -n "s/^export [A-Z_]*\(KEY\|TOKEN\)='\(.*\)'\$/\2/p" "$HOME/.config/termant/keys.env"
+  [ -f "$HOME/.config/termant/puter.token" ] && head -n 1 "$HOME/.config/termant/puter.token"
+  return 0
+}
 is_tool() { [ -f "$1" ] && head -n 3 "$1" 2>/dev/null | grep -aq "^$mark"; }
 must_be_on() {
   [ -e "$dir/off" ] && fail "learning is turned off in Termant's Settings, so nothing was saved. Tell the user that."
@@ -118,12 +124,10 @@ case "$1" in
     text=$(one_line "$*")
     [ -n "$text" ] || fail 'say what to remember:  learn note "One short sentence."'
     [ ${#text} -le $MAX_NOTE ] || fail "that is ${#text} letters; a note is one short sentence of at most $MAX_NOTE."
-    if [ -f "$HOME/.config/termant/keys.env" ]; then
-      while IFS= read -r secret; do
-        [ ${#secret} -ge 8 ] || continue
-        case "$text" in *"$secret"*) fail "that contains a saved key. Keys and passwords are never kept as notes." ;; esac
-      done < <(sed -n "s/^export [A-Z_]*\(KEY\|TOKEN\)='\(.*\)'\$/\2/p" "$HOME/.config/termant/keys.env")
-    fi
+    while IFS= read -r secret; do
+      [ ${#secret} -ge 8 ] || continue
+      case "$text" in *"$secret"*) fail "that contains a saved key. Keys and passwords are never kept as notes." ;; esac
+    done < <(saved_secrets)
     if cut -f 2- "$notes" | grep -qixF -- "$text"; then echo "Already known: $text"; exit 0; fi
     [ "$(wc -l < "$notes")" -lt $MAX_NOTES ] \
       || fail "there are already $MAX_NOTES notes. Remove one that is old or wrong first: learn notes, then learn forget N."
@@ -212,12 +216,10 @@ $problem"
     size=$(wc -m < "$file")
     [ "$size" -ge 20 ] || fail "the steps are missing: $file is almost empty."
     [ "$size" -le $MAX_SKILL ] || fail "the steps have $size letters; keep a skill under $MAX_SKILL. Keep only what is needed to do it."
-    if [ -f "$HOME/.config/termant/keys.env" ]; then
-      while IFS= read -r secret; do
-        [ ${#secret} -ge 8 ] || continue
-        grep -qF -- "$secret" "$file" && fail "the steps contain a saved key. Keys and passwords are never kept in a skill."
-      done < <(sed -n "s/^export [A-Z_]*\(KEY\|TOKEN\)='\(.*\)'\$/\2/p" "$HOME/.config/termant/keys.env")
-    fi
+    while IFS= read -r secret; do
+      [ ${#secret} -ge 8 ] || continue
+      grep -qF -- "$secret" "$file" && fail "the steps contain a saved key. Keys and passwords are never kept in a skill."
+    done < <(saved_secrets)
     mkdir -p "$skills" || fail "cannot use $skills"
     target="$skills/$name.md"
     if [ -f "$target" ]; then word=updated
