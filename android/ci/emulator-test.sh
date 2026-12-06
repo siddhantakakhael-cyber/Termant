@@ -177,7 +177,8 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 # the dialer shows the number with spaces ("+91 1234 567 890"), so strip them first
 adb shell "tr -d ' ' < /sdcard/ui.xml" | grep -q "1234567890" || finish "FAIL the dialer does not show the number"
 adb shell "grep -q 'content-desc=\"dial\"' /sdcard/ui.xml" || finish "FAIL the dialer has no dial button"
-adb shell input keyevent 4
+# one back press only leaves the dialer's home screen; close the dialer properly
+adb shell am force-stop com.android.dialer
 sleep 2
 # Plug the charger in: the "charging" rule must write its file with nobody asking.
 adb shell dumpsys battery unplug; sleep 4
