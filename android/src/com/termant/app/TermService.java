@@ -112,6 +112,7 @@ public class TermService extends Service implements TerminalSessionClient {
             @Override
             public void run() {
                 surfacesChanged();
+                TermantWidget.push(TermService.this);
             }
         });
         instance = this;

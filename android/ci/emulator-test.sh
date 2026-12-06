@@ -491,6 +491,15 @@ wait_for_reply 80 || finish "FAIL history: no reply in chat two"
 tap_on 'content-desc="Chat history"' || finish "FAIL history button not found"
 sleep 2
 shot 20-history
+# the search finds the earlier chat by its own words, and the list comes back when it is cleared
+tap_on 'content-desc="Search chats"' || finish "FAIL the search box is not in the history"
+adb shell input text 'secret'
+sleep 2
+shot 20b-history-search
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'Remember this secret' /sdcard/ui.xml" || { shot 20c-history-search-fail; finish "FAIL the search did not find the earlier chat"; }
+for _ in 1 2 3 4 5 6 7 8; do adb shell input keyevent 67; sleep 0.2; done
+sleep 1
 tap_on 'Remember this secret' || finish "FAIL the earlier chat is not in the history list"
 sleep 3
 run_as cat files/chat.json > "$OUT/chat-reopened.json"

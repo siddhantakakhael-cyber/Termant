@@ -898,6 +898,14 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         text.addView(when);
         row.addView(text, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (dialog != null) {
+            ImageView share = Ui.iconButton(c, R.drawable.ic_share, c.getString(R.string.history_share), MUTED, 40, 18);
+            share.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    shareChat(chat.archiveFile(s.id));
+                }
+            });
+            row.addView(share, new LayoutParams(dp(40), dp(40)));
             ImageView delete = Ui.iconButton(c, R.drawable.ic_trash, c.getString(R.string.history_delete), MUTED, 40, 18);
             delete.setOnClickListener(new OnClickListener() {
                 @Override
@@ -947,12 +955,73 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         head.addView(close, new LayoutParams(dp(40), dp(40)));
         panel.addView(head);
 
+        // The words of any chat, not only the newest: search, and the current chat's
+        // own share button.
+        LinearLayout findBar = new LinearLayout(c);
+        findBar.setOrientation(HORIZONTAL);
+        findBar.setGravity(Gravity.CENTER_VERTICAL);
+        findBar.setPadding(dp(14), dp(2), dp(14), dp(4));
+        findBar.addView(Ui.image(c, R.drawable.ic_search, MUTED), new LayoutParams(dp(18), dp(18)));
+        final EditText find = new EditText(c);
+        find.setHint(c.getString(R.string.history_search_hint));
+        find.setSingleLine(true);
+        find.setTextColor(TEXT);
+        find.setHintTextColor(MUTED);
+        find.setTextSize(Ui.LABEL);
+        find.setBackground(null);
+        find.setPadding(dp(8), dp(6), dp(8), dp(6));
+        find.setContentDescription(c.getString(R.string.history_search));
+        find.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                find.requestFocus();
+                InputMethodManager imm = (InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(find, InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+        findBar.addView(find, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        panel.addView(findBar);
+        if (chat.currentHasMessages()) {
+            LinearLayout shareThis = new LinearLayout(c);
+            shareThis.setGravity(Gravity.CENTER_VERTICAL);
+            shareThis.setPadding(dp(14), dp(2), dp(6), dp(4));
+            shareThis.setBackground(Ui.pressable(c, 0x00000000, 0));
+            shareThis.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    shareChat(chat.storeFile());
+                }
+            });
+            shareThis.addView(Ui.image(c, R.drawable.ic_share, MUTED), new LayoutParams(dp(18), dp(18)));
+            TextView shareText = new TextView(c);
+            shareText.setText(c.getString(R.string.history_share_this));
+            shareText.setTextColor(TEXT);
+            shareText.setTextSize(Ui.LABEL);
+            shareText.setPadding(dp(10), dp(4), 0, dp(4));
+            shareThis.addView(shareText, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            panel.addView(shareThis);
+        }
+
         LinearLayout rows = new LinearLayout(c);
         rows.setOrientation(VERTICAL);
         rows.setPadding(dp(8), 0, dp(8), dp(12));
         ScrollView scroller = new ScrollView(c);
         scroller.addView(rows);
         panel.addView(scroller, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        find.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence t, int a, int b, int n) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence t, int a, int b, int n) {
+                fillHistory(rows, dialog, t.toString());
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
         fillHistory(rows, dialog);
 
         dialog.setContentView(panel);
@@ -968,9 +1037,34 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     }
 
     private void fillHistory(LinearLayout rows, android.app.Dialog dialog) {
+        fillHistory(rows, dialog, null);
+    }
+
+    /** The list, or the finds when the search box has words in it. */
+    private void fillHistory(LinearLayout rows, android.app.Dialog dialog, String query) {
         Context c = getContext();
         rows.removeAllViews();
         if (chat == null) return;
+        String q = query == null ? "" : query.trim();
+        if (q.length() >= 2) {
+            List<Chat.Hit> hits = chat.searchHistory(q);
+            if (hits.isEmpty()) {
+                TextView none = new TextView(c);
+                none.setText(c.getString(R.string.history_no_results, q));
+                none.setTextColor(MUTED);
+                none.setTextSize(Ui.LABEL);
+                none.setPadding(dp(12), dp(12), dp(12), dp(12));
+                rows.addView(none);
+                return;
+            }
+            for (Chat.Hit h : hits) {
+                LayoutParams size = new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                size.topMargin = dp(2);
+                rows.addView(searchRow(h, dialog), size);
+            }
+            return;
+        }
         List<Chat.Summary> all = chat.history();
         if (all.isEmpty()) {
             TextView none = new TextView(c);
@@ -986,6 +1080,58 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             size.topMargin = dp(2);
             rows.addView(historyRow(s, dialog, rows), size);
         }
+    }
+
+    /** One line of the search finds: the chat, and the words that were found in it. */
+    private View searchRow(final Chat.Hit h, final android.app.Dialog dialog) {
+        final Context c = getContext();
+        LinearLayout row = new LinearLayout(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(9), dp(2), dp(9));
+        row.setBackground(Ui.pressable(c, 0x00000000, Ui.R_ROW));
+        row.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                if (chat != null) chat.open(h.id);
+            }
+        });
+        LinearLayout text = new LinearLayout(c);
+        text.setOrientation(VERTICAL);
+        text.setPadding(dp(12), 0, dp(4), 0);
+        TextView title = new TextView(c);
+        title.setText(h.title.isEmpty() ? c.getString(R.string.history_untitled) : h.title);
+        title.setTextColor(TEXT);
+        title.setTextSize(Ui.LABEL);
+        title.setMaxLines(1);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(title);
+        TextView snippet = new TextView(c);
+        snippet.setText(h.snippet);
+        snippet.setTextColor(MUTED);
+        snippet.setTextSize(Ui.CAPTION);
+        snippet.setMaxLines(2);
+        snippet.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        snippet.setPadding(0, dp(1), 0, 0);
+        text.addView(snippet);
+        row.addView(text, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(Ui.image(c, R.drawable.ic_chevron_right, MUTED), new LayoutParams(dp(16), dp(16)));
+        return row;
+    }
+
+    /** The chat goes out of the app as a Markdown note, to the chooser's friends. */
+    private void shareChat(java.io.File f) {
+        Context c = getContext();
+        String note = Chat.markdownOf(f);
+        if (note.isEmpty()) {
+            android.widget.Toast.makeText(c, R.string.history_share_failed, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(android.content.Intent.EXTRA_TEXT, note);
+        send.putExtra(android.content.Intent.EXTRA_SUBJECT, c.getString(R.string.app_name));
+        c.startActivity(android.content.Intent.createChooser(send, c.getString(R.string.history_share)));
     }
 
     private void addMine(Chat.Message m) {

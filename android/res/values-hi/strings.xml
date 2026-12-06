@@ -148,6 +148,13 @@
     <string name="history_none">Abhi koi purani chat nahi hai.</string>
     <string name="history_untitled">Chat</string>
     <string name="history_delete">Chat delete karein</string>
+    <string name="history_search">Chats mein dhundhein</string>
+    <string name="history_search_hint">Kisi bhi chat ke shabd</string>
+    <string name="history_no_results">“%1$s” par kuch nahi mila.</string>
+    <string name="history_share">Chat bhejein</string>
+    <string name="history_share_this">Yeh chat bhejein</string>
+    <string name="history_share_failed">Yeh chat padhi nahi ja saki.</string>
+    <string name="widget_ready">Taiyaar</string>
     <string name="chat_stopped">Rok diya.</string>
     <string name="chat_done">Ho gaya.</string>
     <string name="chat_no_answer">Agent ne koi jawab nahi diya. Internet connection check karke dobara koshish karein.</string>

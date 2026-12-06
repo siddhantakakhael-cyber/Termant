@@ -152,6 +152,13 @@
     <string name="history_none">No earlier chats yet.</string>
     <string name="history_untitled">Chat</string>
     <string name="history_delete">Delete chat</string>
+    <string name="history_search">Search chats</string>
+    <string name="history_search_hint">Words from any chat</string>
+    <string name="history_no_results">Nothing found for “%1$s”.</string>
+    <string name="history_share">Share chat</string>
+    <string name="history_share_this">Share this chat</string>
+    <string name="history_share_failed">This chat could not be read.</string>
+    <string name="widget_ready">Ready</string>
     <string name="chat_stopped">Stopped.</string>
     <string name="chat_done">Done.</string>
     <string name="chat_no_answer">The agent gave no answer. Check your internet connection and try again.</string>

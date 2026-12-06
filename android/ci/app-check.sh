@@ -37,6 +37,16 @@ check "the local model can be chosen (English)" grep -q "local_title" $A/res/val
 check "the local model can be chosen (Hindi)" grep -q "local_title" $A/res/values-hi/strings.xml
 check "the local model is in the settings" grep -q "onLocalModel" $A/src/com/termant/app/SettingsView.java
 check "a message that is for the local model waits for it" grep -q "LocalModel.ensureServer" $A/src/com/termant/app/Conversation.java
+check "the local model is the last model in the line" grep -q "models.add(Config.LOCAL_MODEL_ID)" $A/src/com/termant/app/Conversation.java
+
+# The earlier chats can be found by their words, and one of them can leave
+# the app as a note; the agent's face sits on the home screen.
+check "the earlier chats can be searched by their words" grep -q "searchHistory" $A/src/com/termant/app/Chat.java
+check "a chat can leave the app as a note" grep -q "markdownOf" $A/src/com/termant/app/Chat.java
+check "the search box is in the history" grep -q "history_search" $A/src/com/termant/app/ChatView.java
+check "the home-screen widget is declared" grep -q "TermantWidget" $A/AndroidManifest.xml
+check "the widget is offered in English" grep -q "widget_ready" $A/res/values/strings.xml
+check "the widget is offered in Hindi" grep -q "widget_ready" $A/res/values-hi/strings.xml
 
 # Two chats at a time: the one on screen, and one kept running behind it.
 check "the chat keeps a slot behind the screen" grep -q "private Conversation parked" $A/src/com/termant/app/Chat.java
