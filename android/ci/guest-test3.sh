@@ -26,6 +26,11 @@ phone rule run 1; sleep 6; echo "manual: $(cat /root/charged.txt)"; rm -f /root/
 phone rule off 3; phone rule list
 phone volume 30; echo "volume-exit=$?"
 phone sms 12345; echo "bad-sms-exit=$?"
+echo "== the phone's hands: a WhatsApp draft and a call from the SIM"
+phone wa; echo "bad-wa-exit=$?"
+phone call; echo "bad-call-exit=$?"
+phone wa +911234567890 "test message"; echo "wa-missing-exit=$?"
+phone call +911234567890; echo "call-exit=$?"
 echo "== agent sets an alarm"
 timeout 240 opencode run --standalone --auto "mujhe subah 7 baje utha dena" 2>&1 | tail -40; echo "wake-exit=$?"
 echo "== raw output of a coding request (what the chat has to read)"

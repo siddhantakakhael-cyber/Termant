@@ -48,6 +48,16 @@ check "the home-screen widget is declared" grep -q "TermantWidget" $A/AndroidMan
 check "the widget is offered in English" grep -q "widget_ready" $A/res/values/strings.xml
 check "the widget is offered in Hindi" grep -q "widget_ready" $A/res/values-hi/strings.xml
 
+# The phone's hands: a WhatsApp draft the user presses send, a call the user
+# presses green, and the name the user says instead of a number.
+check "a WhatsApp draft can be prepared" grep -q 'case "wa"' $A/src/com/termant/app/PhoneBridge.java
+check "the draft goes to WhatsApp itself" grep -q "wa.me" $A/src/com/termant/app/PhoneBridge.java
+check "a call can be opened for the user" grep -q 'case "call"' $A/src/com/termant/app/PhoneBridge.java
+check "a contact name is looked up in the phone" grep -q "phoneNumberOf" $A/src/com/termant/app/PhoneBridge.java
+check "the contacts may be read" grep -q "READ_CONTACTS" $A/AndroidManifest.xml
+check "the agent knows the phone's hands" grep -q "phone wa" $A/assets/guest/AGENTS.md
+check "a draft for nobody is not opened" grep -qF 'phone $1: not opened' $A/assets/guest/phone
+
 # Two chats at a time: the one on screen, and one kept running behind it.
 check "the chat keeps a slot behind the screen" grep -q "private Conversation parked" $A/src/com/termant/app/Chat.java
 check "a third chat stops the parked task" grep -q "makeRoom" $A/src/com/termant/app/Chat.java

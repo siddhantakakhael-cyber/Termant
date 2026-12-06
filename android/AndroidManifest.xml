@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Asked for only when the microphone button is first used, to write a message by speaking. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- A contact's name, when the user asks to call or message "Maa", not a number. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- The card over other apps (what the agent is doing, its questions)
          when Screen control is off. The user allows it in Settings. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
