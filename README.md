@@ -85,7 +85,7 @@ browser, hosted on your own server with Docker.
 - It teaches itself: asked for something it does not know, it searches YouTube, reads what a video says, does the task and keeps the steps as a skill. Ask "aaj kya seekha?".
 - A team of agents: on a big job the main agent hands parts to helpers (researcher, writer, coder, checker) that work at the same time; you can make helpers of your own ("ek agent banao jo ...").
 - Pictures and files in the chat (the **+** button): a picture goes to a model that can see, PDF, Word, Excel and zip files are read by the agent. An **Undo** line puts changed files back. Work by itself at night (`phone job`), watches, notifications, tidying folders, filling forms, a daily quiz and a work diary: see [the guide](docs/android.md#pictures-and-files-in-the-chat-undo-and-work-by-itself).
-- It makes pictures from words, free and without a key: "ek billi ki tasveer banao". The picture shows in the chat; on the phone a copy goes to the gallery, on Windows it is kept in the Pictures folder. Two free services draw it (quick with a small logo, or slow without); details and limits in [the Android guide](docs/android.md#a-picture-from-words-draw) and [the Windows guide](docs/windows.md#a-picture-from-words-draw).
+- It makes pictures from words, free and without a key: "ek billi ki tasveer banao". The picture shows in the chat; on the phone a copy goes to the gallery, on Windows it is kept in the Pictures folder. Two keyless services draw it (quick with a small logo, or slow without); or, on Android, your own free [Puter](https://puter.com) account draws it first — better models (GPT image, Nano Banana), from the account's free allowance, its token saved once. Details and limits in [the Android guide](docs/android.md#a-picture-from-words-draw) and [the Windows guide](docs/windows.md#a-picture-from-words-draw).
 - [APILayer](https://apilayer.com)'s ready-made APIs with your own free key (currency rates, news, text from a picture, a web page as PDF, and more; 60 APIs): send `apilayer key YOUR_KEY` once in the chat, then just ask. The key stays on the phone and is not sent to a model. Tested against a pretend APILayer, not yet with a real key; see [the guide](docs/android.md#apilayer-ready-made-apis-with-your-own-key). Android only.
 - It speaks with ElevenLabs if you give it keys; several keys take turns when one has used up its limit.
 - It checks in: asks how the exam went the next day, by notification you can answer.
@@ -139,6 +139,7 @@ Older versions and release notes are on the [Releases page](https://github.com/s
 | `torch on karo` | The flashlight turns on |
 | `Maa ko WhatsApp pe bolo: kal aana hai` | WhatsApp opens with that message written — you press send |
 | `Bhaiya ko call kar do` | The dialer opens with the number ready — you press the green button |
+| `billi ki tasveer banao` (with your Puter token saved) | A picture is drawn from your own free Puter account, then the keyless services |
 | `Write a Python script that prints 6 times 7 and run it` | The agent writes the file in Ubuntu, runs it and shows the output |
 | `roz raat 11 baje WiFi band karo` | A rule is saved that runs every day at 23:00 |
 | `jab charging lage toh backup chalao` | A rule is saved that runs your script when charging starts |

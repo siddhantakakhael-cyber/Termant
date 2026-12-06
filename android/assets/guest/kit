@@ -1423,6 +1423,14 @@ HORDE_MODELS = ["Dreamshaper", "ICBINP - I Can't Believe It's Not Photography", 
 DRAW_SIZES = {"square": ((768, 768), (512, 512)), "wide": ((768, 432), (576, 320)), "tall": ((432, 768), (320, 576))}
 DRAW_LIMIT = 30 * 1000 * 1000
 
+# The third service is the user's own free Puter account (puter.com): it draws with
+# the better models, from the account's free allowance. Puter.js (the browser
+# library) asks with exactly this one request, so this is that request, in Python.
+PUTER = os.environ.get("TERMANT_DRAW_PUTER", "https://api.puter.com").rstrip("/")
+PUTER_MODEL = os.environ.get("TERMANT_DRAW_PUTER_MODEL", "gpt-image-1-mini")
+# Puter's image models draw at these sizes; the shape of the picture picks one
+PUTER_RATIOS = {"square": (1024, 1024), "wide": (1536, 1024), "tall": (1024, 1536)}
+
 
 def env_number(name, default):
     try:
@@ -1574,26 +1582,124 @@ def draw_horde(prompt, size, seed, say):
     return None, last
 
 
+def puter_token():
+    """The saved Puter token (one word), or None."""
+    try:
+        with open(os.path.join(DATA, "puter.token"), "r", encoding="utf-8") as f:
+            token = f.read().strip()
+    except OSError:
+        return None
+    return token if token else None
+
+
+def draw_puter(prompt, shape, seed, say):
+    """(picture bytes, None) or (None, why not). The user's own free Puter account
+    draws, from its free allowance; the request is the one Puter.js sends."""
+    token = puter_token()
+    if not token:
+        return None, "no Puter token is saved (draw puter add TOKEN)"
+    w, h = PUTER_RATIOS.get(shape, (1024, 1024))
+    asked = {"interface": "puter-image-generation", "driver": "ai-image", "test_mode": False,
+             "method": "generate",
+             "args": {"prompt": prompt, "model": PUTER_MODEL, "quality": "low",
+                      "ratio": {"w": w, "h": h}},
+             "auth_token": token}
+    code, body, heads = web(PUTER + "/drivers/call", data=json.dumps(asked).encode("utf-8"),
+                            headers={"Content-Type": "text/plain;actually=json", "User-Agent": "Termant"},
+                            timeout=300)
+    if code == 401:
+        return None, "the Puter token was not accepted (draw puter add TOKEN with a fresh one)"
+    if code in (402, 429):
+        return None, "its free allowance is used up or it is busy (HTTP %d)" % code
+    if code != 200:
+        return None, why(code, body)
+    if picture_kind(body):
+        return body, None
+    try:
+        result = (json.loads(body.decode("utf-8", "replace")) or {}).get("result")
+    except ValueError:
+        return None, "gave no picture"
+    if isinstance(result, str):
+        if result.startswith("data:") and ";base64," in result:
+            import base64
+            try:
+                data = base64.b64decode(result.split(";base64,", 1)[1])
+            except ValueError:
+                data = b""
+            return (data, None) if picture_kind(data) else (None, "gave no picture")
+        if result.startswith("http"):
+            code, data, _ = web(result, headers={"User-Agent": "Termant"}, timeout=120)
+            if code == 200 and picture_kind(data):
+                return data, None
+            return None, "made a picture that could not be fetched (%s)" % why(code, data)
+    if isinstance(result, dict):
+        for key in ("asset_url", "url", "href"):
+            if isinstance(result.get(key), str) and result[key].startswith("http"):
+                code, data, _ = web(result[key], headers={"User-Agent": "Termant"}, timeout=120)
+                if code == 200 and picture_kind(data):
+                    return data, None
+                return None, "made a picture that could not be fetched (%s)" % why(code, data)
+    return None, "gave no picture"
+
+
 def draw(args):
     what = args[0] if args else "help"
     if what in ("help", "--help", "-h"):
-        out("""draw: a picture made from words (free services, no account or key)
+        out("""draw: a picture made from words (free)
   draw "WHAT TO DRAW"           a square picture; say it in English, with details:
                                 the thing, the place, the light, the style (photo, painting, cartoon)
   draw --wide "..."             wider than high          draw --tall "..."    higher than wide
   draw --out FILE "..."         save it under this name  draw --seed 7 "..."  the same number draws the same again
   draw --slow "..."             ask the slow service first: no logo in the corner, a minute or more
   draw last                     where the newest picture is
-Two services draw. Pollinations is quick (a few seconds, 768 a side, its logo in a corner) but
-draws for one address only every 45 seconds; `draw` waits for it up to a minute. When it does
-not draw, AI Horde is asked: volunteers' computers, a minute or more, 512 a side, no logo.
-Pictures are kept in ~/pictures, with a copy in the phone's gallery (Pictures/Termant).""")
+  draw puter add TOKEN          the user's own free Puter account (puter.com) draws first:
+                                the better models, from the account's free allowance
+  draw puter                    is a Puter token saved?
+  draw puter remove             take the token away
+Three services draw, asked in order. Puter: the user's own free account, when a token is
+saved -- the better models (GPT image, Nano Banana) at 1024 a side, from the account's free
+allowance. Pollinations: quick (a few seconds, 768 a side, its logo in a corner) but draws
+for one address only every 45 seconds; `draw` waits for it up to a minute. AI Horde:
+volunteers' computers, a minute or more, 512 a side, no logo. Pictures are kept in
+~/pictures, with a copy in the phone's gallery (Pictures/Termant).""")
         return
     if what == "last":
         newest = load("draw.json", {}).get("last")
         if not newest or not os.path.exists(newest):
             raise Refused("draw: no picture has been made yet")
         out(newest)
+        return
+    if what == "puter":
+        act = args[1] if len(args) > 1 else ""
+        path = os.path.join(DATA, "puter.token")
+        if act == "add":
+            token = " ".join(args[2:]).strip()
+            if " " in token or len(token) < 16:
+                raise Refused("draw puter add TOKEN   -- one token, the whole one, from puter.com")
+            os.makedirs(DATA, exist_ok=True)
+            old = os.path.exists(path)
+            try:
+                os.chmod(DATA, 0o700)
+            except OSError:
+                pass
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(token + "\n")
+            out("Saved. Puter draws first now, from the account's free allowance; when it is "
+                "busy or its allowance is used up, the other two services draw.")
+            if not old:
+                out("Do not repeat the token in chat; it is saved where the other keys are.")
+        elif act == "remove":
+            if os.path.exists(path):
+                os.remove(path)
+            out("The Puter token is gone; the two keyless services draw.")
+        elif not act:
+            if puter_token():
+                out("A Puter token is saved: Puter draws first, then Pollinations, then AI Horde.")
+            else:
+                out("No Puter token is saved: the two keyless services draw (draw puter add TOKEN).")
+        else:
+            raise Refused("draw puter: add TOKEN, remove, or nothing (to see what is saved)")
         return
     shape, target, seed, words, slow = "square", None, None, [], False
     i = 0
@@ -1630,6 +1736,8 @@ Pictures are kept in ~/pictures, with a copy in the phone's gallery (Pictures/Te
     data, by, reasons = None, "", []
     services = [("Pollinations", draw_pollinations, DRAW_SIZES[shape][0]),
                 ("AI Horde", draw_horde, DRAW_SIZES[shape][1])]
+    if puter_token():
+        services.insert(0, ("Puter", draw_puter, shape))
     if slow:
         services.reverse()
         say("Asking AI Horde, which takes a minute or more...")
@@ -1643,8 +1751,12 @@ Pictures are kept in ~/pictures, with a copy in the phone's gallery (Pictures/Te
             break
         reasons.append("%s: %s" % (name, reason))
     if not data:
-        hint = ("Is the internet on?" if all("could not be reached" in r for r in reasons)
-                else "Both are free services that are sometimes busy; try again in a few minutes.")
+        if any("token was not accepted" in r for r in reasons):
+            hint = "The Puter token was not accepted; save a fresh one (draw puter add TOKEN) or take it away (draw puter remove)."
+        elif all("could not be reached" in r for r in reasons):
+            hint = "Is the internet on?"
+        else:
+            hint = "They are free services that are sometimes busy; try again in a few minutes."
         raise Refused("draw: no picture this time. %s. %s.\n%s "
                       "Tell the user plainly that no picture was made; do not describe one." % (reasons[0], reasons[-1], hint))
     ending = picture_kind(data)

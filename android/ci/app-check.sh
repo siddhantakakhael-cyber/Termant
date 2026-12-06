@@ -58,6 +58,15 @@ check "the contacts may be read" grep -q "READ_CONTACTS" $A/AndroidManifest.xml
 check "the agent knows the phone's hands" grep -q "phone wa" $A/assets/guest/AGENTS.md
 check "a draft for nobody is not opened" grep -qF 'phone $1: not opened' $A/assets/guest/phone
 
+# Puter: the user's own free account draws a picture, with the request
+# Puter.js sends, and its token kept where the other keys are.
+check "puter can draw in the guest's kit" grep -q "draw_puter" $A/assets/guest/kit
+check "the puter request is puter.js's own" grep -q "drivers/call" $A/assets/guest/kit
+check "the puter token is saved, hidden from others" grep -q "0o600" $A/assets/guest/kit
+check "the agent knows the puter draw" grep -q "draw puter add" $A/assets/guest/AGENTS.md
+check "a note cannot keep the puter token" grep -q "puter.token" $A/assets/guest/learn
+check "the pretend puter answers the tests" grep -q "def puter" $A/ci/fake_draw.py
+
 # Two chats at a time: the one on screen, and one kept running behind it.
 check "the chat keeps a slot behind the screen" grep -q "private Conversation parked" $A/src/com/termant/app/Chat.java
 check "a third chat stops the parked task" grep -q "makeRoom" $A/src/com/termant/app/Chat.java

@@ -491,6 +491,7 @@ draw --wide "..."      wider than high        draw --tall "..."   higher than wi
 draw --slow "..."      no logo, but slower    draw --seed 7 "..." the same picture again
 draw --out FILE "..."  save it under this name
 draw last              where the newest picture is
+draw puter add TOKEN   your own free Puter account draws first (see below)
 phone draw "..."       the same command
 phone gallery FILE     put any picture file into the phone's gallery
 ```
@@ -499,10 +500,27 @@ Pictures are kept in `~/pictures` in Ubuntu. The words work best in English
 (the agent translates what you ask), with the thing, the place, the light and
 the style.
 
-**Who draws.** Two free services that belong to other people; Termant only
-asks them:
+**Who draws.** When a Puter token is saved, your own free [Puter](https://puter.com)
+account draws first (the better models, from the account's free allowance);
+then two free services that belong to other people; Termant only asks them:
 
-| | [Pollinations](https://pollinations.ai) (asked first) | [AI Horde](https://aihorde.net) (asked when the first does not draw, or with `--slow`) |
+| | Puter (asked first, when a token is saved) | [Pollinations](https://pollinations.ai) | [AI Horde](https://aihorde.net) (asked when the others do not draw, or with `--slow`) |
+| --- | --- | --- | --- |
+| Whose | your own free Puter account | the service's | volunteers' computers |
+| Time | a few seconds to a minute | 4 to 22 seconds in three builds | 10 seconds to a minute and a half in three builds; it can be minutes (a queue) |
+| Size | 1024 a side (wide 1536×1024, tall 1024×1536) | 768 a side (wide 768×432, tall 432×768) | 512 a side (wide 576×320, tall 320×576) |
+| Logo | none | its small logo in a corner | none |
+| How often | the account's free allowance | one picture in 45 seconds for one internet address; `draw` waits | as the queue allows |
+
+**Your own free Puter account.** Make a free account on [puter.com](https://puter.com)
+and send the token in the chat; the agent saves it once with
+`draw puter add TOKEN`. It is kept on the phone where the other keys are —
+never in the chat and never as a note. Where the token is: on puter.com,
+signed in, open the developer tools (F12), the Network tab, and copy the
+value after "Bearer " in any request's Authorization header. While the token
+is saved, Puter draws first; when it is busy or its free allowance is used
+up, the other services draw by themselves. `draw puter` says what is saved,
+`draw puter remove` takes it away.
 | --- | --- | --- |
 | Time | 4 to 22 seconds in three builds | 10 seconds to a minute and a half in three builds; it can be minutes (volunteers' computers, a queue) |
 | Size | 768 a side (wide 768×432, tall 432×768) | 512 a side (wide 576×320, tall 320×576) |

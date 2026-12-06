@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A pretend picture service for the tests of `draw` (android/assets/guest/kit).
 
-It stands in for the two free services `draw` asks, on one port. The first word of the
+It stands in for the three services `draw` asks, on one port. The first word of the
 address chooses how the service behaves, so one server plays every case:
 
   Pollinations (GET /HOW/prompt/WORDS?width=..&height=..&seed=..)
@@ -11,6 +11,14 @@ address chooses how the service behaves, so one server plays every case:
     /wait/...     HTTP 429 with Retry-After: 1 the first time, a picture the second time
     /html/...     HTTP 200 with a web page instead of a picture
     /down/...     HTTP 503
+
+  Puter (POST /HOW/drivers/call, the one request Puter.js sends)
+    /puterok/...      a PNG at the asked ratio, as raw picture bytes
+    /puterjson/...    a JSON answer with the picture inside (base64 data address)
+    /puterurl/...     a JSON answer with the picture at an address of this server
+    /puterbad/...     the token was not accepted, HTTP 401
+    /puterbusy/...    the free allowance is used up, HTTP 402
+    /puterdown/...    HTTP 503
 
   AI Horde (POST /HOW/generate/async, GET /HOW/generate/check/ID, GET or DELETE /HOW/generate/status/ID)
     /horde/...    in the queue for two looks, then done: a PNG at an address of this server
@@ -133,6 +141,8 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(int(self.headers.get("content-length", 0)))
         self.note(raw.decode("utf-8", "replace"))
         how, rest, _ = self.parts()
+        if rest[:2] == ["drivers", "call"]:
+            return self.puter(how, raw)
         if rest[:2] != ["generate", "async"]:
             return self.give(404, {"message": "no such address"})
         if how == "down":
@@ -200,6 +210,30 @@ class Handler(BaseHTTPRequestHandler):
         if how == "b64":
             made["img"] = base64.b64encode(png(w, h)).decode()
         self.give(200, {"done": True, "faulted": False, "generations": [made]})
+
+    def puter(self, how, raw):
+        try:
+            body = json.loads(raw or b"{}")
+        except ValueError:
+            return self.give(400, {"success": False, "message": "not JSON"})
+        args = body.get("args") or {}
+        ratio = args.get("ratio") or {}
+        w, h = int(ratio.get("w", 1024)), int(ratio.get("h", 1024))
+        if how == "puterbad":
+            return self.give(401, {"success": False, "code": "token_auth_failed", "message": "Unauthorized"})
+        if how == "puterbusy":
+            return self.give(402, {"success": False, "message": "The free allowance for this month is used up."})
+        if how == "puterdown":
+            return self.give(503, {"message": "The Puter is in maintenance mode."})
+        if not body.get("auth_token"):
+            return self.give(401, {"success": False, "code": "token_auth_failed", "message": "Unauthorized"})
+        if how == "puterjson":
+            return self.give(200, {"success": True,
+                                   "result": "data:image/png;base64," + base64.b64encode(png(w, h)).decode()})
+        if how == "puterurl":
+            return self.give(200, {"success": True,
+                                   "result": "http://%s/puterurl/img/%dx%d.png" % (self.headers.get("Host"), w, h)})
+        self.give(200, png(w, h), "application/octet-stream")
 
 
 server = ThreadingHTTPServer((ADDRESS, 0), Handler)
