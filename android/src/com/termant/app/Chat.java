@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -19,6 +20,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -363,6 +366,103 @@ final class Chat {
             }
         });
         return all.size() > 100 ? new ArrayList<>(all.subList(0, 100)) : all;
+    }
+
+    /** One find: the chat the words were found in, and the words themselves. */
+    static final class Hit {
+        String id;
+        String title;
+        long updated;
+        String snippet;
+    }
+
+    /** The chats — earlier ones, and the one on screen — that hold these words, newest first. */
+    List<Hit> searchHistory(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase();
+        List<Hit> hits = new ArrayList<>();
+        if (q.length() < 2) return hits;
+        List<File> all = new ArrayList<>();
+        File[] files = archive.listFiles();
+        if (files != null) all.addAll(Arrays.asList(files));
+        if (store.isFile()) all.add(store);
+        // a chat may live in two files (it was the current one, and then it was not):
+        // the newer copy speaks
+        Map<String, Long> when = new LinkedHashMap<>();
+        Map<String, JSONObject> newest = new LinkedHashMap<>();
+        for (File f : all) {
+            try {
+                JSONObject o = new JSONObject(readText(f));
+                String id = o.getString("id");
+                long u = o.optLong("updated");
+                Long had = when.get(id);
+                if (had == null || u >= had) {
+                    when.put(id, u);
+                    newest.put(id, o);
+                }
+            } catch (Exception e) {
+                // not a chat file
+            }
+        }
+        for (String id : newest.keySet()) {
+            JSONObject o = newest.get(id);
+            String title = o.optString("title");
+            String snippet = title.toLowerCase().contains(q) ? title : null;
+            JSONArray msgs = o.optJSONArray("messages");
+            if (msgs != null) {
+                for (int i = 0; i < msgs.length() && snippet == null; i++) {
+                    String t = msgs.optJSONObject(i).optString("text");
+                    int at = t.toLowerCase().indexOf(q);
+                    if (at < 0) continue;
+                    int from = Math.max(0, at - 30);
+                    int to = Math.min(t.length(), at + q.length() + 60);
+                    snippet = (from > 0 ? "…" : "") + t.substring(from, to) + (to < t.length() ? "…" : "");
+                }
+            }
+            if (snippet != null) {
+                Hit h = new Hit();
+                h.id = id;
+                h.title = title;
+                h.updated = o.optLong("updated");
+                h.snippet = snippet;
+                hits.add(h);
+            }
+        }
+        java.util.Collections.sort(hits, new java.util.Comparator<Hit>() {
+            @Override
+            public int compare(Hit a, Hit b) {
+                return Long.compare(b.updated, a.updated);
+            }
+        });
+        return hits.size() > 30 ? new ArrayList<>(hits.subList(0, 30)) : hits;
+    }
+
+    /** The chat file as a Markdown note, for sharing out of the app; empty when it cannot be read. */
+    static String markdownOf(File f) {
+        try {
+            JSONObject o = new JSONObject(readText(f));
+            StringBuilder b = new StringBuilder();
+            b.append("# ").append(o.optString("title", "Termant chat")).append("\n\n");
+            JSONArray msgs = o.optJSONArray("messages");
+            String who = "";
+            if (msgs != null)
+                for (int i = 0; i < msgs.length(); i++) {
+                    JSONObject m = msgs.optJSONObject(i);
+                    String name = m.optBoolean("user") ? "You" : "Termant";
+                    String text = m.optString("text").trim();
+                    if (text.isEmpty() && name.equals(who)) continue;
+                    if (!name.equals(who)) b.append("## ").append(name).append("\n\n");
+                    who = name;
+                    b.append(text).append("\n\n");
+                }
+            return b.toString().trim();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Whether the chat on screen has anything worth sharing. */
+    boolean currentHasMessages() {
+        return current != null && !current.messages().isEmpty();
     }
 
     private static String readText(File f) throws java.io.IOException {

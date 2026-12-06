@@ -54,6 +54,16 @@
 
         <service android:name=".TermService" android:exported="false" />
 
+        <!-- The agent's face on the home screen: what it is doing, and the way in. -->
+        <receiver android:name=".TermantWidget" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
         <!-- Reading notifications for the agent (phone notifications). Only Android
              itself can bind it, and only after the user turns it on under
              Settings → Notifications → Notification access. -->
