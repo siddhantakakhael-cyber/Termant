@@ -57,6 +57,7 @@ public class MainActivity extends Activity
     private static final int REQUEST_SMS = 3;
     private static final int REQUEST_MIC = 4;
     private static final int REQUEST_ATTACH = 5;
+    private static final int REQUEST_CONTACTS = 6;
     /** The biggest file the chat takes with a message. */
     private static final long ATTACH_LIMIT = 200L * 1024 * 1024;
 
@@ -1151,6 +1152,13 @@ public class MainActivity extends Activity
         }
     }
 
+    /** Asks Android for permission to read the contacts, if the app is on screen. */
+    static void askForContacts() {
+        if (visible != null) {
+            visible.requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST_CONTACTS);
+        }
+    }
+
     private void settingsChanged() {
         chatPanel.refreshChips();
         settingsPanel.refresh();
@@ -1610,6 +1618,10 @@ public class MainActivity extends Activity
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         if (request == REQUEST_SMS) {
+            settingsPanel.refresh();
+            return;
+        }
+        if (request == REQUEST_CONTACTS) {
             settingsPanel.refresh();
             return;
         }

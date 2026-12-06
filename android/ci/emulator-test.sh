@@ -165,6 +165,21 @@ grep -q '^manual: .*20[0-9][0-9]' "$OUT/result3.txt" || finish "FAIL phone rule 
 grep -q '^timed-rule-ran' "$OUT/result3.txt" || finish "FAIL the timed rule did not run by itself"
 grep -q '^volume-exit=0' "$OUT/result3.txt" || finish "FAIL phone volume"
 grep -q '^bad-sms-exit=1' "$OUT/result3.txt" || finish "FAIL phone sms without text was accepted"
+# The phone's hands: a WhatsApp draft and a call. The emulator has no WhatsApp, so the
+# draft must say so; the call opens the dialer, ready for the user's green press.
+grep -q '^bad-wa-exit=1' "$OUT/result3.txt" || finish "FAIL phone wa without a message was accepted"
+grep -q '^bad-call-exit=1' "$OUT/result3.txt" || finish "FAIL phone call without a number was accepted"
+grep -q '^wa-missing-exit=1' "$OUT/result3.txt" || finish "FAIL phone wa did not notice WhatsApp is missing"
+grep -q '^call-exit=0' "$OUT/result3.txt" || finish "FAIL phone call did not open the dialer"
+sleep 2
+shot 5b-dialer
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+# the dialer shows the number with spaces ("+91 1234 567 890"), so strip them first
+adb shell "tr -d ' ' < /sdcard/ui.xml" | grep -q "1234567890" || finish "FAIL the dialer does not show the number"
+adb shell "grep -q 'content-desc=\"dial\"' /sdcard/ui.xml" || finish "FAIL the dialer has no dial button"
+# one back press only leaves the dialer's home screen; close the dialer properly
+adb shell am force-stop com.android.dialer
+sleep 2
 # Plug the charger in: the "charging" rule must write its file with nobody asking.
 adb shell dumpsys battery unplug; sleep 4
 adb shell dumpsys battery set ac 1; sleep 12

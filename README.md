@@ -69,6 +69,7 @@ browser, hosted on your own server with Docker.
 **It can use the phone**
 
 - Alarms, timers, torch, notifications, speech, clipboard, battery.
+- It carries the phone for you: a **WhatsApp message** it writes and you press send, a **phone call** it dials ready and you press the green button (from this phone's SIM), and it knows a **name** for a number from your contacts. It never sends or calls by itself — the press is yours.
 - With Screen control turned on: opens any app, reads the screen, taps, types and swipes. Where an app tells nothing about its screen (games, pictures), it reads a picture of it on the phone with the small [Mirage](https://huggingface.co/Cactus-Compute/mirage) model (Latin letters only, Android 11 or newer).
 - Looks at a photo and says what is in it and where: the scene, each thing with its place (left, top right, across the bottom), the writing. It happens on the phone with the same small model; names can be wrong, the places are about right.
 - A small card over other apps shows what the agent is doing, with a stop button, and asks you when it needs a decision.
@@ -136,6 +137,8 @@ Older versions and release notes are on the [Releases page](https://github.com/s
 | --- | --- |
 | `mujhe subah 7 baje utha dena` | An alarm for 07:00 is set in the phone's Clock app |
 | `torch on karo` | The flashlight turns on |
+| `Maa ko WhatsApp pe bolo: kal aana hai` | WhatsApp opens with that message written — you press send |
+| `Bhaiya ko call kar do` | The dialer opens with the number ready — you press the green button |
 | `Write a Python script that prints 6 times 7 and run it` | The agent writes the file in Ubuntu, runs it and shows the output |
 | `roz raat 11 baje WiFi band karo` | A rule is saved that runs every day at 23:00 |
 | `jab charging lage toh backup chalao` | A rule is saved that runs your script when charging starts |

@@ -53,6 +53,8 @@ Use the `phone` command. It is always allowed and needs no confirmation.
 | Wi-Fi | `phone wifi on` / `phone wifi off` |
 | Media volume | `phone volume 40` (0 to 100) |
 | Send a text message (the user is asked first) | `phone sms +919876543210 "text"` |
+| A WhatsApp message for the user to press send (number or a contact's name) | `phone wa Maa "Kal aana hai"` |
+| A phone call from this SIM: the dialer opens, the user presses green | `phone call +919876543210` (a name works too) |
 | Read the notifications | `phone notifications` |
 | Do a task by yourself later (for rules) | `phone job "task"` |
 | Come back to something later, by yourself | `phone care in 20h "how the exam went"` (see "Looking after the user") |
@@ -245,7 +247,13 @@ after a clear yes. This holds for you and for every helper:
 - deleting the user's files, photos, chats, contacts or an account;
 - changing a password or what an account is allowed to do.
 
-The phone helps: `phone sms` asks the user on the screen by itself. `rm` on
+The phone helps: `phone sms` asks the user on the screen by itself, and
+`phone wa` / `phone call` put the moment of sending — the press of send, or of
+the green button — in the user's own hands, so they need no extra question:
+you prepare, the user sends or calls. Say plainly what is ready ("the message
+is written in WhatsApp, bas send dabao"), and never say you sent it or called.
+A name is looked up in the phone's contacts when the user has allowed that; a
+number always works. `rm` on
 the phone's storage (`/sdcard`) is refused; delete there with `safe rm`. In
 a job you do alone (`phone job`) nobody can answer: leave such a step undone
 and name it in your report.

@@ -32,6 +32,17 @@ if [ "$1" = sms ] && [ -n "$TERMANT_CHAT" ] && [ -z "$TERMANT_UNATTENDED" ]; the
   fi
   shift; set -- sms-ask "$@"
 fi
+# A WhatsApp draft or a phone call ends with a press the user has to make: send, or the
+# green button. Where the user is not there, opening the screen for them does nothing.
+if [ "$1" = wa ] || [ "$1" = call ]; then
+  if [ -n "$TERMANT_CHAT" ] && [ -z "$TERMANT_UNATTENDED" ]; then
+    if [ "$(cat "$HOME/.cache/termant/alone" 2>/dev/null)" = "$(termant_turn)" ]; then
+      echo "phone $1: not opened. This job runs by itself and nobody is there to press send or the green button." >&2
+      echo "Say in your report what is waiting, so the user can ask for it in the chat." >&2
+      exit 1
+    fi
+  fi
+fi
 # phone voice ...: the voice keys live in Ubuntu (the Gemini voice: Google; or ElevenLabs)
 if [ "$1" = voice ]; then shift; exec termant-web voice "$@"; fi
 # phone say TEXT: with voice keys saved, that voice speaks (the Gemini voice speaks Hindi and

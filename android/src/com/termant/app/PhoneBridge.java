@@ -100,6 +100,10 @@ final class PhoneBridge {
                     + "  phone volume 0-100          media volume\n"
                     + "  phone sms NUMBER TEXT       send a text message (costs what an SMS costs). When the\n"
                     + "                              agent sends it, the user is asked on the screen first\n"
+                    + "  phone wa NUMBER|NAME TEXT   a WhatsApp message, ready in WhatsApp for the user to\n"
+                    + "                              press send (the user is the one who sends)\n"
+                    + "  phone call NUMBER|NAME      the dialer with that number ready; the user presses the\n"
+                    + "                              green button (the call goes out from this phone's SIM)\n"
                     + "  phone rule ...              automation: run a command when something happens (phone rule help)\n"
                     + "  phone care ...              write to the user first, now or later (phone care help)\n"
                     + "  phone job TASK              the agent does TASK by itself now and reports as a notification\n"
@@ -386,6 +390,10 @@ final class PhoneBridge {
                 return clipboard(args);
             case "open":
                 return open(rest(args, 1));
+            case "wa":
+                return wa(args);
+            case "call":
+                return call(args);
             case "ask":
                 return Ask.ask(service, args.size() > 1 ? args.get(1) : "",
                         args.size() > 2 ? args.subList(2, args.size()) : new ArrayList<String>());
@@ -704,6 +712,111 @@ final class PhoneBridge {
         sm.sendMultipartTextMessage(number.replaceAll("[ -]", ""), null, sm.divideMessage(text), null, null);
         android.util.Log.i("Termant", "sms handed to the phone for " + number);
         return "SMS handed to the phone for sending to " + number + ".";
+    }
+
+    /**
+     * A WhatsApp message: the app opens WhatsApp with the message already written,
+     * and the user presses send. The agent never sends it — the send is the user's
+     * own, on the user's own screen. Works with a number, or with a contact's name
+     * when the phone allows the app to read its contacts.
+     */
+    private String wa(final List<String> args) throws Exception {
+        String to = args.size() > 1 ? args.get(1) : "";
+        String text = rest(args, 2);
+        if (to.isEmpty() || text.isEmpty()) {
+            throw new Refused("usage: phone wa NUMBER-or-NAME MESSAGE   (for example: phone wa Maa Kal aana hai)");
+        }
+        // Opening an app's screen only works while Termant is on screen, or with
+        // screen control on — the same gate as `phone app`: the user must be there to press send
+        if (!MainActivity.isOnScreen() && ScreenService.get() == null) {
+            throw new Refused("WhatsApp can be opened only while Termant is on screen, or with Screen control "
+                    + "on. There has to be somebody there to press send. Tell the user what is waiting, so "
+                    + "they can open the chat.");
+        }
+        final String number = phoneNumberOf(to);
+        try {
+            service.getPackageManager().getPackageInfo("com.whatsapp", 0);
+        } catch (Exception e) {
+            throw new Refused("WhatsApp is not installed on this phone. Use `phone sms` for a text message "
+                    + "instead, or tell the user WhatsApp is missing.");
+        }
+        onMain(new Action() {
+            @Override
+            public String run() throws Exception {
+                String url = "https://wa.me/" + number + "?text=" + java.net.URLEncoder.encode(text, "UTF-8");
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.setPackage("com.whatsapp");
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                service.startActivity(i);
+                return "";
+            }
+        });
+        android.util.Log.i("Termant", "whatsapp draft opened for " + number);
+        return "WhatsApp is open with the message written for " + number + ". The user only has to press send.";
+    }
+
+    /**
+     * A phone call from this phone's SIM: the dialer is opened with the number
+     * ready, and the user presses the green button. The call is the user's own.
+     */
+    private String call(final List<String> args) throws Exception {
+        String to = args.size() > 1 ? args.get(1) : "";
+        if (to.isEmpty()) {
+            throw new Refused("usage: phone call NUMBER-or-NAME   (for example: phone call +919876543210)");
+        }
+        if (!MainActivity.isOnScreen() && ScreenService.get() == null) {
+            throw new Refused("The dialer can be opened only while Termant is on screen, or with Screen "
+                    + "control on. There has to be somebody there to press the green button.");
+        }
+        final String number = phoneNumberOf(to);
+        onMain(new Action() {
+            @Override
+            public String run() throws Exception {
+                Intent i = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                service.startActivity(i);
+                return "";
+            }
+        });
+        android.util.Log.i("Termant", "dialer opened for " + number);
+        return "The dialer is open with " + number + " ready. The user presses the green button and the call goes out from this phone's SIM.";
+    }
+
+    /**
+     * A number as given; a name, looked up in the phone's contacts when the
+     * user has allowed that. Returns the number with no spaces.
+     */
+    private String phoneNumberOf(String to) throws Exception {
+        String t = to.trim();
+        if (t.matches("\\+?[0-9][0-9 -]{2,18}")) return t.replaceAll("[ -]", "");
+        if (service.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.askForContacts();
+                }
+            });
+            throw new Refused("Termant is not allowed to read the phone's contacts yet, so it cannot find "
+                    + "\"" + t + "\" by name. The phone is asking the user now. Ask the user to allow it and "
+                    + "try again — or take the number instead.");
+        }
+        try (Cursor c = service.getContentResolver().query(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                        android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME},
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ? OR "
+                        + android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER + " LIKE ?",
+                new String[]{"%" + t + "%", "%" + t.replaceAll("[ -]", "") + "%"}, null)) {
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String n = c.getString(0);
+                    if (n != null && n.matches("\\+?[0-9][0-9 -]{2,18}")) return n.replaceAll("[ -]", "");
+                }
+            }
+        } catch (Exception e) {
+            android.util.Log.e("Termant", "contacts: " + e);
+        }
+        throw new Refused("No contact named \"" + t + "\" was found on this phone. Take the number instead.");
     }
 
     private String battery() {
