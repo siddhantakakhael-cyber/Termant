@@ -174,7 +174,9 @@ grep -q '^call-exit=0' "$OUT/result3.txt" || finish "FAIL phone call did not ope
 sleep 2
 shot 5b-dialer
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q '1234567890' /sdcard/ui.xml" || finish "FAIL the dialer does not show the number"
+# the dialer shows the number with spaces ("+91 1234 567 890"), so strip them first
+adb shell "tr -d ' ' < /sdcard/ui.xml" | grep -q "1234567890" || finish "FAIL the dialer does not show the number"
+adb shell "grep -q 'content-desc=\"dial\"' /sdcard/ui.xml" || finish "FAIL the dialer has no dial button"
 adb shell input keyevent 4
 sleep 2
 # Plug the charger in: the "charging" rule must write its file with nobody asking.
