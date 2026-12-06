@@ -1,0 +1,1 @@
+12-06 11:27:28.004 19093 19093 I Termant : screen control: on

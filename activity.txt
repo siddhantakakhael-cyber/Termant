@@ -1,0 +1,36 @@
+12-06 11:02:52.588  2737  5636 I Termant : activity: start ask think shell result think shell phone result think write
+12-06 11:03:12.004  2737  6023 I Termant : activity: start ask think edit result think shell result think write
+12-06 11:03:49.587  2737  6540 I Termant : activity: start ask think shell phone result think write
+12-06 11:04:42.330  2737  6996 I Termant : activity: start ask think edit result think write
+12-06 11:07:00.044  8267  8373 I Termant : activity: start ask
+12-06 11:07:06.663  8267  8373 I Termant : activity: start ask think write
+12-06 11:07:46.476  8762  8880 I Termant : activity: start ask think shell result think write
+12-06 11:07:52.094  8762  8880 I Termant : activity: start ask think shell result think write
+12-06 11:08:18.393  9335  9426 I Termant : activity: start ask think write
+12-06 11:08:39.557  9668  9759 I Termant : activity: start ask
+12-06 11:09:14.100 10002 10119 I Termant : activity: start ask think write
+12-06 11:09:33.961 10002 10468 I Termant : activity: start ask think write
+12-06 11:10:03.997 10002 10858 I Termant : activity: start ask think write
+12-06 11:10:44.009 10002 11726 I Termant : activity: start ask think write
+12-06 11:11:02.808 10002 11978 I Termant : activity: start ask think shell result think write
+12-06 11:11:27.046 10002 12408 I Termant : activity: start ask think shell result think write
+12-06 11:12:08.774 10002 12672 I Termant : activity: start ask think shell result think shell result think shell result think shell result think shell result think write
+12-06 11:17:08.929 10002 14215 I Termant : activity: start ask think write
+12-06 11:17:44.185 10002 14564 I Termant : activity: start ask think shell phone result think write
+12-06 11:18:34.244 10002 15235 I Termant : activity: start ask think write
+12-06 11:18:50.515 10002 15528 I Termant : activity: start ask think write
+12-06 11:20:00.145 10002 16173 I Termant : activity: start ask think write
+12-06 11:20:42.737 16470 16585 I Termant : activity: start ask think helper result think write helper think write helper think write
+12-06 11:21:06.793 16470 16978 I Termant : activity: start ask think shell result think write
+12-06 11:22:06.527 17358 17500 I Termant : activity: start ask think shell result think write
+12-06 11:22:53.548 17358 18154 I Termant : activity: start ask think shell result think write
+12-06 11:23:08.354 17358 17868 I Termant : activity: start ask think shell result think write
+12-06 11:23:28.025 17358 18589 I Termant : activity: start
+12-06 11:23:47.124 17358 18787 I Termant : activity: start ask think shell result think write
+12-06 11:24:34.060 19093 19184 I Termant : activity: start ask think write
+12-06 11:25:59.118 19093 20075 I Termant : activity: start ask
+12-06 11:26:26.979 19093 20427 I Termant : activity: start ask think write
+12-06 11:26:57.534 19093 20860 I Termant : activity: start ask think write
+12-06 11:27:16.548 19093 21173 I Termant : activity: start ask think write
+12-06 11:31:32.762 19093 27134 I Termant : activity: start ask think search result think write
+12-06 11:33:38.455 19093 27490 I Termant : activity: start ask think shell screen result think shell screen result think shell phone result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think write

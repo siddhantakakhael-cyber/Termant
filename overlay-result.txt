@@ -1,0 +1,17 @@
+12-06 11:17:08.950 10002 10002 I Termant : overlay: over other apps
+12-06 11:17:08.954 10002 10002 I Termant : overlay: result shown
+12-06 11:17:09.410 10002 10002 I Termant : overlay: close at 280,80
+12-06 11:17:09.410 10002 10002 I Termant : overlay: reply at 160,230
+12-06 11:17:18.599 10002 10002 I Termant : overlay: hidden
+12-06 11:25:55.724 19093 19093 I Termant : overlay: over other apps
+12-06 11:25:55.738 19093 19093 I Termant : overlay: status shown
+12-06 11:25:56.190 19093 19093 I Termant : overlay: stop at 285,90
+12-06 11:25:59.116 19093 19093 I Termant : overlay: stopped by the user
+12-06 11:25:59.138 19093 19093 I Termant : overlay: hidden
+12-06 11:26:20.704 19093 19093 I Termant : overlay: over other apps
+12-06 11:26:20.728 19093 19093 I Termant : overlay: status shown
+12-06 11:26:21.188 19093 19093 I Termant : overlay: stop at 285,90
+12-06 11:26:27.004 19093 19093 I Termant : overlay: result shown
+12-06 11:26:27.453 19093 19093 I Termant : overlay: close at 280,80
+12-06 11:26:27.454 19093 19093 I Termant : overlay: reply at 160,158
+12-06 11:26:37.068 19093 19093 I Termant : overlay: hidden

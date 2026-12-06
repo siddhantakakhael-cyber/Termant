@@ -1,0 +1,8 @@
+12-06 11:27:36.085 19093 21530 I Termant : mirage: downloading the model
+12-06 11:27:39.529 19093 21530 I Termant : mirage: model ready
+12-06 11:27:55.619 19093 21530 I Termant : mirage: 13 pieces from 2 parts in 16088 ms
+12-06 11:28:14.412 19093 21640 I Termant : mirage: 13 pieces from 2 parts in 16795 ms
+12-06 11:28:21.659 19093 21699 I Termant : mirage: saw 6 things in a picture of 768x576 in 7200 ms
+12-06 11:28:28.962 19093 21735 I Termant : mirage: saw 6 things in a picture of 768x576 in 7234 ms
+12-06 11:28:36.331 19093 21777 I Termant : mirage: saw 13 things in a picture of 320x640 in 7303 ms
+12-06 11:28:43.569 19093 21803 I Termant : mirage: saw 6 things in a picture of 768x576 in 7196 ms

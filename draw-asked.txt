@@ -1,0 +1,1 @@
+POST /puterok/drivers/call key=- agent=- {"interface": "puter-image-generation", "driver": "ai-image", "test_mode": false, "method": "generate", "args": {"prompt": "sunrise over green hills", "model": "gpt-image-1-mini", "quality": "low", "ratio": {"w": 1536, "h": 1024}}, "auth_token": "ci-puter-token"}

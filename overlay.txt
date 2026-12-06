@@ -1,0 +1,63 @@
+12-06 11:17:08.950 10002 10002 I Termant : overlay: over other apps
+12-06 11:17:08.954 10002 10002 I Termant : overlay: result shown
+12-06 11:17:09.410 10002 10002 I Termant : overlay: close at 280,80
+12-06 11:17:09.410 10002 10002 I Termant : overlay: reply at 160,230
+12-06 11:17:18.599 10002 10002 I Termant : overlay: hidden
+12-06 11:25:55.724 19093 19093 I Termant : overlay: over other apps
+12-06 11:25:55.738 19093 19093 I Termant : overlay: status shown
+12-06 11:25:56.190 19093 19093 I Termant : overlay: stop at 285,90
+12-06 11:25:59.116 19093 19093 I Termant : overlay: stopped by the user
+12-06 11:25:59.138 19093 19093 I Termant : overlay: hidden
+12-06 11:26:20.704 19093 19093 I Termant : overlay: over other apps
+12-06 11:26:20.728 19093 19093 I Termant : overlay: status shown
+12-06 11:26:21.188 19093 19093 I Termant : overlay: stop at 285,90
+12-06 11:26:27.004 19093 19093 I Termant : overlay: result shown
+12-06 11:26:27.453 19093 19093 I Termant : overlay: close at 280,80
+12-06 11:26:27.454 19093 19093 I Termant : overlay: reply at 160,158
+12-06 11:26:37.068 19093 19093 I Termant : overlay: hidden
+12-06 11:26:52.924 19093 19093 I Termant : overlay: over other apps
+12-06 11:26:52.969 19093 19093 I Termant : overlay: status shown
+12-06 11:26:53.428 19093 19093 I Termant : overlay: stop at 285,90
+12-06 11:26:57.560 19093 19093 I Termant : overlay: result shown
+12-06 11:26:58.009 19093 19093 I Termant : overlay: close at 280,80
+12-06 11:26:58.010 19093 19093 I Termant : overlay: reply at 160,158
+12-06 11:26:58.867 19093 19093 I Termant : overlay: typing the next message
+12-06 11:26:59.309 19093 19093 I Termant : overlay: close at 280,80
+12-06 11:26:59.315 19093 19093 I Termant : overlay: box at 135,151
+12-06 11:26:59.315 19093 19093 I Termant : overlay: send at 277,150
+12-06 11:27:14.024 19093 19093 I Termant : overlay: sent from the card
+12-06 11:27:14.131 19093 19093 I Termant : overlay: status shown
+12-06 11:27:14.582 19093 19093 I Termant : overlay: stop at 285,90
+12-06 11:27:16.575 19093 19093 I Termant : overlay: result shown
+12-06 11:27:17.023 19093 19093 I Termant : overlay: close at 280,80
+12-06 11:27:17.025 19093 19093 I Termant : overlay: reply at 160,158
+12-06 11:27:18.184 19093 19093 I Termant : overlay: swiped away
+12-06 11:27:18.219 19093 19093 I Termant : overlay: hidden
+12-06 11:30:14.269 19093 26493 I Termant : ask: CI: which one? [Alpha, Beta]
+12-06 11:30:14.277 19093 19093 I Termant : overlay: with screen control
+12-06 11:30:14.286 19093 19093 I Termant : overlay: question shown
+12-06 11:30:14.736 19093 19093 I Termant : overlay: close at 280,56
+12-06 11:30:14.737 19093 19093 I Termant : overlay: choice 1 at 160,130
+12-06 11:30:14.737 19093 19093 I Termant : overlay: choice 2 at 160,178
+12-06 11:30:14.737 19093 19093 I Termant : overlay: write at 160,226
+12-06 11:30:16.669 19093 26493 I Termant : ask: answered
+12-06 11:30:16.672 19093 19093 I Termant : overlay: hidden
+12-06 11:30:16.712 19093 26522 I Termant : ask: CI: type a word (typed answer)
+12-06 11:30:16.719 19093 19093 I Termant : overlay: with screen control
+12-06 11:30:16.727 19093 19093 I Termant : overlay: question shown
+12-06 11:30:17.178 19093 19093 I Termant : overlay: close at 280,56
+12-06 11:30:17.178 19093 19093 I Termant : overlay: box at 135,131
+12-06 11:30:17.178 19093 19093 I Termant : overlay: send at 277,130
+12-06 11:30:21.358 19093 26522 I Termant : ask: answered
+12-06 11:30:21.367 19093 19093 I Termant : overlay: hidden
+12-06 11:30:21.391 19093 26572 I Termant : ask: CI: skip this one [Yes, No]
+12-06 11:30:21.405 19093 19093 I Termant : overlay: with screen control
+12-06 11:30:21.408 19093 19093 I Termant : overlay: question shown
+12-06 11:30:21.878 19093 19093 I Termant : overlay: close at 280,56
+12-06 11:30:21.878 19093 19093 I Termant : overlay: choice 1 at 160,130
+12-06 11:30:21.879 19093 19093 I Termant : overlay: choice 2 at 160,178
+12-06 11:30:21.879 19093 19093 I Termant : overlay: write at 160,226
+12-06 11:30:23.852 19093 19093 I Termant : overlay: hidden
+12-06 11:30:26.944 19093 26634 I Termant : ask: CI: inside Termant [One, Two]
+12-06 11:30:26.968 19093 19093 I Termant : ask: shown in Termant
+12-06 11:30:28.936 19093 26634 I Termant : ask: answered

@@ -1,0 +1,10 @@
+12-06 11:02:52.592  2737  2737 I Termant : chat 1 session: ses_db4fac18effex7qp3pQEKGSsXB
+12-06 11:03:12.007  2737  2737 I Termant : chat 2 session: ses_db4fac18effex7qp3pQEKGSsXB
+12-06 11:03:49.602  2737  2737 I Termant : chat 3 session: ses_db4fac18effex7qp3pQEKGSsXB
+12-06 11:04:42.351  2737  2737 I Termant : chat 4 session: ses_db4f907e4ffejSnHRGX1VRqTku
+12-06 11:07:06.667  8267  8267 I Termant : chat 1 session: ses_db4f907e4ffejSnHRGX1VRqTku
+12-06 11:07:52.100  8762  8762 I Termant : chat 1 session: ses_db4f640b8ffe7Ouc6e4rmIlJYl
+12-06 11:08:18.399  9335  9335 I Termant : chat 1 session: ses_db4f640b8ffe7Ouc6e4rmIlJYl
+12-06 11:09:14.102 10002 10002 I Termant : chat 1 session: ses_db4f4de49ffe6W70ADfNTAid0A
+12-06 11:09:33.969 10002 10002 I Termant : chat 1 session: ses_db4f49491ffe7HR14TQ7MZSmDH
+12-06 11:10:04.002 10002 10002 I Termant : chat 2 session: ses_db4f4de49ffe6W70ADfNTAid0A

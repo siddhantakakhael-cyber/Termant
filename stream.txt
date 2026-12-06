@@ -1,0 +1,22 @@
+12-06 11:02:52.588  2737  5636 I Termant : stream: 6 pieces, first after 9698 ms, reply after 10751 ms
+12-06 11:03:12.004  2737  6023 I Termant : stream: 2 pieces, first after 6221 ms, reply after 6692 ms
+12-06 11:03:49.587  2737  6540 I Termant : stream: 10 pieces, first after 3882 ms, reply after 5290 ms
+12-06 11:04:42.330  2737  6996 I Termant : stream: 1 pieces, first after 5267 ms, reply after 5852 ms
+12-06 11:07:00.044  8267  8373 I Termant : stream: 0 pieces, reply after 3156 ms
+12-06 11:07:06.663  8267  8373 I Termant : stream: 1 pieces, first after 6238 ms, reply after 6611 ms
+12-06 11:07:46.476  8762  8880 I Termant : stream: 1 pieces, first after 8779 ms, reply after 9199 ms
+12-06 11:07:52.093  8762  8880 I Termant : stream: 1 pieces, first after 5115 ms, reply after 5609 ms
+12-06 11:08:18.392  9335  9426 I Termant : stream: 1 pieces, first after 4818 ms, reply after 5221 ms
+12-06 11:08:39.557  9668  9759 I Termant : stream: 0 pieces, reply after 2005 ms
+12-06 11:09:14.100 10002 10119 I Termant : stream: 1 pieces, first after 4953 ms, reply after 5612 ms
+12-06 11:09:33.961 10002 10468 I Termant : stream: 1 pieces, first after 5149 ms, reply after 5635 ms
+12-06 11:10:03.997 10002 10858 I Termant : stream: 1 pieces, first after 2443 ms, reply after 2808 ms
+12-06 11:10:44.009 10002 11726 I Termant : stream: 1 pieces, first after 6695 ms, reply after 7260 ms
+12-06 11:11:02.808 10002 11978 I Termant : stream: 2 pieces, first after 8339 ms, reply after 8838 ms
+12-06 11:11:27.045 10002 12408 I Termant : stream: 1 pieces, first after 8877 ms, reply after 9528 ms
+12-06 11:12:08.773 10002 12672 I Termant : stream: 1 pieces, first after 29739 ms, reply after 30284 ms
+12-06 11:17:08.929 10002 14215 I Termant : stream: 4 pieces, first after 5308 ms, reply after 6165 ms
+12-06 11:17:44.185 10002 14564 I Termant : stream: 5 pieces, first after 10121 ms, reply after 10979 ms
+12-06 11:18:34.243 10002 15235 I Termant : stream: 4 pieces, first after 7602 ms, reply after 8511 ms
+12-06 11:18:50.515 10002 15528 I Termant : stream: 3 pieces, first after 4582 ms, reply after 5224 ms
+12-06 11:20:00.145 10002 16173 I Termant : stream: 5 pieces, first after 13298 ms, reply after 15335 ms

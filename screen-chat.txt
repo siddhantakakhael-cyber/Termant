@@ -1,0 +1,13 @@
+screen request: answered
+12-06 11:33:38.455 19093 27490 I Termant : activity: start ask think shell screen result think shell screen result think shell phone result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think shell screen result think write
+reply: Done — Clock khola, buttons dekhe, aur wapas Termant par aa gaya.
+
+**Clock app ke buttons** (Clock tab khula tha, 11:33 AM):
+- Top bar: **Alarm**, **Timer**, **Stopwatch**, **More options** (⋮), aur "Clock" tab
+- Neeche: **Cities**
+- Beech me sirf text: time, "SUN, DEC 6", next alarm "MON 6:45 AM"
+
+Ek baat: pehli baar Clock kholne par "Allow Clock to send you notifications?" ka system dialog aaya tha — maine **DON'T ALLOW** dabaya, taaki koi permission na badle. Alarms phir bhi bajenge; agar notifications chahiye toh Settings se de sakte hain.
+
+Ab screen Termant ke chat par hai.
+steps: ['phone app Clock', 'phone screen', 'phone help 2>&1 | head -60', 'phone key home', 'phone app Clock', 'sleep 2; phone screen', 'phone screen ocr', 'phone key home; phone screen', 'phone apps 2>&1 | head -60; echo "---"; phone apps 2>&1 | grep -i -E "clock|alarm|desk"', 'phone app Clock; sleep 3; phone screen; echo "=== look ==="; phone look', 'phone tap 160 419; sleep 2; phone screen', 'phone app Termant; sleep 2; phone screen']
