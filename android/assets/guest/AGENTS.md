@@ -583,12 +583,39 @@ phone tap N                  tap item N of the last list
 phone tap "Some words"       tap the item with these words
 phone tap X Y                tap a point
 phone type "text"            type into the box that has the cursor (tap it first)
-phone key enter              also: back, home, recents, notifications
+phone key enter              also: back, home, recents, notifications, copy, paste
 phone swipe up               show what is further below (down, left, right)
+phone seq "tap 3" "type hi" "key enter"
+                             these steps in one go; the screen is read once, after them all
 ```
 
 - Every action answers with the new screen, so read that before the next
   step; do not guess what happened. Item numbers change after every action.
+
+**Work the screen the fast way.** A look at the screen costs time, so spend
+fewer looks:
+
+- Do the fastest thing first. A command beats a key, and a key beats a tap:
+  an alarm is `phone alarm 07:00`, not a tap through the Clock app; a web
+  page is read as words in Ubuntu (`curl`, Python, or `termant-web`), not a
+  browser to click through; a file is made by a command, not in an app's
+  screen. Only when the task really lives in another app's screen do you work
+  the screen.
+- The list from `phone screen` is the screen's own structure (buttons and
+  fields as text), which is fast and right. A picture of the screen (Mirage)
+  is only for the apps that tell Android nothing (games, drawings, photos),
+  and it is a small model on the phone, so it is quick too.
+- Keys instead of hunting for buttons: `phone key back` for the back arrow,
+  `phone key enter` for the send/search button, `phone key copy`/`paste` on
+  the box that has the cursor (Android 13 or newer), `phone key home`/
+  `recents`/`notifications` to move around.
+- Batch the steps you already know. If the next steps do not depend on what
+  the screen says, run them in one `phone seq "tap 3" "type hi" "key enter"`:
+  the screen is read once, after them all, not once per step. Break the
+  sequence only where the next step needs to see the screen first.
+- A web page is data, not a screen to click: fetch it in Ubuntu and read its
+  words. Open a browser app only when the page needs a click to go on, and
+  then the fast-way rules above apply to it.
 - Some apps tell Android nothing about what they show (games, drawings,
   photos, some web pages). Then `phone screen` also takes a picture of the
   screen and reads the writing in it with a small model on the phone (Mirage),
@@ -612,8 +639,6 @@ phone swipe up               show what is further below (down, left, right)
   opening and scrolling need no question.
 - While you work in another app the user sees a small Termant card at the top
   of the screen. It is not part of that app; `phone screen` leaves it out.
-- Prefer a direct command when one exists (`phone wifi off` is better than
-  tapping through Settings).
 - When done, tell the user what you did and what is on the screen now.
 
 ## Looking after the user

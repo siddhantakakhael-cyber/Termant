@@ -884,16 +884,21 @@ there:
 ```
 phone apps                    phone app YouTube         phone screen [ocr]
 phone tap 7 | "Search" | X Y  phone type "lofi music"   phone swipe up|down|left|right
-phone key back|home|recents|notifications|enter
+phone key back|home|recents|notifications|enter|copy|paste
+phone seq "tap 3" "type hi" "key enter"
 ```
 
 `phone screen` lists what is on the screen as numbered lines, and every action
 answers with the new screen. It acts only when a `phone` command asks it to,
 keeps no record, and refuses to type into password boxes. The agent is told to
 ask before anything that spends money, sends a message, deletes something or
-changes an account. Limits: Android's own permission questions ("Allow … to send
-notifications?") could not be read in the automated test, so answer those
-yourself; `phone key enter` needs Android 11 or newer.
+changes an account. It is also told to work the screen the fast way: a direct
+command or a key before a tap, and several known steps in one `phone seq`,
+which reads the screen once after them all. `phone key copy` and `paste` act
+on the text box that has the cursor (Android 13 or newer). Limits: Android's
+own permission questions ("Allow … to send notifications?") could not be read
+in the automated test, so answer those yourself; `phone key enter` needs
+Android 11 or newer.
 
 **Reading a picture of the screen.** Games, drawings, photos and some web
 pages tell Android nothing about what they show. When `phone screen` gets
