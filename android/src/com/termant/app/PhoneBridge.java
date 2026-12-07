@@ -94,8 +94,11 @@ final class PhoneBridge {
                     + "  phone tap N | TEXT | X Y    tap item N of that list, the item with these words, or a point\n"
                     + "  phone type TEXT             type into the text box that has the cursor\n"
                     + "  phone swipe up|down|left|right   up shows what is further below\n"
-                    + "  phone key back|home|recents|notifications|enter\n"
-                    + "                              (screen, tap, type, swipe and key need Screen control: Termant Settings)\n"
+                    + "  phone key back|home|recents|notifications|enter|copy|paste\n"
+                    + "                              (copy and paste work on the text box that has the cursor; Android 13+)\n"
+                    + "  phone seq \"tap 3\" \"type hi\" \"key enter\"   several steps in one go; the screen is\n"
+                    + "                              read once, after them all (for steps that do not depend on the screen)\n"
+                    + "                              (screen, tap, type, swipe, key and seq need Screen control: Termant Settings)\n"
                     + "  phone wifi on|off           Wi-Fi\n"
                     + "  phone volume 0-100          media volume\n"
                     + "  phone sms NUMBER TEXT       send a text message (costs what an SMS costs). When the\n"
@@ -446,6 +449,32 @@ final class PhoneBridge {
             case "key": {
                 ScreenService screen = screen();
                 return screen.key(args.size() > 1 ? args.get(1) : "") + after(screen, 900);
+            }
+            case "seq": {
+                // Several screen steps in one go, for the steps that do not depend on
+                // what the screen says: the screen is read once, after them all.
+                ScreenService screen = screen();
+                if (args.size() < 2) {
+                    throw new Refused("usage: phone seq \"tap 3\" \"type hello\" \"key enter\"");
+                }
+                StringBuilder told = new StringBuilder();
+                for (int i = 1; i < args.size(); i++) {
+                    String[] toks = args.get(i).trim().split("\\s+");
+                    List<String> rest = new ArrayList<String>();
+                    for (int j = 1; j < toks.length; j++) rest.add(toks[j]);
+                    StringBuilder joined = new StringBuilder();
+                    for (String t : rest) joined.append(joined.length() == 0 ? "" : " ").append(t);
+                    if (told.length() > 0) told.append(", ");
+                    told.append(toks[0]);
+                    if (joined.length() > 0) told.append(" ").append(joined);
+                    if (toks[0].equals("tap")) screen.tap(rest);
+                    else if (toks[0].equals("type")) screen.type(joined.toString());
+                    else if (toks[0].equals("swipe")) screen.swipe(joined.toString());
+                    else if (toks[0].equals("key")) screen.key(joined.toString());
+                    else throw new Refused("phone seq: the step '" + toks[0]
+                            + "' is not known (tap, type, swipe, key)");
+                }
+                return "In one go: " + told + after(screen, 900);
             }
             case "wake": {
                 final String mode = args.size() > 1 ? args.get(1) : "";

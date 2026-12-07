@@ -493,6 +493,17 @@ public final class ScreenService extends AccessibilityService {
             case "notifications":
                 action = GLOBAL_ACTION_NOTIFICATIONS;
                 break;
+            // Copy and paste act on the text box that has the cursor (Android 13 or newer)
+            case "copy":
+                if (Build.VERSION.SDK_INT < 33)
+                    throw new PhoneBridge.Refused("Copy needs Android 13 or newer. Use the app's own copy instead.");
+                action = 16; // AccessibilityService.GLOBAL_ACTION_COPY
+                break;
+            case "paste":
+                if (Build.VERSION.SDK_INT < 33)
+                    throw new PhoneBridge.Refused("Paste needs Android 13 or newer. Use the app's own paste instead.");
+                action = 17; // AccessibilityService.GLOBAL_ACTION_PASTE
+                break;
             case "enter": {
                 if (Build.VERSION.SDK_INT < 30) {
                     throw new PhoneBridge.Refused("Enter needs Android 11 or newer. Tap the search or send button instead.");
@@ -503,9 +514,15 @@ public final class ScreenService extends AccessibilityService {
                 return "Pressed enter.";
             }
             default:
-                throw new PhoneBridge.Refused("usage: phone key back|home|recents|notifications|enter");
+                throw new PhoneBridge.Refused("usage: phone key back|home|recents|notifications|enter|copy|paste");
         }
-        if (!performGlobalAction(action)) throw new PhoneBridge.Refused("The phone did not accept '" + name + "'.");
+        if (!performGlobalAction(action)) {
+            if (name.equals("copy") || name.equals("paste")) {
+                throw new PhoneBridge.Refused("There is no text box with the cursor to " + name
+                        + " here. Tap the box first, or use the app's own " + name + ".");
+            }
+            throw new PhoneBridge.Refused("The phone did not accept '" + name + "'.");
+        }
         return "Pressed " + name + ".";
     }
 

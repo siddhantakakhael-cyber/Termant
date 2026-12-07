@@ -58,6 +58,14 @@ check "the contacts may be read" grep -q "READ_CONTACTS" $A/AndroidManifest.xml
 check "the agent knows the phone's hands" grep -q "phone wa" $A/assets/guest/AGENTS.md
 check "a draft for nobody is not opened" grep -qF 'phone $1: not opened' $A/assets/guest/phone
 
+# The fast way on another app's screen: keys instead of taps, and several
+# steps in one go with the screen read once after them all.
+check "several screen steps run in one go" grep -q 'case "seq"' $A/src/com/termant/app/PhoneBridge.java
+check "copy and paste are keys" grep -q 'case "copy"' $A/src/com/termant/app/ScreenService.java
+check "copy and paste say what they need" grep -q "Copy needs Android 13" $A/src/com/termant/app/ScreenService.java
+check "the agent works the screen the fast way" grep -q "Work the screen the fast way" $A/assets/guest/AGENTS.md
+check "the agent knows the batched steps" grep -q "phone seq" $A/assets/guest/AGENTS.md
+
 # Puter: the user's own free account draws a picture, with the request
 # Puter.js sends, and its token kept where the other keys are.
 check "puter can draw in the guest's kit" grep -q "draw_puter" $A/assets/guest/kit

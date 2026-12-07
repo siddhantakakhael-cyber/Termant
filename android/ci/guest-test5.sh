@@ -158,6 +158,8 @@ echo "== type (reported only: depends on what is on the screen)"; phone type "wi
 echo "== keys"
 phone key back > /dev/null 2>&1; echo "key-back-exit=$?"
 phone key home > /root/screen6.txt 2>&1; echo "key-home-exit=$?"; head -n 4 /root/screen6.txt
+phone key copy > /root/screen-copy.txt 2>&1; echo "key-copy-exit=$?"; head -n 1 /root/screen-copy.txt
+phone seq "key home" "key notifications" "key back" > /root/screen-seq.txt 2>&1; echo "seq-exit=$?"; head -n 1 /root/screen-seq.txt
 phone key sideways; echo "bad-key-exit=$?"
 phone app NoSuchAppAtAll; echo "bad-app-exit=$?"
 echo "== back to Termant"; phone app Termant > /dev/null 2>&1; echo "return-exit=$?"
