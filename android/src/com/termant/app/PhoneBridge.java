@@ -473,6 +473,9 @@ final class PhoneBridge {
                     else if (toks[0].equals("key")) screen.key(joined.toString());
                     else throw new Refused("phone seq: the step '" + toks[0]
                             + "' is not known (tap, type, swipe, key)");
+                    // Let the step settle before the next one: a back pressed while the
+                    // notification shade is still opening would close nothing.
+                    Thread.sleep(700);
                 }
                 return "In one go: " + told + after(screen, 900);
             }
