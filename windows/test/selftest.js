@@ -468,6 +468,37 @@ module.exports = async function selftest(ctx) {
           !!cardAfter && cardAfter.visible && !/Running a command/.test(cardAfter.text) && !!cardAfter.data && cardAfter.data.activity === 'idle',
           JSON.stringify(cardAfter).slice(0, 300));
 
+        // ---- the quick bubble: it sits over everything, and answers without Termant open.
+        // Hide the main window first, so the bubble has to do everything on its own.
+        win.hide();
+        ctx.quickToggle();
+        const qjs = (code) => ctx.quickWin().webContents.executeJavaScript(code, true);
+        await until(async () => {
+          const w = ctx.quickWin();
+          return !!w && !w.webContents.isLoading();
+        }, 10000);
+        const q = ctx.quickWin();
+        check('quick: the bubble is up while Termant itself is closed',
+          !!q && q.isVisible() && !win.isVisible(),
+          'bubble ' + (q && q.isVisible()) + ', main window ' + win.isVisible());
+        const before = await qjs('Array.from(document.querySelectorAll("#msgs .m")).map((m) => m.textContent)');
+        await qjs('document.getElementById("in").value = "quick ping"; document.getElementById("go").click()');
+        const quickReply = await until(async () => {
+          const msgs = await qjs('Array.from(document.querySelectorAll("#msgs .m")).map((m) => m.textContent)');
+          return msgs.filter((t) => !before.includes(t)).length >= 2; // my line and the answer
+        }, 60000);
+        check('quick: an ask from the bubble is answered right in the bubble', quickReply,
+          JSON.stringify(await qjs('Array.from(document.querySelectorAll("#msgs .m")).map((m) => m.textContent)')).slice(0, 400));
+        check('quick: the answer did not open the main window', !win.isVisible(), 'main window ' + win.isVisible());
+        await qjs("document.getElementById('close').click()");
+        await until(async () => { const w = ctx.quickWin(); return !!w && !w.isVisible(); }, 4000);
+        check('quick: the little x puts the bubble away', !ctx.quickWin().isVisible(), '');
+        ctx.quickToggle();
+        await until(async () => { const w = ctx.quickWin(); return !!w && w.isVisible(); }, 4000);
+        check('quick: it opens again from the tray key', ctx.quickWin().isVisible(), '');
+        win.show();
+        win.focus();
+
         // ---- the live call, without a key: it opens and says what is missing
         if (ctx.liveOpen) {
           ctx.liveOpen();

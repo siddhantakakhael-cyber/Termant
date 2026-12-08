@@ -1,5 +1,14 @@
 # Termant for Windows
 
+## 0.16.0
+- The quick chat bubble: **Ctrl+Alt+Q** (or the tray icon, or the corner
+  robot's right-click menu) pops a small chat over any window — the last few
+  lines and a box to send. Ask from there without opening Termant at all:
+  the app stays in the tray, the answer comes back into the bubble, and the
+  main window stays closed. It pops open and dips away like the corner robot
+  does, always stays in front, and is not in the taskbar. **Full chat** opens
+  the main window; **×** puts the bubble away.
+
 ## 0.15.0
 - Several steps in one go: `pc seq "click 640 380" "type hi" "key enter"` runs
   the steps that do not depend on what the window says, and reads the window

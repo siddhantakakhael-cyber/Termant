@@ -417,6 +417,19 @@ line that command has printed. It stays while you look at other windows, and it
 goes away on its own when the answer is done. It cannot be closed by the mouse;
 it is not in the taskbar, and it does not take the focus from what you do.
 
+## The quick chat bubble
+
+New in 0.16.0. A small chat that floats over any window, like the card in the
+corner — the last few lines of your chat and a box to send more. Press
+**Ctrl+Alt+Q** (or right-click the corner robot, or the tray icon →
+**Quick chat**) and it pops open beside the robot, the same way the card pops.
+You can ask from there without opening Termant at all: the app stays in the
+tray, the bubble does the work, and the answer comes back into the bubble —
+the main window stays closed. **Full chat** at the top of the bubble opens the
+main window when you want it. The little **×** puts it away, and pressing the
+key again does the same; it pops back with the next press. It always stays in
+front of your other windows and is not in the taskbar.
+
 ## Voices: the free Gemini voice and ElevenLabs keys
 
 **Settings → Voice** has two voices, and one of them is free:
@@ -598,6 +611,12 @@ Server 2025 machine with a real desktop:
     and in the web chat the phone sees it in the same answer and can load the
     same picture from the app — with the password, and refused without it.
     The real services were not asked by this test.
+
+14. The quick chat bubble (in the app's own test): with the main window
+    closed, the bubble must be up beside the robot; a question typed into it
+    must be answered right in the bubble while the main window stays closed;
+    the little × must put it away, and the tray key must open it again. The
+    pop animation is CSS, and how smooth it looks has not been watched.
 
 What the test machine cannot check: sound (it has no speakers, so volume, mute
 and `pc say` are only tried), brightness, battery, Wi-Fi, voice dictation, and

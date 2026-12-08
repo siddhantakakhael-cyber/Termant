@@ -212,6 +212,10 @@ function start() {
     if (live) live.stop();
     else if (win && !win.isDestroyed()) { showWindow(); send('live:open', true); startLiveCall(); }
   });
+  // the quick bubble: one key opens a little chat over any window, and closes
+  // it again. It works while Termant itself is closed, because it is its own
+  // window and the app stays in the tray.
+  globalShortcut.register('CommandOrControl+Alt+Q', () => quickToggle());
   schedule.start();
   setInterval(() => { log('main: alive'); }, 10000); // my own heartbeat, for the test's log
   setInterval(careTick, 20000);
@@ -231,6 +235,7 @@ function start() {
           tasks: () => chatState().tasks,
           web: () => webchat && webchat.status(), rendererError: () => rendererError, busyWindow: () => busyWindow(),
           liveOpen: () => { if (win && !win.isDestroyed()) { send('live:open', true); startLiveCall(); } },
+          quickToggle: () => quickToggle(), quickWin: () => quickWin,
         });
     });
   }
@@ -342,9 +347,18 @@ function quickPush() {
   };
   quickWin.webContents.executeJavaScript('update(' + JSON.stringify(data) + ')').catch(() => {});
 }
+let quickShown = false; // what the bubble wants to be, so a fast double-press settles down
+/** Dip the bubble away, and only hide the window after the dip has run. */
+function quickHide() {
+  quickShown = false;
+  if (!quickWin || quickWin.isDestroyed()) return;
+  quickWin.webContents.executeJavaScript('quickAnim(false)').catch(() => {});
+  setTimeout(() => { if (!quickShown && quickWin && !quickWin.isDestroyed() && quickWin.isVisible()) quickWin.hide(); }, 180);
+}
 function quickToggle() {
   const w = quickWindow();
-  if (w.isVisible()) { w.hide(); return; }
+  if (quickShown) { quickHide(); return; }
+  quickShown = true;
   // sit by the robot, on the side that has room
   const robot = (progressWin && !progressWin.isDestroyed()) ? progressWin.getBounds()
     : (settings.robotPos ? { x: settings.robotPos.x, y: settings.robotPos.y, width: 150, height: 164 }
@@ -358,12 +372,18 @@ function quickToggle() {
   }
   w.setPosition(Math.max(area.x + 8, x), Math.max(area.y + 8, y));
   quickPush();
-  w.show();
+  w.showInactive();
   w.focus();
+  // pop the panel open (the window is transparent, so the pop is what shows)
+  const pop = () => {
+    if (quickWin && !quickWin.isDestroyed() && quickShown) quickWin.webContents.executeJavaScript('quickAnim(true)').catch(() => {});
+  };
+  if (w.webContents.isLoading()) w.webContents.once('did-finish-load', pop);
+  else pop();
 }
 ipcMain.on('quick:send', (event, text) => { sendMessage(text, false); quickPush(); });
 ipcMain.on('quick:toggle', () => quickToggle());
-ipcMain.on('quick:close', () => { if (quickWin && !quickWin.isDestroyed()) quickWin.hide(); });
+ipcMain.on('quick:close', () => quickHide());
 ipcMain.on('quick:full', () => showWindow());
 
 // ---------------------------------------------------------------- the live call
@@ -476,6 +496,7 @@ function createTray() {
     tray.setToolTip('Termant');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Open Termant', click: showWindow },
+      { label: 'Quick chat', accelerator: 'Ctrl+Alt+Q', click: quickToggle },
       { type: 'separator' },
       { label: 'Quit', click: () => { quitting = true; app.quit(); } },
     ]));
