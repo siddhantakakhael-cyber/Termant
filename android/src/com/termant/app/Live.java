@@ -158,22 +158,80 @@ final class Live {
      * PC's call does.
      */
     private void doors(Context context, String key) {
-        String override = overrideUrl(context);
-        for (int mi = 0; mi < (override != null ? 1 : MODELS.length); mi++) {
-            if (!running) return;
-            String model = MODELS[mi];
-            for (int di = 0; di < (override != null ? 1 : PATHS.length); di++) {
-                if (!running) return;
-                String url = override != null ? override : "wss://" + HOST + PATHS[di];
-                String failed = tryDoor(url, model, key);
-                if (failed == null) return; // the call is live
-                if (failed.equals("closed")) continue; // another door, same model
-                if (failed.equals("quota")) { done("quota"); return; }
-                if (failed.startsWith("error:")) { done(failed); return; }
-                break; // the model was refused: the next model
+        try {
+            String override = overrideUrl(context);
+            if (override == null) {
+                // A plain HTTPS knock first: if even that is refused, the answer
+                // is the network, not the call (the PC's call knocks the same way)
+                String knocked = preflight(key);
+                if (knocked != null) {
+                    done("error: " + knocked);
+                    return;
+                }
             }
+            String lastRefusal = null;
+            for (int mi = 0; mi < (override != null ? 1 : MODELS.length); mi++) {
+                if (!running) return;
+                String model = MODELS[mi];
+                for (int di = 0; di < (override != null ? 1 : PATHS.length); di++) {
+                    if (!running) return;
+                    String url = override != null ? override : "wss://" + HOST + PATHS[di];
+                    String failed = tryDoor(url, model, key);
+                    if (failed == null) return; // the call is live
+                    if (failed.equals("closed")) continue; // another door, same model
+                    if (failed.equals("quota")) { done("quota"); return; }
+                    if (failed.startsWith("error:")) { done(failed); return; }
+                    if (failed.startsWith("refused: ")) { lastRefusal = failed; continue; }
+                    break; // the model was refused: the next model
+                }
+            }
+            done(lastRefusal != null ? "error: " + lastRefusal.substring(9) : "error: no door answered");
+        } catch (Throwable t) {
+            // the screen must not sit on "Connecting…" for ever, whatever happens
+            done("error: " + oneLine(String.valueOf(t.getMessage())));
         }
-        done("error: no door answered");
+    }
+
+    /**
+     * The knock: a plain GET at Gemini with the key. null means "Gemini is
+     * reachable, try the doors"; a word means the call is over, and this is
+     * why.
+     */
+    private String preflight(String key) {
+        java.net.HttpURLConnection conn = null;
+        try {
+            java.net.URL u = new java.net.URL("https://" + HOST + "/v1beta/models?key=" + key);
+            conn = (java.net.HttpURLConnection) u.openConnection();
+            conn.setConnectTimeout(6_000);
+            conn.setReadTimeout(6_000);
+            int status = conn.getResponseCode();
+            Log.i("Termant", "live: preflight, Gemini answered " + status);
+            if (status == 400 || status == 401 || status == 403) {
+                String body = "";
+                try {
+                    java.io.BufferedReader r = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(conn.getErrorStream(), "UTF-8"));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = r.readLine()) != null && sb.length() < 300) sb.append(line);
+                    r.close();
+                    body = sb.toString();
+                } catch (IOException e) { /* the body is not the point */ }
+                String msg = "";
+                try {
+                    msg = new JSONObject(body).getJSONObject("error").optString("message", "");
+                } catch (Exception e) {
+                    msg = body; // a bare line, or nothing
+                }
+                return oneLine(msg).isEmpty() ? "Gemini refused the key" : oneLine(msg);
+            }
+            return null;
+        } catch (Exception e) {
+            Log.i("Termant", "live: preflight: " + oneLine(String.valueOf(e.getMessage())));
+            return "cannot reach Gemini (the network refuses the connection)";
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     /**
@@ -188,8 +246,11 @@ final class Live {
         try {
             open(url, key);
         } catch (IOException e) {
+            String why = oneLine(String.valueOf(e.getMessage()));
             closeQuiet();
-            Log.i("Termant", "live: the door did not open: " + oneLine(e.getMessage()));
+            Log.i("Termant", "live: the door did not open: " + why);
+            if (why.startsWith("the door refused: "))
+                return "refused: " + why.substring("the door refused: ".length());
             return "closed";
         }
         // this door's own wire: a reader that misses its door must not keep
