@@ -150,9 +150,12 @@ def serve(sock):
                 continue
             if op not in (0x1, 0x2):
                 continue
+            text = body.decode("utf-8", "replace")
+            log("frame: %d bytes: %s" % (len(text), text[:100]))
             try:
-                o = json.loads(body.decode("utf-8", "replace"))
-            except json.JSONDecodeError:
+                o = json.loads(text)
+            except json.JSONDecodeError as e:
+                log("the frame was not JSON: %r" % (e,))
                 continue
             if "setup" in o:
                 s = o["setup"]

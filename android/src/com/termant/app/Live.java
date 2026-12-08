@@ -176,7 +176,7 @@ final class Live {
     private String tryDoor(String url, String model, String key) {
         setupDone = false;
         setupResult = null;
-        Log.i("Termant", "live: trying " + model);
+        Log.i("Termant", "live: trying " + model + " at " + url);
         try {
             open(url, key);
         } catch (IOException e) {
@@ -345,6 +345,7 @@ final class Live {
         synchronized (wire) {
             sendText(text);
         }
+        Log.i("Termant", "live: setup sent, " + text.length() + " letters");
     }
 
     /** What the user says arrives from the microphone, base64 16 kHz PCM16. */
