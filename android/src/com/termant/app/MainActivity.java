@@ -118,6 +118,9 @@ public class MainActivity extends Activity
 
     private View terminalPanel;
     private ChatView chatPanel;
+    private CallView callPanel;
+    private Live live;
+    private boolean micForCall;
     private SettingsView settingsPanel;
     private Runnable localModelWatcher;
     private int lastLocalState;
@@ -175,6 +178,11 @@ public class MainActivity extends Activity
             @Override
             public void onVoice() {
                 startVoice();
+            }
+
+            @Override
+            public void onCall() {
+                startCall();
             }
 
             @Override
@@ -873,6 +881,110 @@ public class MainActivity extends Activity
             return;
         }
         listen();
+    }
+
+    // ------------------------------------------------------------ the live call
+    // The user talks, Termant talks back, out loud, in the user's language.
+    // The whole call is audio; the words on the screen are the transcriptions.
+
+    private void startCall() {
+        if (live != null && live.running()) return;
+        if (voice != null && voice.isListening()) voice.stop(); // the mic belongs to the call now
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micForCall = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
+            return;
+        }
+        openCallPanel();
+    }
+
+    private void openCallPanel() {
+        if (callPanel == null) {
+            callPanel = new CallView(this);
+            callPanel.setHost(new CallView.Host() {
+                @Override
+                public void onEnd() {
+                    stopCall();
+                }
+            });
+            FrameLayout root = (FrameLayout) chatPanel.getParent();
+            root.addView(callPanel, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            callPanel.setVisibility(View.GONE);
+        }
+        callPanel.bringToFront();
+        callPanel.setVisibility(View.VISIBLE);
+        callPanel.fresh();
+        new java.io.File(getFilesDir(), "call.txt").delete(); // this call writes its own record
+        live = Live.start(this, new Live.Listener() {
+            @Override
+            public void onState(String state) {
+                if (state.equals("connecting")) callPanel.state(CallView.CONNECT, getString(R.string.call_connect));
+                else if (state.equals("live")) callPanel.state(CallView.LISTEN, getString(R.string.call_listen));
+                else if (state.equals("speaking")) callPanel.state(CallView.SPEAK, getString(R.string.call_speak));
+            }
+
+            @Override
+            public void onUserLine(String text) {
+                callPanel.heard(text);
+            }
+
+            @Override
+            public void onTermantLine(String text) {
+                callPanel.said(text);
+            }
+
+            @Override
+            public void onProblem(String problem) {
+                if (problem.equals("mic-fail")) callPanel.state(CallView.LISTEN, getString(R.string.call_micfail));
+            }
+
+            @Override
+            public void onDone(String reason) {
+                String text = reason.equals("no-key") ? getString(R.string.call_nokey)
+                        : reason.equals("quota") ? getString(R.string.call_quota)
+                        : reason.startsWith("error:") ? reason.substring(6)
+                        : getString(R.string.call_ended);
+                callPanel.done(text);
+                // the word stays a moment, and the screen gives the phone back
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        stopCall();
+                    }
+                }, 4000);
+            }
+        });
+    }
+
+    private void stopCall() {
+        boolean wasLive = callPanel != null && callPanel.getVisibility() == View.VISIBLE;
+        if (wasLive) {
+            // the call leaves its words behind, the way the chat leaves its messages
+            callRecord("you", callPanel.heardText());
+            callRecord("termant", callPanel.saidText());
+        }
+        if (live != null) {
+            live.stop();
+            live = null;
+        }
+        if (callPanel != null) callPanel.setVisibility(View.GONE);
+    }
+
+    private void callRecord(String who, String text) {
+        try {
+            java.io.File f = new java.io.File(getFilesDir(), "call.txt");
+            java.io.FileWriter w = new java.io.FileWriter(f, true);
+            w.write(who + ": " + text.replace("\n", " ") + "\n");
+            w.close();
+        } catch (java.io.IOException e) { /* the record is not the call */ }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // the call cannot follow the user out of the app: it ends with the screen
+        if (callPanel != null && callPanel.getVisibility() == View.VISIBLE) stopCall();
     }
 
     private void listen() {
@@ -1626,8 +1738,16 @@ public class MainActivity extends Activity
             return;
         }
         if (request == REQUEST_MIC) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) listen();
-            else Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                if (micForCall) {
+                    micForCall = false;
+                    openCallPanel();
+                } else {
+                    listen();
+                }
+            } else {
+                Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
+            }
             return;
         }
         if (request != REQUEST_STORAGE) return;

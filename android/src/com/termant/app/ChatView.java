@@ -35,6 +35,9 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
         void onVoice();
 
+        /** The user wants a live voice call: Termant talks back out loud. */
+        void onCall();
+
         void onSettings();
 
         void onPickWorkspace();
@@ -52,6 +55,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             SURFACE_HIGH = Theme.surfaceHigh(), TEXT = Theme.text(), MUTED = Theme.muted(),
             ACCENT = Theme.accent(), ON_ACCENT = Theme.onAccent(), ERROR = Theme.error(),
             OUTLINE = Theme.outline();
+    private final ImageView call;
     /** The pictures of the four ideas on the first screen, in the order of R.array.chat_ideas. */
     private static final int[] IDEA_ICONS = {
             R.drawable.ic_bell, R.drawable.ic_timer, R.drawable.ic_battery, R.drawable.ic_code};
@@ -288,6 +292,17 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         });
         pressScale(mic);
         pill.addView(mic, new LayoutParams(dp(42), dp(42)));
+
+        // the live call: Termant talks back out loud, in the user's language
+        call = Ui.iconButton(context, R.drawable.ic_call, context.getString(R.string.call_start), MUTED, 42, 22);
+        call.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ChatView.this.host.onCall();
+            }
+        });
+        pressScale(call);
+        pill.addView(call, new LayoutParams(dp(42), dp(42)));
 
         send = Ui.iconButton(context, R.drawable.ic_arrow_up, context.getString(R.string.ask_send), ON_ACCENT, 42, 22);
         send.setBackground(Ui.pressable(context, ACCENT, 21));

@@ -42,6 +42,16 @@
     <string name="picture_no_app">No app on this phone could take the picture.</string>
     <string name="ask_send">Send</string>
     <string name="ask_voice">Speak</string>
+    <string name="call_start">Voice call</string>
+    <string name="call_end">End</string>
+    <string name="call_end_desc">End the call</string>
+    <string name="call_connect">Connecting…</string>
+    <string name="call_listen">Listening — talk</string>
+    <string name="call_speak">Speaking…</string>
+    <string name="call_ended">The call is over</string>
+    <string name="call_nokey">No Gemini key yet: Settings → API keys</string>
+    <string name="call_quota">The free limit is out; the call rests for a while</string>
+    <string name="call_micfail">The microphone could not open; the call will not hear you</string>
     <string name="voice_missing">This phone has no voice typing app. Use the microphone key on your keyboard instead.</string>
     <string name="rule_failed">Rule failed: %1$s</string>
     <string name="model_auto">Auto</string>

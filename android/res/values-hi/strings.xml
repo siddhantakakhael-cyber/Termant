@@ -39,6 +39,16 @@
     <string name="picture_no_app">Is phone ka koi app yeh tasveer nahi le paya.</string>
     <string name="ask_send">Bhejein</string>
     <string name="ask_voice">Bolkar likhein</string>
+    <string name="call_start">Awaaz ki call</string>
+    <string name="call_end">Khatam</string>
+    <string name="call_end_desc">Call khatam karein</string>
+    <string name="call_connect">Joda ja raha hai…</string>
+    <string name="call_listen">Sun raha hai — boliye</string>
+    <string name="call_speak">Bol raha hai…</string>
+    <string name="call_ended">Call khatam</string>
+    <string name="call_nokey">Gemini ki key abhi nahi hai: Settings → API keys</string>
+    <string name="call_quota">Free limit poori; call thodi der ke liye baithi hai</string>
+    <string name="call_micfail">Microphone nahi khula; call aapki awaaz nahi sunegi</string>
     <string name="voice_missing">Is phone mein voice typing app nahi hai. Keyboard ka microphone button istemal karein.</string>
     <string name="rule_failed">Rule fail hua: %1$s</string>
     <string name="model_auto">Auto</string>

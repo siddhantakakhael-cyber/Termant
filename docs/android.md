@@ -23,6 +23,7 @@ A real Ubuntu 24.04 system on your phone with an AI agent as its home screen. No
 - [APILayer: ready-made APIs with your own key](#apilayer-ready-made-apis-with-your-own-key)
 - [How far a download is: the newest line of a running command](#how-far-a-download-is-the-newest-line-of-a-running-command)
 - [Voices: the free Gemini voice and ElevenLabs keys](#voices-the-free-gemini-voice-and-elevenlabs-keys)
+- [A call to Termant: voice to voice](#a-call-to-termant-voice-to-voice)
 - [Faster answers](#faster-answers)
 - [Looking after you: the agent asks first](#looking-after-you-the-agent-asks-first)
 - [Settings: model, workspace, your own API key](#settings-model-workspace-your-own-api-key)
@@ -735,6 +736,38 @@ and one of them is free:
   the phone played the one-second sound it made from Google's raw audio; a
   refused Gemini key fell back to the phone's own voice. No real key was used,
   and nobody listened: the emulator has no speaker.
+
+## A call to Termant: voice to voice
+
+The little phone in the chat's typing line opens a **call** to Termant. Not a
+message that is read out: a call — you talk, Termant talks back out loud, in
+your language (Hindi, English, or the Hinglish you actually speak). While the
+call runs, a round light on the screen breathes: slow while it connects,
+quick while it listens and speaks. The two lines under it are the words, as
+each side is heard saying them. **End** puts the phone back; leaving the app
+does the same.
+
+```
+[ phone ]   in the typing line, next to the mic: open the call
+```
+
+- **It uses the free Gemini key**, the same one the voice uses (Settings →
+  API keys). The call speaks with the voice **Puck**. When Google's free
+  limit is out, the call says so and rests, the way `phone say` does.
+- **The call is a screen inside the app.** Talk to it and it talks back; the
+  words of both sides stay on the screen while you do.
+- **It needs the microphone**, the same permission "hey Termant" uses. If the
+  microphone does not open, the call says so — it will still speak, it will
+  just not hear you.
+- **It leaves a record.** When the call ends, the words of both sides are
+  written to `files/call.txt` in the app's storage, the way the chat leaves
+  its messages in `files/chat.json`.
+
+Tested in the emulator with a pretend Gemini Live service: without a key the
+call opened and said there was no key yet; with a key it dialed the pretend
+service, and the note and the word the service sent reached the screen and
+the record. No real key was used, and nobody listened: the emulator has no
+speaker.
 
 ## Faster answers
 
