@@ -732,7 +732,27 @@
     page.appendChild(el('div', { class: 'hint' }, t('s_keys_note')));
 
     const voiceCount = (s.voiceKeys || []).length;
+    // the voices the call may speak with: the Live API's prebuilt voices
+    const CALL_VOICES = [
+      ['Puck', 'upbeat'], ['Charon', 'informative'], ['Kore', 'firm'], ['Fenrir', 'excitable'],
+      ['Aoede', 'breezy'], ['Leda', 'youthful'], ['Orus', 'calm, firm'], ['Zephyr', 'bright'],
+      ['Autonoe', 'bright'], ['Umbriel', 'easy-going'], ['Erinome', 'clear'], ['Laomedeia', 'upbeat'],
+      ['Schedar', 'even'], ['Achird', 'friendly'], ['Sadachbia', 'lively'], ['Achernar', 'soft'],
+      ['Gacrux', 'mature'], ['Zubenelgenubi', 'casual'], ['Sadaltager', 'knowledgeable'], ['Callirrhoe', 'easy-going'],
+      ['Iapetus', 'clear'], ['Despina', 'smooth'], ['Rasalgethi', 'informative'], ['Alnilam', 'firm'],
+      ['Pulcherrima', 'forward'], ['Vindemiatrix', 'gentle'], ['Sulafat', 'warm'], ['Enceladus', 'breathy'],
+      ['Algieba', 'smooth'], ['Algenib', 'gravelly'],
+    ];
     section(t('s_voice'),
+      row('mic', t('call_voice'), t('call_voice_note'), s.callVoice || 'Puck', () => {
+        const list = el('div', { class: 'body' });
+        for (const [name, how] of CALL_VOICES) {
+          list.appendChild(el('button', { class: 'choice' + ((s.callVoice || 'Puck') === name ? ' on' : ''),
+            onclick: () => { set({ callVoice: name }); closeDialog(); } },
+            el('span', null, name, el('small', null, how))));
+        }
+        dialog({ title: t('call_voice'), text: t('call_voice_note'), body: list, buttons: [{ text: t('cancel') }] });
+      }),
       row('key', t('voice_keys'), t('voice_keys_note'), voiceCount ? t('voice_count', voiceCount) : t('key_none'), () => {
         const field = el('textarea', { class: 'field', id: 'voice-keys', placeholder: 'sk_...\nsk_...', spellcheck: 'false' });
         field.value = (s.voiceKeys || []).join('\n');

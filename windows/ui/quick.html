@@ -19,6 +19,7 @@
   .btn { background: none; border: 1px solid #2a3340; color: #8fa1b3; border-radius: 8px;
          font-size: 10px; padding: 2px 7px; cursor: pointer; font-family: inherit; }
   .btn:hover { color: #e8edf3; border-color: #46586e; }
+  .btn.hot { border-color: #7c2d1a; color: #ff9a6b; }
   .msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
           padding: 2px 0; scrollbar-width: none; }
   .m { max-width: 92%; padding: 4px 8px; border-radius: 10px; font-size: 11.5px; line-height: 1.35;
@@ -34,6 +35,22 @@
         cursor: pointer; font-size: 12px; font-family: inherit; }
   .go:hover { background: #f06a38; }
   .go:disabled { background: #3a2a20; color: #8fa1b3; cursor: default; }
+  /* the call screen: the same round orb the window has, small enough for the bubble */
+  .orb { width: 46px; height: 46px; border-radius: 50%; align-self: center; margin-top: 2px;
+         background: radial-gradient(circle at 38% 32%, #ff9a6b, #e0562a 58%, #8c2c12);
+         box-shadow: 0 0 26px 6px rgba(224, 86, 42, .4); animation: orbq 2.6s ease-in-out infinite; }
+  .orb.talk { animation: orbq .9s ease-in-out infinite; box-shadow: 0 0 34px 10px rgba(224, 86, 42, .55); }
+  .orb.work { animation: orbq .5s ease-in-out infinite;
+              background: radial-gradient(circle at 38% 32%, #ffd08a, #e08a2a 58%, #8c5412); }
+  @keyframes orbq { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.09); } }
+  .c-state { font-size: 11px; color: #8fa1b3; text-align: center; min-height: 14px; margin-top: 6px; }
+  .c-lines { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+             padding: 2px 0; scrollbar-width: none; }
+  .c-line { font-size: 11.5px; line-height: 1.35; text-align: center; white-space: pre-wrap;
+            word-break: break-word; min-height: 14px; }
+  .c-line.it { color: #ffb28a; }
+  .c-work { font-size: 10px; color: #6d8299; font-family: Consolas, monospace; min-height: 12px;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -42,17 +59,45 @@
     <b>Termant</b><span id="busy"></span>
     <span class="grow"></span>
     <button class="btn" id="full">Full chat</button>
+    <button class="btn" id="voice" title="Voice call">📞</button>
+    <button class="btn hot" id="call-end" hidden></button>
     <button class="btn" id="close">x</button>
   </div>
-  <div class="msgs" id="msgs"></div>
-  <div class="inrow">
-    <input id="in" placeholder="Say it short, Termant hears it here too…" maxlength="500">
-    <button class="go" id="go">→</button>
+  <div id="chat-ui">
+    <div class="msgs" id="msgs"></div>
+    <div class="inrow">
+      <input id="in" placeholder="Say it short, Termant hears it here too…" maxlength="500">
+      <button class="go" id="go">→</button>
+    </div>
+  </div>
+  <div id="call-ui" hidden>
+    <div class="orb" id="c-orb"></div>
+    <div class="c-state" id="c-state"></div>
+    <div class="c-lines">
+      <div class="c-line" id="c-user"></div>
+      <div class="c-line it" id="c-termant"></div>
+    </div>
+    <div class="c-work" id="c-work"></div>
   </div>
 </div>
 <script>
   const $ = (id) => document.getElementById(id);
+  // The call's words, in the app's language (main.js tells it with update)
+  const T = {
+    en: { connect: 'Connecting…', listen: 'Listening — batiye', speak: 'Speaking…', work: 'Working…',
+          end: 'End', nokey: 'No Gemini key yet: Settings → Your own API key',
+          quota: 'The free limit is out; the call rests for about %s', ended: 'The call is over',
+          micfail: 'The microphone could not open; the call will not hear you', voice: 'Voice call' },
+    hi: { connect: 'जोड़ा जा रहा है…', listen: 'सुन रहा है — बोलिए', speak: 'बोल रहा है…', work: 'काम कर रहा है…',
+          end: 'ख़त्म', nokey: 'Gemini की key अभी नहीं है: Settings → आपकी अपनी API key',
+          quota: 'फ्री सीमा पूरी; कॉल %s के लिए विराम में', ended: 'कॉल ख़त्म',
+          micfail: 'माइक्रोफ़ोन नहीं खुला; कॉल आपकी आवाज़ नहीं सुनेगी', voice: 'आवाज़ की कॉल' },
+  };
+  let lang = 'en';
+  const Tt = (k, a) => { const s = (T[lang] || T.en)[k] || k; return a === undefined ? s : s.replace('%s', a); };
   function update(data) {
+    lang = data.lang || lang;
+    $('voice').title = Tt('voice');
     const box = $('msgs');
     box.textContent = '';
     for (const m of data.messages || []) {
@@ -80,6 +125,136 @@
   $('in').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go').click(); });
   $('full').addEventListener('click', () => window.termant && termant.full());
   $('close').addEventListener('click', () => window.termant && termant.close());
+
+  // ------------------------------------------------ the voice call, right here
+  // The whole call is audio: the mic goes up as 16 kHz PCM, the voice comes down
+  // at 24 kHz, and the words on the screen are only the transcriptions — the
+  // same way the main window's call runs, in a screen small enough to float.
+  let callOn = false, callAudio = null, callTimer = null;
+  function callMode(on) {
+    $('call-ui').hidden = !on;
+    $('chat-ui').hidden = on;
+    $('full').hidden = on;
+    $('voice').hidden = on;
+    $('call-end').hidden = !on;
+    $('call-end').textContent = Tt('end');
+  }
+  function cState(line, orb) {
+    if (!$('call-ui').hidden) {
+      $('c-state').textContent = line;
+      $('c-orb').className = 'orb' + (orb ? ' ' + orb : '');
+    }
+  }
+  function callAudioStop() {
+    if (!callAudio) return;
+    try { callAudio.proc.disconnect(); } catch (e) { /* already gone */ }
+    try { callAudio.inStream.getTracks().forEach((tr) => tr.stop()); } catch (e) { /* already gone */ }
+    try { callAudio.inCtx.close(); } catch (e) { /* already gone */ }
+    try { callAudio.outCtx.close(); } catch (e) { /* already gone */ }
+    callAudio = null;
+  }
+  function callHide() {
+    if (callTimer) { clearTimeout(callTimer); callTimer = null; }
+    callOn = false;
+    callAudioStop();
+    $('c-user').textContent = '';
+    $('c-termant').textContent = '';
+    $('c-work').textContent = '';
+    callMode(false);
+  }
+  function callOpen() {
+    if (callOn) return;
+    callOn = true;
+    callMode(true);
+    cState(Tt('connect'));
+    if (window.termant) termant.liveStart();
+    const askMic = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+      ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      : Promise.reject(new Error('no microphone'));
+    askMic
+      .then((stream) => {
+        const inCtx = new AudioContext({ sampleRate: 16000 });
+        const outCtx = new AudioContext({ sampleRate: 24000 });
+        let nextEnd = 0;
+        const play = (b64) => {
+          try {
+            const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+            const n = bytes.length >> 1;
+            const f = new Float32Array(n);
+            const view = new DataView(bytes.buffer);
+            for (let i = 0; i < n; i++) f[i] = view.getInt16(i * 2, true) / 0x8000;
+            const buf = outCtx.createBuffer(1, n, 24000);
+            buf.copyToChannel(f, 0);
+            const node = outCtx.createBufferSource();
+            node.buffer = buf;
+            node.connect(outCtx.destination);
+            if (nextEnd < outCtx.currentTime) nextEnd = outCtx.currentTime;
+            node.start(nextEnd);
+            nextEnd += buf.duration;
+          } catch (e) { /* one lost chunk is a blip, not a wall */ }
+        };
+        const inStream = stream;
+        const src = inCtx.createMediaStreamSource(stream);
+        const proc = inCtx.createScriptProcessor(1280, 1, 1); // 80 ms of 16 kHz
+        const mute = inCtx.createGain();
+        mute.gain.value = 0;
+        proc.connect(mute);
+        mute.connect(inCtx.destination);
+        proc.onaudioprocess = (e) => {
+          if (!callOn) return;
+          const f = e.inputBuffer.getChannelData(0);
+          const i16 = new Int16Array(f.length);
+          for (let i = 0; i < f.length; i++) {
+            const v = Math.max(-1, Math.min(1, f[i]));
+            i16[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+          }
+          const bytes = new Uint8Array(i16.buffer);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 8192)
+            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+          window.termant.liveAudio(btoa(bin));
+        };
+        src.connect(proc);
+        callAudio = { inCtx, outCtx, inStream, proc, play };
+      })
+      .catch(() => {
+        // the call still runs: Termant can be heard, only the user is not
+        $('c-work').textContent = Tt('micfail');
+      });
+  }
+  function callEnd() {
+    if (!callOn) return;
+    if (window.termant) termant.liveStop();
+  }
+  $('call-end').addEventListener('click', callEnd);
+  $('voice').addEventListener('click', () => window.termant && termant.voice());
+  if (window.termant) {
+    termant.on('live:open', () => callOpen());
+    termant.on('live:state', (state) => {
+      const s = String(state);
+      if (s.startsWith('trying:')) cState(Tt('connect') + ' ' + s.slice(7));
+      else if (s.startsWith('fail:')) cState(s.slice(5));
+      else if (s === 'live' || s === 'listening') cState(Tt('listen'), 'talk');
+      else if (s === 'speaking') cState(Tt('speak'), 'talk');
+      else if (s === 'working') cState(Tt('work'), 'work');
+      else if (s === 'connecting') cState(Tt('connect'));
+    });
+    termant.on('live:user', (text) => { if (text) $('c-user').textContent = text; });
+    termant.on('live:termant', (text) => {
+      if (!text) return;
+      const now = $('c-termant').textContent;
+      $('c-termant').textContent = now && !now.endsWith(text) ? now + ' ' + text : text;
+    });
+    termant.on('live:working', (command) => { $('c-work').textContent = '> ' + command; });
+    termant.on('live:audio', (b64) => { if (callAudio) callAudio.play(b64); });
+    termant.on('live:done', (reason) => {
+      if (String(reason).startsWith('no-key')) cState(Tt('nokey'));
+      else if (String(reason).startsWith('quota')) cState(Tt('quota', String(reason).split(' ')[1] || '24h'));
+      else if (String(reason).startsWith('error:')) cState(reason.slice(6));
+      else cState(Tt('ended'));
+      callTimer = setTimeout(callHide, 3800);
+    });
+  }
 </script>
 </body>
 </html>

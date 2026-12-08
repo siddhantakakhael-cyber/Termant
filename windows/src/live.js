@@ -68,6 +68,7 @@ class LiveCall {
     this.onWorking = options.onWorking || (() => {});
     this.onAudio = options.onAudio || (() => {});
     this.onDone = options.onDone || (() => {});
+    this.voice = options.voice || 'Puck';
     this.running = false;
     this.finished = false;
     this.setupDone = false;
@@ -180,7 +181,7 @@ class LiveCall {
       model,
       generationConfig: {
         responseModalities: ['AUDIO'],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } },
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice } } },
       },
       systemInstruction: { parts: [{ text: INSTRUCTION + (this.persona ? ' ' + this.persona : '') }] },
       // listen with the server's own ear, and transcribe both sides for the screen

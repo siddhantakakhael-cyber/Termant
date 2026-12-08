@@ -22,4 +22,5 @@ contextBridge.exposeInMainWorld('termant', {
   liveStart: () => ipcRenderer.send('live:start'),
   liveStop: () => ipcRenderer.send('live:stop'),
   liveAudio: (b64) => ipcRenderer.send('live:audio', b64),
+  voice: () => ipcRenderer.send('quick:call'),
 });
