@@ -197,7 +197,12 @@ final class Live {
                 long left = 12_000;
                 while (setupResult == null && running) {
                     long step = Math.min(200, left);
-                    setupLock.wait(step);
+                    try {
+                        setupLock.wait(step);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
                     left -= step;
                     if (left <= 0) break;
                 }
@@ -294,30 +299,41 @@ final class Live {
     }
 
     private void sendSetup(String model) throws IOException {
-        JSONObject setup = new JSONObject();
-        setup.put("model", model);
-        JSONObject gen = new JSONObject();
-        gen.put("responseModalities", new JSONArray().put("AUDIO"));
-        JSONObject voice = new JSONObject();
-        voice.put("voiceConfig", new JSONObject().put("prebuiltVoiceConfig", new JSONObject().put("voiceName", VOICE)));
-        gen.put("speechConfig", voice);
-        setup.put("generationConfig", gen);
-        setup.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", INSTRUCTION))));
-        // listen with the server's own ear, and transcribe both sides for the screen
-        setup.put("realtimeInputConfig", new JSONObject().put("automaticActivityDetection", new JSONObject()).put("transcription", new JSONObject()));
-        setup.put("inputAudioTranscription", new JSONObject());
-        setup.put("outputAudioTranscription", new JSONObject());
+        String text;
+        try {
+            JSONObject setup = new JSONObject();
+            setup.put("model", model);
+            JSONObject gen = new JSONObject();
+            gen.put("responseModalities", new JSONArray().put("AUDIO"));
+            JSONObject voice = new JSONObject();
+            voice.put("voiceConfig", new JSONObject().put("prebuiltVoiceConfig", new JSONObject().put("voiceName", VOICE)));
+            gen.put("speechConfig", voice);
+            setup.put("generationConfig", gen);
+            setup.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", INSTRUCTION))));
+            // listen with the server's own ear, and transcribe both sides for the screen
+            setup.put("realtimeInputConfig", new JSONObject().put("automaticActivityDetection", new JSONObject()).put("transcription", new JSONObject()));
+            setup.put("inputAudioTranscription", new JSONObject());
+            setup.put("outputAudioTranscription", new JSONObject());
+            text = setup.toString();
+        } catch (Exception e) {
+            throw new IOException("the setup would not write: " + oneLine(e.getMessage()));
+        }
         synchronized (wire) {
-            sendText(setup.toString());
+            sendText(text);
         }
     }
 
     /** What the user says arrives from the microphone, base64 16 kHz PCM16. */
     private void sendAudio(String base64) throws IOException {
-        JSONObject chunk = new JSONObject().put("mimeType", "audio/pcm;rate=16000").put("data", base64);
-        JSONObject frame = new JSONObject().put("realtimeInput", new JSONObject().put("mediaChunks", new JSONArray().put(chunk)));
+        String text;
+        try {
+            JSONObject chunk = new JSONObject().put("mimeType", "audio/pcm;rate=16000").put("data", base64);
+            text = new JSONObject().put("realtimeInput", new JSONObject().put("mediaChunks", new JSONArray().put(chunk))).toString();
+        } catch (Exception e) {
+            throw new IOException("the audio would not write: " + oneLine(e.getMessage()));
+        }
         synchronized (wire) {
-            sendText(frame.toString());
+            sendText(text);
         }
     }
 
@@ -468,8 +484,8 @@ final class Live {
         JSONObject c = o.optJSONObject("serverContent");
         if (c == null) return;
         JSONObject turn = c.optJSONObject("modelTurn");
-        if (turn != null && turn.has("parts")) {
-            JSONArray parts = turn.getJSONArray("parts");
+        JSONArray parts = turn == null ? null : turn.optJSONArray("parts");
+        if (parts != null) {
             for (int i = 0; i < parts.length(); i++) {
                 JSONObject part = parts.optJSONObject(i);
                 if (part == null) continue;
