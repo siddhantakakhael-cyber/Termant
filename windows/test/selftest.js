@@ -496,6 +496,27 @@ module.exports = async function selftest(ctx) {
         ctx.quickToggle();
         await until(async () => { const w = ctx.quickWin(); return !!w && w.isVisible(); }, 4000);
         check('quick: it opens again from the tray key', ctx.quickWin().isVisible(), '');
+
+        // ---- the voice call, without the window: it opens in the bubble.
+        // The test machine has no key and no mic, so the call must say what
+        // is missing right in the bubble, and the end button must put it away.
+        win.hide();
+        ctx.openCall();
+        const cjs = (code) => ctx.quickWin().webContents.executeJavaScript(code, true);
+        await until(async () => {
+          const w = ctx.quickWin();
+          return !!w && !w.webContents.isLoading() && await w.webContents.executeJavaScript('!document.getElementById("call-ui").hidden', true);
+        }, 10000);
+        check('live: the call opens in the bubble while Termant itself is closed',
+          !!q && q.isVisible() && !win.isVisible(),
+          'bubble ' + (q && q.isVisible()) + ', main window ' + win.isVisible());
+        const callNoKey = await until(async () => /key/i.test(await cjs('document.getElementById("c-state").textContent')), 8000);
+        check('live: without a key it says so right in the bubble', callNoKey,
+          String(await cjs('document.getElementById("c-state").textContent')).slice(0, 160));
+        await cjs("document.getElementById('call-end').click()");
+        await until(async () => await cjs('document.getElementById("call-ui").hidden'), 8000);
+        check('live: the end button puts the call away in the bubble',
+          await cjs('document.getElementById("call-ui").hidden'), '');
         win.show();
         win.focus();
 

@@ -119,6 +119,7 @@ function defaults() {
     userName: 'Siddhanta',
     webOn: true,
     webPassword: '',
+    callVoice: 'Puck',
     robot: true,
     robotPos: null,
     watchFolder: '',
@@ -207,10 +208,11 @@ function start() {
   startBridge();
   createWindow();
   createTray();
-  // push to talk: one key opens the call from anywhere, and closes it when it runs
+  // the voice call: one key opens it from anywhere, and closes it when it runs.
+  // It opens in the window when the window is in front, in the bubble otherwise.
   globalShortcut.register('CommandOrControl+Alt+T', () => {
     if (live) live.stop();
-    else if (win && !win.isDestroyed()) { showWindow(); send('live:open', true); startLiveCall(); }
+    else openCall();
   });
   // the quick bubble: one key opens a little chat over any window, and closes
   // it again. It works while Termant itself is closed, because it is its own
@@ -234,8 +236,8 @@ function start() {
           settings: () => settings, chats: () => chats, logs: () => logLines, busy: () => busy, current: () => current,
           tasks: () => chatState().tasks,
           web: () => webchat && webchat.status(), rendererError: () => rendererError, busyWindow: () => busyWindow(),
-          liveOpen: () => { if (win && !win.isDestroyed()) { send('live:open', true); startLiveCall(); } },
-          quickToggle: () => quickToggle(), quickWin: () => quickWin,
+          liveOpen: () => { if (win && !win.isDestroyed()) openCall(); },
+          quickToggle: () => quickToggle(), quickWin: () => quickWin, openCall: () => openCall(),
         });
     });
   }
@@ -313,7 +315,7 @@ ipcMain.on('robot-menu', () => {
   Menu.buildFromTemplate([
     { label: 'Open chat', click: showWindow },
     { label: 'Quick chat', click: quickToggle },
-    { label: 'Live call', click: () => { if (win && !win.isDestroyed()) { showWindow(); send('live:open', true); startLiveCall(); } } },
+    { label: 'Voice call', click: () => { if (live) live.stop(); else openCall(); } },
     { label: 'Hide the robot', click: () => { saveSettings({ robot: false }); paintProgress(); } },
   ]).popup({ window: progressWin });
 });
@@ -329,7 +331,7 @@ function quickWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') },
   });
   quickWin.loadFile(path.join(__dirname, 'ui', 'quick.html'));
-  quickWin.on('closed', () => { quickWin = null; });
+  quickWin.on('closed', () => { quickWin = null; if (live) live.stop(); });
   return quickWin;
 }
 let quickReads = 0;
@@ -344,6 +346,7 @@ function quickPush() {
     messages: tail,
     busy: !!here,
     activity: here ? here.activity : 'idle',
+    lang: settings.lang || 'en',
   };
   quickWin.webContents.executeJavaScript('update(' + JSON.stringify(data) + ')').catch(() => {});
 }
@@ -385,6 +388,13 @@ ipcMain.on('quick:send', (event, text) => { sendMessage(text, false); quickPush(
 ipcMain.on('quick:toggle', () => quickToggle());
 ipcMain.on('quick:close', () => quickHide());
 ipcMain.on('quick:full', () => showWindow());
+// the phone button in the bubble: the call opens right there, in the bubble
+ipcMain.on('quick:call', () => {
+  if (live) { live.stop(); return; }
+  liveTarget = 'quick';
+  if (quickWin && !quickWin.isDestroyed() && !quickWin.webContents.isLoading()) quickWin.webContents.send('live:open', true);
+  startLiveCall();
+});
 
 // ---------------------------------------------------------------- the live call
 let live = null;
@@ -392,40 +402,71 @@ let live = null;
 // notification, a brief): the phone's page shows them when it next looks.
 let notices = [];
 /** What the call says out loud and to the screen, from the main side. */
-function liveTalk(state) { send('live:state', state); }
+// Where the words and the voice of the call are being shown and heard:
+// in the main window, or in the quick bubble when the window is closed.
+let liveTarget = 'main';
+function liveSend(channel, value) {
+  if (liveTarget === 'quick' && quickWin && !quickWin.isDestroyed()) quickWin.webContents.send(channel, value);
+  else send(channel, value);
+}
+function liveTalk(state) { liveSend('live:state', state); }
 function startLiveCall() {
   if (live) return;
   const key = voice.geminiKey();
   if (!key) {
-    send('live:done', 'no-key');
+    liveSend('live:done', 'no-key');
     return;
   }
   if (Date.now() < (settings.liveBlockedUntil || 0)) {
     const hours = Math.max(1, Math.ceil((settings.liveBlockedUntil - Date.now()) / 3600000));
-    send('live:done', 'quota ' + hours + 'h');
+    liveSend('live:done', 'quota ' + hours + 'h');
     return;
   }
   live = new LiveCall({
     key,
+    voice: settings.callVoice || 'Puck',
     workspace: settings.workspace,
     persona: personaText(settings.persona || ''),
     onState: liveTalk,
-    onUserLine: (text) => send('live:user', text),
-    onTermantLine: (text) => send('live:termant', text),
-    onWorking: (command) => send('live:working', command),
-    onAudio: (b64) => send('live:audio', b64),
+    onUserLine: (text) => liveSend('live:user', text),
+    onTermantLine: (text) => liveSend('live:termant', text),
+    onWorking: (command) => liveSend('live:working', command),
+    onAudio: (b64) => liveSend('live:audio', b64),
     onDone: (reason) => {
       const wasLive = live;
       live = null;
+      liveTarget = 'main'; // the call is over; the next open chooses its own window
       if (reason === 'quota') {
         settings.liveBlockedUntil = Date.now() + 24 * 3600 * 1000;
         store.save('settings.json', settings);
       }
-      send('live:done', reason);
+      liveSend('live:done', reason);
       if (wasLive) robotState((running.size > 0 || busy) ? 'working' : 'idle');
     },
   });
   live.start();
+}
+/**
+ * Open a voice call where the user is: in the window when it is in front,
+ * in the quick bubble otherwise — the app does not need to open for a call,
+ * the way a phone's call does not open the phone's apps.
+ */
+function openCall() {
+  if (live) return;
+  if (win && !win.isDestroyed() && win.isVisible()) {
+    liveTarget = 'main';
+    showWindow();
+    send('live:open', true);
+    startLiveCall();
+    return;
+  }
+  liveTarget = 'quick';
+  if (!quickShown) quickToggle();
+  const w = quickWin;
+  const wake = () => { if (w && !w.isDestroyed()) w.webContents.send('live:open', true); };
+  if (w && w.webContents.isLoading()) w.webContents.once('did-finish-load', wake);
+  else wake();
+  // the bubble's call screen answers with liveStart, the same door the window uses
 }
 ipcMain.on('live:start', () => startLiveCall());
 ipcMain.on('live:audio', (event, b64) => { if (live) live.pushAudio(b64); });
@@ -497,6 +538,7 @@ function createTray() {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Open Termant', click: showWindow },
       { label: 'Quick chat', accelerator: 'Ctrl+Alt+Q', click: quickToggle },
+      { label: 'Voice call', accelerator: 'Ctrl+Alt+T', click: () => { if (live) live.stop(); else openCall(); } },
       { type: 'separator' },
       { label: 'Quit', click: () => { quitting = true; app.quit(); } },
     ]));

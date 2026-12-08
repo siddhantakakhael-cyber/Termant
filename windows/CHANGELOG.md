@@ -1,5 +1,17 @@
 # Termant for Windows
 
+## 0.17.0
+- The voice call: **Ctrl+Alt+T** (or the tray icon, or the phone button in
+  the quick bubble) opens a phone-style call — you talk, Termant talks back,
+  out loud, in your own language (Hinglish, Hindi, English). It opens where
+  you are: in the main window when it is in front, in the quick bubble
+  otherwise, so the call does not need the app open. While the call runs,
+  the orb breathes, your words and its words are shown as they are heard,
+  and the command it is running on the PC is under them. It can do real work
+  mid-call and tell you the result out loud.
+- The call speaks with a voice you choose: Settings → Voice → **Call voice**
+  has the Live API's thirty voices (Puck, Charon, Kore, Fenrir, Aoede, …).
+
 ## 0.16.0
 - The quick chat bubble: **Ctrl+Alt+Q** (or the tray icon, or the corner
   robot's right-click menu) pops a small chat over any window — the last few

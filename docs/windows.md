@@ -47,6 +47,7 @@ To remove it: Windows **Settings → Apps → Installed apps → Termant → Uni
 | **Tools** | Web search, GitHub token for `git push`, MCP servers. |
 | **Look** | Hindi or English, dark or light. |
 | **Voice** | The microphone button starts Windows dictation (the same as pressing Win+H). With a saved voice key (Settings) — a free Google key for the Gemini voice (Hindi, Odia and 100+ languages) or ElevenLabs keys — `pc say` and "Read answers aloud" use that voice; several ElevenLabs keys take turns when one has used up its limit. |
+| **Voice call** | **Ctrl+Alt+T** (or the tray icon, or the phone button in the quick bubble) opens a phone-style call: you talk, Termant talks back, out loud, in your own language — in the window, or, when the window is closed, right in the quick bubble over whatever you are looking at. While the call runs it can do real work on this PC and tell you the result out loud. The call speaks with a voice you choose in Settings → Voice → **Call voice**. |
 
 | | |
 | --- | --- |
@@ -430,6 +431,28 @@ main window when you want it. The little **×** puts it away, and pressing the
 key again does the same; it pops back with the next press. It always stays in
 front of your other windows and is not in the taskbar.
 
+## The voice call
+
+New in 0.17.0. A phone-style call: you talk, Termant talks back, out loud, in
+whatever language you use — Hinglish, Hindi, English, the way a call with a
+person goes. Press **Ctrl+Alt+T** (or the tray icon → **Voice call**, or the
+phone button in the quick bubble) and it opens where you are: when the main
+window is in front, the call takes over the window the way it always did;
+when the window is closed, the call opens in the quick bubble over whatever
+you are looking at — the round orb breathes while it listens and speaks, your
+words and its words appear as they are heard, and, while it works, the
+command it is running on this PC. The call does not need the app open: it is
+its own window, like the bubble.
+
+While the call runs, Termant can do real work with the same tools the chat
+has — open a program, read a screen, send a message — and it tells you the
+result out loud. It speaks with a voice you choose in **Settings → Voice →
+Call voice** (thirty voices, Puck by default), and it hears and answers in
+your own language. The call uses the same free Gemini key as the spoken
+answers (Settings → Voice); when the free limit is out, the call says so and
+rests for a while. The **End** button, or pressing the key again, ends the
+call.
+
 ## Voices: the free Gemini voice and ElevenLabs keys
 
 **Settings → Voice** has two voices, and one of them is free:
@@ -617,6 +640,12 @@ Server 2025 machine with a real desktop:
     must be answered right in the bubble while the main window stays closed;
     the little × must put it away, and the tray key must open it again. The
     pop animation is CSS, and how smooth it looks has not been watched.
+15. The voice call (in the app's own test): with the main window closed, the
+    call must open in the bubble; without a key it must say so right in the
+    bubble; and the end button must put the call away there. The test machine
+    has no microphone and no speakers, so the hearing and the speaking were
+    not watched; and the main window's own call screen must still say what is
+    missing when it is open (item 3).
 
 What the test machine cannot check: sound (it has no speakers, so volume, mute
 and `pc say` are only tried), brightness, battery, Wi-Fi, voice dictation, and
