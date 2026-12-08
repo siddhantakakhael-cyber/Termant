@@ -21,7 +21,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.net.URL;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
 
@@ -231,26 +230,47 @@ final class Live {
     // frames (masked to the server, plain from it), pings, the close.
 
     private void open(String url, String key) throws IOException {
-        URL u = new URL(url);
-        if (!"ws".equals(u.getProtocol()) && !"wss".equals(u.getProtocol()))
-            throw new IOException("not a WebSocket door: " + u.getProtocol());
-        int port = u.getPort();
-        if (port < 0) port = "wss".equals(u.getProtocol()) ? 443 : 80;
-        String path = u.getPath().isEmpty() ? "/" : u.getPath();
-        if (u.getQuery() != null) path += "?" + u.getQuery();
+        // The address is parsed by hand: the platform's java.net.URL knows
+        // no "ws" protocol, and the handshake below needs no more than the
+        // host, the port and the path.
+        boolean ssl;
+        String rest;
+        if (url.startsWith("wss://")) {
+            ssl = true;
+            rest = url.substring("wss://".length());
+        } else if (url.startsWith("ws://")) {
+            ssl = false;
+            rest = url.substring("ws://".length());
+        } else {
+            throw new IOException("not a WebSocket door: " + url);
+        }
+        int slash = rest.indexOf('/');
+        String hostPort = slash < 0 ? rest : rest.substring(0, slash);
+        String path = slash < 0 ? "/" : rest.substring(slash);
+        String host = hostPort;
+        int port = ssl ? 443 : 80;
+        int colon = hostPort.lastIndexOf(':');
+        if (colon > 0) {
+            host = hostPort.substring(0, colon);
+            try {
+                port = Integer.parseInt(hostPort.substring(colon + 1));
+            } catch (NumberFormatException e) {
+                throw new IOException("the door's port is not a number: " + url);
+            }
+        }
         // the key also travels in the address, where the API accepts it
-        if (key != null && !key.isEmpty() && u.getHost().contains("googleapis.com") && !path.contains("key="))
+        if (key != null && !key.isEmpty() && host.contains("googleapis.com") && !path.contains("key="))
             path += (path.contains("?") ? "&" : "?") + "key=" + key;
-        SocketFactory factory = "wss".equals(u.getProtocol())
+        SocketFactory factory = ssl
                 ? (SocketFactory) SSLSocketFactory.getDefault() : SocketFactory.getDefault();
         doorGen++;
         Socket s = factory.createSocket();
-        s.connect(new InetSocketAddress(u.getHost(), port), 12_000);
+        s.connect(new InetSocketAddress(host, port), 12_000);
         s.setSoTimeout(12_000);
         byte[] secret = new byte[16];
         new SecureRandom().nextBytes(secret);
         String request = "GET " + path + " HTTP/1.1\r\n"
-                + "Host: " + u.getHost() + (port == 443 || port == 80 ? "" : ":" + port) + "\r\n"
+                + "Host: " + host + (port == 443 || port == 80 ? "" : ":" + port) + "\r\n"
                 + "Upgrade: websocket\r\n"
                 + "Connection: Upgrade\r\n"
                 + "Sec-WebSocket-Key: " + Base64.encodeToString(secret, Base64.NO_WRAP) + "\r\n"
@@ -277,6 +297,10 @@ final class Live {
             String body = new String(head, blank + 4, got - blank - 4, "UTF-8").trim();
             throw new IOException("the door refused: " + body.substring(0, Math.min(80, body.length())));
         }
+        // the handshake is done: the call may be quiet for a long time, and a
+        // quiet wire is not a dead one. Closing the socket still wakes the
+        // reader, so no thread waits for ever.
+        s.setSoTimeout(0);
         socket = s;
         in = from;
         out = w;
