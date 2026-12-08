@@ -1,5 +1,11 @@
 # Termant for Windows
 
+## 0.15.0
+- Several steps in one go: `pc seq "click 640 380" "type hi" "key enter"` runs
+  the steps that do not depend on what the window says, and reads the window
+  once, after them all. The agent is told the fast way: a command beats a key,
+  a key beats a click, and the known steps are batched.
+
 ## 0.14.0
 - A board above the chat shows every task running now, in any chat: what
   each is doing, how long, the newest line it printed. A click opens that

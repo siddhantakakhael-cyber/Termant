@@ -136,6 +136,88 @@ function Focus($process, $quiet) {
   if (-not $quiet -and [TermantWin]::GetForegroundWindow() -ne $h) { Fail "Windows did not bring '$($process.MainWindowTitle)' to the front. Try again, or click it with: pc click <x> <y>" }
 }
 
+# ---------------------------------------------------------------- the steps that work the window in front
+# Each does one thing and says what it did. `pc seq` runs several of them in one go,
+# with the window read once, after them all.
+function Type-Text([string]$text) {
+  Add-Type -AssemblyName System.Windows.Forms
+  [System.Windows.Forms.SendKeys]::SendWait(($text -replace '([+^%~(){}\[\]])', '{$1}'))
+  Write-Output 'Typed.'
+}
+function Click-At([int]$x, [int]$y, [string]$how) {
+  Native
+  [void][TermantWin]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 60
+  if ($how -eq 'right') { [TermantWin]::mouse_event(0x08, 0, 0, 0, [UIntPtr]::Zero); [TermantWin]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero) }
+  else {
+    $times = if ($how -eq 'double') { 2 } elseif ($how -eq 'triple') { 3 } else { 1 }
+    for ($i = 0; $i -lt $times; $i++) { [TermantWin]::mouse_event(0x02, 0, 0, 0, [UIntPtr]::Zero); [TermantWin]::mouse_event(0x04, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 70 }
+  }
+  Write-Output "Clicked $x,$y"
+}
+function Scroll-By([int]$lines) {
+  Native
+  [TermantWin]::mouse_event(0x0800, 0, 0, $lines * 120, [UIntPtr]::Zero)
+  Write-Output 'Scrolled.'
+}
+function Screen-Read([switch]$picture, [switch]$whole) {
+  Native
+  Add-Type -AssemblyName WindowsBase, UIAutomationClient, UIAutomationTypes
+  $h = [TermantWin]::GetForegroundWindow()
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  Write-Output "Window: $($root.Current.Name)"
+  # Walk the window's parts one by one (asking for all of them at once misses most in many programs).
+  $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+  $all = New-Object System.Collections.ArrayList
+  $queue = New-Object System.Collections.Queue
+  $queue.Enqueue($root)
+  while ($queue.Count -gt 0 -and $all.Count -lt 700) {
+    $node = $queue.Dequeue()
+    $child = $null
+    try { $child = $walker.GetFirstChild($node) } catch {}
+    while ($child -ne $null -and $all.Count -lt 700) {
+      [void]$all.Add($child); $queue.Enqueue($child)
+      try { $child = $walker.GetNextSibling($child) } catch { $child = $null }
+    }
+  }
+  $lines = New-Object System.Collections.ArrayList
+  $hiddenLines = New-Object System.Collections.ArrayList
+  foreach ($e in $all) {
+    try {
+      $c = $e.Current
+      $r = $c.BoundingRectangle
+      if ($r.IsEmpty) { continue }
+      $kind = $c.ControlType.ProgrammaticName -replace '^ControlType\.', ''
+      $name = $c.Name
+      $value = ''
+      $p = $null
+      if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { $value = $p.Current.Value }
+      elseif (($kind -eq 'Document' -or $kind -eq 'Edit') -and $e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$p)) { $value = $p.DocumentRange.GetText(600) }
+      if (-not $name -and -not $value) { continue }
+      if ($kind -in @('Pane', 'Group', 'Custom', 'TitleBar', 'ScrollBar', 'Thumb', 'Image', 'Separator') -and -not $value) { continue }
+      $line = "[$kind] $name"
+      if ($value) { $v = ($value -replace '\s+', ' ').Trim(); if ($v.Length -gt 600) { $v = $v.Substring(0, 600) + '...' }; $line += " = `"$v`"" }
+      $line += " @ $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))"
+      if ($c.IsOffscreen) { [void]$hiddenLines.Add($line) } else { [void]$lines.Add($line) }
+    } catch {}
+  }
+  if ($lines.Count -eq 0) { $lines = $hiddenLines }
+  $named = $lines.Count
+  if ($lines.Count -eq 0) {
+    # Nothing that way: read the classic controls of the window (text boxes, buttons) directly.
+    foreach ($row in ([TermantWin]::Controls($h) -split "`n")) {
+      $f = $row -split "`t"
+      if ($f.Count -lt 3 -or -not $f[1].Trim()) { continue }
+      $v = $f[1].Trim(); if ($v.Length -gt 600) { $v = $v.Substring(0, 600) + '...' }
+      [void]$lines.Add("[$($f[0])] = `"$v`" @ $($f[2])")
+    }
+  }
+  $lines | Select-Object -First 160 | ForEach-Object { Write-Output $_ }
+  if ($lines.Count -gt 160) { Write-Output "... ($($lines.Count - 160) more not shown)" }
+  # A program that names fewer than three of its parts is read from a picture of its window as well.
+  if ($picture -or $named -lt 3) { Read-Picture $h $whole }
+  elseif ($lines.Count -eq 0) { Write-Output '(This window gives no readable text. Try: pc screen ocr)' }
+}
+
 # ---------------------------------------------------------------- the app
 # Alarms, questions, rules and notes belong to the Termant app; it listens on this computer only.
 function Data-Dir { if ($env:TERMANT_DATA) { return $env:TERMANT_DATA }; return (Join-Path $env:APPDATA 'Termant') }
@@ -1085,10 +1167,7 @@ switch ($cmd) {
   # ---------------------------------------------------------------- keyboard, mouse, screen
   'type' {
     Need 1 'type <text>'
-    Add-Type -AssemblyName System.Windows.Forms
-    $text = (Words) -replace '([+^%~(){}\[\]])', '{$1}'
-    [System.Windows.Forms.SendKeys]::SendWait($text)
-    Write-Output 'Typed.'
+    Type-Text (Words)
   }
   'key' {
     Need 1 'key <key or combination>   e.g. enter, ctrl+s, alt+f4, win+d'
@@ -1097,15 +1176,8 @@ switch ($cmd) {
   }
   'click' {
     Need 2 'click <x> <y> [right|double]'
-    Native
-    [void][TermantWin]::SetCursorPos([int]$rest[0], [int]$rest[1]); Start-Sleep -Milliseconds 60
     $how = if ($rest.Count -gt 2) { $rest[2] } else { 'left' }
-    if ($how -eq 'right') { [TermantWin]::mouse_event(0x08, 0, 0, 0, [UIntPtr]::Zero); [TermantWin]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero) }
-    else {
-      $times = if ($how -eq 'double') { 2 } elseif ($how -eq 'triple') { 3 } else { 1 }
-      for ($i = 0; $i -lt $times; $i++) { [TermantWin]::mouse_event(0x02, 0, 0, 0, [UIntPtr]::Zero); [TermantWin]::mouse_event(0x04, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 70 }
-    }
-    Write-Output "Clicked $($rest[0]),$($rest[1])"
+    Click-At ([int]$rest[0]) ([int]$rest[1]) $how
   }
   'move' {
     Need 2 'move <x> <y>'
@@ -1113,70 +1185,61 @@ switch ($cmd) {
   }
   'scroll' {
     Need 1 'scroll <lines; negative scrolls down>'
-    Native; [TermantWin]::mouse_event(0x0800, 0, 0, ([int]$rest[0]) * 120, [UIntPtr]::Zero); Write-Output 'Scrolled.'
+    Scroll-By ([int]$rest[0])
   }
   'screen' {
     # What the window in front shows: its buttons, fields and texts, each with the point to click.
     #   pc screen            asks the program; reads a picture of the window too when that gives nothing
     #   pc screen ocr        always reads the picture too      pc screen ocr full   ...of the whole screen
-    Native
-    Add-Type -AssemblyName WindowsBase, UIAutomationClient, UIAutomationTypes
     $picture = ($rest.Count -gt 0 -and $rest[0] -eq 'ocr')
     $whole = ($rest.Count -gt 1 -and $rest[1] -eq 'full')
-    $h = [TermantWin]::GetForegroundWindow()
-    $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
-    Write-Output "Window: $($root.Current.Name)"
-    # Walk the window's parts one by one (asking for all of them at once misses most in many programs).
-    $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
-    $all = New-Object System.Collections.ArrayList
-    $queue = New-Object System.Collections.Queue
-    $queue.Enqueue($root)
-    while ($queue.Count -gt 0 -and $all.Count -lt 700) {
-      $node = $queue.Dequeue()
-      $child = $null
-      try { $child = $walker.GetFirstChild($node) } catch {}
-      while ($child -ne $null -and $all.Count -lt 700) {
-        [void]$all.Add($child); $queue.Enqueue($child)
-        try { $child = $walker.GetNextSibling($child) } catch { $child = $null }
+    Screen-Read -picture:$picture -whole:$whole
+  }
+  'seq' {
+    # Several steps in one go, for the steps that do not depend on what the window says:
+    # the window is read once, after them all.
+    Need 1 'seq "<step>" "<step>" ...    steps: click x y [right|double] | type text | key combo ... | scroll lines | focus title'
+    $told = @()
+    foreach ($step in $rest) {
+      $toks = @($step -split '\s+' | Where-Object { $_ })
+      if ($toks.Count -eq 0) { Fail 'pc seq: an empty step (steps: click x y, type text, key combo, scroll lines, focus title)' }
+      switch ($toks[0]) {
+        'click' {
+          if ($toks.Count -lt 3) { Fail 'pc seq: a click needs a point: click x y [right|double]' }
+          $how = if ($toks.Count -gt 3) { $toks[3] } else { 'left' }
+          Click-At ([int]$toks[1]) ([int]$toks[2]) $how
+          $what = "click $($toks[1]),$($toks[2])"; if ($how -ne 'left') { $what += ", $how" }
+        }
+        'type' {
+          if ($toks.Count -lt 2) { Fail 'pc seq: a type needs the text: type <text>' }
+          $text = $toks[1..($toks.Count - 1)] -join ' '
+          Type-Text $text
+          $what = "type `"$text`""
+        }
+        'key' {
+          if ($toks.Count -lt 2) { Fail 'pc seq: a key needs the key: key <combo> ...' }
+          foreach ($k in $toks[1..($toks.Count - 1)]) { Press $k; Start-Sleep -Milliseconds 80 }
+          $what = 'key ' + ($toks[1..($toks.Count - 1)] -join ' ')
+        }
+        'scroll' {
+          if ($toks.Count -lt 2) { Fail 'pc seq: a scroll needs the lines: scroll <lines>' }
+          Scroll-By ([int]$toks[1])
+          $what = "scroll $($toks[1])"
+        }
+        'focus' {
+          $title = $toks[1..($toks.Count - 1)] -join ' '
+          $p = Find-Window $title; Focus $p
+          $what = "focus $title"
+        }
+        default { Fail "pc seq: the step '$($toks[0])' is not known (click, type, key, scroll, focus)" }
       }
+      $told += $what
+      # Let the step settle before the next one: a key pressed while a menu is
+      # still opening is lost.
+      Start-Sleep -Milliseconds 600
     }
-    $lines = New-Object System.Collections.ArrayList
-    $hiddenLines = New-Object System.Collections.ArrayList
-    foreach ($e in $all) {
-      try {
-        $c = $e.Current
-        $r = $c.BoundingRectangle
-        if ($r.IsEmpty) { continue }
-        $kind = $c.ControlType.ProgrammaticName -replace '^ControlType\.', ''
-        $name = $c.Name
-        $value = ''
-        $p = $null
-        if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { $value = $p.Current.Value }
-        elseif (($kind -eq 'Document' -or $kind -eq 'Edit') -and $e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$p)) { $value = $p.DocumentRange.GetText(600) }
-        if (-not $name -and -not $value) { continue }
-        if ($kind -in @('Pane', 'Group', 'Custom', 'TitleBar', 'ScrollBar', 'Thumb', 'Image', 'Separator') -and -not $value) { continue }
-        $line = "[$kind] $name"
-        if ($value) { $v = ($value -replace '\s+', ' ').Trim(); if ($v.Length -gt 600) { $v = $v.Substring(0, 600) + '...' }; $line += " = `"$v`"" }
-        $line += " @ $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))"
-        if ($c.IsOffscreen) { [void]$hiddenLines.Add($line) } else { [void]$lines.Add($line) }
-      } catch {}
-    }
-    if ($lines.Count -eq 0) { $lines = $hiddenLines }
-    $named = $lines.Count
-    if ($lines.Count -eq 0) {
-      # Nothing that way: read the classic controls of the window (text boxes, buttons) directly.
-      foreach ($row in ([TermantWin]::Controls($h) -split "`n")) {
-        $f = $row -split "`t"
-        if ($f.Count -lt 3 -or -not $f[1].Trim()) { continue }
-        $v = $f[1].Trim(); if ($v.Length -gt 600) { $v = $v.Substring(0, 600) + '...' }
-        [void]$lines.Add("[$($f[0])] = `"$v`" @ $($f[2])")
-      }
-    }
-    $lines | Select-Object -First 160 | ForEach-Object { Write-Output $_ }
-    if ($lines.Count -gt 160) { Write-Output "... ($($lines.Count - 160) more not shown)" }
-    # A program that names fewer than three of its parts is read from a picture of its window as well.
-    if ($picture -or $named -lt 3) { Read-Picture $h $whole }
-    elseif ($lines.Count -eq 0) { Write-Output '(This window gives no readable text. Try: pc screen ocr)' }
+    Write-Output ("In one go: " + ($told -join ', '))
+    Screen-Read
   }
   'look' {
     # What is in a picture and where: the scene, each thing with its place, the writing.
@@ -1487,6 +1550,7 @@ Keyboard, mouse, screen
   pc drag <x1> <y1> <x2> <y2>                  press at the first point, move, let go at the second (selects text, moves things)
   pc screen         what the window in front shows, with the point to click for each thing
   pc screen ocr     the same, and always reads a picture of the window too (pc screen ocr full: the whole screen)
+  pc seq "click 640 380" "type hi" "key enter"   several steps in one go (click, type, key, scroll, focus); the window is read once, after them all
   pc look <file>    what is in a photo and where: the scene, each thing with its place, the writing
   pc look           the same for the window in front as a picture (pc look full: the whole screen)
   pc screenshot [file.png]
