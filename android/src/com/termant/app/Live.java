@@ -23,8 +23,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
 import java.security.SecureRandom;
-import java.util.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
+import java.util.ArrayDeque;
 
 import javax.net.SocketFactory;
 import javax.net.ssl.SSLSocketFactory;
@@ -85,7 +84,10 @@ final class Live {
     private final Object wire = new Object(); // the socket, while it is written
     private final Object setupLock = new Object();
     private volatile int doorGen; // a door's reader may end the call only while its door is the one
-    private final LinkedBlockingQueue<byte[]> sound = new LinkedBlockingQueue<>();
+    // The notes that wait to be played. A plain deque with a lock: the
+    // platform's boot classpath has no LinkedBlockingQueue to borrow.
+    private final Object soundLock = new Object();
+    private final ArrayDeque<byte[]> sound = new ArrayDeque<>();
 
     private volatile boolean running;
     private volatile boolean setupDone;
@@ -112,7 +114,7 @@ final class Live {
             return live;
         }
         live.running = true;
-        live.mainPost(() -> listener.onState("connecting"));
+        mainPost(listener, () -> listener.onState("connecting"));
         Log.i("Termant", "live: call started, " + (System.currentTimeMillis() / 1000));
         Thread doors = new Thread(() -> live.doors(context, key), "live-doors");
         doors.start();
@@ -474,7 +476,7 @@ final class Live {
                 JSONObject inline = part.optJSONObject("inlineData");
                 if (inline != null && String.valueOf(inline.optString("mimeType")).startsWith("audio/pcm")) {
                     try {
-                        sound.add(Base64.decode(inline.optString("data"), Base64.DEFAULT));
+                        pushSound(Base64.decode(inline.optString("data"), Base64.DEFAULT));
                     } catch (IllegalArgumentException e) { /* one lost note */ }
                 }
                 JSONObject said = part.optJSONObject("outputAudioTranscription");
@@ -548,10 +550,10 @@ final class Live {
                     AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 4096) * 2, AudioTrack.MODE_STREAM);
             track.play();
             new Thread(() -> {
-                while (running || !sound.isEmpty()) {
+                while (running || !soundEmpty()) {
                     byte[] note;
                     try {
-                        note = sound.poll(200, TimeUnit.MILLISECONDS);
+                        note = pollSound(200);
                     } catch (InterruptedException e) {
                         break;
                     }
@@ -568,6 +570,33 @@ final class Live {
             }, "live-voice").start();
         } catch (Exception e) {
             Log.i("Termant", "live: the loudspeaker did not open: " + oneLine(e.getMessage()));
+        }
+    }
+
+    /** Put a note on the queue and wake the player. */
+    private void pushSound(byte[] note) {
+        synchronized (soundLock) {
+            sound.add(note);
+            soundLock.notifyAll();
+        }
+    }
+
+    /** Take a note, waiting up to timeoutMs for one to arrive. */
+    private byte[] pollSound(long timeoutMs) throws InterruptedException {
+        synchronized (soundLock) {
+            long at = System.currentTimeMillis();
+            while (sound.isEmpty()) {
+                long left = timeoutMs - (System.currentTimeMillis() - at);
+                if (left <= 0) return null;
+                soundLock.wait(left);
+            }
+            return sound.poll();
+        }
+    }
+
+    private boolean soundEmpty() {
+        synchronized (soundLock) {
+            return sound.isEmpty();
         }
     }
 

@@ -26,6 +26,11 @@ final class CallView extends FrameLayout {
     /** What the screen is doing right now. */
     static final int CONNECT = 0, LISTEN = 1, SPEAK = 2, DONE = 3;
 
+    /** The hand that can end the call: the button on the screen asks it. */
+    interface Host {
+        void onEnd();
+    }
+
     private final int INK = 0xFFE8EDF3;
     private final int MUTED = 0xFF8FA1B3;
     private final int SAID = 0xFFFFB28A;
