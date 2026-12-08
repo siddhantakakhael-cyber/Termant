@@ -8,7 +8,10 @@
                font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
   .panel { box-sizing: border-box; height: 100%; background: rgba(21, 26, 33, .96);
            border: 1px solid #2a3340; border-radius: 14px; display: flex; flex-direction: column;
-           padding: 8px 10px; color: #e8edf3; }
+           padding: 8px 10px; color: #e8edf3;
+           transition: opacity .15s ease-out, transform .17s cubic-bezier(.2, 1.6, .4, 1); }
+  /* the bubble pops open and dips away, the way the corner robot does */
+  .panel.off { opacity: 0; transform: translateY(14px) scale(.94); pointer-events: none; }
   .head { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8fa1b3;
           padding-bottom: 6px; }
   .head b { color: #ff9a6b; font-size: 12px; }
@@ -62,6 +65,12 @@
     $('busy').textContent = data.activity && data.activity !== 'idle' ? '· ' + data.activity : '';
     $('go').disabled = !!(data.busy);
   }
+  // main.js calls this to animate the bubble in (on) or out (off)
+  window.quickAnim = function (on) {
+    const p = document.querySelector('.panel');
+    if (on) { p.classList.add('off'); void p.offsetWidth; p.classList.remove('off'); }
+    else { p.classList.add('off'); }
+  };
   $('go').addEventListener('click', () => {
     const text = $('in').value.trim();
     if (!text || !window.termant) return;
