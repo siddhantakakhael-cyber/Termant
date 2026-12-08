@@ -34,7 +34,7 @@ To remove it: Windows **Settings → Apps → Installed apps → Termant → Uni
 | **Draw a picture** | "Ek billi ki tasveer banao": the agent makes a picture from words, free and without a key; it shows under the answer, and the file is kept in your Pictures folder. |
 | **Models** | Free models work with no account. Pick one from the chip at the top right, or leave it on automatic. If a model does not answer, Termant tries other free ones. With your own API key (Settings), that company's models appear too. |
 | **Chat persona** | Settings → AI agent → **Chat persona**: off, girlfriend, employee, secretary or manager. The agent plays that role in every reply, in your language; it changes how it speaks, not what it can do. |
-| **PC control** | The agent uses the `pc` command: open programs and links, list and switch windows, type, press keys, click, read what a window shows, take screenshots, volume, brightness, clipboard, lock, sleep, shut down. |
+| **PC control** | The agent uses the `pc` command: open programs and links, list and switch windows, type, press keys, click, run several steps in one go (`pc seq`), read what a window shows, take screenshots, volume, brightness, clipboard, lock, sleep, shut down. |
 | **Terminal** | Up to 8 tabs of PowerShell, Command Prompt, or Ubuntu if you have WSL. The `pc` command works there too. |
 | **Rules** | "Every day at 11 pm turn the volume to zero." Rules run at a time of day, every so often, once after a delay, or when Termant starts. |
 | **Alarms and timers** | They ring in Termant, with a notification. |

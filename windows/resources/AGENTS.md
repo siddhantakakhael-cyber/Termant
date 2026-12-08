@@ -49,6 +49,7 @@ Use the `pc` command. It works in every shell and needs no confirmation.
 | Press keys | `pc key enter` / `pc key ctrl+s` / `pc key alt+f4` / `pc key win+d` |
 | Read what the window in front shows | `pc screen` (each thing ends with `@ x,y`) |
 | Read it from a picture too | `pc screen ocr` (the window), `pc screen ocr full` (the whole screen) |
+| Several steps in one go | `pc seq "click 640 380" "type hi" "key enter"` (click, type, key, scroll, focus; the window is read once, after them all) |
 | What is in a photo, and where | `pc look C:\path\photo.jpg` (`pc look`: the window in front; `pc look full`: the whole screen) |
 | Click | `pc click 640 380` (also `right`, `double`) |
 | Screenshot to a file | `pc screenshot C:\path\shot.png` |
@@ -136,8 +137,22 @@ draw last             where the newest picture is
 3. `pc click x y`, `pc type "..."`, `pc key ...`; read the screen again to check
    that it did what you wanted.
 
-Prefer a direct command when there is one: a file is written faster with your
-own tools than by typing into Notepad.
+**Work the window the fast way.** A look at a window costs time, so spend fewer
+looks:
+
+- Do the fastest thing first. A command beats a key, and a key beats a click:
+  a file is written with your own tools, not typed into Notepad; a web page is
+  read as words (`curl.exe`, Python), not clicked through a browser. Only when
+  the task really lives in a program's window do you work the window.
+- The list from `pc screen` is the window's own structure (buttons and fields
+  as text), which is fast and right. A picture of the window (Mirage) is only
+  for the programs that name almost nothing, and it is a small model on this
+  PC, so it is quick too.
+- Batch the steps you already know. If the next steps do not depend on what
+  the window says, run them in one `pc seq "click 640 380" "type hi"
+  "key enter"` (steps: click, type, key, scroll, focus): the window is read
+  once, after them all, not once per step. Break the sequence only where the
+  next step needs to see the window first.
 
 ## Rules: things that happen by themselves
 

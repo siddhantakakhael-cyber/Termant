@@ -136,6 +136,16 @@ Start-Sleep -Milliseconds 600
 $r = Run screen
 Check 'delete emptied the text' (-not ($r.out -match 'hello termant')) ($r.out -replace '\s+', ' ').Substring(0, [Math]::Min(300, ($r.out -replace '\s+', ' ').Length))
 
+# ---- several steps in one go: the window is read once, after them all
+$r = Run seq 'type seq test' 'key ctrl+a'
+Add-Content -Path (Join-Path $Out 'seq.txt') -Value $r.out
+Check 'seq runs the steps in one go' (($r.code -eq 0) -and ($r.out -match '(?m)^In one go: type "seq test", key ctrl\+a$')) "exit $($r.code): $(($r.out -split "`n" | Select-Object -First 2) -join ' | ')"
+Check 'seq reads the window once, after the steps' ((@([regex]::Matches($r.out, '(?m)^Window: ')).Count -eq 1) -and ($r.out -match '(= "seq test" @ \d+,\d+|\[Text\] "seq test")')) "window lines: $((@([regex]::Matches($r.out, '(?m)^Window: '))).Count)"
+$r = Run seq 'fly 10'
+Check 'seq refuses a step it does not know' (($r.code -ne 0) -and ($r.out -match 'is not known')) "exit $($r.code): $($r.out)"
+$r = Run seq
+Check 'seq with no step shows the usage' (($r.code -ne 0) -and ($r.out -match 'pc seq')) "exit $($r.code): $($r.out)"
+
 Expect 'move' 'Moved' move 200 200 | Out-Null
 Expect 'scroll' 'Scrolled' scroll -3 | Out-Null
 
