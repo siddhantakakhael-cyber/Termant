@@ -126,8 +126,11 @@ def speak(sock, lock, spoken):
         {"outputAudioTranscription": {"text": "pong"}},
     ]}
     with lock:
-        send_text(sock, json.dumps({"serverContent": {"modelTurn": turn}}))
-        send_text(sock, json.dumps({"serverContent": {"turnComplete": True}}))
+        try:
+            send_text(sock, json.dumps({"serverContent": {"modelTurn": turn}}))
+            send_text(sock, json.dumps({"serverContent": {"turnComplete": True}}))
+        except OSError as e:  # the app may have hung up in the meantime
+            log("the word went unheard: %r" % (e,))
 
 
 def serve(sock):

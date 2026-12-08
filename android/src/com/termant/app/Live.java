@@ -514,9 +514,19 @@ final class Live {
         } catch (IOException e) {
             if (running) Log.i("Termant", "live: the wire went: " + oneLine(e.getMessage()));
         } finally {
-            if (running && alive && gen == doorGen) {
-                closeQuiet();
-                done(pendingReason.isEmpty() ? "ended" : pendingReason);
+            if (gen == doorGen) {
+                // a door that dies while the setup waits must not hold it for
+                // the whole 12 seconds
+                synchronized (setupLock) {
+                    if (setupResult == null) {
+                        setupResult = "door-silent";
+                        setupLock.notifyAll();
+                    }
+                }
+                if (running && alive) {
+                    closeQuiet();
+                    done(pendingReason.isEmpty() ? "ended" : pendingReason);
+                }
             }
         }
     }
@@ -551,12 +561,15 @@ final class Live {
         if (o.has("setupComplete")) {
             Log.i("Termant", "live: setup answered");
             synchronized (setupLock) {
+                // both flags under the same lock, before the knock on the door:
+                // a fast answer must not wake the waiter into seeing one without
+                // the other
+                setupDone = true;
                 if (setupResult == null) {
                     setupResult = "ok";
                     setupLock.notifyAll();
                 }
             }
-            setupDone = true;
             return;
         }
         if (o.has("setupError") || o.has("error")) {
