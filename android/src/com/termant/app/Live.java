@@ -50,6 +50,9 @@ final class Live {
         /** A problem while the call runs, like the microphone not opening. */
         void onProblem(String problem);
 
+        /** While the call is dialing: which door is being tried, and why one fell. */
+        void onDialing(String detail);
+
         /** The call is over. reason: no-key | quota | error: ... | ended. */
         void onDone(String reason);
     }
@@ -163,25 +166,32 @@ final class Live {
             if (override == null) {
                 // A plain HTTPS knock first: if even that is refused, the answer
                 // is the network, not the call (the PC's call knocks the same way)
+                dialing("Checking the line to Gemini…");
                 String knocked = preflight(key);
                 if (knocked != null) {
                     done("error: " + knocked);
                     return;
                 }
             }
+            int voices = override != null ? 1 : MODELS.length;
             String lastRefusal = null;
-            for (int mi = 0; mi < (override != null ? 1 : MODELS.length); mi++) {
+            for (int mi = 0; mi < voices; mi++) {
                 if (!running) return;
                 String model = MODELS[mi];
                 for (int di = 0; di < (override != null ? 1 : PATHS.length); di++) {
                     if (!running) return;
+                    dialing("Connecting… (voice " + (mi + 1) + " of " + voices + ", door " + (di + 1) + ")");
                     String url = override != null ? override : "wss://" + HOST + PATHS[di];
                     String failed = tryDoor(url, model, key);
                     if (failed == null) return; // the call is live
-                    if (failed.equals("closed")) continue; // another door, same model
+                    if (failed.equals("closed")) { dialing("That door closed — trying the next…"); continue; }
                     if (failed.equals("quota")) { done("quota"); return; }
                     if (failed.startsWith("error:")) { done(failed); return; }
-                    if (failed.startsWith("refused: ")) { lastRefusal = failed; continue; }
+                    if (failed.startsWith("refused: ")) {
+                        lastRefusal = failed;
+                        dialing("Refused: " + oneLine(failed.substring(9)) + " — trying the next…");
+                        continue;
+                    }
                     break; // the model was refused: the next model
                 }
             }
@@ -190,6 +200,12 @@ final class Live {
             // the screen must not sit on "Connecting…" for ever, whatever happens
             done("error: " + oneLine(String.valueOf(t.getMessage())));
         }
+    }
+
+    /** The screen follows the dialing: what is being tried, and what just fell. */
+    private void dialing(String detail) {
+        Log.i("Termant", "live: " + oneLine(detail));
+        mainPost(listener, () -> listener.onDialing(detail));
     }
 
     /**
@@ -338,12 +354,16 @@ final class Live {
         s.setSoTimeout(12_000);
         byte[] secret = new byte[16];
         new SecureRandom().nextBytes(secret);
+        // the key travels in the address as well, but the API expects it in
+        // the header too, the way the PC's call sends it
         String request = "GET " + path + " HTTP/1.1\r\n"
                 + "Host: " + host + (port == 443 || port == 80 ? "" : ":" + port) + "\r\n"
                 + "Upgrade: websocket\r\n"
                 + "Connection: Upgrade\r\n"
                 + "Sec-WebSocket-Key: " + Base64.encodeToString(secret, Base64.NO_WRAP) + "\r\n"
                 + "Sec-WebSocket-Version: 13\r\n"
+                + (key != null && !key.isEmpty() ? "x-goog-api-key: " + key + "\r\n" : "")
+                + "User-Agent: termant-phone/0.35\r\n"
                 + "\r\n";
         OutputStream w = s.getOutputStream();
         w.write(request.getBytes("UTF-8"));
