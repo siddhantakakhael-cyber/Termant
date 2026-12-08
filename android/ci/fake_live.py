@@ -151,7 +151,8 @@ def serve(sock):
             if op not in (0x1, 0x2):
                 continue
             text = body.decode("utf-8", "replace")
-            log("frame: %d bytes: %s" % (len(text), text[:100]))
+            if not text.startswith('{"realtimeInput"'):  # the audio frames only say their size
+                log("frame: %d bytes: %s" % (len(text), text[:120]))
             try:
                 o = json.loads(text)
             except json.JSONDecodeError as e:

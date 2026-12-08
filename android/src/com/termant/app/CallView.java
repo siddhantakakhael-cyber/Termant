@@ -108,24 +108,21 @@ final class CallView extends FrameLayout {
         return v;
     }
 
-    /** The words arrive as fragments, the way the PC's call screen joins them. */
-    private static void append(TextView v, String fragment) {
-        String now = v.getText().toString();
-        if (now.isEmpty() || now.endsWith(fragment)) return;
-        v.setText(now + " " + fragment);
-    }
-
     void state(int mode, String text) {
         orb.setMode(mode);
         if (text != null) stateLine.setText(text);
     }
 
-    void heard(String fragment) {
-        append(userLine, fragment);
+    /**
+     * The transcription of the turn grows with every message, the way it does
+     * on the PC's call screen: the newest text is the whole line so far.
+     */
+    void heard(String text) {
+        if (text != null && !text.isEmpty()) userLine.setText(text);
     }
 
-    void said(String fragment) {
-        append(termantLine, fragment);
+    void said(String text) {
+        if (text != null && !text.isEmpty()) termantLine.setText(text);
     }
 
     void done(String text) {
