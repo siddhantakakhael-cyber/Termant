@@ -338,7 +338,8 @@ final class Live {
             setup.put("realtimeInputConfig", new JSONObject().put("automaticActivityDetection", new JSONObject()).put("transcription", new JSONObject()));
             setup.put("inputAudioTranscription", new JSONObject());
             setup.put("outputAudioTranscription", new JSONObject());
-            text = setup.toString();
+            // the wire format wraps the setup: {"setup": {…}}
+            text = new JSONObject().put("setup", setup).toString();
         } catch (Exception e) {
             throw new IOException("the setup would not write: " + oneLine(e.getMessage()));
         }
