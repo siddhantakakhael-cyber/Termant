@@ -133,11 +133,19 @@ final class Live {
         if (!running) return;
         running = false;
         pendingReason = "ended";
-        synchronized (wire) {
-            if (socket != null) {
-                try { sendClose(); } catch (IOException e) { /* the door is already shut */ }
-                try { socket.close(); } catch (IOException e) { /* the door is already shut */ }
-            }
+        final Socket door = socket;
+        if (door != null) {
+            // the close frame is a write on the wire: it may not happen on the
+            // main thread, and the reader wakes the moment the door shuts
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    synchronized (wire) {
+                        try { sendClose(); } catch (IOException e) { /* the door is already shut */ }
+                        try { door.close(); } catch (IOException e) { /* the door is already shut */ }
+                    }
+                }
+            }, "live-close").start();
         }
         releaseAudio();
     }
