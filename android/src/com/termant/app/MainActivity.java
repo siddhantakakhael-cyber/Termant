@@ -940,6 +940,11 @@ public class MainActivity extends Activity
             }
 
             @Override
+            public void onDialing(String detail) {
+                callPanel.state(CallView.CONNECT, detail);
+            }
+
+            @Override
             public void onDone(String reason) {
                 String text = reason.equals("no-key") ? getString(R.string.call_nokey)
                         : reason.equals("quota") ? getString(R.string.call_quota)
