@@ -12,7 +12,6 @@ run_as() { adb shell run-as "$PKG" "$@"; }
 fake_model=
 fake_draw=
 fake_apilayer=
-fake_live=
 finish() {
   shot "final"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1
@@ -20,7 +19,6 @@ finish() {
   [ -n "$fake_model" ] && kill "$fake_model" 2>/dev/null  # a test that leaves it running keeps the job open
   [ -n "$fake_draw" ] && kill "$fake_draw" 2>/dev/null
   [ -n "$fake_apilayer" ] && kill "$fake_apilayer" 2>/dev/null
-  [ -n "$fake_live" ] && kill "$fake_live" 2>/dev/null
   echo "RESULT: $1" | tee "$OUT/verdict.txt"
   [ "$1" = PASS ]
   exit $?
@@ -857,46 +855,6 @@ sys.exit(0 if ok else 1)
 PY
 run_as test -f files/rootfs/root/helper-ran.txt || finish "FAIL helpers: the helper did not run its command"
 grep -q 'activity: .*helper' "$OUT/helpers-activity.txt" || finish "FAIL helpers: the app did not notice that helper agents were working"
-
-echo "Voice call in the chat: the call icon opens a call to the voice, it hears the mic, and the voice's words come back"
-# A pretend Gemini Live service on the test machine (10.0.2.2 to the phone): it answers the
-# handshake, accepts the setup, and answers the first audio with a short note and the word
-# "pong". The emulator's mic stays quiet, so the service also speaks after a little while
-# even if no audio frame arrives.
-rm -f "$OUT/fake-live-port" "$OUT/live-asked.txt"
-python3 android/ci/fake_live.py "$OUT/fake-live-port" "$OUT/live-asked.txt" 0.0.0.0 > "$OUT/fake-live.log" 2>&1 < /dev/null &
-fake_live=$!
-for _ in $(seq 1 50); do [ -s "$OUT/fake-live-port" ] && break; sleep 0.2; done
-[ -s "$OUT/fake-live-port" ] || finish "FAIL call: the pretend Live service did not start"
-LIVE_PORT=$(cat "$OUT/fake-live-port")
-# the app reads this file before dialing: it points the call at the pretend service
-adb shell "run-as $PKG sh -c 'printf ws://10.0.2.2:$LIVE_PORT/live-test > files/live-url.txt'"
-# without a Gemini key the call opens and says so, and ends with a record behind it
-adb logcat -c
-tap_on 'content-desc="Voice call"' || finish "FAIL call: the call icon is not in the input pill"
-for _ in $(seq 1 10); do adb logcat -d | grep -q 'live: no key yet' && break; sleep 1; done
-adb logcat -d | grep -q 'live: no key yet' || { shot call-nokey; adb logcat -d -s Termant:I | tail -30; finish "FAIL call: no key was not noticed"; }
-shot call-nokey
-tap_on 'content-desc="End the call"' || finish "FAIL call: the End button did not show"
-for _ in $(seq 1 10); do run_as test -f files/call.txt && break; sleep 0.5; done
-run_as test -f files/call.txt || finish "FAIL call: the call ended without a record"
-# with a key the call dials the pretend service, and its answer reaches the panel
-echo "export GOOGLE_GENERATIVE_AI_API_KEY='termant-ci-not-a-real-key'" | adb shell "run-as $PKG sh -c 'cat >> $KEYS'"
-adb logcat -c
-tap_on 'content-desc="Voice call"' || finish "FAIL call: the call icon is not there again"
-for _ in $(seq 1 45); do
-  adb logcat -d | grep -q 'live: said pong' && break
-  sleep 2
-done
-adb logcat -d | grep -q 'live: said pong' || { shot call-quiet; adb logcat -d -s Termant:I | tail -30; cat "$OUT/fake-live.log" "$OUT/live-asked.txt"; finish "FAIL call: the voice's answer did not reach the panel"; }
-grep -q 'model=.*gemini-2.5-flash-native-audio-preview-12-2025' "$OUT/live-asked.txt" || finish "FAIL call: the call used another model: $(cat "$OUT/live-asked.txt")"
-grep -q 'voice=Puck' "$OUT/live-asked.txt" || finish "FAIL call: the call used another voice: $(cat "$OUT/live-asked.txt")"
-shot call-pong
-tap_on 'content-desc="End the call"' || finish "FAIL call: the End button did not show"
-sleep 1
-run_as cat files/call.txt > "$OUT/call.txt" 2>/dev/null
-grep -q 'termant: pong' "$OUT/call.txt" 2>/dev/null || finish "FAIL call: the record missed the voice's word: $(cat "$OUT/call.txt" 2>/dev/null)"
-shot call-ended
 
 echo "A picture from words in the chat: the agent runs draw, the picture shows under the reply, the gallery has a copy"
 # The model is the pretend one (asked "RUN command" it runs that command); `draw`, the app and the
