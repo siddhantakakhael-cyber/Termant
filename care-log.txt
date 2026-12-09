@@ -1,0 +1,14 @@
+12-09 05:39:33.287  9906  9906 I Termant : care: daily times: 03:33
+12-09 05:39:33.306  9906  9906 I Termant : care: turned on
+12-09 05:39:33.346  9906  9906 I Termant : care: planned for Sat Dec 12 07:00:00 UTC 2026: CI topic far away
+12-09 05:39:33.428  9906  9906 I Termant : care: dropped: CI topic far away
+12-09 05:39:33.525  9906  9906 I Termant : care: planned for Wed Dec 09 12:30:00 UTC 2026: CI lunch
+12-09 05:39:33.560  9906  9906 I Termant : care: dropped: CI lunch
+12-09 05:39:33.583  9906  9906 I Termant : care: planned for Wed Dec 09 05:43:33 UTC 2026: which colour the user likes best: name the colour from your notes in your question
+12-09 05:43:33.603  9906  9906 I Termant : care: check-in started about: which colour the user likes best: name the colour from your notes in your question
+12-09 05:43:38.673  9906  9906 I Termant : care: asked: Good morning! I was tidying my notes and found that I have teal written down as your favourite colour. Is that still the one you like best, or has it changed?
+12-09 05:43:38.676  9906  9906 I Termant : care: shown as a notification
+12-09 05:44:15.732  9906  9906 I Termant : care: planned for Thu Dec 10 11:44:15 UTC 2026: how the driving test went
+12-09 05:44:58.922  9906  9906 I Termant : care: check-in started
+12-09 05:45:34.053  9906  9906 I Termant : care: asked: Good morning! I remembered your driving test is tomorrow at 10:00, and I’m really rooting for you. How are you feeling about it this morning?
+12-09 05:46:29.269  9906  9906 I Termant : care: turned off

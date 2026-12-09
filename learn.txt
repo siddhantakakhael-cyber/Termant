@@ -1,0 +1,9 @@
+the agent made the tool ci-sum by itself: yes
+#!/usr/bin/env bash
+# termant-tool: Prints the sum of the two numbers given to it
+# ci-sum: prints the sum of two numbers given as arguments
+if [ "$#" -ne 2 ]; then
+  echo "usage: ci-sum NUMBER NUMBER" >&2
+  exit 1
+fi
+awk -v a="$1" -v b="$2" 'BEGIN { printf "%.10g\n", a + b }'

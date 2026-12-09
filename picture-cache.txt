@@ -1,0 +1,50 @@
+== files/rootfs/root/.cache/termant
+total 452
+drwx------ 2 u0_a141 u0_a141  4096 2026-12-09 05:48 .
+drwx------ 4 u0_a141 u0_a141  4096 2026-12-09 05:29 ..
+-rw------- 1 u0_a141 u0_a141    11 2026-12-09 05:44 alone
+-rw------- 1 u0_a141 u0_a141    68 2026-12-09 05:35 ci-calls.txt
+-rw------- 1 u0_a141 u0_a141   117 2026-12-09 05:48 drawn-mxfpiqbg-1.txt
+-rw------- 1 u0_a141 u0_a141  6394 2026-12-09 05:34 events-c1796793987404.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:33 events-c1796793987404.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-09 05:33 events-c1796793987404.txt.server
+-rw------- 1 u0_a141 u0_a141   143 2026-12-09 05:35 events-c1796794462576.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:35 events-c1796794462576.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-09 05:35 events-c1796794462576.txt.server
+-rw------- 1 u0_a141 u0_a141  6111 2026-12-09 05:36 events-c1796794551819.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:36 events-c1796794551819.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-09 05:36 events-c1796794551819.txt.server
+-rw------- 1 u0_a141 u0_a141  7760 2026-12-09 05:36 events-c1796794569895.txt
+-rw------- 1 u0_a141 u0_a141 11519 2026-12-09 05:37 events-c1796794639545.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:37 events-c1796794639545.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-09 05:37 events-c1796794639545.txt.server
+-rw------- 1 u0_a141 u0_a141 38582 2026-12-09 05:38 events-c1796794679831.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:38 events-c1796794679831.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-09 05:38 events-c1796794679831.txt.server
+-rw------- 1 u0_a141 u0_a141 51344 2026-12-09 05:44 events-c1796794784378.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:44 events-c1796794784378.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-09 05:44 events-c1796794784378.txt.server
+-rw------- 1 u0_a141 u0_a141 13372 2026-12-09 05:45 events-c1796795063011.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:45 events-c1796795063011.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-09 05:45 events-c1796795063011.txt.server
+-rw------- 1 u0_a141 u0_a141 22529 2026-12-09 05:46 events-c1796795197545.txt
+-rw------- 1 u0_a141 u0_a141 41496 2026-12-09 05:47 events-c1796795248483.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:47 events-c1796795248483.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-09 05:47 events-c1796795248483.txt.server
+-rw------- 1 u0_a141 u0_a141 13841 2026-12-09 05:48 events-c1796795274361.txt
+-rw------- 1 u0_a141 u0_a141   108 2026-12-09 05:47 server.env
+-rw------- 1 u0_a141 u0_a141   322 2026-12-09 05:48 server.history
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:47 server.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-09 05:47 server.out
+-rw------- 1 u0_a141 u0_a141     0 2026-12-09 05:48 server.used
+-rw------- 1 u0_a141 u0_a141    11 2026-12-09 05:48 turn
+== turn file:
+mxfpiqbg-1
+== drawn lists:
+-- files/rootfs/root/.cache/termant/drawn-mxfpiqbg-1.txt
+/root/pictures/sunrise-over-green-hills-20261209-054807.png	content://media/external_primary/images/media/1000000020
+== any drawn list or turn file anywhere in Ubuntu:
+-- files/rootfs/root/.cache/termant/turn
+mxfpiqbg-1
+-- files/rootfs/root/.cache/termant/drawn-mxfpiqbg-1.txt
+/root/pictures/sunrise-over-green-hills-20261209-054807.png	content://media/external_primary/images/media/1000000020

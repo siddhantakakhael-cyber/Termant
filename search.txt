@@ -1,0 +1,7 @@
+web search request: answered
+12-09 05:58:39.157 19092 27110 I Termant : activity: start ask think search result think write
+web search: USED
+reply: The newest stable Python version is **Python 3.15.3** (released December 8, 2026).
+
+Source: [Python.org downloads](https://www.python.org/downloads/) / [Python 3.15.3 release page](https://www.python.org/downloads/release/python-3153/)
+steps: ['web search: newest stable Python version 2026']
