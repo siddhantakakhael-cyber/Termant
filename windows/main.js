@@ -228,7 +228,7 @@ function start() {
   startWatcher();
   if (SELFTEST) {
     fs.mkdirSync(SELFTEST, { recursive: true });
-    for (const f of ['main.js', 'preload.js', 'ui/index.html', 'ui/app.js', 'ui/bot.html', 'ui/quick.html', 'src/live.js', 'test/selftest.js'])
+    for (const f of ['main.js', 'preload.js', 'ui/index.html', 'ui/app.js', 'ui/bot.html', 'ui/quick.html', 'ui/sfx.js', 'src/live.js', 'test/selftest.js'])
       log('selftest: ' + f + (fs.existsSync(path.join(__dirname, f)) ? ' is there' : ' is MISSING'));
     win.webContents.once('did-finish-load', () => {
       log('selftest: starting');
@@ -384,13 +384,18 @@ function quickPush() {
   if (quickReads <= 3) log('tick: quick (' + quickReads + ')');
   if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) return;
   const chat = current || { messages: [] };
-  const tail = chat.messages.slice(-8).map((m) => ({ user: !!m.user, text: String(m.text || '').slice(0, 240) }));
+  const tail = chat.messages.slice(-8).map((m, i, arr) => ({
+    user: !!m.user,
+    text: String(m.text || '').slice(0, 240),
+    done: !!m.user || i < arr.length - 1 || !here,
+  }));
   const here = visibleRun(current);
   const data = {
     messages: tail,
     busy: !!here,
     activity: here ? here.activity : 'idle',
     lang: settings.lang || 'en',
+    sound: settings.sound !== false,
   };
   quickWin.webContents.executeJavaScript('update(' + JSON.stringify(data) + ')').catch(() => {});
 }

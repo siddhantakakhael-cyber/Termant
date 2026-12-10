@@ -30,6 +30,7 @@
 <canvas id="bot" width="132" height="104"></canvas>
 <div class="chip"><span id="what"></span><span id="time"></span></div>
 <div id="detail"></div>
+<script src="sfx.js"></script>
 <script>
   // The same words as the line under the chat (ui/strings.js), kept short for the corner.
   const WORDS = {
@@ -50,6 +51,8 @@
   let ringing = false, ready = false;
   let walking = false, walkDir = 0;
   let lastUpdate = Date.now();
+  const fx = [];           // little lights: a ring when it lands, dust when it walks
+  let lastDust = 0;
   const SLEEP_AFTER = 180000;
 
   function progressUpdate(d) {
@@ -68,12 +71,12 @@
     let s = state, dir = 0;
     if (s && typeof s === 'object') { dir = s.dir || 0; s = s.state; }
     const now = Date.now();
-    if (s === 'happy') { feel = 'happy'; feelUntil = now + 2600; SQ.v += 3.4; }
+    if (s === 'happy') { feel = 'happy'; feelUntil = now + 2600; SQ.v += 3.4; if (window.sfx) sfx.play('success'); }
     else if (s === 'error') { feel = 'error'; feelUntil = now + 3200; }
     else if (s === 'ring') { ringing = true; feel = null; }
     else if (s === 'ready') { ready = true; feel = null; }
-    else if (s === 'walk') { walking = true; walkDir = dir || 1; feel = null; }
-    else if (s === 'land') { walking = false; SQ.x = -0.14; SQ.v = 2.6; }
+    else if (s === 'walk') { walking = true; walkDir = dir || 1; feel = null; if (window.sfx) sfx.play('walk'); }
+    else if (s === 'land') { walking = false; SQ.x = -0.14; SQ.v = 2.6; if (window.sfx) sfx.play('land'); if (!RM) fx.push({ kind: 'ring', t0: performance.now() }); }
     else { ringing = false; ready = false; walking = false; } // 'idle': the ring is over, the panel is gone
     if (feel && feelUntil < now) feel = null;
   }
@@ -219,6 +222,27 @@
     ctx.beginPath();
     ctx.ellipse(cx, 97, 30 - bobY * 1.6, 5 - bobY * .4, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // dust kicks up behind it while it walks
+    if (walking && !RM && now - lastDust > 110) {
+      lastDust = now;
+      fx.push({ kind: 'dust', t0: now, x: cx - walkDir * 24 + (Math.random() * 10 - 5), y: 96 + Math.random() * 3 });
+    }
+    // the small lights: two rings when it comes down, dust as it goes
+    for (let i = fx.length - 1; i >= 0; i--) {
+      const e = fx[i], k = (now - e.t0) / 620;
+      if (k >= 1) { fx.splice(i, 1); continue; }
+      if (e.kind === 'ring') {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255, 150, 100,' + (0.4 * (1 - k)).toFixed(3) + ')';
+        ctx.beginPath(); ctx.ellipse(cx, 97, 12 + k * 34, (12 + k * 34) * .3, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(103, 232, 249,' + (0.28 * (1 - k)).toFixed(3) + ')';
+        ctx.beginPath(); ctx.ellipse(cx, 97, 6 + k * 22, (6 + k * 22) * .3, 0, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(255, 178, 138,' + (0.5 * (1 - k)).toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(e.x, e.y - k * 7, 1.3 + k * 1.7, 0, Math.PI * 2); ctx.fill();
+      }
+    }
 
     // the glow: warm while it works, dim when it sleeps
     const glowA = happy ? .34 : (mode === 'working' ? .30 : (sleep ? .10 : .18));

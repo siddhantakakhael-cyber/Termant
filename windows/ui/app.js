@@ -74,6 +74,7 @@
       return await api.call(name, argument);
     } catch (e) {
       toast('Termant', e.message);
+      sfx.play('error');
       throw e;
     }
   }
@@ -163,6 +164,7 @@
   // ---------------------------------------------------------------- dialogs
 
   function closeDialog() {
+    if ($('layer').firstChild) sfx.play('close');
     clear($('layer'));
   }
 
@@ -181,6 +183,7 @@
         },
       }, b.text))));
     clear($('layer')).appendChild(box);
+    sfx.play('open');
     const focus = box.querySelector('input, textarea, .buttons button:last-child');
     if (focus) focus.focus();
     return box;
@@ -267,6 +270,7 @@
   // Which chat was last rendered and how many messages it had: the message that arrives
   // after that is the only one that may animate in, so a re-render never replays them all.
   const seen = { chat: null, n: 0 };
+  let heard = false, heardIn = null; // the reply that was on its way, so the chime plays once
   // The last render, for the fast path below: while a reply is being written, only its last
   // message changes, several times a second — the words go into the bubble that is there,
   // and the list is rebuilt only when a step, a picture or the end changes something else.
@@ -303,6 +307,8 @@
     }
     streamed = null;
 
+    if (heard && heardIn === (chat && chat.id) && !waitingNow && lastM && lastM.text) sfx.play('receive');
+    heard = waitingNow; heardIn = chat && chat.id;
     const fresh = !!chat && seen.chat === chat.id && chat.messages.length > seen.n;
     seen.chat = chat ? chat.id : null;
     seen.n = chat ? chat.messages.length : 0;
@@ -328,7 +334,7 @@
         }
         const last = index === chat.messages.length - 1;
         const waiting = last && S.busy && !m.text;
-        const node = el('div', { class: 'msg agent' + (m.failed ? ' failed' : '') });
+        const node = el('div', { class: 'msg agent' + (m.failed ? ' failed' : '') + (fresh && last ? ' in' : '') });
         if (m.own) node.appendChild(el('div', { class: 'own' }, icon('heart'), t('own')));
         if (m.steps && m.steps.length) {
           node.appendChild(el('div', { class: 'steps' }, m.steps.map((s) => el('div', { class: 'step' }, icon(stepIcon(s)), el('code', null, s)))));
@@ -483,9 +489,10 @@
   }
 
   function submit() {
-    if (S.working) return call('chat:stop');
+    if (S.working) { sfx.play('close'); return call('chat:stop'); }
     const text = $('input').value.trim();
     if (!text && !attached.length) return;
+    sfx.play('send');
     $('input').value = '';
     grow();
     if (attached.length) call('chat:send', { text: text || t('attach_default'), files: attached.splice(0) });
@@ -696,7 +703,10 @@
 
     section(t('s_look'),
       row('language', t('s_language'), null, s.lang === 'hi' ? 'हिन्दी' : 'English', () => set({ lang: s.lang === 'hi' ? 'en' : 'hi' })),
-      row('theme', t('s_theme'), null, t(s.theme === 'light' ? 'light' : 'dark'), () => set({ theme: s.theme === 'light' ? 'dark' : 'light' })));
+      row('theme', t('s_theme'), null, t(s.theme === 'light' ? 'light' : 'dark'), () => set({ theme: s.theme === 'light' ? 'dark' : 'light' })),
+      row('volume', t('s_sound'), t('s_sound_note'),
+        el('span', { class: 'switch' + (s.sound !== false ? ' on' : ''), role: 'switch', 'aria-checked': String(s.sound !== false) }),
+        () => set({ sound: s.sound === false })));
 
     section(t('s_agent'),
       row('edit', t('s_name'), t('s_name_note'), s.userName || '', () => {
@@ -954,12 +964,90 @@
     if (question.choices.length) field.blur();
   }
 
+  // ---------------------------------------------------------------- the dust in the air
+  // A few small lights drift behind the chat — warm and cool, at the edge of
+  // seeing — and a slow band of light scans the room. A PC that asks for less
+  // motion gets the dust, but still.
+  let vfxRedraw = null;
+  function startVfx() {
+    const cv = $('vfx');
+    if (!cv || !cv.getContext) return;
+    const c2 = cv.getContext('2d');
+    const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let w = 0, h = 0, motes = [], last = performance.now(), scan = 0, raf = 0;
+    const dark = () => document.body.classList.contains('dark');
+    function size() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = cv.clientWidth || 1; h = cv.clientHeight || 1;
+      cv.width = Math.max(1, Math.round(w * dpr)); cv.height = Math.max(1, Math.round(h * dpr));
+      c2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function seed() {
+      const n = Math.max(20, Math.min(42, Math.round((w * h) / 46000)));
+      motes = Array.from({ length: n }, () => ({
+        x: Math.random() * w, y: Math.random() * h,
+        r: 0.7 + Math.random() * 1.1,
+        vy: -(3 + Math.random() * 7), vx: (Math.random() * 2 - 1) * 3,
+        a: 0.05 + Math.random() * 0.09, cool: Math.random() < 0.3, ph: Math.random() * 6.28,
+      }));
+    }
+    function motesOnly() {
+      const dk = dark();
+      for (const m of motes) {
+        const col = m.cool ? (dk ? '103,232,249' : '8,145,178') : (dk ? '255,122,69' : '210,90,46');
+        c2.fillStyle = 'rgba(' + col + ',' + m.a.toFixed(3) + ')';
+        c2.beginPath(); c2.arc(m.x, m.y, m.r, 0, 6.283); c2.fill();
+      }
+    }
+    function still() {
+      c2.clearRect(0, 0, w, h);
+      motesOnly();
+    }
+    function frame(t) {
+      raf = requestAnimationFrame(frame);
+      if (document.hidden || !cv.clientWidth) { last = t; return; }
+      const dt = Math.min(0.05, (t - last) / 1000);
+      last = t;
+      c2.clearRect(0, 0, w, h);
+      const dk = dark();
+      scan = (scan + 14 * dt) % (h + 240);
+      const sy = scan - 120;
+      const base = dk ? '103,232,249' : '8,145,178';
+      const g = c2.createLinearGradient(0, sy - 70, 0, sy + 70);
+      g.addColorStop(0, 'rgba(' + base + ',0)');
+      g.addColorStop(0.5, 'rgba(' + base + ',' + (dk ? 0.03 : 0.02) + ')');
+      g.addColorStop(1, 'rgba(' + base + ',0)');
+      c2.fillStyle = g;
+      c2.fillRect(0, sy - 70, w, 140);
+      for (const m of motes) {
+        m.y += m.vy * dt;
+        m.x += (m.vx + Math.sin(t / 2400 + m.ph) * 2) * dt;
+        if (m.y < -4) { m.y = h + 4; m.x = Math.random() * w; }
+        if (m.x < -4) m.x = w + 4; else if (m.x > w + 4) m.x = -4;
+        const tw = 0.6 + 0.4 * Math.sin(t / 900 + m.ph);
+        const col = m.cool ? (dk ? '103,232,249' : '8,145,178') : (dk ? '255,122,69' : '210,90,46');
+        c2.fillStyle = 'rgba(' + col + ',' + (m.a * tw).toFixed(3) + ')';
+        c2.beginPath(); c2.arc(m.x, m.y, m.r, 0, 6.283); c2.fill();
+      }
+    }
+    size(); seed();
+    if (RM) { still(); vfxRedraw = still; }
+    else {
+      vfxRedraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); };
+      raf = requestAnimationFrame(frame);
+    }
+    window.addEventListener('resize', () => { size(); seed(); if (RM) still(); });
+    document.addEventListener('visibilitychange', () => { last = performance.now(); if (RM) still(); });
+  }
+
   // ---------------------------------------------------------------- start
 
   function applyLook() {
     document.body.className = S.settings.theme === 'light' ? 'light' : 'dark';
     document.documentElement.lang = S.settings.lang;
     for (const entry of terms.values()) entry.term.options.theme = termTheme();
+    sfx.on = S.settings.sound !== false;
+    if (vfxRedraw) vfxRedraw();
   }
 
   function renderAll() {
@@ -984,6 +1072,11 @@
     $('new-chat').addEventListener('click', async () => { applyChat(await call('chat:new')); show('chat'); });
     $('model-chip').addEventListener('click', pickModel);
     $('composer').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+    document.addEventListener('pointerdown', (e) => {
+      sfx.prime();
+      const b = e.target.closest && e.target.closest('.icon-button, .wide, .row, .chip, .choice, .idea, .item, .tab, button.text, button.primary');
+      if (b && !b.disabled && b.id !== 'send' && !b.closest('#layer') && !b.closest('#terms')) sfx.play('tick');
+    });
     $('input').addEventListener('input', grow);
     $('input').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -1121,6 +1214,7 @@
     }
     function callEnd() {
       if (!callOn) return;
+      sfx.play('close');
       window.termant.liveStop();
       callHide();
     }
@@ -1166,6 +1260,7 @@
         $('input').focus();
       } }] });
     }
+    startVfx();
   }
 
   // for the app's own test
