@@ -439,6 +439,18 @@ other windows and is not in the taskbar. The robot's right-click menu has
 **Open chat**, **Voice call**, **Walk to the pointer**, and **Hide the
 robot**; after hiding it, the tray menu has **Show the robot**.
 
+**A face for the machine (0.20.0).** The whole interface now reads like a
+heads-up display: two lights — the brand's orange for anything that acts,
+cyan for anything that reports — a beam that scans the line under the
+bot's name, the thin corners of a scope on the bot's panel, the state word
+set in the data font with a blinking block, and the same cyan time code on
+the window's status bar. The main window shares the language: a header
+underline that fades from a bright end, your messages carrying the accent,
+the open chat with its thin bar of it, code blocks and the running task on
+the cool edge, lit waiting dots, a deeper composer, a line of light across
+every dialog, and two faint nebulas behind all of it. A PC that asks for
+less motion gets the same design with every light at rest.
+
 **The bot, alive and on the move (0.19.0).** The little robot is not a
 picture: its breath is two waves, its eyes wander and ease where they look,
 it blinks on its own schedule, its antenna swings behind the body, and it

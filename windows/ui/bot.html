@@ -9,12 +9,13 @@
          font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; cursor: pointer; }
   canvas { display: block; animation: pop .3s cubic-bezier(.2, 1.6, .4, 1); }
   body:active canvas { transform: scale(.93); }
-  .chip { display: flex; gap: 8px; align-items: baseline; background: rgba(21, 26, 33, .9);
-          border: 1px solid #2a3340; border-radius: 999px; padding: 3px 10px; margin-top: 2px;
-          max-width: 140px; min-height: 20px; }
+  .chip { display: flex; gap: 8px; align-items: baseline; background: rgba(13, 17, 23, .88);
+          border: 1px solid rgba(255, 122, 69, .3); border-radius: 4px; padding: 3px 10px; margin-top: 2px;
+          max-width: 140px; min-height: 20px; box-shadow: 0 0 14px rgba(255, 122, 69, .12); }
   #what { font-size: 11px; font-weight: 600; color: #e8edf3; white-space: nowrap;
           overflow: hidden; text-overflow: ellipsis; }
-  #time { font-size: 10px; color: #8fa1b3; font-variant-numeric: tabular-nums; flex: none; }
+  #time { font-size: 10px; color: #67e8f9; font-family: "Cascadia Code", Consolas, monospace;
+          font-variant-numeric: tabular-nums; flex: none; text-shadow: 0 0 8px rgba(103, 232, 249, .35); }
   #detail { font-size: 10px; color: #8fa1b3; max-width: 140px; white-space: nowrap;
             overflow: hidden; text-overflow: ellipsis; margin-top: 3px; min-height: 12px;
             text-align: center; }

@@ -1,5 +1,23 @@
 # Termant for Windows
 
+## 0.20.0
+- The interface got its face. The whole UI now reads like a heads-up display:
+  two lights instead of one — the warm orange of the brand for anything that
+  acts, and a cool cyan for anything that reports. A slow beam scans the line
+  under the bot's name, the panel carries the thin corners of a scope, the
+  little state word under the name is set in the data font and blinks a block
+  while it is not empty, and the window's own status bar keeps the same
+  cyan time code.
+- The main window came along: the header's underline now fades from a bright
+  end of the brand color, your messages carry the accent instead of gray,
+  the open chat holds a thin bar of it on the left, the code blocks and the
+  running task get the cool edge, the dots that wait for a reply are lit
+  instead of muted, the composer sits in a deeper well, and a line of light
+  runs across the top of every dialog. Two faint nebulas — warm top right,
+  cool bottom left — sit behind all of it in both themes.
+- Nothing moved, nothing was removed, and a PC that asks for less motion
+  gets the same design with every light at rest.
+
 ## 0.19.0
 - The bot is alive now, not a metronome: its breath is two waves, its eyes
   wander on their own and ease where they look, it blinks on its own
