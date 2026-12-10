@@ -119,7 +119,7 @@ textarea.field { min-height: 150px; resize: vertical; font-family: Consolas, mon
 #attached .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; }
 #attached .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #attached .chip svg { width: 14px; height: 14px; flex: none; }
-#composer:focus-within { border-color: var(--accent); }
+#composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 #input { flex: 1; border: 0; background: none; resize: none; outline: none; padding: 8px 0; max-height: 180px; line-height: 1.45; }
 #input::placeholder { color: var(--muted); }
 
@@ -214,8 +214,9 @@ button.item:hover { background: var(--high); }
 .typing i:nth-child(3) { animation-delay: .3s; }
 
 .row, .chip, .icon-button, .choice, .item, .tab, .idea, .wide, .switch {
-  transition: transform .08s ease, background .15s ease, border-color .15s ease, color .15s ease;
+  transition: transform .08s ease, background .15s ease, border-color .15s ease, color .15s ease, filter .15s ease;
 }
+.wide:hover:not(:disabled) { filter: brightness(1.08); }
 button:active { transform: scale(.97); }
 .idea:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 6px 16px rgba(0, 0, 0, .22); }
 

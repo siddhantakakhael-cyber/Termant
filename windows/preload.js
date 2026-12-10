@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('termant', {
   ping: () => ipcRenderer.send('bot-click'),
   move: (delta) => ipcRenderer.send('robot-move', delta),
   dragEnd: () => ipcRenderer.send('robot-dragend', { x: window.screenX, y: window.screenY }),
+  walk: () => ipcRenderer.send('robot-walk'),
   menu: () => ipcRenderer.send('robot-menu'),
   send: (text) => ipcRenderer.send('quick:send', text),
   full: () => ipcRenderer.send('quick:full'),

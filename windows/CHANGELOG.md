@@ -1,5 +1,25 @@
 # Termant for Windows
 
+## 0.19.0
+- The bot is alive now, not a metronome: its breath is two waves, its eyes
+  wander on their own and ease where they look, it blinks on its own
+  schedule, its antenna swings behind the body, and it leans after whatever
+  moved it. When it lands somewhere it squashes and springs back, and while
+  nothing happens it does small things to itself — a tilt, a hop, an antenna
+  wiggle — so it is never still for long.
+- **It goes wherever you point it**: a **double tap** on the bot sends it
+  *walking* to where your mouse is — it hops there on its own, settles with
+  a squash, and remembers the place. Dragging it anywhere still works; it
+  leans into the drag now. "Walk to the pointer" is also in its right-click
+  menu.
+- The bot's panel got the care of a real interface: the little panel that
+  drops from it has an icon for every button (no more emoji), buttons that
+  are big enough to hit and light up for the hand, a new line that rises in
+  when it arrives, a panel that floats above the desktop with its own soft
+  shadow, and the composer's glow in the main window. Everything it moves
+  moves with the app's language, and a PC that asks for less motion gets
+  less motion.
+
 ## 0.18.0
 - The bot up top: the little robot now comes out **the moment the app
   starts** (not only when it has work), and it keeps the **top middle of

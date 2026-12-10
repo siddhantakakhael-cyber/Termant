@@ -421,7 +421,7 @@ it is not in the taskbar, and it does not take the focus from what you do.
 ## The bot up top (the quick chat bubble)
 
 New in 0.16.0 as a bubble beside the corner robot; since **0.18.0** it is the
-bot's own panel. The little robot comes out the moment the app starts and
+bot's own panel; since **0.19.0** the bot itself is alive — see below. The little robot comes out the moment the app starts and
 keeps the **top middle of the screen** (drag it if you want it elsewhere).
 **Tap the robot** and the chat drops down right under it — or press
 **Ctrl+Alt+Q** (or the tray icon → **Quick chat**) — and you can ask from
@@ -432,13 +432,25 @@ the panel away; the bot looks down at it while it is open.
 
 The panel is a mini chat, not a note: the last **eight** lines, a box to send,
 and while the agent works a line in the app's language says what it is doing.
-The **🎙** button speaks instead of typing — the PC's own dictation, in Hindi
-or English, the language the app is in. **Full chat** at the top opens the
-main window when you want it. It always stays in front of your other windows
-and is not in the taskbar. The robot's right-click menu still has **Open
-chat**, **Voice call**, and **Hide the robot**; after hiding it, the tray
-menu has **Show the robot**.
+The **microphone** button speaks instead of typing — the PC's own dictation,
+in Hindi or English, the language the app is in. **Full chat** at the top
+opens the main window when you want it. It always stays in front of your
+other windows and is not in the taskbar. The robot's right-click menu has
+**Open chat**, **Voice call**, **Walk to the pointer**, and **Hide the
+robot**; after hiding it, the tray menu has **Show the robot**.
 
+**The bot, alive and on the move (0.19.0).** The little robot is not a
+picture: its breath is two waves, its eyes wander and ease where they look,
+it blinks on its own schedule, its antenna swings behind the body, and it
+leans after whatever moved it. It squashes when it lands and springs back,
+and while nothing happens it does small things to itself — a tilt, a hop, an
+antenna wiggle — so it is never still for long.
+
+It goes wherever you point it. **Double tap** the bot and it *walks* to where
+your mouse is — it hops there, settles with a squash, and remembers the
+place; **Walk to the pointer** in its right-click menu does the same.
+Dragging it anywhere still works, and it leans into the drag. A PC that asks
+for less motion (Settings → Ease of operation) gets a calmer bot.
 ## The voice call
 
 New in 0.17.0. A phone-style call: you talk, Termant talks back, out loud, in
