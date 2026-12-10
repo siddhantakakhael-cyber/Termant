@@ -383,21 +383,25 @@ function quickPush() {
   quickReads++;
   if (quickReads <= 3) log('tick: quick (' + quickReads + ')');
   if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) return;
-  const chat = current || { messages: [] };
-  const tail = chat.messages.slice(-8).map((m, i, arr) => ({
-    user: !!m.user,
-    text: String(m.text || '').slice(0, 240),
-    done: !!m.user || i < arr.length - 1 || !here,
-  }));
-  const here = visibleRun(current);
-  const data = {
-    messages: tail,
-    busy: !!here,
-    activity: here ? here.activity : 'idle',
-    lang: settings.lang || 'en',
-    sound: settings.sound !== false,
-  };
-  quickWin.webContents.executeJavaScript('update(' + JSON.stringify(data) + ')').catch(() => {});
+  try {
+    const here = visibleRun(current);
+    const chat = current || { messages: [] };
+    const tail = chat.messages.slice(-8).map((m, i, arr) => ({
+      user: !!m.user,
+      text: String(m.text || '').slice(0, 240),
+      done: !!m.user || i < arr.length - 1 || !here,
+    }));
+    const data = {
+      messages: tail,
+      busy: !!here,
+      activity: here ? here.activity : 'idle',
+      lang: settings.lang || 'en',
+      sound: settings.sound !== false,
+    };
+    quickWin.webContents.executeJavaScript('update(' + JSON.stringify(data) + ')').catch(() => {});
+  } catch (e) {
+    log('quick push: ' + (e && e.message || e));
+  }
 }
 let quickShown = false; // what the bubble wants to be, so a fast double-press settles down
 /** Dip the bubble away, and only hide the window after the dip has run. */
