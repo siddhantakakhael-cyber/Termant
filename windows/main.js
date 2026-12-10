@@ -242,6 +242,7 @@ function start() {
           robotJs: (code) => (progressWin && !progressWin.isDestroyed())
             ? progressWin.webContents.executeJavaScript(code, true) : Promise.resolve(null),
           robotBounds: () => (progressWin && !progressWin.isDestroyed()) ? progressWin.getBounds() : null,
+          robotWalk: (x, y) => walkTo(x, y),
         });
     });
   }
@@ -282,6 +283,7 @@ function paintProgress() {
     return;
   }
   const win = progressWindow();
+  if (robotWalking) return; // the walk owns the window until it lands
   if (settings.robotPos) win.setPosition(settings.robotPos.x, settings.robotPos.y);
   else {
     // the bot keeps the top middle of the screen: the one place that is never covered
@@ -315,12 +317,49 @@ ipcMain.on('robot-move', (event, delta) => {
 ipcMain.on('robot-dragend', (event, pos) => {
   if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) saveSettings({ robotPos: pos });
 });
+let robotWalking = false;
+/** The robot goes where the pointer is: it hops there on its own, and the walk is
+ *  a step at a time, so the window glides instead of teleporting. */
+function walkTo(cx, cy) {
+  if (robotWalking) return;
+  const w = progressWindow();
+  if (!w.isVisible()) return;
+  const area = screen.getPrimaryDisplay().workArea;
+  const from = w.getBounds();
+  const to = {
+    x: Math.min(Math.max(area.x + 8, Math.round(cx - from.width / 2)), area.x + area.width - from.width - 8),
+    y: Math.min(Math.max(area.y + 8, Math.round(cy - from.height * .55)), area.y + area.height - from.height - 8),
+  };
+  if (to.x === from.x && to.y === from.y) return;
+  robotWalking = true;
+  const dir = to.x > from.x ? 1 : -1;
+  robotState({ state: 'walk', dir });
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  const dur = Math.min(1400, Math.max(500, dist * 2.2));
+  const t0 = Date.now();
+  const ease = (u) => (u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+  const timer = setInterval(() => {
+    const u = Math.min(1, (Date.now() - t0) / dur), k = ease(u);
+    w.setPosition(Math.round(from.x + (to.x - from.x) * k), Math.round(from.y + (to.y - from.y) * k));
+    if (u >= 1) {
+      clearInterval(timer);
+      robotWalking = false;
+      robotState('land');
+      saveSettings({ robotPos: to });
+    }
+  }, 16);
+}
+ipcMain.on('robot-walk', () => {
+  const c = screen.getCursorScreenPoint();
+  walkTo(c.x, c.y);
+});
 ipcMain.on('robot-menu', () => {
   if (!progressWin || progressWin.isDestroyed()) return;
   Menu.buildFromTemplate([
     { label: 'Open chat', click: showWindow },
     { label: 'Quick chat', click: quickToggle },
     { label: 'Voice call', click: () => { if (live) live.stop(); else openCall(); } },
+    { label: 'Walk to the pointer', click: () => { const c = screen.getCursorScreenPoint(); walkTo(c.x, c.y); } },
     { label: 'Hide the robot', click: () => { saveSettings({ robot: false }); paintProgress(); refreshTrayMenu(); } },
   ]).popup({ window: progressWin });
 });

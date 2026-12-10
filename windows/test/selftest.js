@@ -517,6 +517,19 @@ module.exports = async function selftest(ctx) {
         await until(async () => { const w = ctx.quickWin(); return !!w && !w.isVisible(); }, 4000);
         check('bot: another tap puts the chat away', !!ctx.quickWin() && !ctx.quickWin().isVisible(), '');
 
+        // a double tap sends the bot walking to where it is pointed, on its own feet
+        const rb0 = ctx.robotBounds();
+        const walkX = Math.max(8, 200 - rb0.width / 2), walkY = Math.max(8, 40 - rb0.height * .55);
+        ctx.robotWalk(200, 40);
+        await until(async () => {
+          const b = ctx.robotBounds();
+          return !!b && Math.abs(b.x - walkX) < 6 && Math.abs(b.y - walkY) < 6;
+        }, 6000);
+        const rb1 = ctx.robotBounds();
+        check('bot: it walks to where it is pointed',
+          !!rb1 && Math.abs(rb1.x - walkX) < 6 && Math.abs(rb1.y - walkY) < 6 && (rb1.x !== rb0.x || rb1.y !== rb0.y),
+          'from ' + JSON.stringify(rb0) + ' to ' + JSON.stringify(rb1) + ' wanted (' + walkX + ', ' + walkY + ')');
+
         // ---- the voice call, without the window: it opens in the bubble.
         // The test machine has no key and no mic, so the call must say what
         // is missing right in the bubble, and the end button must put it away.

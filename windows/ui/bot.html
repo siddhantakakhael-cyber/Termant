@@ -19,6 +19,10 @@
             overflow: hidden; text-overflow: ellipsis; margin-top: 3px; min-height: 12px;
             text-align: center; }
   @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    canvas { animation: none; }
+    body:active canvas { transform: none; }
+  }
 </style>
 </head>
 <body>
@@ -38,11 +42,12 @@
       find: 'फ़ाइलों में खोज हो रही है', tool: 'टूल चल रहा है', switch: 'दूसरा मॉडल आज़माया जा रहा है' },
   };
   const cv = document.getElementById('bot'), ctx = cv.getContext('2d');
-  let startedAt = 0, t0 = performance.now();
+  const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let startedAt = 0, t0 = performance.now(), lastFrame = t0;
   let mode = 'idle';            // idle | working
   let feel = null, feelUntil = 0; // happy | error, for a little while
-  let ringing = false;
-  let ready = false;            // its panel is open under it: it looks down and waits
+  let ringing = false, ready = false;
+  let walking = false, walkDir = 0;
   let lastUpdate = Date.now();
   const SLEEP_AFTER = 180000;
 
@@ -56,14 +61,19 @@
     tick();
   }
 
-  // A feeling from the main process: happy when the work is done, sad when it failed.
+  // A feeling from the main process: happy when the work is done, sad when it failed,
+  // walking when the PC moves it somewhere, and a squash when it lands.
   function robotState(state) {
+    let s = state, dir = 0;
+    if (s && typeof s === 'object') { dir = s.dir || 0; s = s.state; }
     const now = Date.now();
-    if (state === 'happy') { feel = 'happy'; feelUntil = now + 2600; }
-    else if (state === 'error') { feel = 'error'; feelUntil = now + 3200; }
-    else if (state === 'ring') { ringing = true; feel = null; }
-    else if (state === 'ready') { ready = true; feel = null; }
-    else { ringing = false; ready = false; } // 'idle' or 'working': the ring is over, the panel is gone
+    if (s === 'happy') { feel = 'happy'; feelUntil = now + 2600; SQ.v += 3.4; }
+    else if (s === 'error') { feel = 'error'; feelUntil = now + 3200; }
+    else if (s === 'ring') { ringing = true; feel = null; }
+    else if (s === 'ready') { ready = true; feel = null; }
+    else if (s === 'walk') { walking = true; walkDir = dir || 1; feel = null; }
+    else if (s === 'land') { walking = false; SQ.x = -0.14; SQ.v = 2.6; }
+    else { ringing = false; ready = false; walking = false; } // 'idle': the ring is over, the panel is gone
     if (feel && feelUntil < now) feel = null;
   }
 
@@ -78,12 +88,33 @@
   setInterval(tick, 250);
 
   function sleeping() {
-    return mode === 'idle' && !feel && !ready && !ringing && (Date.now() - lastUpdate) > SLEEP_AFTER;
+    return mode === 'idle' && !feel && !ready && !ringing && !walking && (Date.now() - lastUpdate) > SLEEP_AFTER;
   }
 
-  // The little robot: it bobs, its eyes wander, it blinks; it sleeps when nothing
-  // happens, jumps when the work is done, shakes when it rings, and frowns on a fail.
+  // ------------------------------------------------------------ the body's physics
+  // Everything is a damped spring, so the robot settles instead of snapping: a
+  // breath in two waves, a lean that lags the drag, a squash that overshoots when
+  // it lands, and eyes that ease toward wherever it last decided to look.
+  const BOB = { x: 0, v: 0 }, LEAN = { x: 0, v: 0 }, SQ = { x: 0, v: 0 },
+        EX = { x: 0, v: 0 }, EY = { x: 0, v: 0 }, ANT = { x: 0, v: 0 };
+  function step(s, target, k, damp, dt) {
+    s.v += (-k * (s.x - target) - damp * s.v) * dt;
+    s.x += s.v * dt;
+  }
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  // where the eyes are looking, wandering on its own
+  let gX = 0, gY = 0, nextGaze = 0;
+  // the small things it does to itself while nothing happens
+  let nextIdle = 8, idleTilt = 0, idleUntil = 0;
+  // blinking on its own schedule
+  let blinkT = 2.5 + Math.random() * 2.5, blinkP = -1;
+  // the drag, as the renderer sees it
+  let drag = null; // { vx } while pressed
+
   function frame(now) {
+    const dt = clamp((now - lastFrame) / 1000, 0.001, 0.05);
+    lastFrame = now;
     const t = (now - t0) / 1000;
     const ms = now;
     if (feel && ms > feelUntil) feel = null;
@@ -91,12 +122,81 @@
     const happy = feel === 'happy';
     const sad = feel === 'error';
 
+    // the breath: two waves, so it is never a metronome
+    let breath = 0;
+    if (!RM && !sleep) breath = Math.sin(t * 1.9) * 2.0 + Math.sin(t * 0.53 + 1.3) * 1.2;
+    else if (sleep) breath = Math.sin(t * 0.7) * 1.1;
+    if (mode === 'working') breath *= 1.5;
+    step(BOB, sleep ? breath * .5 : breath, 24, 5.2, dt);
+
+    // the lean: it lags behind whatever moved it — the drag, a walk, a small tilt
+    let leanTarget = 0;
+    if (drag && drag.vx) leanTarget = clamp(drag.vx * 0.012, -9, 9);
+    else if (walking) leanTarget = walkDir * 5;
+    else if (t < idleUntil) leanTarget = idleTilt;
+    if (RM) leanTarget *= .5;
+    step(LEAN, leanTarget, 42, 9, dt);
+
+    // the squash: it flattens when it comes down and springs back past round
+    let sqTarget = 0;
+    if (drag && drag.vx) sqTarget = -clamp(Math.abs(drag.vx) * 0.0004, 0, 0.07);
+    step(SQ, sqTarget, 130, 11, dt);
+
+    // the walk: a hop for every step the PC takes
+    let hop = 0;
+    if (walking && !RM) {
+      const phase = t * 6.2;
+      const s = Math.sin(phase * Math.PI);
+      if (Math.sign(s) !== Math.sign(Math.sin((phase - dt * 6.2) * Math.PI)) && s > 0) {
+        SQ.x = Math.min(SQ.x, -0.09); SQ.v += 1.5; // flat at the bottom, then the spring
+      }
+      hop = -Math.abs(s) * 4.5;
+    }
+
+    // the eyes ease toward their latest idea
+    if (t > nextGaze) {
+      gX = (Math.random() * 2 - 1) * 4.2;
+      gY = (Math.random() * 2 - 1) * 2.2;
+      nextGaze = t + 1.2 + Math.random() * 2.2;
+    }
+    let exT = gX, eyT = gY;
+    if (sleep) { exT = 0; eyT = 0; }
+    else if (ready) { exT = 0; eyT = 3.2; }
+    else if (walking) { exT = walkDir * 4.6; eyT = 0.4; }
+    else if (drag && drag.vx) { exT = clamp(drag.vx * 0.008, -4.5, 4.5); }
+    else if (sad) { exT = 0; }
+    step(EX, exT, 26, 8, dt);
+    step(EY, eyT, 26, 8, dt);
+
+    // the antenna swings behind the body, like a pendulum
+    step(ANT, -BOB.v * 0.02 + (RM ? 0 : Math.sin(t * 1.7) * 0.05), 70, 3.6, dt);
+
+    // the small things it does to itself while nothing happens
+    if (!RM && mode === 'idle' && !feel && !ready && !ringing && !walking && !sleep) {
+      if (t > idleUntil && t > nextIdle) {
+        const pick = Math.random();
+        if (pick < .4) { idleTilt = (Math.random() < .5 ? -1 : 1) * (3 + Math.random() * 3); idleUntil = t + 1.3; }
+        else if (pick < .7) { SQ.x = Math.min(SQ.x, -0.07); SQ.v += 1.4; }
+        else ANT.v += 7;
+        nextIdle = t + 8 + Math.random() * 12;
+      }
+    }
+    // the blink, on its own schedule
+    blinkT -= dt;
+    if (blinkT <= 0 && blinkP < 0) blinkP = 0;
+    if (blinkP >= 0) {
+      blinkP += dt / 0.22;
+      if (blinkP >= 1) { blinkP = -1; blinkT = 2.5 + Math.random() * 2.5; }
+    }
+    const blink = blinkP < 0 ? 1 : (blinkP < .5 ? 1 - blinkP * 2 : (blinkP - .5) * 2);
+
+    // ------------------------------------------------------------ the drawing
     ctx.clearRect(0, 0, cv.width, cv.height);
-    let bob = Math.sin(t * (mode === 'working' ? 2.6 : 1.4)) * (sleep ? 1.1 : 2.2);
-    let lean = 0;
+
+    let jumpY = 0;
     if (happy) {
       const k = 1 - (feelUntil - ms) / 2600;
-      bob = -Math.abs(Math.sin(k * Math.PI * 3)) * 12 * (1 - k * .5);
+      jumpY = -Math.abs(Math.sin(k * Math.PI * 3)) * 12 * (1 - k * .5);
       // sparkles round the jump
       ctx.fillStyle = 'rgba(255, 214, 130, ' + (0.4 + 0.6 * Math.abs(Math.sin(t * 7))).toFixed(3) + ')';
       for (let i = 0; i < 7; i++) {
@@ -108,14 +208,15 @@
         ctx.fill();
       }
     }
-    if (ringing) lean = Math.sin(t * 26) * 3.4;
 
-    const cx = 66 + lean, cy = 56 + bob;
+    const bobY = BOB.x + hop + jumpY;
+    const cx = 66, cy = 56 + bobY;
+    const lean = LEAN.x * Math.PI / 180;
 
     // the shadow: it squashes as the robot rises
     ctx.fillStyle = 'rgba(0,0,0,.28)';
     ctx.beginPath();
-    ctx.ellipse(cx, 97, 30 - bob * 1.6, 5 - bob * .4, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, 97, 30 - bobY * 1.6, 5 - bobY * .4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // the glow: warm while it works, dim when it sleeps
@@ -128,38 +229,43 @@
     ctx.arc(cx, cy, 52, 0, Math.PI * 2);
     ctx.fill();
 
+    // the body, with its lean and squash, drawn around its own centre
+    ctx.save();
+    ctx.translate(cx, cy + 10);
+    ctx.rotate(lean);
+    ctx.scale(1 - SQ.x, 1 + SQ.x);
+    const bx = 0, by = -10;
+
     // the antenna and its light: it blinks while the work runs, red while it rings
     ctx.strokeStyle = '#b34423';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(cx, cy - 33);
-    ctx.lineTo(cx, cy - 44);
+    ctx.moveTo(bx + Math.sin(ANT.x) * 3, by - 31);
+    ctx.lineTo(bx + Math.sin(ANT.x) * 8, by - 42 - Math.abs(Math.sin(ANT.x)) * 2);
     ctx.stroke();
     const lamp = sleep ? .25 : (.45 + .55 * Math.abs(Math.sin(t * (ringing ? 9 : 4.2))));
     ctx.fillStyle = ringing ? 'rgba(255,90,80,' + lamp.toFixed(3) + ')'
       : (happy ? 'rgba(140,255,170,' + lamp.toFixed(3) + ')' : 'rgba(255,220,120,' + lamp.toFixed(3) + ')');
     ctx.beginPath();
-    ctx.arc(cx, cy - 48, 4.4, 0, Math.PI * 2);
+    ctx.arc(bx + Math.sin(ANT.x) * 8, by - 46 - Math.abs(Math.sin(ANT.x)) * 2, 4.4, 0, Math.PI * 2);
     ctx.fill();
 
     // the body
-    const body = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, 36);
+    const body = ctx.createRadialGradient(bx - 10, by - 14, 4, bx, by, 36);
     body.addColorStop(0, sad ? '#f08a5f' : '#ff9a6b');
     body.addColorStop(1, sad ? '#c04f27' : '#e0562a');
     ctx.fillStyle = body;
     ctx.beginPath();
-    ctx.arc(cx, cy, 33, 0, Math.PI * 2);
+    ctx.arc(bx, by, 33, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#a83c1d';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     // the eyes: open and wandering, shut in sleep, droopy when sad
-    const blink = (t % 3.2) > 3.02 ? .12 : 1;
-    const ex = sleep ? 0 : Math.sin(t * (mode === 'working' ? 1.1 : .6)) * 2.6;
-    const ey = sad ? 3.4 : (ready ? 3.8 : Math.cos(t * .8) * 1.8);
+    const ex = EX.x, ey = EY.x + (sad ? 3.4 : 0) + (sleep ? 0 : 0);
     for (const side of [-1, 1]) {
-      const x = cx + side * 12.5, y = cy - 6;
+      const x = bx + side * 12.5, y = by - 6;
       if (sleep) {
         ctx.strokeStyle = '#7c2a12';
         ctx.lineWidth = 2.2;
@@ -171,7 +277,7 @@
       }
       ctx.save();
       ctx.translate(x, y + (sad ? 1.5 : 0));
-      ctx.scale(1, blink);
+      ctx.scale(1, Math.max(.08, blink));
       ctx.fillStyle = '#fff7f0';
       ctx.beginPath();
       ctx.arc(0, 0, 7.6, 0, Math.PI * 2);
@@ -187,31 +293,32 @@
       ctx.restore();
     }
 
-    // the mouth: a smile, a talk while it works, a frown when it fails
+    // the mouth: a smile, a talk while it works, an o while it listens, a frown when it fails
     ctx.strokeStyle = '#7c2a12';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     if (sad) {
       ctx.beginPath();
-      ctx.arc(cx, cy + 17, 7, 1.2 * Math.PI, 1.8 * Math.PI);
+      ctx.arc(bx, by + 17, 7, 1.2 * Math.PI, 1.8 * Math.PI);
       ctx.stroke();
     } else if (sleep) {
       ctx.beginPath();
-      ctx.arc(cx, cy + 9, 4, .25 * Math.PI, .75 * Math.PI);
+      ctx.arc(bx, by + 9, 4, .25 * Math.PI, .75 * Math.PI);
       ctx.stroke();
     } else {
       const talk = mode === 'working' ? 1.2 + 2.6 * Math.abs(Math.sin(t * 9))
         : (ready ? 2.9 : 1.4);
       ctx.beginPath();
-      ctx.arc(cx, cy + 8, 7, .25 * Math.PI, .75 * Math.PI);
+      ctx.arc(bx, by + 8, 7, .25 * Math.PI, .75 * Math.PI);
       ctx.stroke();
       if (talk > 2.4) {
         ctx.fillStyle = '#7c2a12';
         ctx.beginPath();
-        ctx.ellipse(cx, cy + 15, 3, (talk - 2.4) * 2.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(bx, by + 15, 3, (talk - 2.4) * 2.2, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
+    ctx.restore();
 
     // the z's of sleep
     if (sleep) {
@@ -228,24 +335,44 @@
   }
   requestAnimationFrame(frame);
 
-  // Drag: press and move the robot to its new place; a plain tap opens the chat right under it.
-  let press = null, moved = false, last = null;
+  // ------------------------------------------------------------ the hand
+  // Drag: press and move the robot anywhere on the screen; a tap opens the chat
+  // right under it, and a double tap sends it walking to the pointer.
+  let press = null, moved = false, last = null, lastT = 0, tapTimer = null;
   cv.addEventListener('mousedown', (e) => {
     press = { x: e.screenX, y: e.screenY };
     last = { x: e.screenX, y: e.screenY };
+    lastT = performance.now();
     moved = false;
+    drag = { vx: 0 };
   });
   window.addEventListener('mousemove', (e) => {
     if (!press) return;
     if (!moved && Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) < 5) return;
     moved = true;
+    const now = performance.now(), dms = Math.max(1, now - lastT);
+    drag.vx = (e.screenX - last.x) / dms * 1000;
     if (window.termant && termant.move) termant.move({ dx: e.screenX - last.x, dy: e.screenY - last.y });
     last = { x: e.screenX, y: e.screenY };
+    lastT = now;
   });
   window.addEventListener('mouseup', () => {
-    if (press && !moved && window.termant && termant.ping) termant.ping();
-    if (press && moved && window.termant && termant.dragEnd) termant.dragEnd();
+    if (press && !moved && window.termant && termant.ping) {
+      // a double tap walks, a single tap opens the chat: the tap waits for it
+      if (tapTimer) clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { termant.ping(); tapTimer = null; }, 230);
+    }
+    if (press && moved) {
+      SQ.x = Math.min(SQ.x, -0.06); SQ.v += 1.2; // it comes down where it was put
+      if (window.termant && termant.dragEnd) termant.dragEnd();
+    }
     press = null;
+    drag = null;
+  });
+  cv.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
+    if (window.termant && termant.walk) termant.walk();
   });
   document.body.addEventListener('contextmenu', (e) => {
     e.preventDefault();
