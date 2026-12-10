@@ -42,6 +42,7 @@
   let mode = 'idle';            // idle | working
   let feel = null, feelUntil = 0; // happy | error, for a little while
   let ringing = false;
+  let ready = false;            // its panel is open under it: it looks down and waits
   let lastUpdate = Date.now();
   const SLEEP_AFTER = 180000;
 
@@ -61,7 +62,8 @@
     if (state === 'happy') { feel = 'happy'; feelUntil = now + 2600; }
     else if (state === 'error') { feel = 'error'; feelUntil = now + 3200; }
     else if (state === 'ring') { ringing = true; feel = null; }
-    else { ringing = false; } // 'idle' or 'working': the ring is over
+    else if (state === 'ready') { ready = true; feel = null; }
+    else { ringing = false; ready = false; } // 'idle' or 'working': the ring is over, the panel is gone
     if (feel && feelUntil < now) feel = null;
   }
 
@@ -76,7 +78,7 @@
   setInterval(tick, 250);
 
   function sleeping() {
-    return mode === 'idle' && !feel && !ringing && (Date.now() - lastUpdate) > SLEEP_AFTER;
+    return mode === 'idle' && !feel && !ready && !ringing && (Date.now() - lastUpdate) > SLEEP_AFTER;
   }
 
   // The little robot: it bobs, its eyes wander, it blinks; it sleeps when nothing
@@ -155,7 +157,7 @@
     // the eyes: open and wandering, shut in sleep, droopy when sad
     const blink = (t % 3.2) > 3.02 ? .12 : 1;
     const ex = sleep ? 0 : Math.sin(t * (mode === 'working' ? 1.1 : .6)) * 2.6;
-    const ey = sad ? 3.4 : Math.cos(t * .8) * 1.8;
+    const ey = sad ? 3.4 : (ready ? 3.8 : Math.cos(t * .8) * 1.8);
     for (const side of [-1, 1]) {
       const x = cx + side * 12.5, y = cy - 6;
       if (sleep) {
@@ -198,7 +200,8 @@
       ctx.arc(cx, cy + 9, 4, .25 * Math.PI, .75 * Math.PI);
       ctx.stroke();
     } else {
-      const talk = mode === 'working' ? 1.2 + 2.6 * Math.abs(Math.sin(t * 9)) : 1.4;
+      const talk = mode === 'working' ? 1.2 + 2.6 * Math.abs(Math.sin(t * 9))
+        : (ready ? 2.9 : 1.4);
       ctx.beginPath();
       ctx.arc(cx, cy + 8, 7, .25 * Math.PI, .75 * Math.PI);
       ctx.stroke();
@@ -225,7 +228,7 @@
   }
   requestAnimationFrame(frame);
 
-  // Drag: press and move the robot to its new corner; a plain tap opens the chat.
+  // Drag: press and move the robot to its new place; a plain tap opens the chat right under it.
   let press = null, moved = false, last = null;
   cv.addEventListener('mousedown', (e) => {
     press = { x: e.screenX, y: e.screenY };

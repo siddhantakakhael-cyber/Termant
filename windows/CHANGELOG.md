@@ -1,5 +1,22 @@
 # Termant for Windows
 
+## 0.18.0
+- The bot up top: the little robot now comes out **the moment the app
+  starts** (not only when it has work), and it keeps the **top middle of
+  the screen**, where no window covers it. Drag it wherever you like.
+- The robot is the door, the way it should be: **a tap on the bot opens
+  the chat right under it** — a panel that drops down from it, over
+  whatever you are doing. Another tap puts it away. **Ctrl+Alt+Q** does
+  the same. The main window stays closed the whole time: the bot's panel
+  asks, works, and answers on its own.
+- The panel is a real mini chat now: the last **eight** lines (not three),
+  a working line in the app's language while the agent works, **Esc** to
+  put it away, and a **🎙 button that speaks instead of typing** — the
+  PC's own dictation, in Hindi or English; the bot looks down at its
+  panel while it is open.
+- The tray menu now **brings the robot back**: **Show the robot** after
+  you have hidden it (it was hiding itself with no way out before).
+
 ## 0.17.0
 - The voice call: **Ctrl+Alt+T** (or the tray icon, or the phone button in
   the quick bubble) opens a phone-style call — you talk, Termant talks back,

@@ -208,6 +208,7 @@ function start() {
   startBridge();
   createWindow();
   createTray();
+  paintProgress(); // the bot comes out from the very first moment, not only when it has work
   // the voice call: one key opens it from anywhere, and closes it when it runs.
   // It opens in the window when the window is in front, in the bubble otherwise.
   globalShortcut.register('CommandOrControl+Alt+T', () => {
@@ -238,6 +239,9 @@ function start() {
           web: () => webchat && webchat.status(), rendererError: () => rendererError, busyWindow: () => busyWindow(),
           liveOpen: () => { if (win && !win.isDestroyed()) openCall(); },
           quickToggle: () => quickToggle(), quickWin: () => quickWin, openCall: () => openCall(),
+          robotJs: (code) => (progressWin && !progressWin.isDestroyed())
+            ? progressWin.webContents.executeJavaScript(code, true) : Promise.resolve(null),
+          robotBounds: () => (progressWin && !progressWin.isDestroyed()) ? progressWin.getBounds() : null,
         });
     });
   }
@@ -257,7 +261,7 @@ let rendererError = '';
 
 let progressWin = null, progressData = null, progressReady = false;
 
-/** The little robot in the corner: while the PC works it sits there and waves; a tap opens the chat. */
+/** The bot at the top of the screen: while the PC works it sits there and waves; a tap opens the chat right under it. */
 function progressWindow() {
   if (progressWin) return progressWin;
   progressWin = new BrowserWindow({
@@ -280,8 +284,9 @@ function paintProgress() {
   const win = progressWindow();
   if (settings.robotPos) win.setPosition(settings.robotPos.x, settings.robotPos.y);
   else {
+    // the bot keeps the top middle of the screen: the one place that is never covered
     const area = screen.getPrimaryDisplay().workArea;
-    win.setPosition(area.x + area.width - win.getBounds().width - 14, area.y + 14);
+    win.setPosition(Math.round(area.x + (area.width - win.getBounds().width) / 2), area.y + 8);
   }
   if (!win.isVisible()) win.showInactive();
   // the robot watches the chat that is in front; with two tasks running, the newest is the backup
@@ -316,17 +321,17 @@ ipcMain.on('robot-menu', () => {
     { label: 'Open chat', click: showWindow },
     { label: 'Quick chat', click: quickToggle },
     { label: 'Voice call', click: () => { if (live) live.stop(); else openCall(); } },
-    { label: 'Hide the robot', click: () => { saveSettings({ robot: false }); paintProgress(); } },
+    { label: 'Hide the robot', click: () => { saveSettings({ robot: false }); paintProgress(); refreshTrayMenu(); } },
   ]).popup({ window: progressWin });
 });
 
 // ---------------------------------------------------------------- the quick chat bubble
 let quickWin = null;
-/** A small window that sits by the robot: the last lines of the chat, a box to send. */
+/** A small window that drops down from the robot: the last lines of the chat, a box to send, a mic to speak. */
 function quickWindow() {
   if (quickWin) return quickWin;
   quickWin = new BrowserWindow({
-    width: 300, height: 210, show: false, frame: false, resizable: false, transparent: true,
+    width: 320, height: 440, show: false, frame: false, resizable: false, transparent: true,
     alwaysOnTop: true, skipTaskbar: true, hasShadow: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') },
   });
@@ -340,7 +345,7 @@ function quickPush() {
   if (quickReads <= 3) log('tick: quick (' + quickReads + ')');
   if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) return;
   const chat = current || { messages: [] };
-  const tail = chat.messages.slice(-3).map((m) => ({ user: !!m.user, text: String(m.text || '').slice(0, 180) }));
+  const tail = chat.messages.slice(-8).map((m) => ({ user: !!m.user, text: String(m.text || '').slice(0, 240) }));
   const here = visibleRun(current);
   const data = {
     messages: tail,
@@ -354,6 +359,7 @@ let quickShown = false; // what the bubble wants to be, so a fast double-press s
 /** Dip the bubble away, and only hide the window after the dip has run. */
 function quickHide() {
   quickShown = false;
+  robotState('idle');
   if (!quickWin || quickWin.isDestroyed()) return;
   quickWin.webContents.executeJavaScript('quickAnim(false)').catch(() => {});
   setTimeout(() => { if (!quickShown && quickWin && !quickWin.isDestroyed() && quickWin.isVisible()) quickWin.hide(); }, 180);
@@ -362,21 +368,26 @@ function quickToggle() {
   const w = quickWindow();
   if (quickShown) { quickHide(); return; }
   quickShown = true;
-  // sit by the robot, on the side that has room
-  const robot = (progressWin && !progressWin.isDestroyed()) ? progressWin.getBounds()
-    : (settings.robotPos ? { x: settings.robotPos.x, y: settings.robotPos.y, width: 150, height: 164 }
-      : null);
+  // the chat drops down from the bot: under it, in the middle, like a panel from the sky.
+  // when the bot is hidden, the panel comes from where it would sit: the top middle.
   const area = screen.getPrimaryDisplay().workArea;
-  let x = area.x + 14, y = area.y + area.height - w.getBounds().height - 14;
+  const robot = (progressWin && !progressWin.isDestroyed() && progressWin.isVisible())
+    ? progressWin.getBounds() : null;
+  let x, y;
   if (robot) {
-    x = robot.x + robot.width + 10;
-    if (x + w.getBounds().width > area.x + area.width - 8) x = robot.x - w.getBounds().width - 10;
-    y = Math.min(robot.y, area.y + area.height - w.getBounds().height - 8);
+    x = robot.x + robot.width / 2 - w.getBounds().width / 2;
+    y = robot.y + robot.height + 6;
+  } else {
+    x = area.x + (area.width - w.getBounds().width) / 2;
+    y = area.y + 10;
   }
-  w.setPosition(Math.max(area.x + 8, x), Math.max(area.y + 8, y));
+  x = Math.min(Math.max(area.x + 8, x), area.x + area.width - w.getBounds().width - 8);
+  y = Math.min(y, area.y + area.height - w.getBounds().height - 8);
+  w.setPosition(Math.round(x), Math.round(y));
   quickPush();
   w.showInactive();
   w.focus();
+  if (robot) robotState('ready'); // the bot looks down at its own panel
   // pop the panel open (the window is transparent, so the pop is what shows)
   const pop = () => {
     if (quickWin && !quickWin.isDestroyed() && quickShown) quickWin.webContents.executeJavaScript('quickAnim(true)').catch(() => {});
@@ -518,9 +529,8 @@ function createWindow() {
 }
 
 ipcMain.on('bot-click', () => {
-  showWindow();
-  // the window needs a moment in front before the box can take the cursor
-  setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('chat-focus'); }, 150);
+  // the bot is the door: its chat drops down right under it, no window in between
+  quickToggle();
 });
 
 function showWindow() {
@@ -535,17 +545,24 @@ function createTray() {
     const icon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 });
     tray = new Tray(icon);
     tray.setToolTip('Termant');
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Open Termant', click: showWindow },
-      { label: 'Quick chat', accelerator: 'Ctrl+Alt+Q', click: quickToggle },
-      { label: 'Voice call', accelerator: 'Ctrl+Alt+T', click: () => { if (live) live.stop(); else openCall(); } },
-      { type: 'separator' },
-      { label: 'Quit', click: () => { quitting = true; app.quit(); } },
-    ]));
+    refreshTrayMenu();
     tray.on('click', showWindow);
   } catch (e) {
     log('no tray: ' + e.message);
   }
+}
+/** The tray menu is rebuilt when the robot changes, so it always says the right word. */
+function refreshTrayMenu() {
+  if (!tray) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Termant', click: showWindow },
+    { label: 'Quick chat', accelerator: 'Ctrl+Alt+Q', click: quickToggle },
+    { label: 'Voice call', accelerator: 'Ctrl+Alt+T', click: () => { if (live) live.stop(); else openCall(); } },
+    { label: settings.robot ? 'Hide the robot' : 'Show the robot',
+      click: () => { saveSettings({ robot: !settings.robot }); paintProgress(); refreshTrayMenu(); } },
+    { type: 'separator' },
+    { label: 'Quit', click: () => { quitting = true; app.quit(); } },
+  ]));
 }
 
 app.on('before-quit', () => {
