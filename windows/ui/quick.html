@@ -36,6 +36,11 @@
                 linear-gradient(var(--hud-warm), var(--hud-warm)) bottom right / 2px 14px; }
   /* the beam: the one bright line, with a slow scan across it */
   @keyframes scan { from { background-position: -60px 100%, 0 100%; } to { background-position: calc(100% + 60px) 100%, 0 100%; } }
+  /* a light that travels across the panel the moment it opens */
+  .sweep { position: absolute; inset: 0; pointer-events: none; opacity: 0; overflow: hidden; border-radius: 8px; }
+  .sweep.go { background: linear-gradient(105deg, transparent 40%, rgba(255, 178, 138, .10) 48%, rgba(103, 232, 249, .08) 54%, transparent 62%);
+              background-size: 300% 100%; animation: panelin 1s ease-out; }
+  @keyframes panelin { from { opacity: 1; background-position: 130% 0; } to { opacity: 0; background-position: -60% 0; } }
   /* the panel drops down from the bot above, and rises back when it is put away */
   .panel.off { opacity: 0; transform: translateY(-14px) scale(.94); pointer-events: none; }
   .head { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--hud-mute);
@@ -74,15 +79,25 @@
           border-left: 2px solid var(--hud-cool-dim); border-bottom-left-radius: 3px; }
   .m.dim { color: var(--hud-mute); font-style: italic; }
   @keyframes msgin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes glowwarm { from { box-shadow: 0 0 22px rgba(255, 122, 69, .55), 0 4px 20px rgba(224, 86, 42, .38); }
+                        to { box-shadow: 0 4px 20px rgba(224, 86, 42, .38); } }
+  @keyframes glowcool { from { box-shadow: 0 0 20px rgba(103, 232, 249, .4); }
+                        to { box-shadow: 0 0 0 rgba(0, 0, 0, 0); } }
   .m.fresh { animation: msgin .22s cubic-bezier(.2, .7, .3, 1); }
+  .m.me.fresh { animation: msgin .22s cubic-bezier(.2, .7, .3, 1), glowwarm .9s ease-out; }
+  .m.it.fresh { animation: msgin .22s cubic-bezier(.2, .7, .3, 1), glowcool .9s ease-out; }
   .inrow { display: flex; gap: 6px; margin-top: 8px; }
   input { flex: 1; min-width: 0; background: #0b0f15; border: 1px solid var(--hud-line);
           border-radius: 6px; color: var(--hud-text); font-size: 13px; padding: 8px 10px;
           font-family: inherit; outline: none; box-shadow: inset 0 2px 8px rgba(0, 0, 0, .35);
           transition: border-color .15s, box-shadow .15s; }
   input::placeholder { color: var(--hud-mute); }
+  @keyframes inbeam { from { background-position: -30% 100%; } to { background-position: 130% 100%; } }
   input:focus { border-color: var(--hud-warm-dim);
-                box-shadow: inset 0 2px 8px rgba(0, 0, 0, .35), 0 0 0 3px rgba(255, 122, 69, .14); }
+                box-shadow: inset 0 2px 8px rgba(0, 0, 0, .35), 0 0 0 3px rgba(255, 122, 69, .14);
+                background-image: linear-gradient(90deg, transparent, rgba(255, 178, 138, .85), transparent);
+                background-repeat: no-repeat; background-size: 42% 2px; background-position: 0 100%;
+                animation: inbeam 2.2s linear infinite; }
   .go { display: inline-flex; align-items: center; justify-content: center;
         background: linear-gradient(135deg, #ff8a55, #e0562a);
         border: none; color: #1b0d05; border-radius: 6px; min-width: 34px; min-height: 34px;
@@ -121,6 +136,7 @@
 </head>
 <body>
 <div class="panel">
+  <div class="sweep" id="sweep"></div>
   <div class="head">
     <span class="dot"></span><b>TERMANT</b><span id="busy"></span>
     <span class="grow"></span>
@@ -140,6 +156,7 @@
       <button class="go" id="go" title="Send (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button>
     </div>
   </div>
+  <script src="sfx.js"></script>
   <div id="call-ui" hidden>
     <div class="orb" id="c-orb"></div>
     <div class="c-state" id="c-state"></div>
@@ -179,8 +196,10 @@
       find: 'फ़ाइलों में खोज', tool: 'टूल चल रहा है', switch: 'दूसरा मॉडल आज़मा रहा है' },
   };
   let lastLine = null, lastMsgs = 0;
+  let wasWaiting = false;
   function update(data) {
     lang = data.lang || lang;
+    if (window.sfx) sfx.on = data.sound !== false;
     $('voice').title = Tt('voice');
     $('mic').title = Tt('mic');
     const box = $('msgs');
@@ -196,6 +215,11 @@
       box.appendChild(node);
     }
     box.scrollTop = box.scrollHeight;
+    // the answer is on its way, then it is here: the chime plays once, when it arrives
+    const lastMsg = msgs[msgs.length - 1];
+    const waiting = !!lastMsg && !lastMsg.user && !lastMsg.done;
+    if (wasWaiting && !waiting && lastMsg && !lastMsg.user && lastMsg.text && window.sfx) sfx.play('receive');
+    wasWaiting = waiting;
     $('busy').textContent = data.activity && data.activity !== 'idle'
       ? '· ' + ((ACT[lang] || ACT.en)[data.activity] || data.activity) : '';
     $('go').disabled = !!(data.busy);
@@ -203,15 +227,23 @@
   // main.js calls this to animate the bubble in (on) or out (off)
   window.quickAnim = function (on) {
     const p = document.querySelector('.panel');
-    if (on) { p.classList.add('off'); void p.offsetWidth; p.classList.remove('off'); }
-    else { p.classList.add('off'); }
+    if (on) {
+      p.classList.add('off'); void p.offsetWidth; p.classList.remove('off');
+      const sw = $('sweep');
+      sw.classList.remove('go'); void sw.offsetWidth; sw.classList.add('go');
+      if (window.sfx) { sfx.prime(); sfx.play('open'); }
+    } else if (window.sfx) sfx.play('close');
   };
   $('go').addEventListener('click', () => {
     const text = $('in').value.trim();
     if (!text || !window.termant) return;
     termant.send(text);
+    if (window.sfx) { sfx.prime(); sfx.play('send'); }
     $('in').value = '';
   });
+  for (const b of ['full', 'mic', 'voice', 'close']) {
+    $(b).addEventListener('pointerdown', () => { if (window.sfx) sfx.play('tick'); });
+  }
   $('in').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go').click(); });
   $('full').addEventListener('click', () => window.termant && termant.full());
   $('close').addEventListener('click', () => window.termant && termant.close());
@@ -344,8 +376,8 @@
     if (!callOn) return;
     if (window.termant) termant.liveStop();
   }
-  $('call-end').addEventListener('click', callEnd);
-  $('voice').addEventListener('click', () => window.termant && termant.voice());
+  $('call-end').addEventListener('click', () => { if (window.sfx) sfx.play('close'); callEnd(); });
+  $('voice').addEventListener('click', () => { if (window.sfx) sfx.play('open'); window.termant && termant.voice(); });
   if (window.termant) {
     termant.on('live:open', () => callOpen());
     termant.on('live:state', (state) => {

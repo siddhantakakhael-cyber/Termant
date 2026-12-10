@@ -1,5 +1,28 @@
 # Termant for Windows
 
+## 0.21.0
+- The interface now answers back. Every control has a small synthetic sound —
+  a tick under the finger, a whoosh when a screen opens and closes, a soft
+  chime when the answer arrives, a lift when a message leaves, and a low
+  note when something goes wrong. Nothing is recorded or played from a file;
+  every sound is a few oscillators made the moment it is wanted, quiet
+  enough for a room. The little robot joins in too: two ticks when it sets
+  off to walk, a soft note when it comes down. A new switch in
+  Settings → Look — **Sound effects** — turns the lot off when the room is
+  quiet, on by default.
+- And the room moves. A few small lights — warm and cool — drift behind the
+  chat like dust in a beam, with a slow band of light scanning the room.
+  Screens now arrive with a lift instead of a fade; a dialog materialises
+  with a flash of light across its edge; a toast carries a light that
+  travels along it; your words and the answers flash once in their own
+  colour when they arrive; the composer and the bot's input hold a line of
+  light while the hand is in them; the bot's panel sends a light across
+  itself the moment it opens; and when the little robot comes down, two
+  rings spread out on the floor beneath it, and dust kicks up behind it
+  while it walks.
+- A PC that asks for less motion keeps the whole design: the dust sits
+  still, the lights hold, nothing moves that was not told to.
+
 ## 0.20.0
 - The interface got its face. The whole UI now reads like a heads-up display:
   two lights instead of one — the warm orange of the brand for anything that

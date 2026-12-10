@@ -55,6 +55,9 @@ svg.icon .fill { fill: currentColor; stroke: none; }
 
 main { flex: 1; min-width: 0; display: flex; }
 .view { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#view-chat { position: relative; }
+#vfx { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+#view-chat > *:not(#vfx) { position: relative; z-index: 1; }
 header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; min-height: 56px; border-bottom: 1px solid var(--outline); position: relative; }
 header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
   background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 18%, transparent) 42%, transparent 75%); }
@@ -135,7 +138,10 @@ textarea.field { min-height: 150px; resize: vertical; font-family: Consolas, mon
 #attached .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; }
 #attached .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #attached .chip svg { width: 14px; height: 14px; flex: none; }
-#composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+#composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 85%, white 10%), transparent);
+  background-repeat: no-repeat; background-size: 42% 2px; background-position: 0 100%;
+  animation: beam 2.8s linear infinite; }
 #input { flex: 1; border: 0; background: none; resize: none; outline: none; padding: 8px 0; max-height: 180px; line-height: 1.45; }
 #input::placeholder { color: var(--muted); }
 
@@ -164,7 +170,7 @@ button.item:hover { background: var(--high); }
 .item code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .switch { width: 40px; height: 24px; border-radius: 12px; background: var(--outline); position: relative; flex: none; transition: background .15s; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
-.switch.on { background: var(--accent); }
+.switch.on { background: var(--accent); box-shadow: 0 0 10px var(--glow); }
 .switch.on::after { transform: translateX(16px); background: var(--on-accent); }
 .hint { color: var(--muted); font-size: 13px; padding: 6px 4px 0; }
 
@@ -210,7 +216,10 @@ button.item:hover { background: var(--high); }
 .ring-icon { align-self: center; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; animation: pulse 1s infinite; }
 .ring-icon svg.icon { width: 30px; height: 30px; }
 #toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 20; }
-.toast { background: var(--dialog); border: 1px solid var(--outline); border-radius: 14px; padding: 10px 14px; max-width: 340px; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+.toast { position: relative; overflow: hidden; background: var(--dialog); border: 1px solid var(--outline); border-radius: 14px; padding: 10px 14px; max-width: 340px; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+.toast::after { content: ""; position: absolute; top: 0; bottom: 0; left: -45%; width: 36%;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--accent) 16%, transparent), transparent);
+  animation: sweep 1.5s .15s ease-out; }
 .toast b { display: block; }
 .toast span { color: var(--muted); font-size: 13px; }
 
@@ -218,13 +227,19 @@ button.item:hover { background: var(--high); }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(.97) translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes viewin { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+@keyframes dialogglow { from { box-shadow: 0 20px 60px rgba(0, 0, 0, .4), 0 0 46px var(--glow); } to { box-shadow: 0 20px 60px rgba(0, 0, 0, .4), 0 0 0 rgba(0, 0, 0, 0); } }
+@keyframes sweep { to { left: 130%; } }
+@keyframes bubblein { from { box-shadow: 0 0 28px var(--glow); } to { box-shadow: 0 0 0 rgba(0, 0, 0, 0); } }
+@keyframes beam { from { background-position: -30% 100%; } to { background-position: 130% 100%; } }
 @keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; } }
 
 .msg.in { animation: rise .28s cubic-bezier(.2, .7, .3, 1); }
-.view { animation: fadein .18s ease-out; }
+.msg.agent.in .bubble { animation: bubblein .9s ease-out; }
+.view { animation: viewin .22s ease-out; }
 #status { animation: fadein .2s ease-out; }
 #layer { animation: fadein .15s ease-out; }
-.dialog { animation: pop .2s cubic-bezier(.2, .7, .3, 1); }
+.dialog { animation: pop .2s cubic-bezier(.2, .7, .3, 1), dialogglow .8s ease-out; }
 .toast { animation: rise .25s cubic-bezier(.2, .7, .3, 1); }
 .typing { display: flex; gap: 5px; align-items: center; padding: 13px 2px 5px; }
 .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: block;

@@ -439,6 +439,23 @@ other windows and is not in the taskbar. The robot's right-click menu has
 **Open chat**, **Voice call**, **Walk to the pointer**, and **Hide the
 robot**; after hiding it, the tray menu has **Show the robot**.
 
+**A sound and a motion for everything (0.21.0).** The interface answers
+back, with small sounds made in the moment — a tick under the finger, a
+whoosh when a screen opens or closes, a chime when the answer arrives, a
+lift when a message leaves, a low note when something fails — and the
+little robot joins in with two ticks when it sets off and a soft note when
+it comes down. Nothing is recorded; every sound is a few oscillators, made
+by `ui/sfx.js` the moment it is wanted, and Settings → Look → Sound
+effects turns the lot off (on by default). The room moves too: small warm
+and cool lights drift behind the chat like dust in a beam while a slow band
+of light scans the room, screens arrive with a lift, dialogs materialise
+with a flash of light, toasts carry a travelling light, new words flash
+once in their own colour, the composer and the bot's input hold a line of
+light while the hand is in them, the bot's panel sends a light across
+itself when it opens, and the robot rings the floor when it lands and kicks
+up dust while it walks. A PC that asks for less motion keeps the design
+with every light at rest.
+
 **A face for the machine (0.20.0).** The whole interface now reads like a
 heads-up display: two lights — the brand's orange for anything that acts,
 cyan for anything that reports — a beam that scans the line under the

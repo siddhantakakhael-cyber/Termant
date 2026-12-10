@@ -6,21 +6,43 @@
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
   body { font-family: 'Segoe UI', system-ui, sans-serif; -webkit-app-region: drag; user-select: none; }
-  .box { display: flex; flex-direction: column; gap: 4px; margin: 10px; padding: 11px 14px;
-         background: #151a21; border: 1px solid #2a3340; border-radius: 10px; color: #e8edf3;
-         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
-  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-  .what { font-size: 14px; font-weight: 600; white-space: nowrap; }
-  .time { font-size: 12px; color: #8fa1b3; font-variant-numeric: tabular-nums; }
+  .box { position: relative; display: flex; flex-direction: column; gap: 4px; margin: 10px; padding: 11px 14px 13px;
+         background: linear-gradient(160deg, #10151d, #090d13);
+         border: 1px solid rgba(255, 122, 69, .3); border-radius: 8px; color: #e8edf3;
+         box-shadow: 0 8px 24px rgba(0, 0, 0, .55), 0 0 22px rgba(255, 122, 69, .08); }
+  /* the two corners of a scope */
+  .box::before, .box::after { content: ""; position: absolute; pointer-events: none; }
+  .box::before { top: -1px; left: -1px; width: 12px; height: 12px;
+    background: linear-gradient(#ff7a45, #ff7a45) top left / 12px 2px,
+                linear-gradient(#ff7a45, #ff7a45) top left / 2px 12px; }
+  .box::after { bottom: -1px; right: -1px; width: 12px; height: 12px;
+    background: linear-gradient(#ff7a45, #ff7a45) bottom right / 12px 2px,
+                linear-gradient(#ff7a45, #ff7a45) bottom right / 2px 12px; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+         padding-bottom: 6px;
+         background:
+           linear-gradient(90deg, transparent, rgba(255, 178, 138, .9), transparent) bottom left / 42px 1px no-repeat,
+           linear-gradient(90deg, transparent, rgba(255, 122, 69, .35) 30%, rgba(255, 122, 69, .35) 70%, transparent) bottom left / 100% 1px no-repeat;
+         animation: scan 5.5s linear infinite; }
+  @keyframes scan { from { background-position: -50px 100%, 0 100%; } to { background-position: calc(100% + 50px) 100%, 0 100%; } }
+  .what { font-size: 14px; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #ff7a45; flex: none;
+         box-shadow: 0 0 8px #ff7a45; animation: pulse 1.6s infinite ease-in-out; }
+  @keyframes pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+  .time { font-size: 11px; color: #67e8f9; font-family: "Cascadia Code", Consolas, monospace;
+          font-variant-numeric: tabular-nums; text-shadow: 0 0 8px rgba(103, 232, 249, .35); flex: none; }
   .detail { font-size: 12px; color: #b8c4d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .detail:empty { display: none; }
   @keyframes card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   .box { animation: card-in .25s cubic-bezier(.2, .7, .3, 1); }
+  @media (prefers-reduced-motion: reduce) {
+    .box, .top, .dot { animation: none; }
+  }
 </style>
 </head>
 <body>
 <div class="box">
-  <div class="top"><span class="what" id="what">…</span><span class="time" id="time"></span></div>
+  <div class="top"><span class="what"><span class="dot"></span><span id="what">…</span></span><span class="time" id="time"></span></div>
   <div class="detail" id="detail"></div>
 </div>
 <script>
