@@ -10,8 +10,8 @@
            border: 1px solid #2a3340; border-radius: 14px; display: flex; flex-direction: column;
            padding: 8px 10px; color: #e8edf3;
            transition: opacity .15s ease-out, transform .17s cubic-bezier(.2, 1.6, .4, 1); }
-  /* the bubble pops open and dips away, the way the corner robot does */
-  .panel.off { opacity: 0; transform: translateY(14px) scale(.94); pointer-events: none; }
+  /* the panel drops down from the bot above, and rises back when it is put away */
+  .panel.off { opacity: 0; transform: translateY(-14px) scale(.94); pointer-events: none; }
   .head { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8fa1b3;
           padding-bottom: 6px; }
   .head b { color: #ff9a6b; font-size: 12px; }
@@ -22,7 +22,7 @@
   .btn.hot { border-color: #7c2d1a; color: #ff9a6b; }
   .msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
           padding: 2px 0; scrollbar-width: none; }
-  .m { max-width: 92%; padding: 4px 8px; border-radius: 10px; font-size: 11.5px; line-height: 1.35;
+  .m { max-width: 92%; padding: 5px 9px; border-radius: 10px; font-size: 12px; line-height: 1.4;
        white-space: pre-wrap; word-break: break-word; user-select: text; }
   .m.me { align-self: flex-end; background: #e0562a; border-bottom-right-radius: 3px; }
   .m.it { align-self: flex-start; background: #232d3a; border-bottom-left-radius: 3px; }
@@ -59,6 +59,7 @@
     <b>Termant</b><span id="busy"></span>
     <span class="grow"></span>
     <button class="btn" id="full">Full chat</button>
+    <button class="btn" id="mic" title="Speak instead of typing">🎙</button>
     <button class="btn" id="voice" title="Voice call">📞</button>
     <button class="btn hot" id="call-end" hidden></button>
     <button class="btn" id="close">x</button>
@@ -95,6 +96,17 @@
   };
   let lang = 'en';
   const Tt = (k, a) => { const s = (T[lang] || T.en)[k] || k; return a === undefined ? s : s.replace('%s', a); };
+  // the work, in short words: the same line the bot under the screen shows
+  const ACT = {
+    en: { setup: 'downloading the agent', start: 'starting', think: 'thinking', wait: 'trying again',
+      command: 'running a command', pc: 'on the PC', read: 'reading a file', edit: 'writing a file',
+      search: 'searching the web', team: 'helpers are working', web: 'reading a page',
+      find: 'looking through files', tool: 'using a tool', switch: 'trying another model' },
+    hi: { setup: 'एजेंट डाउनलोड हो रहा है', start: 'शुरू हो रहा है', think: 'सोच रहा है', wait: 'फिर कोशिश हो रही है',
+      command: 'कमांड चल रही है', pc: 'PC पर काम कर रहा है', read: 'फ़ाइल पढ़ी जा रही है', edit: 'फ़ाइल लिखी जा रही है',
+      search: 'वेब पर खोज हो रही है', team: 'सहायक काम कर रहे हैं', web: 'पेज पढ़ा जा रहा है',
+      find: 'फ़ाइलों में खोज', tool: 'टूल चल रहा है', switch: 'दूसरा मॉडल आज़मा रहा है' },
+  };
   function update(data) {
     lang = data.lang || lang;
     $('voice').title = Tt('voice');
@@ -107,7 +119,8 @@
       box.appendChild(node);
     }
     box.scrollTop = box.scrollHeight;
-    $('busy').textContent = data.activity && data.activity !== 'idle' ? '· ' + data.activity : '';
+    $('busy').textContent = data.activity && data.activity !== 'idle'
+      ? '· ' + ((ACT[lang] || ACT.en)[data.activity] || data.activity) : '';
     $('go').disabled = !!(data.busy);
   }
   // main.js calls this to animate the bubble in (on) or out (off)
@@ -125,6 +138,34 @@
   $('in').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go').click(); });
   $('full').addEventListener('click', () => window.termant && termant.full());
   $('close').addEventListener('click', () => window.termant && termant.close());
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.termant) termant.close(); });
+
+  // Speak instead of typing: the PC's own dictation. It needs the microphone, and it
+  // hears in the app's language; when the PC has no dictation, the button is not there.
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, micOn = false;
+  const mic = $('mic');
+  if (!SR) { mic.hidden = true; }
+  else {
+    mic.addEventListener('click', () => {
+      if (micOn) { if (rec) rec.stop(); return; }
+      rec = new SR();
+      rec.lang = (lang === 'hi') ? 'hi-IN' : 'en-IN';
+      rec.interimResults = true;
+      let base = $('in').value.trim();
+      rec.onstart = () => { micOn = true; mic.classList.add('hot'); };
+      rec.onresult = (e) => {
+        let t = '';
+        for (const r of e.results) t += r[0].transcript;
+        $('in').value = (base && t ? base + ' ' : '') + t;
+        $('in').focus();
+      };
+      const done = () => { micOn = false; mic.classList.remove('hot'); rec = null; };
+      rec.onend = done;
+      rec.onerror = done;
+      rec.start();
+    });
+  }
 
   // ------------------------------------------------ the voice call, right here
   // The whole call is audio: the mic goes up as 16 kHz PCM, the voice comes down

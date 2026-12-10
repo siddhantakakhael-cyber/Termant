@@ -418,18 +418,26 @@ line that command has printed. It stays while you look at other windows, and it
 goes away on its own when the answer is done. It cannot be closed by the mouse;
 it is not in the taskbar, and it does not take the focus from what you do.
 
-## The quick chat bubble
+## The bot up top (the quick chat bubble)
 
-New in 0.16.0. A small chat that floats over any window, like the card in the
-corner — the last few lines of your chat and a box to send more. Press
-**Ctrl+Alt+Q** (or right-click the corner robot, or the tray icon →
-**Quick chat**) and it pops open beside the robot, the same way the card pops.
-You can ask from there without opening Termant at all: the app stays in the
-tray, the bubble does the work, and the answer comes back into the bubble —
-the main window stays closed. **Full chat** at the top of the bubble opens the
-main window when you want it. The little **×** puts it away, and pressing the
-key again does the same; it pops back with the next press. It always stays in
-front of your other windows and is not in the taskbar.
+New in 0.16.0 as a bubble beside the corner robot; since **0.18.0** it is the
+bot's own panel. The little robot comes out the moment the app starts and
+keeps the **top middle of the screen** (drag it if you want it elsewhere).
+**Tap the robot** and the chat drops down right under it — or press
+**Ctrl+Alt+Q** (or the tray icon → **Quick chat**) — and you can ask from
+there without opening Termant at all: the app stays in the tray, the panel
+does the work, and the answer comes back into the panel, the main window
+closed. **Another tap on the robot** (or the little **×**, or **Esc**) puts
+the panel away; the bot looks down at it while it is open.
+
+The panel is a mini chat, not a note: the last **eight** lines, a box to send,
+and while the agent works a line in the app's language says what it is doing.
+The **🎙** button speaks instead of typing — the PC's own dictation, in Hindi
+or English, the language the app is in. **Full chat** at the top opens the
+main window when you want it. It always stays in front of your other windows
+and is not in the taskbar. The robot's right-click menu still has **Open
+chat**, **Voice call**, and **Hide the robot**; after hiding it, the tray
+menu has **Show the robot**.
 
 ## The voice call
 
@@ -635,11 +643,14 @@ Server 2025 machine with a real desktop:
     same picture from the app — with the password, and refused without it.
     The real services were not asked by this test.
 
-14. The quick chat bubble (in the app's own test): with the main window
-    closed, the bubble must be up beside the robot; a question typed into it
-    must be answered right in the bubble while the main window stays closed;
-    the little × must put it away, and the tray key must open it again. The
-    pop animation is CSS, and how smooth it looks has not been watched.
+14. The bot up top (in the app's own test): the robot must sit at the top of
+    the screen; with the main window closed, a tap on the robot must open the
+    panel right under it; a question typed into it must be answered right in
+    the panel while the main window stays closed; another tap must put the
+    panel away, the little × must do the same, and the tray key must open it
+    again. The pop animation is CSS, and how smooth it looks has not been
+    watched; and the speaking button needs a microphone and a PC dictation,
+    which the test machine has neither, so it was not watched.
 15. The voice call (in the app's own test): with the main window closed, the
     call must open in the bubble; without a key it must say so right in the
     bubble; and the end button must put the call away there. The test machine

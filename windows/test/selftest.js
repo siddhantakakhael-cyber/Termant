@@ -497,6 +497,26 @@ module.exports = async function selftest(ctx) {
         await until(async () => { const w = ctx.quickWin(); return !!w && w.isVisible(); }, 4000);
         check('quick: it opens again from the tray key', ctx.quickWin().isVisible(), '');
 
+        // ---- the bot itself is the door: a tap on the robot opens the chat right
+        // under it, and another tap puts it away — no window in between.
+        const rjs = (code) => ctx.robotJs(code);
+        const tapRobot = () => rjs('(() => { const cv = document.getElementById("bot");'
+          + ' cv.dispatchEvent(new MouseEvent("mousedown", { screenX: 0, screenY: 0 }));'
+          + ' window.dispatchEvent(new MouseEvent("mouseup", { screenX: 0, screenY: 0 })); return true; })()');
+        const rb = ctx.robotBounds();
+        check('bot: the robot sits at the top of the screen', !!rb && rb.y <= 40, JSON.stringify(rb));
+        await qjs("document.getElementById('close').click()");
+        await until(async () => { const w = ctx.quickWin(); return !!w && !w.isVisible(); }, 4000);
+        await tapRobot();
+        await until(async () => { const w = ctx.quickWin(); return !!w && w.isVisible(); }, 4000);
+        const qb = ctx.quickWin() && ctx.quickWin().getBounds();
+        check('bot: a tap on the robot opens the chat right under it',
+          !!qb && !!rb && qb.y >= rb.y + rb.height - 4 && Math.abs(qb.x + qb.width / 2 - (rb.x + rb.width / 2)) <= 40 && !win.isVisible(),
+          'robot ' + JSON.stringify(rb) + ' bubble ' + JSON.stringify(qb));
+        await tapRobot();
+        await until(async () => { const w = ctx.quickWin(); return !!w && !w.isVisible(); }, 4000);
+        check('bot: another tap puts the chat away', !!ctx.quickWin() && !ctx.quickWin().isVisible(), '');
+
         // ---- the voice call, without the window: it opens in the bubble.
         // The test machine has no key and no mic, so the call must say what
         // is missing right in the bubble, and the end button must put it away.
