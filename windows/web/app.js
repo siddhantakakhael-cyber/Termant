@@ -21,6 +21,8 @@
     busyWait: 'Termant abhi kaam kar raha hai; jawab aate hi dikhega.',
     pc: 'PC',
     notFound: 'PC tak pahunch nahi paya. Kya Termant PC par kholi hai?',
+    cookie: 'Page nahi ruki — is browser ne sign-in save nahi kiya. Cookies allow karo ya private browsing band karo, fir password dobara do.',
+    broken: 'PC ne galat jawab diya; thodi der mein phir dekha jayega.',
     loginHint: 'Password PC wale Termant → Settings → Web chat mein dikhta hai.',
     micNo: 'Is browser mein mic nahi chalta (https chahiye).',
   } : {
@@ -39,6 +41,8 @@
     busyWait: 'Termant is busy right now; the answer will appear when it is done.',
     pc: 'PC',
     notFound: 'The PC is not reachable. Is Termant open on the PC?',
+    cookie: 'The page could not stay signed in — this browser did not keep the sign-in. Allow cookies for this address, or turn off private browsing, then give the password again.',
+    broken: 'The PC answered wrongly; it will be tried again in a moment.',
     loginHint: 'The password is in Termant on the PC → Settings → Web chat.',
     micNo: 'This browser does not allow the microphone (https is wanted).',
   };
@@ -91,11 +95,23 @@
   async function unlock() {
     const password = $('password').value.trim();
     if (!password) return;
-    const r = await api('/api/login', { password });
+    $('login-error').textContent = '';
+    let r;
+    try {
+      r = await api('/api/login', { password });
+    } catch (e) {
+      $('login-error').textContent = T.notFound;
+      return;
+    }
     if (r.code === 200) {
       authed = true;
       $('login').hidden = true;
-      refresh();
+      const first = await refresh();
+      if (first === 'cookie') {
+        // the sign-in came back out: the browser is not keeping the cookie
+        $('login-error').textContent = T.cookie;
+        $('password').value = '';
+      }
     } else {
       $('login-error').textContent = r.data.error || T.wrong;
     }
@@ -119,7 +135,7 @@
   function renderMessages(force) {
     const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 120;
     const first = messages.children.length === 0;
-    const list = state ? state.messages : [];
+    const list = (state && Array.isArray(state.messages)) ? state.messages : [];
     if (list.length !== messages.children.length) {
       messages.innerHTML = '';
       for (const m of list) messages.appendChild(bubble(m));
@@ -151,10 +167,15 @@
     } catch (e) {
       $('head-sub').textContent = T.notFound;
       $('dot').classList.add('off');
-      return;
+      return 'gone';
     }
     $('dot').classList.remove('off');
-    if (r.code === 401) { authed = false; $('login').hidden = false; return; }
+    if (r.code === 401) { authed = false; $('login').hidden = false; return 'cookie'; }
+    if (r.code !== 200) {
+      $('head-sub').textContent = (r.data && r.data.error) || T.broken;
+      $('dot').classList.add('off');
+      return 'broken';
+    }
     state = r.data;
     if (state.name) $('head-title').textContent = 'Termant · ' + state.name;
     renderMessages(false);
@@ -334,7 +355,7 @@
       authed = true;
       $('login').hidden = true;
       refresh();
-    } else {
+    } else if (r.code === 401) {
       $('login').hidden = false;
     }
   })();

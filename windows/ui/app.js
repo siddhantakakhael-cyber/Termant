@@ -779,7 +779,8 @@
     const web = S.web || {};
     section(t('s_webchat'),
       toggle('globe', t('webchat_on'), t('webchat_note'), 'webOn'),
-      row('external', t('webchat_url'), t('webchat_url_note'), web.https || t('webchat_none'), async () => {
+      row('external', t('webchat_url'), t('webchat_url_note'),
+        (web.https || '') + ((web.httpsOther || []).length ? '  ·  ' + web.httpsOther.join('  ·  ') : '') || t('webchat_none'), async () => {
         const text = web.https || web.http || '';
         if (!text) return;
         try {
