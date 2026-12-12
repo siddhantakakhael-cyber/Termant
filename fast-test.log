@@ -1,0 +1,21 @@
+PASS a plain question is fast
+PASS a date question is fast
+PASS a remembered-name question is fast
+PASS Hinglish chit-chat is fast
+PASS a command is not fast
+PASS a pc line is not fast
+PASS asking for a file is not fast
+PASS asking to make something is not fast
+PASS asking to read a file is not fast
+PASS a long message is not fast
+PASS an attached file is not fast
+PASS off never is fast
+PASS on is fast even for work words
+PASS on still refuses a command line
+PASS the streamed answer arrives whole
+PASS the words arrive as they come
+PASS a cut JSON line is joined, not lost
+PASS quota says quota
+PASS no user turn is no answer
+PASS an empty history is no answer
+RESULT: PASS (20 checks, 0 failed)

@@ -1,0 +1,16 @@
+Window: *Untitled - Notepad
+[Edit] = "hello termant (1+1)" @ 488,373
+(Getting the Mirage reader, 23 MB, once.)
+  0% of 20.6 MB
+  0% of 0.8 MB
+Read from a picture by Mirage (4 parts, 5 s). Letters can be wrong (O/0, l/1, capitals) and only Latin script is read; the points are right:
+[Text] "+Untitled - Notepad" @ 189,118
+[Text] "File" @ 128,143
+[Text] "IEFommTdLVIE" @ 207,148
+[Text] "View" @ 249,143
+[Text] "Help" @ 286,144
+[Text] "hello termant (1+1)" @ 200,164
+[Text] "Ln 1, Col 20" @ 474,604
+[Text] "100%" @ 596,604
+[Text] "Windows (CRLF)" @ 672,604
+[Text] "UTF-8" @ 766,602
