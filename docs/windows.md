@@ -439,6 +439,16 @@ other windows and is not in the taskbar. The robot's right-click menu has
 **Open chat**, **Voice call**, **Walk to the pointer**, and **Hide the
 robot**; after hiding it, the tray menu has **Show the robot**.
 
+**The web chat tells the truth (0.21.1).** The page a phone opens from the
+local network no longer stays silent when something is wrong: the password
+screen says so — when the PC cannot be reached, when the browser will not
+keep the sign-in (blocked cookies or private browsing), and when the PC
+answers wrongly — and a bad answer can no longer leave the phone with an
+empty page. Settings shows every address, the real Wi-Fi or Ethernet one
+first and the virtual ones after, and the app's log now keeps the door's
+diary: which address signed in, which tried the wrong password, and when
+the door barred itself for a minute.
+
 **A sound and a motion for everything (0.21.0).** The interface answers
 back, with small sounds made in the moment — a tick under the finger, a
 whoosh when a screen opens or closes, a chime when the answer arrives, a
