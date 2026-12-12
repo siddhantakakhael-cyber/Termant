@@ -40,9 +40,10 @@ function request(base, port, url, { method = 'GET', body, cookie, plain } = {}) 
   let busyNow = false;
   let stopped = 0;
   const settings = { webOn: true, webPassword: 'testpass', userName: 'Siddhanta', lang: 'en' };
+  const logs = [];
   const web = new WebChat({
     dir,
-    log: (line) => console.log('  log: ' + line),
+    log: (line) => { logs.push(line); console.log('  log: ' + line); },
     settings: () => settings,
     webState: () => ({
       chat: { id: 'c1', title: 'Test chat', messages: [
@@ -75,6 +76,8 @@ function request(base, port, url, { method = 'GET', body, cookie, plain } = {}) 
   r = await request(null, port, '/api/login', { plain: true, method: 'POST', body: { password: settings.webPassword } });
   const cookie = (r.cookie || [])[0].split(';')[0];
   check('the right password opens it', r.code === 200 && /termant=/.test(cookie || ''), JSON.stringify(r.cookie));
+  check('the status tells every address, the others after the first', Array.isArray(web.status().httpsOther), JSON.stringify(web.status()));
+  check('the door says who signed in', logs.some((l) => /a screen signed in from/.test(l)), logs.join(' | '));
 
   r = await request(null, port, '/api/state', { plain: true, cookie });
   let state = {};

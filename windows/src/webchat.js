@@ -18,16 +18,30 @@ const MOST_MESSAGES = 60;
 const MOST_FAILURES = 5;
 const REST_MS = 60 * 1000;
 
-/** The IPv4 addresses a phone on this network can use to reach this PC. */
+/** How much a connection's name sounds like the one a phone shares with. */
+function scoreName(name) {
+  const n = String(name || '').toLowerCase();
+  if (/vethernet|virtual|vpn|wsl|hyper|host|loopback/.test(n)) return 0;
+  if (/wi-?fi|wlan|wireless|ethernet|local area|以太网|无线/.test(n)) return 2;
+  return 1;
+}
+
+/** The IPv4 addresses a phone on this network can use to reach this PC, the
+    most likely one first: a dead link (169.254) last, a virtual adapter before
+    a real Wi-Fi or Ethernet. */
 function lanIps() {
-  const ips = [];
+  const found = [];
   const ifaces = os.networkInterfaces();
   for (const name of Object.keys(ifaces)) {
     for (const i of ifaces[name] || []) {
-      if (i.family === 'IPv4' && !i.internal) ips.push(i.address);
+      if (i.family === 'IPv4' && !i.internal) found.push({ ip: i.address, name });
     }
   }
-  return ips;
+  found.sort((a, b) => {
+    const dead = (x) => (x.ip.indexOf('169.254.') === 0 ? 1 : 0);
+    return (dead(a) - dead(b)) || (scoreName(b.name) - scoreName(a.name));
+  });
+  return found.map((f) => f.ip);
 }
 
 /** A self-signed certificate for the local addresses; made once, kept in dir. */
@@ -122,10 +136,13 @@ class WebChat {
   /** What the window's Settings shows: the addresses and the password. */
   status() {
     const s = this.deps.settings();
-    const ip = lanIps()[0] || '127.0.0.1';
+    const ips = lanIps();
+    const ip = ips[0] || '127.0.0.1';
+    const other = ips.slice(1);
     return {
       on: s.webOn !== false && this.httpsPort > 0,
       https: this.httpsPort ? 'https://' + ip + ':' + this.httpsPort + '/' : '',
+      httpsOther: this.httpsPort ? other.map((o) => 'https://' + o + ':' + this.httpsPort + '/') : [],
       http: this.httpPort ? 'http://' + ip + ':' + this.httpPort + '/' : '',
       password: s.webPassword || '',
     };
@@ -134,6 +151,7 @@ class WebChat {
   start() {
     const self = this;
     const s = this.deps.settings();
+    if (this.httpsServer || this.httpServer) this.stop();
     if (s.webPassword === undefined) s.webPassword = '';
     if (!s.webPassword) {
       s.webPassword = newPassword();
@@ -226,15 +244,21 @@ class WebChat {
     if (request.method !== 'POST' && request.method !== 'GET') return json(response, 405, { ok: false, error: 'not allowed' });
     const ip = String(request.headers['x-forwarded-for'] || request.socket.remoteAddress || '?').split(',')[0].trim();
     if (url === '/api/login') {
-      if (this.refused(ip)) return json(response, 429, { ok: false, error: 'too many wrong passwords; wait a minute' });
+      if (this.refused(ip)) {
+        this.deps.log('web chat: the door is barred for ' + ip + ' (too many wrong passwords); it rests a minute');
+        return json(response, 429, { ok: false, error: 'too many wrong passwords; wait a minute' });
+      }
       let sent = '';
       try { sent = String(JSON.parse(body || '{}').password || ''); } catch (e) { sent = ''; }
       const want = String(this.deps.settings().webPassword || '');
       if (!sent || !safeEqual(sent, want)) {
         this.countFailure(ip);
+        const f = this.failures.get(ip) || { count: 1 };
+        this.deps.log('web chat: the wrong password from ' + ip + ' (try ' + f.count + ' of 5)');
         return json(response, 401, { ok: false, error: 'wrong password' });
       }
       this.failures.delete(ip);
+      this.deps.log('web chat: a screen signed in from ' + ip);
       response.writeHead(200, { 'content-type': 'application/json; charset=utf-8',
         'set-cookie': 'termant=' + this.token() + '; Path=/; HttpOnly; SameSite=Strict' });
       return response.end(JSON.stringify({ ok: true }));

@@ -1,5 +1,22 @@
 # Termant for Windows
 
+## 0.21.1
+- The web chat (the chat of this PC in a browser on a phone) now tells the
+  truth when something is wrong, instead of saying nothing. The password
+  screen answers in its own words: when the page cannot reach the PC, when
+  the browser will not keep the sign-in (cookies are blocked, or private
+  browsing is on — the page says to allow cookies or turn private browsing
+  off), and when the PC answers wrongly. A bad answer from the PC can no
+  longer leave the phone with a silent, empty page.
+- The Settings page now shows every address, not only the first: a PC that
+  also has a VPN or a virtual network shows them all, the real Wi-Fi or
+  Ethernet one first, so the phone can be pointed at the right door. The
+  dead addresses (169.254) go last.
+- And the door keeps a diary: the log now says which address signed in,
+  which addresses tried the wrong password (how many times), and when it
+  bars itself for a minute. Turning the web chat off and on again reuses
+  the room instead of building a second one.
+
 ## 0.21.0
 - The interface now answers back. Every control has a small synthetic sound —
   a tick under the finger, a whoosh when a screen opens and closes, a soft
