@@ -342,6 +342,8 @@ sleep 2
 run_as cat shared_prefs/termant.xml > "$OUT/prefs-voice.xml" 2>/dev/null
 grep -q '<string name="voice">rohan</string>' "$OUT/prefs-voice.xml" || { shot 15c-voice; finish "FAIL the voice was not kept"; }
 scroll_to 'Speaking speed' || { shot 15c-voice; finish "FAIL the voice settings are missing their speed"; }
+# the reading's row sits below the speed's: one more scroll so the dump sees it
+scroll_to 'Read replies aloud' || { shot 15c-voice; finish "FAIL the voice settings are missing their reading"; }
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'content-desc=\\\"Read replies aloud\\\"' /sdcard/ui.xml" \
     || { shot 15c-voice; finish "FAIL the voice settings are missing their reading"; }
