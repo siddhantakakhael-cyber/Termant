@@ -86,7 +86,9 @@ public class CallActivity extends Activity {
         setContentView(root);
 
         poller = new Handler(Looper.getMainLooper());
-        pendingUrl = b != null ? b.getString(EXTRA_URL) : null;
+        // the url rides the intent, not the saved state; a recreation keeps the intent too
+        Intent it = getIntent();
+        pendingUrl = it != null ? it.getStringExtra(EXTRA_URL) : (b != null ? b.getString(EXTRA_URL) : null);
         if (pendingUrl != null) startLine();
     }
 
