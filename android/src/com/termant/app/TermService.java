@@ -400,9 +400,9 @@ public class TermService extends Service implements TerminalSessionClient {
         if (running != null) running.surfacesChanged();
     }
 
-    /** When the voice is on, a reply that has just finished is read aloud, once. */
+    /** When the reading is on, a reply that has just finished is read aloud, once, in the line's voice. */
     void speakFinished() {
-        if (!Config.speakReplies(this) || Config.voice(this).equals("off")) return;
+        if (!Config.speakReplies(this)) return;
         Conversation c = chat.onScreen();
         if (c.isBusy()) {
             seenWorking.put(c.id(), System.currentTimeMillis());

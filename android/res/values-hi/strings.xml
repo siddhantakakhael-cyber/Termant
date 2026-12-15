@@ -124,9 +124,10 @@
     <string name="call_out">Dial kiya</string>
     <string name="settings_voice">Awaaz</string>
     <string name="voice_title">Awaaz</string>
-    <string name="voice_note">Jawab padh ke sunane wali awaaz; ek naam chuniye, ya use band kijiye.</string>
-    <string name="voice_off">Band</string>
-    <string name="voice_none">Is phone par bolne ka engine nahi hai, isliye awaaz khamosh rehti hai.</string>
+    <string name="voice_gemini">Gemini</string>
+    <string name="voice_note">Jawab padh ke sunane wali awaaz — line ki apni Gemini awaaz.</string>
+    <string name="voice_state_idle">Bolne ke liye dabaiye — wo sunta rahega</string>
+    <string name="voice_speaking">Bol raha hoon… rokne ke liye dabaiye</string>
     <string name="speed_title">Bolne ki tez</string>
     <string name="speed_note">Awaaz kitni tez bolegi; tap karne par aglee tez par, 0.8 se 1.5 tak.</string>
     <string name="speak_title">Jawab padh ke sunao</string>

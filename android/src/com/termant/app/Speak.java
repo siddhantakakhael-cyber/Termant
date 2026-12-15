@@ -1,168 +1,215 @@
 package com.termant.app;
 
 import android.content.Context;
-import android.content.Intent;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
-import android.speech.tts.Voice;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
+import android.net.Uri;
+import android.util.Log;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 /**
- * The phone's own speaking voice: it reads the agent's replies aloud through
- * Android's text-to-speech, in the voice the user picked in Settings. The
- * named voices ask the engine for a voice in the right language, and the first
- * and second voices it has stand for the two names of each language; when the
- * phone has no engine at all, everything here stays quietly still.
+ * The app's speaking voice: the line's own Gemini voice. The words go to the
+ * server in Ubuntu, the audio comes back, and the phone plays it — at the
+ * speed the user set, and a tap (or a word of the user's own) cuts it off.
+ * A voice must never throw or block: when the line is asleep or far away,
+ * it says so in the log and stays quiet.
  */
 final class Speak {
-    /** The names the user can pick; each speaks its own language. */
-    static final String[] NAMES = {"emma", "swara", "anaya", "arav", "rohan"};
+
+    /** The party that wants to know when the voice begins to speak and when it stops. */
+    static interface Chime {
+        void voiceChanged(boolean speaking);
+    }
 
     private static final Object LOCK = new Object();
     private static Context host;
-    private static TextToSpeech tts;
-    private static boolean ready;
-    private static String speaking = "";
+    private static MediaPlayer player;
+    private static File playing;
+    private static boolean speakingNow;
+    private static volatile Chime chime;
 
     private Speak() {
     }
 
-    /** The language the name speaks in: Emma in English, the rest in Hindi. */
-    static String languageOf(String name) {
-        return "emma".equals(name) ? "en-IN" : "hi-IN";
+    static void setChime(Chime c) {
+        chime = c;
+    }
+
+    private static void ring(boolean speaking) {
+        Chime c = chime;
+        if (c != null) c.voiceChanged(speaking);
     }
 
     /**
-     * Whether this phone has a text-to-speech engine to speak with: the phone's
-     * own book of services, not the engine's own answer, which some phones
-     * (and some SDKs) do not give.
-     */
-    static boolean available(Context c) {
-        try {
-            Intent i = new Intent("android.intent.action.TTS_SERVICE");
-            return c.getPackageManager().queryIntentServices(i, 0).size() > 0;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /** Brings the engine up once; when the phone has none, this does nothing at all. */
-    static void ensure(Context c) {
-        host = c.getApplicationContext();
-        synchronized (LOCK) {
-            if (tts != null || !available(host)) return;
-            try {
-                tts = new TextToSpeech(host, new TextToSpeech.OnInitListener() {
-                    @Override
-                    public void onInit(int status) {
-                        synchronized (LOCK) {
-                            if (status == TextToSpeech.SUCCESS) {
-                                ready = true;
-                                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                                    @Override
-                                    public void onStart(String id) {
-                                    }
-
-                                    @Override
-                                    public void onDone(String id) {
-                                        synchronized (LOCK) {
-                                            if (id != null && id.equals(speaking)) speaking = "";
-                                        }
-                                    }
-
-                                    @Override
-                                    public void onError(String id) {
-                                        synchronized (LOCK) {
-                                            if (id != null && id.equals(speaking)) speaking = "";
-                                        }
-                                    }
-                                });
-                            } else {
-                                tts = null; // the engine went away; a later call may try again
-                            }
-                        }
-                    }
-                });
-            } catch (Exception e) {
-                tts = null;
-            }
-        }
-    }
-
-    /**
-     * Reads the words aloud in the voice the user picked. A voice must never
-     * throw or block: without an engine, or with nothing to say, it is still.
+     * Reads the words in the line's voice. The line may take a breath to
+     * wake and answer; the asking goes on its own hand, and the screen
+     * never waits with it.
      */
     static void speak(Context c, String text) {
-        if (Config.voice(c).equals("off") || !speakable(text)) return;
-        ensure(c);
-        try {
-            synchronized (LOCK) {
-                if (tts == null || !ready) return;
-                String name = Config.voice(c);
-                tts.setLanguage(Locale.forLanguageTag(languageOf(name)));
-                applyVoice(name);
-                tts.setSpeechRate(Config.ttsRate(c));
-                String id = "u" + System.nanoTime();
-                if (tts.speak(clean(text), TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS) {
-                    speaking = id;
+        if (!speakable(text)) return;
+        host = c.getApplicationContext();
+        stop();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (!Gvoice.of(host).ensureRunning()) {
+                        Log.i("Termant", "speak: the line did not answer");
+                        return;
+                    }
+                    File f = download(clean(text));
+                    if (f == null) {
+                        Log.i("Termant", "speak: the line gave no audio");
+                        return;
+                    }
+                    play(f);
+                } catch (Exception e) {
+                    Log.i("Termant", "speak: " + e);
                 }
             }
-        } catch (Exception e) {
-            speaking = "";
-        }
+        }, "termant-speak").start();
     }
 
-    /** Stops whatever is speaking. */
+    /** Stops whatever is speaking. A word of the user's own is a stop too. */
     static void stop() {
-        try {
-            synchronized (LOCK) {
-                if (tts != null && ready) tts.stop();
+        File gone;
+        boolean was;
+        synchronized (LOCK) {
+            was = speakingNow;
+            if (player != null) {
+                try {
+                    player.stop();
+                    player.release();
+                } catch (Exception e) {
+                    // the voice is already gone
+                }
+                player = null;
             }
-        } catch (Exception e) {
-            // the engine is already gone
+            gone = playing;
+            playing = null;
+            speakingNow = false;
         }
-        speaking = "";
+        delete(gone);
+        if (was) ring(false);
     }
 
     /** Whether a word is being read right now. */
     static boolean speaking() {
-        return !speaking.isEmpty();
+        synchronized (LOCK) {
+            return speakingNow;
+        }
+    }
+
+    /** The speed, live: a change while the voice is speaking is heard right away. */
+    static void setRate(float rate) {
+        synchronized (LOCK) {
+            if (player != null) {
+                try {
+                    player.setPlaybackParams(new PlaybackParams().setSpeed(rate));
+                } catch (Exception e) {
+                    // the voice keeps its own pace until the next word
+                }
+            }
+        }
+    }
+
+    /** The line's audio for the words, as a file the phone can play. Null when it cannot. */
+    private static File download(String text) throws Exception {
+        HttpURLConnection c = null;
+        try {
+            URL u = new URL(Gvoice.BASE + "/tts");
+            c = (HttpURLConnection) u.openConnection();
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(60000);
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            c.getOutputStream().write(
+                    ("text=" + java.net.URLEncoder.encode(text, "UTF-8")).getBytes("UTF-8"));
+            if (c.getResponseCode() != 200) return null;
+            File f = new File(host.getCacheDir(), "speak-" + System.nanoTime() + ".wav");
+            InputStream in = c.getInputStream();
+            OutputStream out = new FileOutputStream(f);
+            try {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            } finally {
+                try {
+                    out.close();
+                } catch (Exception e) {
+                    // it is closed enough
+                }
+                in.close();
+            }
+            return f.length() > 0 ? f : null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
     }
 
     /**
-     * Puts the engine on the voice for the name: the first of the name's
-     * language, or the second. The ask is made the way this build of the
-     * platform allows it — the newer word first, the older one behind it —
-     * and when neither is there, the engine keeps the language's own voice.
+     * The file, played at the speed the user set. A player made on a worker
+     * thread cannot be trusted to call back when it is done — a watcher waits
+     * for the end, and only it puts the voice to rest.
      */
-    private static void applyVoice(String name) {
-        try {
-            Set<Voice> all = tts.getVoices();
-            if (all == null || all.isEmpty()) return;
-            List<Voice> fit = new ArrayList<>();
-            String lang = languageOf(name);
-            for (Voice v : all) {
-                if (v == null || v.getLocale() == null) continue;
-                if (lang.startsWith(v.getLocale().getLanguage())) fit.add(v);
+    private static void play(final File f) {
+        final MediaPlayer mp;
+        synchronized (LOCK) {
+            if (player != null) return; // a newer voice took over while the audio was on its way
+            try {
+                mp = new MediaPlayer();
+                mp.setDataSource(host, Uri.fromFile(f));
+                mp.setPlaybackParams(new PlaybackParams().setSpeed(Config.ttsRate(host)));
+                mp.prepare();
+            } catch (Exception e) {
+                Log.i("Termant", "speak: the audio would not play: " + e);
+                delete(f);
+                return;
             }
-            if (fit.isEmpty()) fit = new ArrayList<>(all);
-            int slot = "swara".equals(name) || "arav".equals(name) ? 0 : 1;
-            Voice voice = fit.size() > slot ? fit.get(slot) : fit.get(0);
-            for (String word : new String[]{"selectVoice", "setVoice"}) {
+            player = mp;
+            playing = f;
+            speakingNow = true;
+        }
+        mp.start();
+        ring(true);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
                 try {
-                    tts.getClass().getMethod(word, Voice.class).invoke(tts, voice);
-                    return;
-                } catch (NoSuchMethodException e) {
-                    // this platform does not have that word; the next one may
+                    while (mp.isPlaying()) Thread.sleep(150);
+                } catch (Exception e) {
+                    // the audio is already over
+                }
+                boolean mine;
+                synchronized (LOCK) {
+                    mine = player == mp;
+                    if (mine) {
+                        player = null;
+                        playing = null;
+                        speakingNow = false;
+                    }
+                }
+                if (mine) {
+                    delete(f);
+                    ring(false);
                 }
             }
+        }, "termant-speak-wait").start();
+    }
+
+    private static void delete(File f) {
+        if (f == null) return;
+        try {
+            f.delete();
         } catch (Exception e) {
-            // the engine keeps its own voice for the language
+            // the file will go with the cache
         }
     }
 
@@ -188,60 +235,5 @@ final class Speak {
                 .trim();
         if (t.length() > 900) t = t.substring(0, 900).trim() + " …";
         return t;
-    }
-
-    /**
-     * Whether the words pick the phone's voice — "muze arav ki awaaz do", "use the
-     * emma voice", "awaaz band karo" — and which one they pick. Null when the
-     * words are not about the voice.
-     */
-    static String voiceCommand(String text) {
-        if (text == null) return null;
-        String t = text.toLowerCase().trim();
-        if (t.length() > 140) return null;
-        for (String name : NAMES) {
-            if (picks(t, name)) return name;
-        }
-        boolean voiceWord = t.contains("awaaz") || t.contains("aawaz") || t.contains("voice");
-        if (voiceWord && (t.contains("band") || t.contains("off") || t.contains("mat sunao")
-                || t.contains("stop") || t.contains("mat padh"))) return "off";
-        return null;
-    }
-
-    /** The name stands alone, and the words of a voice are near it. */
-    private static boolean picks(String t, String name) {
-        int at = t.indexOf(name);
-        while (at >= 0) {
-            int end = at + name.length();
-            boolean whole = (at == 0 || !Character.isLetterOrDigit(t.charAt(at - 1)))
-                    && (end >= t.length() || !Character.isLetterOrDigit(t.charAt(end)));
-            if (whole) {
-                int from = Math.max(0, at - 36);
-                int to = Math.min(t.length(), end + 36);
-                String around = t.substring(from, to);
-                if (around.contains("awaaz") || around.contains("aawaz") || around.contains("voice")
-                        || around.contains("bula") || around.contains("bulwa")) return true;
-            }
-            at = t.indexOf(name, end);
-        }
-        return false;
-    }
-
-    /** The name as the phone shows and says it. */
-    static String shown(String name) {
-        switch (name) {
-            case "emma":
-                return "Emma";
-            case "swara":
-                return "Swara";
-            case "anaya":
-                return "Anaya";
-            case "arav":
-                return "Arav";
-            case "rohan":
-                return "Rohan";
-            default:
-                return "";
-        }
     }
 }

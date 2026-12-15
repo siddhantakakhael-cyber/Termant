@@ -307,18 +307,16 @@ grep -q 'arena.ai' "$OUT/arena.txt" || finish "FAIL the browser was not given th
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 3
 
-# The tabs: contacts and calls sit above the chat; the calls tab offers the voice line
+# The tabs are gone: the chat is the app's face; the voice line still rides in the chat
 adb shell pm grant "$PKG" android.permission.READ_CONTACTS >/dev/null 2>&1
-tap_on 'content-desc="Contacts"' || finish "FAIL the Contacts tab is not there"
-sleep 2
-shot 20-tabs-contacts
-tap_on 'content-desc="Calls"' || finish "FAIL the Calls tab is not there"
-sleep 2
-shot 20b-tabs-calls
+sleep 1
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'text=\"Call Termant\"' /sdcard/ui.xml" || { shot 20c-calls; finish "FAIL the Calls tab does not offer a voice call"; }
-tap_on 'content-desc="Chat"' || finish "FAIL the Chat tab is not there"
-sleep 2
+adb shell "grep -q 'content-desc=\\\"Contacts\\\"' /sdcard/ui.xml" && { shot 20-tabs; finish "FAIL the Contacts tab should be gone"; }
+adb shell "grep -q 'content-desc=\\\"Calls\\\"' /sdcard/ui.xml" && { shot 20-tabs; finish "FAIL the Calls tab should be gone"; }
+adb shell "grep -q 'content-desc=\\\"Call Termant\\\"' /sdcard/ui.xml" || { shot 20c-calls; finish "FAIL the chat does not offer a voice call"; }
+# the voice's own hands at the bottom of the chat: the ear that listens, the speed of the line
+adb shell "grep -q 'content-desc=\"Speak\"' /sdcard/ui.xml" || { shot 20d-voice-row; finish "FAIL the voice control is not at the bottom of the chat"; }
+shot 20-tabs
 
 echo "Settings"
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found"
@@ -332,15 +330,11 @@ scroll_to() { # <content-desc of a Settings row>: scrolls down until it is on sc
   done
   return 1
 }
-# The voice: the picker keeps a named voice, and the speed and the reading stay in the settings
+# The voice: one voice, the line's own Gemini voice; the speed and the reading stay in the settings
 scroll_to 'Voice' || finish "FAIL the Voice row is not in Settings"
-tap_on 'content-desc="Voice"' || finish "FAIL the Voice row is not there"
-sleep 2
-shot 15b-voice-picker
-tap_on 'text="Rohan"' || finish "FAIL the voice picker has no names"
-sleep 2
-run_as cat shared_prefs/termant.xml > "$OUT/prefs-voice.xml" 2>/dev/null
-grep -q '<string name="voice">rohan</string>' "$OUT/prefs-voice.xml" || { shot 15c-voice; finish "FAIL the voice was not kept"; }
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"Gemini\"' /sdcard/ui.xml" || { shot 15b-voice; finish "FAIL the Voice row does not say Gemini"; }
+shot 15b-voice
 scroll_to 'Speaking speed' || { shot 15c-voice; finish "FAIL the voice settings are missing their speed"; }
 # the reading's row sits below the speed's: one more scroll so the dump sees it
 scroll_to 'Read replies aloud' || { shot 15c-voice; finish "FAIL the voice settings are missing their reading"; }

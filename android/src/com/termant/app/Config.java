@@ -141,18 +141,11 @@ final class Config {
     // ------------------------------------------------------------ the speaking voice
 
     /**
-     * The voice that reads the replies aloud: "off", or one of the names the
-     * phone knows (Speak.NAMES). It changes who speaks, never what is said.
+     * The voice that reads the replies aloud: the line's own Gemini voice.
+     * It changes nothing that is said, only the mouth that says it.
      */
     static String voice(Context c) {
-        String name = prefs(c).getString("voice", "off");
-        if (name.equals("off")) return "off";
-        for (String n : Speak.NAMES) if (n.equals(name)) return n;
-        return "off";
-    }
-
-    static void setVoice(Context c, String name) {
-        prefs(c).edit().putString("voice", name).apply();
+        return "gemini";
     }
 
     /** How fast the voice speaks: 0.8 to 1.5, the phone's own default is 1.0. */

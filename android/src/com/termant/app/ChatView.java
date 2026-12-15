@@ -33,7 +33,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     interface Host {
         void onOpenTerminal();
 
-        void onVoice();
+        /** The voice row's own hand: the listening that keeps listening. */
+        void onVoiceToggle();
 
         void onSettings();
 
@@ -66,7 +67,10 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     private final EditText input;
     private final ImageView send;
     private final TextView workspaceChip, modelChip;
-    private final ImageView mic;
+    private final ImageView voiceMic;
+    private final TextView voiceState, voiceRateLabel;
+    private final android.widget.SeekBar voiceRate;
+    private boolean earOpen;
     private Chat chat;
     /** Files waiting to go with the next message, as paths inside Ubuntu. */
     private final java.util.List<String> attached = new java.util.ArrayList<>();
@@ -233,8 +237,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         chips.addView(modelChip, modelSize);
 
         // Arena.ai has no way for other apps to use its agent, so this opens its website.
+        // The icon alone: the chip row has no room for the word and must not run into the next chip.
         TextView arena = chip(context.getString(R.string.arena_description), 0, R.drawable.ic_external);
-        arena.setText("Arena");
         arena.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -251,6 +255,74 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         chipScroll.addView(chips);
         addView(chipScroll);
         refreshChips();
+
+        // the voice's own hands: the ear that keeps listening, and the speed of the line's voice
+        LinearLayout voiceRow = new LinearLayout(context);
+        voiceRow.setOrientation(HORIZONTAL);
+        voiceRow.setGravity(Gravity.CENTER_VERTICAL);
+        voiceRow.setPadding(dp(12), dp(2), dp(12), dp(4));
+        voiceMic = Ui.iconButton(context, R.drawable.ic_mic, context.getString(R.string.ask_voice), ACCENT, 42, 22);
+        voiceMic.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // open the ear; close it; or, while the voice speaks, cut it off and open it
+                ChatView.this.host.onVoiceToggle();
+            }
+        });
+        pressScale(voiceMic);
+        voiceRow.addView(voiceMic, new LayoutParams(dp(42), dp(42)));
+        voiceState = new TextView(context);
+        voiceState.setTextSize(Ui.CAPTION);
+        voiceState.setTextColor(MUTED);
+        LinearLayout.LayoutParams stateSize = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stateSize.leftMargin = dp(8);
+        voiceRow.addView(voiceState, stateSize);
+        voiceRate = new android.widget.SeekBar(context);
+        voiceRate.setMax(7); // 0.8x to 1.5x, a step of 0.1
+        voiceRate.setProgress(Math.max(0, Math.round((Config.ttsRate(context) - 0.8f) * 10)));
+        voiceRate.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar b, int progress, boolean fromUser) {
+                float rate = 0.8f + progress * 0.1f;
+                voiceRateLabel.setText(String.format(java.util.Locale.ROOT, "%.1fx", rate));
+                if (fromUser) {
+                    Config.setTtsRate(context, rate);
+                    Speak.setRate(rate);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar b) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar b) {
+            }
+        });
+        LinearLayout.LayoutParams rateSize = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        rateSize.leftMargin = dp(10);
+        rateSize.rightMargin = dp(8);
+        voiceRow.addView(voiceRate, rateSize);
+        voiceRateLabel = new TextView(context);
+        voiceRateLabel.setTextSize(Ui.CAPTION);
+        voiceRateLabel.setTextColor(MUTED);
+        voiceRow.addView(voiceRateLabel, new LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addView(voiceRow);
+        refreshVoiceRow();
+        // the voice says when it begins and ends; the row shows it
+        Speak.setChime(new Speak.Chime() {
+            @Override
+            public void voiceChanged(boolean speaking) {
+                ChatView.this.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        refreshVoiceRow();
+                    }
+                });
+            }
+        });
 
         // message box
         LinearLayout pill = new LinearLayout(context);
@@ -296,16 +368,6 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             }
         });
         pill.addView(input, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        mic = Ui.iconButton(context, R.drawable.ic_mic, context.getString(R.string.ask_voice), MUTED, 42, 22);
-        mic.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ChatView.this.host.onVoice();
-            }
-        });
-        pressScale(mic);
-        pill.addView(mic, new LayoutParams(dp(42), dp(42)));
 
         ImageView call = Ui.iconButton(context, R.drawable.ic_call, context.getString(R.string.call_gvoice), MUTED, 42, 22);
         call.setOnClickListener(new OnClickListener() {
@@ -368,8 +430,14 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
     /** Shows the chosen folder and model under the messages. */
     void refreshChips() {
-        workspaceChip.setText(Config.workspaceName(getContext()));
+        // the chip carries the folder's own name; the whole path is in the settings
+        workspaceChip.setText(lastSegment(Config.workspaceName(getContext())));
         modelChip.setText(Config.modelName(getContext()));
+    }
+
+    private static String lastSegment(String path) {
+        int i = path.lastIndexOf('/');
+        return i >= 0 && i < path.length() - 1 ? path.substring(i + 1) : path;
     }
 
     /** A small button under the messages: an icon (0 for none), a name, and a mark after it. */
@@ -378,7 +446,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         v.setTextSize(Ui.CAPTION);
         v.setTextColor(TEXT);
         v.setMaxWidth(dp(128));
-        v.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         v.setPadding(dp(10), 0, dp(8), 0);
         v.setBackground(Ui.chip(getContext(), SURFACE, 15));
         if (icon != 0) Ui.leading(v, icon, ACCENT, 13, 5);
@@ -442,13 +510,33 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         return input.getText().toString();
     }
 
-    /** Shows that the microphone is listening: the button lights up and the box says so. */
+    /** The ear has opened or closed: the mic says so, and the line's own words move up. */
     void setListening(boolean listening) {
         Context c = getContext();
-        mic.setBackground(Ui.pressable(c, listening ? ACCENT : 0x00000000, 21));
-        mic.setImageDrawable(Ui.icon(c, R.drawable.ic_mic, listening ? ON_ACCENT : MUTED));
-        mic.setContentDescription(c.getString(listening ? R.string.voice_stop : R.string.ask_voice));
+        voiceMic.setBackground(Ui.pressable(c, listening ? ACCENT : 0x00000000, 21));
+        voiceMic.setImageDrawable(Ui.icon(c, R.drawable.ic_mic, listening ? ON_ACCENT : MUTED));
+        voiceMic.setContentDescription(c.getString(listening ? R.string.voice_stop : R.string.ask_voice));
         input.setHint(listening ? R.string.voice_listening : R.string.ask_hint);
+        earOpen = listening;
+        refreshVoiceRow();
+    }
+
+    /** The voice row's own state: is the line speaking, is the ear open, and how fast. */
+    private void refreshVoiceRow() {
+        Context c = getContext();
+        if (Speak.speaking()) {
+            voiceState.setText(R.string.voice_speaking);
+            voiceState.setTextColor(ACCENT);
+        } else if (earOpen) {
+            voiceState.setText(R.string.voice_listening);
+            voiceState.setTextColor(ACCENT);
+        } else {
+            voiceState.setText(R.string.voice_state_idle);
+            voiceState.setTextColor(MUTED);
+        }
+        float rate = Config.ttsRate(c);
+        voiceRateLabel.setText(String.format(java.util.Locale.ROOT, "%.1fx", rate));
+        voiceRate.setProgress(Math.max(0, Math.round((rate - 0.8f) * 10)));
     }
 
     /** Puts dictated text in the box, so it can be corrected before sending. */
@@ -456,6 +544,17 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         input.setText(text);
         input.setSelection(input.length());
         input.requestFocus();
+    }
+
+    /**
+     * The words the voice kept listening and caught: they go to the box so a
+     * misheard word can be fixed, and, the agent not being busy, they are sent.
+     */
+    void sendSpoken(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        setDraft(text.trim());
+        if (chat == null || chat.isBusy()) return;
+        submit(text.trim());
     }
 
     /** A file the user picked, already copied to where Ubuntu reads it. It goes with the next message. */
@@ -492,19 +591,11 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     }
 
     private void submit(String text) {
-        // "muze arav ki awaaz do" / "use the emma voice": the phone's voice changes;
-        // the words never reach the model
-        String picked = Speak.voiceCommand(text);
-        if (picked != null) {
-            Context c = getContext();
-            Config.setVoice(c, picked);
-            if (!picked.equals("off")) {
-                String shown = Speak.shown(picked);
-                Speak.speak(c, c.getString(R.string.voice_confirm, shown));
-            }
-            android.widget.Toast.makeText(c, c.getString(R.string.voice_set,
-                    picked.equals("off") ? c.getString(R.string.voice_off) : Speak.shown(picked)),
-                    android.widget.Toast.LENGTH_SHORT).show();
+        // "awaaz band karo" / "stop speaking": the voice is a voice, not a text;
+        // the words stop the reading and never reach the model
+        if (stopCommand(text)) {
+            Speak.stop();
+            refreshVoiceRow();
             input.setText("");
             InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             imm.hideSoftInputFromWindow(getWindowToken(), 0);
@@ -524,6 +615,17 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(getWindowToken(), 0);
         chat.send(text);
+    }
+
+    /** Whether the whole message is a word to stop the speaking, in any of the languages it comes in. */
+    private static boolean stopCommand(String text) {
+        if (text == null) return false;
+        String t = text.toLowerCase(java.util.Locale.ROOT).trim();
+        if (t.length() > 140) return false;
+        boolean voiceWord = t.contains("awaaz") || t.contains("aawaz") || t.contains("voice")
+                || t.contains("padh");
+        return voiceWord && (t.contains("band") || t.contains("off") || t.contains("mat sunao")
+                || t.contains("stop") || t.contains("chup") || t.contains("mat padh"));
     }
 
     // ------------------------------------------------------------ the @ offer
@@ -1388,6 +1490,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         size.topMargin = dp(18);
         size.rightMargin = dp(8);
         list.addView(bubble, size);
+        refreshVoiceRow();
     }
 
     /** The question, to the clipboard, for wherever the phone is about to go. */

@@ -59,8 +59,6 @@ public class MainActivity extends Activity
     private static final int REQUEST_CALL_MIC = 7;
     private static final int REQUEST_ATTACH = 5;
     private static final int REQUEST_CONTACTS = 6;
-    /** The Contacts tab's own ask for the phone book. */
-    private static final int REQUEST_CONTACTS_TAB = 61;
     /** The biggest file the chat takes with a message. */
     private static final long ATTACH_LIMIT = 200L * 1024 * 1024;
 
@@ -122,10 +120,9 @@ public class MainActivity extends Activity
     private View terminalPanel;
     private ChatView chatPanel;
     private SettingsView settingsPanel;
-    private ContactsView contactsPanel;
-    private CallsView callsPanel;
+
     /** The tabs above the panels: chat, contacts, calls. */
-    private TextView tabChat, tabContacts, tabCalls;
+
     /** The Call button asked for the mic permission; the answer may still start a call. */
     private boolean callWanted;
     private Runnable localModelWatcher;
@@ -140,6 +137,7 @@ public class MainActivity extends Activity
     /** Dictation: the listener, where its words go, and what was in the box before. */
     private Voice voice;
     private boolean voiceInChat;
+    private boolean voiceWanted; // the ear the user left open: it re-opens after every sentence and pause
     private String voiceBefore = "";
     private boolean ctrl, alt;
     private int fontSize, minFont, maxFont;
@@ -182,10 +180,9 @@ public class MainActivity extends Activity
             }
 
             @Override
-            public void onVoice() {
-                startVoice();
+            public void onVoiceToggle() {
+                onVoiceToggle();
             }
-
 
             @Override
             public void onSettings() {
@@ -322,75 +319,19 @@ public class MainActivity extends Activity
             }
         };
         LocalModel.addListener(localModelWatcher);
-        contactsPanel = new ContactsView(this, new ContactsView.Host() {
-            @Override
-            public void onCallNumber(String name, String number) {
-                dialContact(name, number);
-            }
-
-            @Override
-            public void onAskContacts() {
-                requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST_CONTACTS_TAB);
-            }
-        });
-        callsPanel = new CallsView(this, new CallsView.Host() {
-            @Override
-            public void onCallTermant() {
-                startCall();
-            }
-        });
+        // One face for the app: the chat. The terminal and the settings open from it;
+        // the people and the calls had their own tabs, and the tabs are gone now.
         settingsPanel.setVisibility(View.GONE);
         rootView.addView(chatPanel, match());
         rootView.addView(settingsPanel, match());
         rootView.addView(terminalPanel, match());
         rootView.addView(setupPanel, match());
-        rootView.addView(contactsPanel, match());
-        rootView.addView(callsPanel, match());
         chatPanel.setVisibility(View.GONE);
         terminalPanel.setVisibility(View.GONE);
         setupPanel.setVisibility(View.GONE);
-        contactsPanel.setVisibility(View.GONE);
-        callsPanel.setVisibility(View.GONE);
-        // The tabs above the panels: the chat, the people, the calls — one
-        // segmented piece, the live one glowing across it
-        LinearLayout appTabs = new LinearLayout(this);
-        appTabs.setOrientation(LinearLayout.HORIZONTAL);
-        appTabs.setGravity(Gravity.CENTER_VERTICAL);
-        appTabs.setPadding(dp(4), dp(4), dp(4), dp(4));
-        appTabs.setBackground(Ui.rounded(this, Theme.surface(), 22));
-        tabChat = appTab(R.string.tab_chat, R.drawable.ic_chat, new Runnable() {
-            @Override
-            public void run() {
-                showChat();
-            }
-        });
-        tabContacts = appTab(R.string.tab_contacts, R.drawable.ic_person, new Runnable() {
-            @Override
-            public void run() {
-                showContacts();
-            }
-        });
-        tabCalls = appTab(R.string.tab_calls, R.drawable.ic_phone, new Runnable() {
-            @Override
-            public void run() {
-                showCalls();
-            }
-        });
-        appTabs.addView(tabChat, tabSize());
-        appTabs.addView(tabContacts, tabSize());
-        appTabs.addView(tabCalls, tabSize());
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setFitsSystemWindows(true); // the tabs now sit at the very top of the screen
-        rootView.setFitsSystemWindows(false);
-        LinearLayout.LayoutParams tabsPlace = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tabsPlace.setMargins(dp(10), dp(8), dp(10), dp(6));
-        root.addView(appTabs, tabsPlace);
-        root.addView(rootView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        setContentView(root);
-        setTab(0);
+        rootView.setFitsSystemWindows(true);
+        setContentView(rootView);
+        showChat();
         applyKeepScreenOn();
 
         Intent intent = new Intent(this, TermService.class);
@@ -411,6 +352,11 @@ public class MainActivity extends Activity
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
         finishOpenChat();
+        // the screen slept with the ear open: it opens again
+        if (voiceWanted && Voice.available(this)
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            if (voice == null || !voice.isListening()) listen();
+        }
     }
 
     @Override
@@ -610,7 +556,7 @@ public class MainActivity extends Activity
      * untouched, so showing the same place twice is as quiet as it was.
      */
     private void swapPanel(final View in) {
-        for (View v : new View[]{setupPanel, chatPanel, terminalPanel, settingsPanel, contactsPanel, callsPanel}) {
+        for (View v : new View[]{setupPanel, chatPanel, terminalPanel, settingsPanel}) {
             if (v == in || v.getVisibility() != View.VISIBLE) continue;
             if (v.getAlpha() < 1f) {
                 v.animate().cancel();
@@ -930,30 +876,58 @@ public class MainActivity extends Activity
     }
 
     /**
-     * The microphone button: listens inside the app and writes the words into
-     * the message box as they are spoken; a second tap ends it. Phones whose
-     * speech service cannot do that get the service's own window instead.
+     * The ear at the bottom of the chat: a tap opens it and it keeps listening —
+     * every finished sentence goes to the agent, every pause opens the ear again.
+     * A tap while it is open closes it.
+     */
+    private void onVoiceToggle() {
+        if (Speak.speaking()) {
+            // a tap while the voice speaks: the voice stops, and the ear opens — speak now
+            Speak.stop();
+            if (voice != null && voice.isListening()) return; // the ear is already open
+            openEar(true);
+            return;
+        }
+        if (voiceWanted || (voice != null && voice.isListening())) {
+            voiceWanted = false;
+            if (voice != null) voice.stop();
+            return;
+        }
+        openEar(true);
+    }
+
+    /**
+     * The ask bar's mic, on the terminal: one listening, and the words go into
+     * the box to be checked before they are sent.
      */
     private void startVoice() {
         if (voice != null && voice.isListening()) {
+            voiceWanted = false; // a tap on this mic closes the ear, whatever had opened it
             voice.stop();
             return;
         }
+        openEar(false);
+    }
+
+    private void openEar(boolean keepListening) {
         if (!Voice.available(this)) {
             voiceWindow();
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            // the ask is only a pause: the ear the user left open opens after the answer
+            voiceWanted = keepListening;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
             return;
         }
+        voiceWanted = keepListening;
         listen();
     }
 
     private void listen() {
         if (service != null) service.pauseWake(); // the wake word must not hear this speech
         voiceInChat = chatPanel.getVisibility() == View.VISIBLE;
-        voiceBefore = (voiceInChat ? chatPanel.draft() : askInput.getText().toString()).trim();
+        voiceBefore = voiceInChat ? "" : askInput.getText().toString().trim();
         if (voice == null) {
             voice = new Voice(this, new Voice.Listener() {
                 @Override
@@ -969,18 +943,49 @@ public class MainActivity extends Activity
 
                 @Override
                 public void onHeard(String text, boolean last) {
-                    heard(voiceBefore.isEmpty() ? text : voiceBefore + " " + text);
+                    if (!last) {
+                        // the words still coming: the box shows them as they come
+                        heard(voiceBefore.isEmpty() ? text : voiceBefore + " " + text);
+                        return;
+                    }
+                    if (voiceInChat) chatPanel.sendSpoken(text);
+                    else heard(voiceBefore.isEmpty() ? text : voiceBefore + " " + text);
+                    keepEarOpen();
                 }
 
                 @Override
                 public void onProblem(int message, String detail) {
                     android.util.Log.i("Termant", "voice: " + (message == 0 ? "using the speech window, " : "") + detail);
+                    if (message == R.string.voice_nothing) {
+                        // a pause, not a goodbye: the ear the user left open stays open
+                        keepEarOpen();
+                        return;
+                    }
+                    voiceWanted = false;
                     if (message == 0) voiceWindow();
                     else Toast.makeText(MainActivity.this, getString(message, detail), Toast.LENGTH_LONG).show();
                 }
             });
         }
         voice.start();
+    }
+
+    /**
+     * The ear the user left open: it opens again after a sentence or a pause,
+     * while the app is on the screen.
+     */
+    private void keepEarOpen() {
+        if (!voiceWanted || !onScreen) return;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (voiceWanted && onScreen && voice != null && !voice.isListening() && !isFinishing()) {
+                    voiceInChat = chatPanel.getVisibility() == View.VISIBLE;
+                    voiceBefore = voiceInChat ? "" : askInput.getText().toString().trim();
+                    voice.start();
+                }
+            }
+        });
     }
 
     /** The speech service's own window; its result arrives in onActivityResult. */
@@ -1202,22 +1207,7 @@ public class MainActivity extends Activity
         if (service != null) service.terminalShown = false;
         hideKeyboard();
         chatPanel.refreshChips();
-        setTab(0);
         swapPanel(chatPanel);
-    }
-
-    private void showContacts() {
-        hideKeyboard();
-        contactsPanel.refresh();
-        setTab(1);
-        swapPanel(contactsPanel);
-    }
-
-    private void showCalls() {
-        hideKeyboard();
-        callsPanel.refresh();
-        setTab(2);
-        swapPanel(callsPanel);
     }
 
     private void showSettings() {
@@ -1225,95 +1215,6 @@ public class MainActivity extends Activity
         settingsPanel.refresh();
         settingsPanel.toTop();
         swapPanel(settingsPanel);
-    }
-
-    // ------------------------------------------------------------ the tabs
-
-    private LinearLayout.LayoutParams tabSize() {
-        return new LinearLayout.LayoutParams(0, dp(38), 1);
-    }
-
-    /** One tab: the icon, the name, and the place it goes to. */
-    private TextView appTab(int title, int icon, final Runnable click) {
-        TextView v = new TextView(this);
-        v.setText(getString(title));
-        v.setContentDescription(getString(title));
-        v.setTextSize(13);
-        v.setTypeface(Ui.medium());
-        v.setGravity(Gravity.CENTER);
-        v.setSingleLine(true);
-        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        v.setClickable(true);
-        v.setFocusable(true);
-        v.setPadding(dp(2), 0, dp(2), 0);
-        Ui.leading(v, icon, Theme.muted(), 15, 5);
-        v.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                click.run();
-            }
-        });
-        return v;
-    }
-
-    /** The touched tab is the bright one; the others wait. */
-    private void setTab(int which) {
-        styleTab(tabChat, which == 0, R.string.tab_chat, R.drawable.ic_chat);
-        styleTab(tabContacts, which == 1, R.string.tab_contacts, R.drawable.ic_person);
-        styleTab(tabCalls, which == 2, R.string.tab_calls, R.drawable.ic_phone);
-    }
-
-    /**
-     * The live tab glows: a gradient pill across the accent and its partner,
-     * with the words in the colour the glow is made of. The waiting tabs stay
-     * a quiet grey, so the phone says where it is.
-     */
-    private void styleTab(TextView tab, boolean on, int title, int icon) {
-        int h = tab.getHeight();
-        int radius = (h > 0 ? h : dp(38)) / 2;
-        if (on) {
-            tab.setTextColor(Theme.onAccent());
-            tab.setBackground(Ui.ripple(this,
-                    Ui.gradient(this, Theme.accent(), Theme.accent2(), radius), radius));
-            Ui.leading(tab, icon, Theme.onAccent(), 15, 5);
-        } else {
-            tab.setTextColor(Theme.muted());
-            tab.setBackground(Ui.ripple(this,
-                    Ui.rounded(this, 0x00000000, radius), radius));
-            Ui.leading(tab, icon, Theme.muted(), 15, 5);
-        }
-    }
-
-    // ------------------------------------------------------------ dialing a contact
-
-    /**
-     * Dials a contact's number — at once when the phone allows it, through the
-     * dialer when it does not — and keeps the app's own line in the call log,
-     * so the Calls tab can say who and how many times.
-     */
-    private void dialContact(String name, String number) {
-        logOutgoingCall(number);
-        try {
-            android.net.Uri uri = android.net.Uri.parse("tel:" + number);
-            boolean mayCall = checkSelfPermission(Manifest.permission.CALL_PHONE)
-                    == PackageManager.PERMISSION_GRANTED;
-            startActivity(mayCall ? new Intent(Intent.ACTION_CALL, uri) : new Intent(Intent.ACTION_DIAL, uri));
-        } catch (Exception e) {
-            Toast.makeText(this, number, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    /** The app's own line in the call's story: the number, and the moment. */
-    private void logOutgoingCall(String number) {
-        try {
-            java.io.File dir = new java.io.File(Ubuntu.rootfs(this), "usr/local/lib/termant/gvoice");
-            if (!dir.isDirectory()) return;
-            java.io.FileWriter w = new java.io.FileWriter(new java.io.File(dir, "calls.log"), true);
-            w.write("OUT " + number + " " + (System.currentTimeMillis() / 1000) + "\n");
-            w.close();
-        } catch (Exception e) {
-            // the line is not installed yet; the call still goes
-        }
     }
 
     /** Opens the Arena.ai website in the phone's browser; signing in happens there. */
@@ -1805,15 +1706,13 @@ public class MainActivity extends Activity
             settingsPanel.refresh();
             return;
         }
-        if (request == REQUEST_CONTACTS_TAB) {
-            // the phone book, or its refusal: the tab redraws either way
-            if (contactsPanel != null) contactsPanel.refresh();
-            return;
-        }
         if (request == REQUEST_MIC) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-                listen();
+                // the ask was only a pause; the ear the user left open opens now
+                voiceWanted = true;
+                openEar();
             } else {
+                voiceWanted = false;
                 Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
             }
             return;

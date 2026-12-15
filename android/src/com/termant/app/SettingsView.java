@@ -228,16 +228,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 });
 
         heading(R.string.settings_voice, 0);
-        if (!Speak.available(c)) label(R.string.voice_none);
-        final String voice = Config.voice(c);
-        row(c.getString(R.string.voice_title),
-                voice.equals("off") ? c.getString(R.string.voice_off) : Speak.shown(voice),
-                c.getString(R.string.voice_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        pickVoice();
-                    }
-                });
+        // there is one voice: the line's own Gemini voice; the row says who speaks
+        row(c.getString(R.string.voice_title), c.getString(R.string.voice_gemini),
+                c.getString(R.string.voice_note), null);
         final float rate = Config.ttsRate(c);
         row(c.getString(R.string.speed_title), String.format(java.util.Locale.ROOT, "%.1fx", rate),
                 c.getString(R.string.speed_note), new OnClickListener() {
@@ -934,33 +927,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
      * One setting: its name, what it is set to, and a line about it. "On" and
      * "Off" are shown as a small badge, everything else as words with an arrow.
      */
-    /** The names in the picker, and what each one saves. */
-    private static final String[] VOICE_IDS = {"off", "emma", "swara", "anaya", "arav", "rohan"};
-
-    /** Pick the voice the replies are read in; a pick is said back in the new voice. */
-    private void pickVoice() {
-        final Context c = getContext();
-        String[] names = new String[VOICE_IDS.length];
-        for (int i = 0; i < VOICE_IDS.length; i++) {
-            names[i] = VOICE_IDS[i].equals("off") ? c.getString(R.string.voice_off) : Speak.shown(VOICE_IDS[i]);
-        }
-        int at = 0;
-        for (int i = 0; i < VOICE_IDS.length; i++) if (VOICE_IDS[i].equals(Config.voice(c))) at = i;
-        new AlertDialog.Builder(c)
-                .setTitle(R.string.voice_title)
-                .setSingleChoiceItems(names, at, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        String id = VOICE_IDS[which];
-                        Config.setVoice(c, id);
-                        if (!id.equals("off")) Speak.speak(c, c.getString(R.string.voice_confirm, Speak.shown(id)));
-                        dialog.dismiss();
-                        refresh();
-                    }
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
-    }
 
     /** The persona's name as the settings row shows it. */
     private static String personaName(Context c, String persona) {

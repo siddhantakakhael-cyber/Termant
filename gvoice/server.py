@@ -23,6 +23,7 @@ Design notes (traps se bachne ke liye):
 - background tab me timer throttle ho sakta hai; page visibilitychange/focus
   par turant poll karta hai
 """
+import base64
 import json
 import os
 import secrets
@@ -33,6 +34,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -49,6 +51,9 @@ CHAT_CANDIDATES = (os.path.join(DIR, 'chat.txt'), os.path.join(CFG, 'chat.txt'))
 
 MODEL = os.environ.get('GVOICE_MODEL', 'gemini-3.8-live')
 VOICE = os.environ.get('GVOICE_VOICE', 'Puck')
+# The words the app wants read aloud (the `Listen` button) come from the TTS model,
+# not the live call.
+TTS_MODEL = os.environ.get('GVOICE_TTS_MODEL', 'gemini-3.8-flash-lite-tts')
 
 # The call's own key to the phone tools: fresh on every start of the server,
 # handed to the page through /config. A stranger on the network has neither
@@ -111,6 +116,36 @@ def read_key():
     _key_cache['at'] = _now()
     _key_cache['val'] = val
     return val
+
+
+def tts_audio(text):
+    """The words as the line's own voice: one ask to the TTS model, the audio back.
+
+    Raises when the key is missing or the model gives no audio; the caller says so.
+    """
+    key = read_key()
+    if not key:
+        raise RuntimeError('no api key')
+    body = json.dumps({
+        'contents': [{'role': 'user', 'parts': [{'text': text[:4000]}]}],
+        'generationConfig': {
+            'responseModalities': ['AUDIO'],
+            'speechConfig': {'voiceConfig': {'prebuiltVoiceConfig': {'voiceName': VOICE}}},
+        },
+    }).encode('utf-8')
+    url = 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % TTS_MODEL
+    req = urllib.request.Request(url, data=body, method='POST', headers={
+        'Content-Type': 'application/json',
+        'x-goog-api-key': key,
+    })
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = json.loads(r.read().decode('utf-8', 'replace'))
+    for cand in data.get('candidates', []):
+        for part in (cand.get('content') or {}).get('parts', []):
+            inline = part.get('inlineData') or part.get('inline_data')
+            if inline and inline.get('data'):
+                return base64.b64decode(inline['data'])
+    raise RuntimeError('the model gave no audio')
 
 
 def _text(path, n):
@@ -424,6 +459,15 @@ class Handler(BaseHTTPRequestHandler):
         elif p == '/config':
             self._json({'ok': 1, 'key': read_key(), 'model': MODEL, 'voice': VOICE,
                         'instruction': build_instruction(), 'tool_token': TOOL_TOKEN})
+        elif p == '/tts':
+            # The app's own words, read in the line's voice: POST the text, the audio comes back.
+            form = self._body_form() if self.command == 'POST' else {}
+            text = (form.get('text') or self._one('text', '')).strip()
+            if not text:
+                self._json({'ok': 0, 'err': 'no words'}, 400)
+                return
+            audio = tts_audio(text)
+            self._send(200, audio, 'audio/wav')
         elif p == '/state':
             with _lock:
                 call = dict(_call) if _call else None

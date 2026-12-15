@@ -127,9 +127,10 @@
     <string name="call_out">Dialled</string>
     <string name="settings_voice">Voice</string>
     <string name="voice_title">Voice</string>
-    <string name="voice_note">The voice that reads the replies aloud; pick a name, or turn it off.</string>
-    <string name="voice_off">Off</string>
-    <string name="voice_none">This phone has no speaking engine, so the voice stays quiet.</string>
+    <string name="voice_gemini">Gemini</string>
+    <string name="voice_note">The line's own Gemini voice reads the replies aloud.</string>
+    <string name="voice_state_idle">Tap to talk — it keeps listening</string>
+    <string name="voice_speaking">Speaking… tap to stop</string>
     <string name="speed_title">Speaking speed</string>
     <string name="speed_note">How fast the voice speaks; a tap goes to the next speed, from 0.8 to 1.5.</string>
     <string name="speak_title">Read replies aloud</string>
