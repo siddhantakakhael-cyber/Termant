@@ -1,0 +1,18 @@
+HTTP/2 401 
+date: Tue, 15 Dec 2026 02:05:51 GMT
+content-type: application/json; charset=utf-8
+content-length: 81
+cf-ray: a6a1e2bb389d94ee-DFW
+cf-cache-status: DYNAMIC
+access-control-allow-origin: *
+server: cloudflare
+www-authenticate: Key
+access-control-expose-headers: RateLimit-Limit,RateLimit-Remaining,RateLimit-Reset,Retry-After,X-Apilayer-Transaction-Id,X-RateLimit-Limit-Month,X-RateLimit-Remaining-Month,X-Overage-Limit,X-Overage-Remaining,X-Overage-Used
+nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=FE44VK2PLjmkJIyGQSvvRSraeeWdd6Ja6TtOPzbx%2BMH9DUzDKt1t%2BuUzkF83SP5qamOdawksOCyyhqC09blNTk0kDRLh8UbHHPIVb2cVyMg7bSEuyGMp3rXyi8VOOMZ9aRCeb7YaBderxeBhZGI%3D"}]}
+x-kong-request-id: 659f4c1a3fc4694273ebc346a1c8b633
+x-kong-response-latency: 2
+strict-transport-security: max-age=2592000; includeSubDomains
+x-content-type-options: nosniff
+alt-svc: h3=":443"; ma=86400
+
