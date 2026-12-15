@@ -56,6 +56,11 @@ public class MainActivity extends Activity
     private static final int REQUEST_VOICE = 2;
     private static final int REQUEST_SMS = 3;
     private static final int REQUEST_MIC = 4;
+    private static final int REQUEST_CALL_MIC = 7;
+    private static final int REQUEST_ATTACH = 5;
+    private static final int REQUEST_CONTACTS = 6;
+    /** The biggest file the chat takes with a message. */
+    private static final long ATTACH_LIMIT = 200L * 1024 * 1024;
 
     // Colours come from Theme (dark/light). These methods keep old call sites working.
     static int bg() {
@@ -104,6 +109,8 @@ public class MainActivity extends Activity
     private SharedPreferences prefs;
     private TermService service;
     private TerminalSession current;
+    /** The chat a tapped notification points at, until the service is bound to open it. */
+    private String openChat = "";
 
     private View setupPanel;
     private TextView setupStatus, setupError;
@@ -113,6 +120,10 @@ public class MainActivity extends Activity
     private View terminalPanel;
     private ChatView chatPanel;
     private SettingsView settingsPanel;
+    /** The Call button asked for the mic permission; the answer may still start a call. */
+    private boolean callWanted;
+    private Runnable localModelWatcher;
+    private int lastLocalState;
     private static MainActivity visible;
     private TerminalView terminal;
     private LinearLayout tabs;
@@ -169,6 +180,7 @@ public class MainActivity extends Activity
                 startVoice();
             }
 
+
             @Override
             public void onSettings() {
                 showSettings();
@@ -188,6 +200,17 @@ public class MainActivity extends Activity
             public void onOpenArena() {
                 openArena();
             }
+
+            @Override
+            public void onAttach() {
+                pickAttachment();
+            }
+
+            @Override
+            public void onCall() {
+                startCall();
+            }
+
         });
         settingsPanel = new SettingsView(this, new SettingsView.Host() {
             @Override
@@ -198,6 +221,11 @@ public class MainActivity extends Activity
             @Override
             public void onPickModel() {
                 pickModel(false);
+            }
+
+            @Override
+            public void onPickPersona() {
+                pickPersona();
             }
 
             @Override
@@ -250,6 +278,11 @@ public class MainActivity extends Activity
             }
 
             @Override
+            public void onToggleWake() {
+                if (service != null) service.setWakeWord(!Config.wakeWord(MainActivity.this));
+            }
+
+            @Override
             public void onOpenLink(String url) {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
@@ -257,7 +290,32 @@ public class MainActivity extends Activity
                     Toast.makeText(MainActivity.this, url, Toast.LENGTH_LONG).show();
                 }
             }
+
+            @Override
+            public void onLocalModel() {
+                localModelDialog();
+            }
         });
+        // The install and the model report on a worker thread; the settings row follows them
+        lastLocalState = LocalModel.state(this);
+        localModelWatcher = new Runnable() {
+            @Override
+            public void run() {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        int now = LocalModel.state(MainActivity.this);
+                        // the OpenCode server kept from a message before does not know the model;
+                        // once the model comes (or goes), the next message takes a fresh one
+                        if (now != lastLocalState && (now == LocalModel.READY || lastLocalState == LocalModel.READY)
+                                && service != null) service.chat.dropServer();
+                        lastLocalState = now;
+                        if (settingsPanel != null && settingsPanel.isShown()) settingsPanel.refresh();
+                    }
+                });
+            }
+        };
+        LocalModel.addListener(localModelWatcher);
         settingsPanel.setVisibility(View.GONE);
         rootView.addView(chatPanel, match());
         rootView.addView(settingsPanel, match());
@@ -275,6 +333,7 @@ public class MainActivity extends Activity
         if (!bindService(intent, this, 0)) {
             throw new IllegalStateException("Cannot bind terminal service");
         }
+        noteOpenChat(getIntent()); // a notification may have opened the app, to a chat behind the screen
     }
 
     @Override
@@ -285,6 +344,31 @@ public class MainActivity extends Activity
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
+        finishOpenChat();
+    }
+
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        noteOpenChat(intent);
+    }
+
+    /** A tapped notification may name the chat its question is in (see Care.EXTRA_OPEN_CHAT). */
+    private void noteOpenChat(Intent intent) {
+        if (intent == null) return;
+        openChat = intent.getStringExtra(Care.EXTRA_OPEN_CHAT);
+        if (openChat == null) openChat = "";
+        intent.removeExtra(Care.EXTRA_OPEN_CHAT);
+    }
+
+    /** Brings the chat a notification pointed at to the screen, once the service is bound. */
+    private void finishOpenChat() {
+        if (openChat.isEmpty() || service == null) return;
+        String want = openChat;
+        openChat = "";
+        if (want.equals(service.chat.id())) return;
+        service.chat.open(want);
     }
 
     @Override
@@ -386,6 +470,8 @@ public class MainActivity extends Activity
             questionDialog = null;
         }
         if (voice != null) voice.destroy();
+        if (localModelWatcher != null) LocalModel.removeListener(localModelWatcher);
+        LocalModel.shutdown();
         Installer.detach(this);
         chatPanel.detach();
         settingsPanel.detach();
@@ -405,6 +491,7 @@ public class MainActivity extends Activity
     public void onServiceConnected(ComponentName name, IBinder binder) {
         service = ((TermService.LocalBinder) binder).service();
         service.setScreen(this);
+        finishOpenChat(); // the notification may have pointed at a chat while the service was unbound
         if (Ubuntu.isInstalled(this) && !Installer.isRunning()) {
             showReady();
         } else {
@@ -449,6 +536,44 @@ public class MainActivity extends Activity
     private int dp(float value) {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
+    }
+
+    /**
+     * The panels change with a short cross-fade: the new one rises gently into place
+     * while every other panel sinks away. A panel that is already on screen is
+     * untouched, so showing the same place twice is as quiet as it was.
+     */
+    private void swapPanel(final View in) {
+        for (View v : new View[]{setupPanel, chatPanel, terminalPanel, settingsPanel}) {
+            if (v == in || v.getVisibility() != View.VISIBLE) continue;
+            if (v.getAlpha() < 1f) {
+                v.animate().cancel();
+                v.setVisibility(View.GONE);
+                v.setAlpha(1f);
+                v.setTranslationY(0f);
+            } else {
+                final View out = v; // the loop's variable may not cross into the runnable
+                out.animate().alpha(0f).setDuration(140)
+                        .withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                out.setVisibility(View.GONE);
+                                out.setAlpha(1f);
+                            }
+                        }).start();
+            }
+        }
+        if (in.getVisibility() == View.VISIBLE) {
+            in.animate().cancel(); // a fade-out may still be pending on it
+            in.setAlpha(1f);
+            in.setTranslationY(0f);
+            return;
+        }
+        in.setAlpha(0f);
+        in.setTranslationY(dp(10));
+        in.setVisibility(View.VISIBLE);
+        in.animate().alpha(1f).translationY(0f).setDuration(220)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
     // ------------------------------------------------------------ first-run setup
@@ -542,10 +667,7 @@ public class MainActivity extends Activity
     }
 
     private void startInstall() {
-        terminalPanel.setVisibility(View.GONE);
-        chatPanel.setVisibility(View.GONE);
-        settingsPanel.setVisibility(View.GONE);
-        setupPanel.setVisibility(View.VISIBLE);
+        swapPanel(setupPanel);
         setupError.setVisibility(View.GONE);
         retryButton.setVisibility(View.GONE);
         setupBar.setVisibility(View.VISIBLE);
@@ -763,12 +885,14 @@ public class MainActivity extends Activity
     }
 
     private void listen() {
+        if (service != null) service.pauseWake(); // the wake word must not hear this speech
         voiceInChat = chatPanel.getVisibility() == View.VISIBLE;
         voiceBefore = (voiceInChat ? chatPanel.draft() : askInput.getText().toString()).trim();
         if (voice == null) {
             voice = new Voice(this, new Voice.Listener() {
                 @Override
                 public void onListening(boolean listening) {
+                    if (!listening && service != null) service.resumeWake();
                     chatPanel.setListening(listening && voiceInChat);
                     boolean here = listening && !voiceInChat;
                     askMic.setBackground(pressable(here ? accent() : 0x00000000, 20));
@@ -813,9 +937,108 @@ public class MainActivity extends Activity
         askInput.requestFocus();
     }
 
+    /** Lets the user pick pictures or files (any kind) to send with the next message. */
+    private void pickAttachment() {
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        pick.setType("*/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(Intent.createChooser(pick, getString(R.string.attach_file)), REQUEST_ATTACH);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.attach_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /**
+     * Copies what the user picked into Ubuntu's /root/uploads, where the agent can read it,
+     * and hangs each file on the message being written.
+     */
+    private void takeAttachments(Intent data) {
+        final java.util.List<android.net.Uri> picked = new java.util.ArrayList<>();
+        android.content.ClipData many = data.getClipData();
+        if (many != null) {
+            for (int i = 0; i < many.getItemCount() && picked.size() < 10; i++) {
+                if (many.getItemAt(i).getUri() != null) picked.add(many.getItemAt(i).getUri());
+            }
+        } else if (data.getData() != null) {
+            picked.add(data.getData());
+        }
+        if (picked.isEmpty()) return;
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                for (final android.net.Uri uri : picked) {
+                    String path = null;
+                    try {
+                        path = copyIntoUbuntu(app, uri);
+                    } catch (Exception e) {
+                        android.util.Log.w("Termant", "attach: " + e);
+                    }
+                    final String made = path;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (made == null) {
+                                Toast.makeText(MainActivity.this, R.string.attach_failed, Toast.LENGTH_LONG).show();
+                            } else {
+                                chatPanel.addAttachment(made);
+                            }
+                        }
+                    });
+                }
+            }
+        }, "attach").start();
+    }
+
+    /** The path inside Ubuntu of a copy of the picked file, or null when it is too big or cannot be read. */
+    private static String copyIntoUbuntu(Context c, android.net.Uri uri) throws Exception {
+        String name = null;
+        try (android.database.Cursor row = c.getContentResolver().query(uri,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (row != null && row.moveToFirst()) name = row.getString(0);
+        } catch (Exception e) {
+            // some pickers give no name: the last part of the address does
+        }
+        if (name == null || name.trim().isEmpty()) name = uri.getLastPathSegment();
+        if (name == null) name = "file";
+        name = name.substring(name.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9._-]+", "_");
+        while (name.startsWith(".") || name.startsWith("-")) name = name.substring(1);
+        if (name.isEmpty()) name = "file";
+        if (name.length() > 80) name = name.substring(name.length() - 80);
+        java.io.File folder = new java.io.File(Ubuntu.rootfs(c), "root/uploads");
+        if (!folder.isDirectory() && !folder.mkdirs()) return null;
+        java.io.File target = new java.io.File(folder, name);
+        for (int n = 2; target.exists() && n < 1000; n++) target = new java.io.File(folder, n + "-" + name);
+        long total = 0;
+        boolean whole = false;
+        try (java.io.InputStream in = c.getContentResolver().openInputStream(uri);
+             java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+            if (in == null) return null;
+            byte[] buffer = new byte[65536];
+            int n;
+            while ((n = in.read(buffer)) > 0) {
+                total += n;
+                if (total > ATTACH_LIMIT) break;
+                out.write(buffer, 0, n);
+            }
+            whole = total > 0 && total <= ATTACH_LIMIT;
+        } finally {
+            if (!whole) target.delete();
+        }
+        if (!whole) return null;
+        android.util.Log.i("Termant", "attach: " + target.getName() + " (" + total + " bytes)");
+        return "/root/uploads/" + target.getName();
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == REQUEST_ATTACH) {
+            if (result == RESULT_OK && data != null) takeAttachments(data);
+            return;
+        }
         if (request != REQUEST_VOICE || result != RESULT_OK || data == null) return;
         java.util.ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (heard == null || heard.isEmpty()) return;
@@ -900,6 +1123,7 @@ public class MainActivity extends Activity
         service.onUbuntuReady();
         chatPanel.attach(service.chat);
         settingsPanel.attach(service.rules);
+        prewarmCallMic(); // the call asks for the mic before the first call, not during it
         if (service.terminalShown) showTerminal();
         else showChat();
         if (backToSettings) {
@@ -911,19 +1135,15 @@ public class MainActivity extends Activity
     private void showChat() {
         if (service != null) service.terminalShown = false;
         hideKeyboard();
-        setupPanel.setVisibility(View.GONE);
-        terminalPanel.setVisibility(View.GONE);
-        settingsPanel.setVisibility(View.GONE);
         chatPanel.refreshChips();
-        chatPanel.setVisibility(View.VISIBLE);
+        swapPanel(chatPanel);
     }
 
     private void showSettings() {
         hideKeyboard();
         settingsPanel.refresh();
         settingsPanel.toTop();
-        chatPanel.setVisibility(View.GONE);
-        settingsPanel.setVisibility(View.VISIBLE);
+        swapPanel(settingsPanel);
     }
 
     /** Opens the Arena.ai website in the phone's browser; signing in happens there. */
@@ -939,6 +1159,13 @@ public class MainActivity extends Activity
     static void askForSms() {
         if (visible != null) {
             visible.requestPermissions(new String[]{Manifest.permission.SEND_SMS}, REQUEST_SMS);
+        }
+    }
+
+    /** Asks Android for permission to read the contacts, if the app is on screen. */
+    static void askForContacts() {
+        if (visible != null) {
+            visible.requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST_CONTACTS);
         }
     }
 
@@ -968,6 +1195,33 @@ public class MainActivity extends Activity
                         dialog.dismiss();
                         if (which == folders.size()) newWorkspace();
                         else useWorkspace(folders.get(which));
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** The chat persona: none, or one of the four roles. */
+    private void pickPersona() {
+        final String[] ids = {"", "gf", "employee", "secretary", "manager"};
+        final String[] names = {
+                getString(R.string.persona_off),
+                getString(R.string.persona_gf),
+                getString(R.string.persona_employee),
+                getString(R.string.persona_secretary),
+                getString(R.string.persona_manager),
+        };
+        int current = 0;
+        for (int i = 0; i < ids.length; i++)
+            if (ids[i].equals(Config.persona(this))) current = i;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.persona_title)
+                .setSingleChoiceItems(names, current, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        dialog.dismiss();
+                        Config.setPersona(MainActivity.this, ids[which]);
+                        settingsPanel.refresh();
                     }
                 })
                 .setNegativeButton(R.string.cancel, null)
@@ -1016,26 +1270,112 @@ public class MainActivity extends Activity
             loadModels();
             return;
         }
-        String[] names = new String[models.size() + 2];
+        final boolean hasLocal = LocalModel.isReady(this) && !models.contains(Config.LOCAL_MODEL_ID);
+        String[] names = new String[models.size() + 2 + (hasLocal ? 1 : 0)];
         names[0] = getString(R.string.model_auto_long);
         int current = Config.model(this).isEmpty() ? 0 : -1;
         for (int i = 0; i < models.size(); i++) {
             names[i + 1] = models.get(i);
             if (models.get(i).equals(Config.model(this))) current = i + 1;
         }
-        names[models.size() + 1] = getString(R.string.model_refresh);
+        int localAt = -1;
+        if (hasLocal) {
+            localAt = models.size() + 1;
+            names[localAt] = getString(R.string.model_local);
+            if (Config.LOCAL_MODEL_ID.equals(Config.model(this))) current = localAt;
+        }
+        names[names.length - 1] = getString(R.string.model_refresh);
+        final int refreshAt = names.length - 1;
+        final int localAtHere = localAt;
         new AlertDialog.Builder(this)
                 .setTitle(R.string.model_title)
                 .setSingleChoiceItems(names, current, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         dialog.dismiss();
-                        if (which == models.size() + 1) {
+                        if (which == refreshAt) {
                             loadModels();
                             return;
                         }
-                        Config.setModel(MainActivity.this, which == 0 ? "" : models.get(which - 1));
+                        String pick = which == 0 ? "" : (which == localAtHere ? Config.LOCAL_MODEL_ID : models.get(which - 1));
+                        Config.setModel(MainActivity.this, pick);
                         settingsChanged();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** The model that runs on the phone itself: download it, watch it work, use it, take it away. */
+    /** The download starts, with its own words when it cannot. */
+    private void startLocalDownload() {
+        if (!Ubuntu.rootfs(this).exists()) {
+            Toast.makeText(this, R.string.local_needs_ubuntu, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!LocalModel.start(this)) {
+            Toast.makeText(this, R.string.local_no_room, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void localModelDialog() {
+        int s = LocalModel.state(this);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.local_title);
+        if (s == LocalModel.READY) {
+            b.setMessage(R.string.local_ready_msg);
+            b.setPositiveButton(R.string.local_use, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    Config.setModel(MainActivity.this, Config.LOCAL_MODEL_ID);
+                    settingsChanged();
+                }
+            });
+            b.setNeutralButton(R.string.local_remove, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    confirmLocalRemove();
+                }
+            });
+        } else if (s == LocalModel.INSTALLING && LocalModel.installRunning()) {
+            b.setMessage(LocalModel.progressText(this));
+            b.setNeutralButton(R.string.local_cancel_install, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    LocalModel.cancelInstall();
+                }
+            });
+        } else if (s == LocalModel.INSTALLING) {
+            // the phone went to sleep or the app closed in the middle of it; the script goes on from there
+            b.setMessage(R.string.local_paused);
+            b.setPositiveButton(R.string.local_continue, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    startLocalDownload();
+                }
+            });
+        } else {
+            b.setMessage(R.string.local_none_msg);
+            b.setPositiveButton(R.string.local_download_btn, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int w) {
+                    startLocalDownload();
+                }
+            });
+        }
+        b.setNegativeButton(R.string.cancel, null).show();
+    }
+
+    private void confirmLocalRemove() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.local_remove)
+                .setMessage(R.string.local_remove_msg)
+                .setPositiveButton(R.string.local_remove, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        if (Config.model(MainActivity.this).equals(Config.LOCAL_MODEL_ID)) {
+                            Config.setModel(MainActivity.this, "");
+                        }
+                        LocalModel.remove(MainActivity.this);
                     }
                 })
                 .setNegativeButton(R.string.cancel, null)
@@ -1106,9 +1446,7 @@ public class MainActivity extends Activity
     private void showTerminal() {
         if (service == null) return;
         service.terminalShown = true;
-        setupPanel.setVisibility(View.GONE);
-        chatPanel.setVisibility(View.GONE);
-        terminalPanel.setVisibility(View.VISIBLE);
+        swapPanel(terminalPanel);
         if (service.sessions.isEmpty()) {
             service.createSession();
         }
@@ -1293,14 +1631,81 @@ public class MainActivity extends Activity
             settingsPanel.refresh();
             return;
         }
+        if (request == REQUEST_CONTACTS) {
+            settingsPanel.refresh();
+            return;
+        }
         if (request == REQUEST_MIC) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) listen();
-            else Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                listen();
+            } else {
+                Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        if (request == REQUEST_CALL_MIC) {
+            // the call's own ask: a granted mic starts the wanted call, and the
+            // pre-warm ask (callWanted false) starts nothing
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                if (callWanted) {
+                    callWanted = false;
+                    openCallScreen();
+                }
+            } else {
+                callWanted = false;
+                Toast.makeText(this, R.string.gvoice_mic_denied, Toast.LENGTH_LONG).show();
+            }
             return;
         }
         if (request != REQUEST_STORAGE) return;
         boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
         Toast.makeText(this, ok ? R.string.storage_granted : R.string.storage_denied, Toast.LENGTH_LONG).show();
+    }
+
+    // ------------------------------------------------------------ the voice call
+
+    /** The Call button: the permission, then the server inside Ubuntu, then the call. */
+    private void startCall() {
+        if (!Ubuntu.isInstalled(this)) {
+            Toast.makeText(this, R.string.gvoice_no_ubuntu, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            callWanted = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_CALL_MIC);
+            return;
+        }
+        openCallScreen();
+    }
+
+    /** Brings the gvoice server up inside Ubuntu (on a worker) and goes to the call. */
+    private void openCallScreen() {
+        new Thread("gvoice-open") {
+            @Override
+            public void run() {
+                boolean ok = Gvoice.of(MainActivity.this).ensureRunning();
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (ok) CallActivity.open(MainActivity.this, Gvoice.of(MainActivity.this).callUrl());
+                        else Toast.makeText(MainActivity.this, R.string.gvoice_no_server, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }.start();
+    }
+
+    /**
+     * The call's mic, asked before the first call and only once: the answer
+     * does not start anything. The Call button asks again (and starts the
+     * call) if it is still missing when it is pressed.
+     */
+    private void prewarmCallMic() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return;
+        SharedPreferences p = getSharedPreferences("termant", MODE_PRIVATE);
+        if (p.getBoolean("call_mic_asked", false)) return;
+        p.edit().putBoolean("call_mic_asked", true).apply();
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_CALL_MIC);
     }
 
     private void confirmReinstall() {
@@ -1312,7 +1717,7 @@ public class MainActivity extends Activity
                     public void onClick(DialogInterface dialog, int which) {
                         if (service == null) return;
                         service.killAll();
-                        service.chat.stop();
+                        service.chat.stopAll();
                         service.terminalShown = false;
                         current = null;
                         Ubuntu.marker(MainActivity.this).delete();

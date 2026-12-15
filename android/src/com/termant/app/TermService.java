@@ -48,6 +48,9 @@ public class TermService extends Service implements TerminalSessionClient {
     static final int MAX_SESSIONS = 8;
     private static final String CHANNEL = "sessions";
     private static final int NOTIFICATION_ID = 1;
+    private static final String CALL_CHANNEL = "call";
+    private static final int CALL_RING_ID = 6;
+    private static final int WAKE_ARMED_ID = 4;
 
     /** The visible screen, if any. */
     interface Screen {
@@ -77,7 +80,15 @@ public class TermService extends Service implements TerminalSessionClient {
     Rules rules;
     /** Check-ins the agent starts by itself. */
     Care care;
+    /** Waits for "hey Termant" so a task can be given by voice; lives as long as this does. */
+    private Wake wake;
+    /** Why the wake word has given up, to show in the notification, or empty. */
+    private String wakeDetail = "";
     private PhoneBridge bridge;
+    /** The last reply each chat has read aloud, so a change is never read twice. */
+    private final java.util.Map<String, Integer> readSoFar = new java.util.HashMap<>();
+    /** When each chat was last seen working, so only a reply that just finished is read. */
+    private final java.util.Map<String, Long> seenWorking = new java.util.HashMap<>();
     private MediaPlayer ringer;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable ringTimeout = new Runnable() {
@@ -107,6 +118,8 @@ public class TermService extends Service implements TerminalSessionClient {
             @Override
             public void run() {
                 surfacesChanged();
+                TermantWidget.push(TermService.this);
+                speakFinished();
             }
         });
         instance = this;
@@ -116,6 +129,83 @@ public class TermService extends Service implements TerminalSessionClient {
         care.start();
         bridge = new PhoneBridge(this);
         bridge.start();
+        // The voice call's line, warm before the first call: a call must not
+        // wait 20 seconds for its server. The watch stays with the service,
+        // so a ring finds the phone whether the app is in front or behind.
+        prewarmGvoice();
+        gvoiceWatch();
+        wake = new Wake(this, new Wake.Sink() {
+            @Override
+            public void onCommand(String text) {
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        android.util.Log.i("Termant", "wake: the task is '" + text + "'");
+                        if (chat != null) chat.send(text);
+                    }
+                });
+            }
+
+            @Override
+            public void onArmed(boolean armed) {
+                if (armed) {
+                    getSystemService(NotificationManager.class).notify(WAKE_ARMED_ID, armedNotification());
+                } else {
+                    getSystemService(NotificationManager.class).cancel(WAKE_ARMED_ID);
+                }
+            }
+
+            @Override
+            public void onProblem(String detail) {
+                wakeDetail = detail;
+                Config.setWakeWord(TermService.this, false);
+                refreshNotification();
+            }
+        });
+        if (Config.wakeWord(this)) wake.start();
+    }
+
+    /** Settings: wait for "hey Termant" in the background, or stop waiting. */
+    void setWakeWord(boolean on) {
+        if (wake == null) return;
+        if (on == wake.isOn()) {
+            Config.setWakeWord(this, on);
+            return;
+        }
+        wakeDetail = "";
+        Config.setWakeWord(this, on);
+        if (on) wake.start();
+        else {
+            wake.stop();
+            getSystemService(NotificationManager.class).cancel(WAKE_ARMED_ID);
+        }
+        refreshNotification();
+    }
+
+    /** The app's own microphone button is listening now, so the wake word must be quiet. */
+    void pauseWake() {
+        if (wake != null) wake.suspend(true);
+    }
+
+    void resumeWake() {
+        if (wake != null) wake.suspend(false);
+    }
+
+    /** Shown for a moment when the wake word is heard: now the task is wanted. */
+    private Notification armedNotification() {
+        int immutable = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        PendingIntent open = PendingIntent.getActivity(this, 4,
+                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), immutable);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        b.setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(Lang.of(this).getString(R.string.app_name))
+                .setContentText(Lang.of(this).getString(R.string.wake_armed))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setTimeoutAfter(15 * 1000);
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
+        return b.build();
     }
 
     /** Terminal palette matching the app's theme (dark or light). */
@@ -147,6 +237,80 @@ public class TermService extends Service implements TerminalSessionClient {
     /** Called when Ubuntu has just been (re)installed. */
     void onUbuntuReady() {
         if (bridge != null) bridge.publish();
+        prewarmGvoice(); // Ubuntu may have just arrived: the line waits no longer
+    }
+
+    /** The gvoice server inside Ubuntu, on a worker: the first call must not wait for it. */
+    private void prewarmGvoice() {
+        new Thread("gvoice-prewarm") {
+            @Override
+            public void run() {
+                if (Ubuntu.isInstalled(TermService.this)) {
+                    Gvoice.of(TermService.this).ensureRunning();
+                }
+            }
+        }.start();
+    }
+
+    /**
+     * The line's watch, for the life of the service: a ring while the app is
+     * in front takes the phone to the call screen; a ring while it is behind
+     * is the notification, and the notification's button is the pickup.
+     */
+    private void gvoiceWatch() {
+        Gvoice.of(this).startWatching(new Gvoice.Watch() {
+            @Override
+            public void onIncoming(String stamp) {
+                if (MainActivity.isOnScreen()) {
+                    try {
+                        CallActivity.open(TermService.this, Gvoice.of(TermService.this).ringUrl(stamp));
+                    } catch (Exception e) {
+                        // a ring must never kill the assistant
+                        android.util.Log.e("Termant", "the call screen would not open", e);
+                    }
+                } else {
+                    ringNotification(Gvoice.of(TermService.this).ringUrl(stamp));
+                }
+            }
+
+            @Override
+            public void onQuiet() {
+                getSystemService(NotificationManager.class).cancel(CALL_RING_ID);
+            }
+        });
+    }
+
+    /** A ring while the app is behind: the notification is the ring, its button the pickup. */
+    private void ringNotification(String url) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(
+                    CALL_CHANNEL, Lang.of(this).getString(R.string.call_channel), NotificationManager.IMPORTANCE_HIGH);
+            channel.setShowBadge(false);
+            getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        }
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CALL_CHANNEL) : new Notification.Builder(this);
+        b.setContentTitle(getString(R.string.call_ring_title))
+                .setContentText(getString(R.string.call_ring_text))
+                .setSmallIcon(R.drawable.ic_notification)
+                .setOngoing(true)
+                .setContentIntent(callPendingIntent(url))
+                // its own group, so the system's auto-grouping (which folds every
+                // ungrouped notification of the app together) leaves it alone: a
+                // ring must show its pickup button, not hide inside a summary
+                .setGroup(CALL_CHANNEL);
+        b.addAction(new Notification.Action.Builder(null, getString(R.string.call_pickup), callPendingIntent(url)).build());
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
+        getSystemService(NotificationManager.class).notify(CALL_RING_ID, b.build());
+    }
+
+    /** The tap that takes the phone from the notification to the ringing call. */
+    private PendingIntent callPendingIntent(String url) {
+        Intent i = new Intent(this, CallActivity.class);
+        i.putExtra(CallActivity.EXTRA_URL, url);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(this, url.hashCode(), i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     @Override
@@ -190,7 +354,9 @@ public class TermService extends Service implements TerminalSessionClient {
         setWakeLock(false);
         stopRinging();
         rules.stop();
+        Gvoice.of(this).destroy(); // the line, its server and its wake lock go with the service
         if (bridge != null) bridge.stop();
+        if (wake != null) wake.destroy();
         super.onDestroy();
     }
 
@@ -232,6 +398,27 @@ public class TermService extends Service implements TerminalSessionClient {
     static void pokeSurfaces() {
         TermService running = instance;
         if (running != null) running.surfacesChanged();
+    }
+
+    /** When the voice is on, a reply that has just finished is read aloud, once. */
+    void speakFinished() {
+        if (!Config.speakReplies(this) || Config.voice(this).equals("off")) return;
+        Conversation c = chat.onScreen();
+        if (c.isBusy()) {
+            seenWorking.put(c.id(), System.currentTimeMillis());
+            return; // it is working; read only when it stops
+        }
+        Long working = seenWorking.remove(c.id());
+        if (working == null || System.currentTimeMillis() - working > 10 * 60_000L) return; // it was never seen working, or long finished
+        List<Chat.Message> all = c.messages();
+        int last = all.size() - 1;
+        if (last < 0) return;
+        Chat.Message m = all.get(last);
+        if (m.user || m.failed || m.text.trim().isEmpty()) return;
+        Integer read = readSoFar.get(c.id());
+        if (read != null && read >= last) return;
+        readSoFar.put(c.id(), last);
+        Speak.speak(this, m.text);
     }
 
     /** A question nobody can see (Termant not on screen, no card over other apps) becomes a notification. */
@@ -303,7 +490,7 @@ public class TermService extends Service implements TerminalSessionClient {
     /** Stops everything: sessions, notification, service and the screen. */
     void exit() {
         killAll();
-        chat.stop();
+        chat.stopAll(); // the task on screen and the one running behind it
         setWakeLock(false);
         stopRinging();
         if (screen != null) screen.onExitRequested();
@@ -417,6 +604,11 @@ public class TermService extends Service implements TerminalSessionClient {
         String text = count == 0 ? Lang.of(this).getString(R.string.notification_text_none) : count == 1
                 ? Lang.of(this).getString(R.string.notification_text_one)
                 : Lang.of(this).getString(R.string.notification_text_many, count);
+        if (wake != null && wake.isOn()) {
+            text = text + " · " + Lang.of(this).getString(R.string.notification_wake);
+        } else if (!wakeDetail.isEmpty()) {
+            text = text + " · " + Lang.of(this).getString(R.string.notification_wake_off, wakeDetail);
+        }
 
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL)

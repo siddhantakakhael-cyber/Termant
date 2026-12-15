@@ -54,11 +54,18 @@ final class Learned {
     /** The notes, oldest first; each line of the file is "date, tab, text". */
     static List<String> notes(Context c) {
         List<String> notes = new ArrayList<>();
+        for (String[] note : entries(c)) notes.add(note[1]);
+        return notes;
+    }
+
+    /** The notes with the day each was kept, oldest first: {date, text} per note. */
+    static List<String[]> entries(Context c) {
+        List<String[]> entries = new ArrayList<>();
         for (String line : lines(notesFile(c))) {
             int tab = line.indexOf('\t');
-            notes.add(tab < 0 ? line : line.substring(tab + 1));
+            entries.add(tab < 0 ? new String[]{"", line} : new String[]{line.substring(0, tab), line.substring(tab + 1)});
         }
-        return notes;
+        return entries;
     }
 
     /** Removes the note at this place in notes(). */

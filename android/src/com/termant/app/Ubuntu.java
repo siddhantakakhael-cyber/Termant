@@ -111,6 +111,15 @@ final class Ubuntu {
 
     /** Full argv (argv[0] included) that runs {@code guest} as root inside Ubuntu. */
     static String[] command(Context c, String... guest) {
+        return command(c, null, guest);
+    }
+
+    /**
+     * As command, with more variables for the guest. The guest's environment starts clean
+     * (env -i, further down): only what is named here or in that list reaches it, so a run's
+     * own variables must be passed in guestEnv, NAME=value form.
+     */
+    static String[] command(Context c, String[] guestEnv, String... guest) {
         String root = rootfs(c).getPath();
         List<String> a = new ArrayList<>();
         a.add(proot(c).getPath());
@@ -161,6 +170,7 @@ final class Ubuntu {
         a.add("LANG=C.UTF-8");
         a.add("TMPDIR=/tmp");
         a.add("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+        if (guestEnv != null) Collections.addAll(a, guestEnv);
         Collections.addAll(a, guest);
         return a.toArray(new String[0]);
     }
@@ -180,6 +190,28 @@ final class Ubuntu {
             {"phone", "usr/local/bin/phone", "x"},
             {"termant-agent", "usr/local/bin/termant-agent", "x"},
             {"learn", "usr/local/bin/learn", "x"},
+            {"team", "usr/local/bin/team", "x"},
+            // one file, several commands: it looks at the name it was called by (see guest/kit)
+            {"kit", "usr/local/bin/termant-kit", "x"},
+            {"kit", "usr/local/bin/safe", "x"},
+            {"kit", "usr/local/bin/tidy", "x"},
+            {"kit", "usr/local/bin/study", "x"},
+            {"kit", "usr/local/bin/readfile", "x"},
+            {"kit", "usr/local/bin/me", "x"},
+            {"kit", "usr/local/bin/watch", "x"},
+            {"kit", "usr/local/bin/diary", "x"},
+            {"kit", "usr/local/bin/draw", "x"},
+            {"kit", "usr/local/bin/smol", "x"},
+            {"kit", "usr/local/bin/apilayer", "x"},
+            {"termant-web", "usr/local/bin/termant-web", "x"},
+            {"termant-server", "usr/local/bin/termant-server", "x"},
+            // the voice call: the server and the page it serves (single source: gvoice/ at the
+            // repository root, copied over at build time)
+            {"gvoice/server.py", "usr/local/lib/termant/gvoice/server.py", ""},
+            {"gvoice/index.html", "usr/local/lib/termant/gvoice/index.html", ""},
+            {"gvoice/build-memory.py", "usr/local/lib/termant/gvoice/build-memory.py", ""},
+            {"gvoice/memory.txt", "usr/local/lib/termant/gvoice/memory.txt", ""},
+            {"server.sh", "usr/local/lib/termant/server.sh", ""},
             {"AGENTS.md", "usr/local/lib/termant/AGENTS.md", ""},
             {"opencode.jsonc", "usr/local/lib/termant/opencode.jsonc", ""},
             {"github.sh", "usr/local/lib/termant/github.sh", ""},

@@ -26,8 +26,30 @@
     <string name="alarm_ringing">Tap to stop</string>
     <string name="alarm_stop">Stop</string>
     <string name="ask_hint">Ask in Hindi or English…</string>
+    <string name="attach_file">Add a picture or file</string>
+    <string name="skills_title">Skills</string>
+    <string name="skills_empty">No skills yet. When Termant learns a way of doing a job, it keeps it here, and you can point at it with @.</string>
+    <string name="attach_remove">Take off %1$s</string>
+    <string name="attach_default">Look at this file and tell me what is in it.</string>
+    <string name="attach_failed">That file could not be added (too big, or it cannot be read).</string>
+    <string name="undo_changes">Put the changed files back</string>
+    <string name="picture_drawn">Picture: %1$s</string>
+    <string name="picture_gone">The picture %1$s is no longer there.</string>
+    <string name="picture_in_gallery">A copy is in the phone\'s gallery, in %1$s</string>
+    <string name="picture_in_ubuntu">Kept in Ubuntu: %1$s</string>
+    <string name="picture_open">Open in gallery</string>
+    <string name="picture_share">Share</string>
+    <string name="picture_no_app">No app on this phone could take the picture.</string>
     <string name="ask_send">Send</string>
     <string name="ask_voice">Speak</string>
+    <string name="call_gvoice">Call Termant</string>
+    <string name="gvoice_no_ubuntu">The voice call needs Ubuntu, and it is not ready yet.</string>
+    <string name="gvoice_no_server">The voice call\'s server did not start inside Ubuntu.</string>
+    <string name="gvoice_mic_denied">The voice call needs the microphone. Allow it in Settings → Apps → Termant → Microphone.</string>
+    <string name="call_channel">Voice call</string>
+    <string name="call_ring_title">Termant is calling</string>
+    <string name="call_ring_text">the voice call is ringing on this phone</string>
+    <string name="call_pickup">Pick up</string>
     <string name="voice_missing">This phone has no voice typing app. Use the microphone key on your keyboard instead.</string>
     <string name="rule_failed">Rule failed: %1$s</string>
     <string name="model_auto">Auto</string>
@@ -45,6 +67,56 @@
     <string name="settings">Settings</string>
     <string name="settings_agent">Agent</string>
     <string name="settings_model_note">Which AI model answers in the chat.</string>
+    <string name="settings_local">Local model</string>
+    <string name="settings_local_note">A model that runs on this phone alone: no internet, no one reads your words, and it does not say no. It answers slower than the online models.</string>
+    <string name="local_title">Local model</string>
+    <string name="local_note">Qwen 3.5 4B, with the refusals removed, running on this phone. Private and offline, but slower.</string>
+    <string name="model_local">Qwen 3.5 4B — on this phone (no internet)</string>
+    <string name="local_download">Download (2.7 GB)</string>
+    <string name="local_continue">Continue the download</string>
+    <string name="local_ready">Ready</string>
+    <string name="local_in_use">In use</string>
+    <string name="local_step_tools">Preparing Ubuntu\'s tools</string>
+    <string name="local_step_build">Building the engine</string>
+    <string name="local_step_download">Downloading the model</string>
+    <string name="local_step_test">First words</string>
+    <string name="local_step_done">Finishing</string>
+    <string name="local_starting">Starting the local model…</string>
+    <string name="local_none_msg">This downloads Qwen 3.5 4B (2.7 GB) and builds its engine in Termant\'s own Ubuntu. Needs about 5 GB free. It runs only on this phone: no internet, nothing is read by anyone, and it does not say no. It is slower than the online models, and a message may take a minute. The download goes on from where it stopped, even if the phone sleeps in the middle.</string>
+    <string name="local_ready_msg">The model is on the phone and works. Use it as the chat model, or take it away again.</string>
+    <string name="local_paused">The download stopped in the middle (the phone slept, or the app closed). It goes on from where it stopped.</string>
+    <string name="local_use">Use this model</string>
+    <string name="local_remove">Remove</string>
+    <string name="local_remove_msg">This deletes the model and its engine (2.7 GB) from the phone. The chats and the other models are not touched.</string>
+    <string name="local_download_btn">Download</string>
+    <string name="local_cancel_install">Stop the download</string>
+    <string name="local_no_room">There is not enough free space: about 5 GB is needed.</string>
+    <string name="local_needs_ubuntu">The local model needs Termant\'s Ubuntu first: finish the setup, then come back here.</string>
+    <string name="persona_title">Chat persona</string>
+    <string name="persona_note">The role the agent plays in the chat: it changes how it speaks, not what it can do.</string>
+    <string name="persona_off">Off</string>
+    <string name="persona_gf">Girlfriend</string>
+    <string name="persona_employee">Employee</string>
+    <string name="persona_secretary">Secretary</string>
+    <string name="persona_manager">Manager</string>
+    <string name="settings_voice">Voice</string>
+    <string name="voice_title">Voice</string>
+    <string name="voice_note">The voice that reads the replies aloud; pick a name, or turn it off.</string>
+    <string name="voice_off">Off</string>
+    <string name="voice_none">This phone has no speaking engine, so the voice stays quiet.</string>
+    <string name="speed_title">Speaking speed</string>
+    <string name="speed_note">How fast the voice speaks; a tap goes to the next speed, from 0.8 to 1.5.</string>
+    <string name="speak_title">Read replies aloud</string>
+    <string name="speak_note">Every finished answer of the agent is read in the voice above.</string>
+    <string name="speak_listen">Listen</string>
+    <string name="voice_set">Voice: %1$s</string>
+    <string name="voice_confirm">Voice set to %1$s</string>
+    <string name="mode_chat">Chat</string>
+    <string name="mode_builder">Builder</string>
+    <string name="mode_agent">Agent</string>
+    <string name="mode_pipeline">Pipeline</string>
+    <string name="mode_pick">Chat mode: %1$s</string>
+    <string name="learn_when">Noted on %1$s</string>
     <string name="settings_workspace_note">The folder in Ubuntu where the agent keeps and runs its files.</string>
     <string name="settings_keys">Your own API key</string>
     <string name="settings_keys_note">Optional. Without a key, free models are used. With a key, that company\'s models appear in the model list and are billed to your account. Keys stay on this phone, in Ubuntu at ~/.config/termant/keys.env.</string>
@@ -89,6 +161,7 @@
     <string name="backups_all_free">All free</string>
     <string name="backups_note">Models to switch to, tried from the top of the list. Tick none to use all free models. Models from a provider with your key may cost money unless that key is on a free plan.</string>
     <string name="arena_title">Arena.ai</string>
+    <string name="compare_arena">Compare on Arena</string>
     <string name="arena_description">Open Arena.ai in the browser</string>
     <string name="arena_note">Opens the arena.ai website in your browser, where you sign in and use it. It is separate from this chat: it cannot control the phone or Ubuntu.</string>
     <string name="arena_no_browser">No browser app was found on this phone.</string>
@@ -106,17 +179,25 @@
     <string name="history_none">No earlier chats yet.</string>
     <string name="history_untitled">Chat</string>
     <string name="history_delete">Delete chat</string>
+    <string name="history_search">Search chats</string>
+    <string name="history_search_hint">Words from any chat</string>
+    <string name="history_no_results">Nothing found for “%1$s”.</string>
+    <string name="history_share">Share chat</string>
+    <string name="history_share_this">Share this chat</string>
+    <string name="history_share_failed">This chat could not be read.</string>
+    <string name="widget_ready">Ready</string>
     <string name="chat_stopped">Stopped.</string>
     <string name="chat_done">Done.</string>
     <string name="chat_no_answer">The agent gave no answer. Check your internet connection and try again.</string>
     <string name="chat_setup_failed">The agent could not be set up. Check your internet connection and try again.</string>
     <string name="chat_welcome">Namaste. What should I do?</string>
-    <string name="chat_welcome_text">Ask in Hindi or English. I can set alarms and timers, control the phone, and write and run code in Ubuntu. The first request downloads the agent (about 100 MB).</string>
+    <string name="chat_welcome_text">Ask in Hindi or English. I can set alarms and timers, control the phone, and write and run code in Ubuntu. The first request downloads the agent (about 120 MB).</string>
     <string-array name="chat_ideas">
         <item>Mujhe subah 7 baje utha dena</item>
         <item>10 minute baad chai ka timer bajana</item>
         <item>Phone ki battery kitni hai?</item>
         <item>Write and run a Python script that prints the first 20 prime numbers</item>
+        <item>Team: is chai a bad idea at night?</item>
     </string-array>
     <string name="notification_text_none">Ready</string>
     <string name="menu_new">New session</string>
@@ -143,7 +224,8 @@
     <string name="theme_title">Theme</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
-    <string name="theme_note">Dark or light colours for the whole app.</string>
+    <string name="theme_ember">Ember</string>
+    <string name="theme_note">Dark, light or ember for the whole app. Tap to switch.</string>
     <string name="lang_title">Language</string>
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
@@ -153,6 +235,11 @@
     <string name="voice_denied">The microphone was not allowed, so voice input cannot listen.</string>
     <string name="voice_nothing">Did not catch that. Tap the microphone and try again.</string>
     <string name="voice_failed">Voice input stopped (%1$s). Check the internet connection and try again.</string>
+    <string name="wake_title">Listen for "hey Termant"</string>
+    <string name="wake_note">Say "hey Termant", then the task, without touching the phone; Termant does it and answers in the chat. The microphone must be allowed once — tap the microphone button in the chat first. While it waits, the notification says so; when it hears the words, it says to speak.</string>
+    <string name="wake_armed">Now listening — say the task</string>
+    <string name="notification_wake">listening for "hey Termant"</string>
+    <string name="notification_wake_off">hey Termant is off (%1$s)</string>
     <!-- What the agent is doing right now; same order as Chat.ACT_*. -->
     <string-array name="activity_titles">
         <item>Starting the agent</item>
@@ -175,6 +262,7 @@
         <item>The model is busy, trying again</item>
         <item>Looking at the result</item>
         <item>Waiting for your answer</item>
+        <item>Thinking fast</item>
     </string-array>
     <string name="activity_setup">Installing the AI agent (once only)</string>
     <string-array name="tips">
@@ -209,6 +297,12 @@
     <string name="github_rejected">GitHub did not accept this token. Copy it again, or make a new one.</string>
     <string name="github_saved">Connected to GitHub as @%1$s</string>
     <string name="github_saved_unchecked">Token saved. GitHub could not be reached to check it.</string>
+    <string name="fast_title">Fast answers</string>
+    <string name="fast_note">Simple questions go straight to the model, without the agent or a download. Work still goes to the agent.</string>
+    <string name="fast_auto">Smart (auto)</string>
+    <string name="fast_on">Always (no tools)</string>
+    <string name="fast_off">Off</string>
+    <string name="note_fast">fast answer</string>
     <string name="search_title">Web search</string>
     <string name="search_note">The agent looks things up on the internet when it needs fresh facts. Free, no key needed.</string>
     <string name="search_key">%1$s search key (optional)</string>
@@ -221,7 +315,7 @@
     <string name="screen_stop">Turn off</string>
     <string name="screen_no_settings">Open Android Settings → Accessibility yourself.</string>
     <string name="screen_service_label">Termant screen control</string>
-    <string name="screen_service_description">Lets Termant’s AI agent read what is on the screen and tap, type and swipe in other apps when you ask it to in the chat. It does nothing on its own, records nothing, and never types into password boxes.</string>
+    <string name="screen_service_description">Lets Termant’s AI agent read what is on the screen and tap, type and swipe in other apps when you ask it to in the chat. Where an app does not say what it shows, Termant takes a picture of the screen and reads the writing in it on the phone itself; the picture is not kept or sent anywhere. It does nothing on its own, records nothing, and never types into password boxes.</string>
     <!-- Over other apps: what the agent is doing, and its questions. -->
     <string name="ask_from">Termant asks</string>
     <string name="ask_close">Skip</string>
@@ -266,4 +360,10 @@
     <string name="care_reply">Reply</string>
     <string name="care_reply_hint">Write your answer</string>
     <string name="care_now_failed">The agent could not write just now: the model did not answer (no network, or its limit is used up). Send a normal message to see why.</string>
+    <string name="task_channel">Tasks running behind the chat</string>
+    <string name="task_done">Task done: %1$s</string>
+    <string name="task_stopped">Task stopped to make room: %1$s (two tasks at most)</string>
+    <string name="task_title">Chat</string>
+    <string name="task_running">Running behind this chat: %1$s · %2$s</string>
+    <string name="task_stop">Stop this task</string>
 </resources>

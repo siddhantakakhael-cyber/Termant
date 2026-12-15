@@ -37,6 +37,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
         void onPickModel();
 
+        /** The user picks the chat persona (none, girlfriend, employee, secretary, manager). */
+        void onPickPersona();
+
         void onPickWorkspace();
 
         void onAskSms();
@@ -48,6 +51,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         /** The language or the theme was changed: every screen has to be built again. */
         void onLookChanged();
 
+        /** The model that runs on the phone itself: download it, go on with it, or take it away. */
+        void onLocalModel();
+
         /** Opens Android's Accessibility settings, where Screen control is turned on. */
         void onOpenScreenSettings();
 
@@ -55,6 +61,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
         /** Opens Android's "display over other apps" page for Termant. */
         void onOpenOverlaySettings();
+
+        /** Waits for the words "hey Termant", or stops waiting. */
+        void onToggleWake();
     }
 
     private final int BG = Theme.bg(), SURFACE = Theme.surface(),
@@ -137,12 +146,14 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         host.onLookChanged();
                     }
                 });
-        final boolean light = Theme.currentName(c).equals("light");
-        row(c.getString(R.string.theme_title), c.getString(light ? R.string.theme_light : R.string.theme_dark),
+        final String themeName = Theme.currentName(c);
+        final int themeLabel = themeName.equals("light") ? R.string.theme_light
+                : themeName.equals("ember") ? R.string.theme_ember : R.string.theme_dark;
+        row(c.getString(R.string.theme_title), c.getString(themeLabel),
                 c.getString(R.string.theme_note), new OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        Theme.set(c, light ? "dark" : "light");
+                        Theme.set(c, themeName.equals("dark") ? "light" : themeName.equals("light") ? "ember" : "dark");
                         host.onLookChanged();
                     }
                 });
@@ -153,6 +164,14 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     @Override
                     public void onClick(View v) {
                         host.onPickModel();
+                    }
+                });
+        row(c.getString(R.string.persona_title),
+                personaName(c, Config.persona(c)), c.getString(R.string.persona_note),
+                new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onPickPersona();
                     }
                 });
         row(c.getString(R.string.workspace_title), Config.workspaceName(c),
@@ -182,12 +201,71 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         }
                     });
         }
+        final String fastMode = Config.fast(c);
+        row(c.getString(R.string.fast_title),
+                c.getString(fastMode.equals("on") ? R.string.fast_on : fastMode.equals("off") ? R.string.fast_off : R.string.fast_auto),
+                c.getString(R.string.fast_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setFast(c, fastMode.equals("auto") ? "on" : fastMode.equals("on") ? "off" : "auto");
+                        refresh();
+                    }
+                });
         row(c.getString(R.string.arena_title), "\u2197", c.getString(R.string.arena_note), new OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.onOpenArena();
             }
         });
+        row(c.getString(R.string.wake_title),
+                c.getString(Config.wakeWord(c) ? R.string.on : R.string.off),
+                c.getString(R.string.wake_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onToggleWake();
+                        refresh();
+                    }
+                });
+
+        heading(R.string.settings_voice, 0);
+        if (!Speak.available(c)) label(R.string.voice_none);
+        final String voice = Config.voice(c);
+        row(c.getString(R.string.voice_title),
+                voice.equals("off") ? c.getString(R.string.voice_off) : Speak.shown(voice),
+                c.getString(R.string.voice_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        pickVoice();
+                    }
+                });
+        final float rate = Config.ttsRate(c);
+        row(c.getString(R.string.speed_title), String.format(java.util.Locale.ROOT, "%.1fx", rate),
+                c.getString(R.string.speed_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        float next = rate + 0.1f;
+                        if (next > 1.5f) next = 0.8f;
+                        Config.setTtsRate(c, Math.round(next * 10) / 10f);
+                        refresh();
+                    }
+                });
+        row(c.getString(R.string.speak_title), c.getString(Config.speakReplies(c) ? R.string.on : R.string.off),
+                c.getString(R.string.speak_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setSpeakReplies(c, !Config.speakReplies(c));
+                        refresh();
+                    }
+                });
+
+        heading(R.string.settings_local, R.string.settings_local_note);
+        row(c.getString(R.string.local_title), localValue(c),
+                c.getString(R.string.local_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onLocalModel();
+                    }
+                });
 
         heading(R.string.settings_tools, R.string.settings_tools_note);
         final Map<String, String> keys = Config.keys(c);
@@ -328,7 +406,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             List<Care.FollowUp> planned = care.planned();
             if (!planned.isEmpty()) label(R.string.care_planned);
             for (final Care.FollowUp f : planned) {
-                content.addView(learnedCard(f.topic, Care.when(f.when), c.getString(R.string.care_drop, f.id), new Runnable() {
+                content.addView(learnedCard(f.topic, Care.when(f.when), null, c.getString(R.string.care_drop, f.id), new Runnable() {
                     @Override
                     public void run() {
                         if (care.followUps.contains(f)) care.remove(f);
@@ -355,10 +433,14 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 });
         label(R.string.learn_notes);
         final List<String> notes = Learned.notes(c);
+        final List<String[]> entries = Learned.entries(c);
         if (notes.isEmpty()) label(R.string.learn_notes_none);
-        for (int i = 0; i < notes.size(); i++) {
+        for (int i = 0; i < entries.size(); i++) {
             final int at = i;
-            content.addView(learnedCard(notes.get(i), null, c.getString(R.string.learn_forget, i + 1), new Runnable() {
+            final String when = notedOn(entries.get(i)[0]);
+            content.addView(learnedCard(entries.get(i)[1], null,
+                    when == null ? null : c.getString(R.string.learn_when, when),
+                    c.getString(R.string.learn_forget, i + 1), new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -375,7 +457,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         List<String[]> tools = Learned.tools(c);
         if (tools.isEmpty()) label(R.string.learn_tools_none);
         for (final String[] tool : tools) {
-            content.addView(learnedCard(tool[1], tool[0], c.getString(R.string.learn_drop, tool[0]), new Runnable() {
+            content.addView(learnedCard(tool[1], tool[0], null, c.getString(R.string.learn_drop, tool[0]), new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -399,8 +481,11 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         content.addView(t);
     }
 
-    /** One thing the agent learned: its text, the command name for a tool, and a button that removes it. */
-    private View learnedCard(String text, String command, String removeLabel, final Runnable remove) {
+    /**
+     * One thing the agent learned: its text, the command name for a tool, the day
+     * a note was kept, and a button that removes it.
+     */
+    private View learnedCard(String text, String command, String when, String removeLabel, final Runnable remove) {
         Context c = getContext();
         LinearLayout card = new LinearLayout(c);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -409,6 +494,13 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
         LinearLayout lines = new LinearLayout(c);
         lines.setOrientation(VERTICAL);
+        if (when != null) {
+            TextView day = new TextView(c);
+            day.setText(when);
+            day.setTextColor(MUTED);
+            day.setTextSize(12);
+            lines.addView(day);
+        }
         if (command != null) {
             TextView name = new TextView(c);
             name.setText(command);
@@ -433,6 +525,21 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         });
         card.addView(delete, new LayoutParams(dp(40), dp(40)));
         return card;
+    }
+
+    /** The day a note was kept, as the card shows it; null when the line is not a day. */
+    private static String notedOn(String day) {
+        if (day == null || day.isEmpty()) return null;
+        try {
+            String[] parts = day.split("-");
+            if (parts.length != 3) return null;
+            java.util.Calendar at = java.util.Calendar.getInstance();
+            at.clear();
+            at.set(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]) - 1, Integer.parseInt(parts[2]));
+            return new SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(at.getTime());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private void editCareTimes(final Care care) {
@@ -766,10 +873,26 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
     // ------------------------------------------------------------ pieces
 
+    /** What the row says right now: not there, working (which step, how far), or in use. */
+    private String localValue(Context c) {
+        switch (LocalModel.state(c)) {
+            case LocalModel.READY:
+                return Config.model(c).equals(Config.LOCAL_MODEL_ID)
+                        ? c.getString(R.string.local_in_use) : c.getString(R.string.local_ready);
+            case LocalModel.INSTALLING:
+                return LocalModel.installRunning()
+                        ? LocalModel.progressText(c) : c.getString(R.string.local_continue);
+            default:
+                return c.getString(R.string.local_download);
+        }
+    }
+
     /** The picture that stands before the title of a part of the settings. */
     private static int headingIcon(int title) {
         if (title == R.string.settings_look) return R.drawable.ic_theme;
         if (title == R.string.settings_agent) return R.drawable.ic_sparkle;
+        if (title == R.string.settings_voice) return R.drawable.ic_mic;
+        if (title == R.string.settings_local) return R.drawable.ic_download;
         if (title == R.string.settings_tools) return R.drawable.ic_globe;
         if (title == R.string.settings_keys) return R.drawable.ic_key;
         if (title == R.string.mcp_title) return R.drawable.ic_plug;
@@ -811,6 +934,50 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
      * One setting: its name, what it is set to, and a line about it. "On" and
      * "Off" are shown as a small badge, everything else as words with an arrow.
      */
+    /** The names in the picker, and what each one saves. */
+    private static final String[] VOICE_IDS = {"off", "emma", "swara", "anaya", "arav", "rohan"};
+
+    /** Pick the voice the replies are read in; a pick is said back in the new voice. */
+    private void pickVoice() {
+        final Context c = getContext();
+        String[] names = new String[VOICE_IDS.length];
+        for (int i = 0; i < VOICE_IDS.length; i++) {
+            names[i] = VOICE_IDS[i].equals("off") ? c.getString(R.string.voice_off) : Speak.shown(VOICE_IDS[i]);
+        }
+        int at = 0;
+        for (int i = 0; i < VOICE_IDS.length; i++) if (VOICE_IDS[i].equals(Config.voice(c))) at = i;
+        new AlertDialog.Builder(c)
+                .setTitle(R.string.voice_title)
+                .setSingleChoiceItems(names, at, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String id = VOICE_IDS[which];
+                        Config.setVoice(c, id);
+                        if (!id.equals("off")) Speak.speak(c, c.getString(R.string.voice_confirm, Speak.shown(id)));
+                        dialog.dismiss();
+                        refresh();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** The persona's name as the settings row shows it. */
+    private static String personaName(Context c, String persona) {
+        switch (persona) {
+            case "gf":
+                return c.getString(R.string.persona_gf);
+            case "employee":
+                return c.getString(R.string.persona_employee);
+            case "secretary":
+                return c.getString(R.string.persona_secretary);
+            case "manager":
+                return c.getString(R.string.persona_manager);
+            default:
+                return c.getString(R.string.persona_off);
+        }
+    }
+
     private void row(String title, String value, String note, OnClickListener click) {
         Context c = getContext();
         LinearLayout card = new LinearLayout(c);

@@ -1,0 +1,2 @@
+# gvoice memory (auto)
+(abhi koi context nahi — pehli build se pehle)

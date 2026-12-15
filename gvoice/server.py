@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+"""gvoice — Termant ki awaaz. Local voice-call server (Python stdlib only).
+
+Phone browser me chalta hai: ring, pick up, Gemini Live API se audio baat,
+mute, end, "N minute baad call karo" schedule.
+
+Chalao:
+    python3 server.py 8765
+
+PC se phone ko ring karwana:
+    curl 'http://<phone-ip>:8765/ring?t=123&miss=60'
+
+Key:      ~/.config/termant/gemini.key      (ek line)
+Persona:  ~/.config/opencode/persona        (optional)
+Model:    GVOICE_MODEL env (default gemini-3.8-live)
+Voice:    GVOICE_VOICE env (default Puck)
+
+Design notes (traps se bachne ke liye):
+- SSE/EventSource nahi — page har 600ms fetch poll karta hai (sockets khatam
+  na ho jaayein, baaki fetch atak na jaayein)
+- har response me Content-Length
+- path normalise hota hai (//ping -> /ping)
+- background tab me timer throttle ho sakta hai; page visibilitychange/focus
+  par turant poll karta hai
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DIR = os.path.dirname(os.path.abspath(__file__))
+HOME = os.path.expanduser('~')
+CFG = os.path.join(HOME, '.config', 'termant')
+KEY_FILE = os.path.join(CFG, 'gemini.key')
+PERSONA_FILE = os.path.join(HOME, '.config', 'opencode', 'persona')
+MEMORY_FILE = os.path.join(DIR, 'memory.txt')
+TRANSCRIPT_FILE = os.path.join(DIR, 'transcript.txt')
+BUILD_MEMORY = os.path.join(DIR, 'build-memory.py')
+INDEX_FILE = os.path.join(DIR, 'index.html')
+CHAT_CANDIDATES = (os.path.join(DIR, 'chat.txt'), os.path.join(CFG, 'chat.txt'))
+
+MODEL = os.environ.get('GVOICE_MODEL', 'gemini-3.8-live')
+VOICE = os.environ.get('GVOICE_VOICE', 'Puck')
+
+# Ek chhooti gayi call itne minute baad dobara bajti hai (app ke andar incoming ke liye).
+RETRY_AFTER_MISS_MIN = 3
+
+BASE_RULES = """RULES:
+- Call shuru hote hi pehla word hamesha "Hello" hona chahiye.
+- Hinglish bolo — Hindi aur English mix, bilkul casual, jaise dost baat karta hai.
+- Chhote vaakya bolo (4-8 shabd). Lambi speech mat do.
+- Apne aap ko AI, robot, machine ya model mat kaho.
+- Agar user "bye", "bai" ya "alvida" bole, to tool end_call call karo (pehle use chhota sa alvida bolo).
+- Agar user kahe "N minute baad call karna hai" ya aisi koi baat, to tool schedule_call karo (minutes me number).
+- Naam ya facts ke liye neeche MEMORY / RECENT CHAT / PICHHLI CALLS padho; wahan na mile to pakka mat bolo, puchh lo."""
+
+_lock = threading.Lock()
+_call = None        # {'t','ringing','picked','shown','missed','cancelled','claim','started','miss'}
+_retry = False      # scheduled call pending hai
+_sched = None       # threading.Event — scheduled call ka cancel token
+_key_cache = {'at': 0.0, 'val': ''}
+_instr_cache = {'at': 0.0, 'val': ''}
+
+
+def _now():
+    return time.time()
+
+
+def _int(s, d):
+    try:
+        return int(str(s).strip())
+    except (TypeError, ValueError):
+        return d
+
+
+def read_key():
+    """API key, 15s cache ke saath."""
+    global _key_cache
+    if _now() - _key_cache['at'] < 15:
+        return _key_cache['val']
+    val = ''
+    try:
+        with open(KEY_FILE, 'r', encoding='utf-8') as f:
+            val = f.read().strip()
+    except OSError:
+        pass
+    _key_cache['at'] = _now()
+    _key_cache['val'] = val
+    return val
+
+
+def _text(path, n):
+    try:
+        with open(path, 'r', encoding='utf-8', errors='replace') as f:
+            return f.read()[-n:]
+    except OSError:
+        return ''
+
+
+def build_instruction():
+    """BASE_RULES + persona + memory + chat tail + transcript tail (120s cache)."""
+    global _instr_cache
+    if _instr_cache['val'] and _now() - _instr_cache['at'] < 120:
+        return _instr_cache['val']
+    parts = [BASE_RULES]
+    persona = _text(PERSONA_FILE, 2000).strip()
+    if persona:
+        parts.append('PERSONA (aisi aawaz bolo):\n' + persona)
+    memory = _text(MEMORY_FILE, 2000).strip()
+    if memory:
+        parts.append('MEMORY:\n' + memory)
+    chat = ''
+    for cand in CHAT_CANDIDATES:
+        chat = _text(cand, 1500).strip()
+        if chat:
+            break
+    if chat:
+        parts.append('RECENT CHAT (context):\n' + chat)
+    tr = _text(TRANSCRIPT_FILE, 1000).strip()
+    if tr:
+        parts.append('PICHHLI CALLS:\n' + tr)
+    val = '\n\n'.join(parts)
+    _instr_cache['at'] = _now()
+    _instr_cache['val'] = val
+    return val
+
+
+def refresh_memory():
+    """build-memory.py chalao, instruction cache invalidate karo."""
+    try:
+        subprocess.run(
+            [sys.executable or 'python3', BUILD_MEMORY],
+            cwd=DIR, timeout=30,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except Exception:
+        pass
+    with _lock:
+        _instr_cache['at'] = 0.0
+
+
+def memory_thread():
+    while True:
+        refresh_memory()
+        time.sleep(120)
+
+
+def start_ring(stamp, miss=60, retry_after=RETRY_AFTER_MISS_MIN):
+    global _call
+    miss = max(5, _int(miss, 60))
+    stamp = str(stamp or int(_now() * 1000))
+    with _lock:
+        _call = {'t': stamp, 'ringing': True, 'picked': False, 'shown': False,
+                 'missed': False, 'declined': False, 'cancelled': False,
+                 'claim': None, 'started': _now(), 'miss': miss}
+    def timer():
+        time.sleep(miss)
+        retried = False
+        with _lock:
+            c = _call
+            if c and c['t'] == stamp and c['ringing'] and not c['picked'] and not c['declined']:
+                c['ringing'] = False
+                c['missed'] = True
+                retried = retry_after > 0
+        # chhooti gayi (decline nahi ki) — baad me dobara bajana
+        if retried:
+            schedule_call(retry_after)
+    threading.Thread(target=timer, daemon=True).start()
+
+
+def schedule_call(minutes):
+    global _retry, _sched
+    minutes = max(1, min(1440, _int(minutes, 5)))
+    with _lock:
+        if _sched is not None:
+            _sched.set()
+        ev = threading.Event()
+        _sched = ev
+        _retry = True
+    def work():
+        try:
+            if ev.wait(minutes * 60):
+                return  # cancel ho gaya
+            with _lock:
+                _retry = False
+            start_ring(int(_now() * 1000), 60)
+        except Exception:
+            pass
+    threading.Thread(target=work, daemon=True).start()
+    return minutes
+
+
+def cancel_all():
+    global _retry, _sched
+    with _lock:
+        if _sched is not None:
+            _sched.set()
+        _retry = False
+        c = _call
+        if c and c['ringing'] and not c['picked']:
+            c['ringing'] = False
+            c['cancelled'] = True
+
+
+def end_cycle():
+    """Call ka pura cycle khatam (End / back) — state saaf."""
+    global _call
+    with _lock:
+        _call = None
+
+
+def decline_call():
+    """User ne Decline dabaya: call missed, aur retry khatam (book chala ho to)."""
+    global _retry, _sched
+    with _lock:
+        if _sched is not None:
+            _sched.set()
+        _sched = None
+        _retry = False
+        c = _call
+        if c and not c['picked']:
+            c['ringing'] = False
+            c['missed'] = True
+            c['declined'] = True
+
+
+def append_said(who, text):
+    text = ' '.join((text or '').split())[:500]
+    if not text:
+        return
+    line = '[%s] %s: %s\n' % (time.strftime('%Y-%m-%d %H:%M'), who.upper(), text)
+    try:
+        with open(TRANSCRIPT_FILE, 'a', encoding='utf-8') as f:
+            f.write(line)
+    except OSError:
+        pass
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = 'gvoice/1'
+    protocol_version = 'HTTP/1.0'  # Connection: close — half-open connections ka risk nahi
+
+    def log_message(self, fmt, *args):
+        # the call's story: who asked what, and when — the app keeps this log
+        try:
+            sys.stderr.write("[%.3f] %s\n" % (_now(), fmt % args))
+            sys.stderr.flush()
+        except Exception:
+            pass
+
+    # ---- helpers -------------------------------------------------------
+
+    def _send(self, code, body, ctype='application/json; charset=utf-8'):
+        if isinstance(body, str):
+            body = body.encode('utf-8')
+        self.send_response(code)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass
+
+    def _json(self, obj, code=200):
+        self._send(code, json.dumps(obj, ensure_ascii=False))
+
+    @property
+    def _path(self):
+        p = urllib.parse.urlparse(self.path).path
+        p = '/' + '/'.join(s for s in p.split('/') if s)
+        return p or '/'
+
+    @property
+    def _qs(self):
+        return urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+
+    def _one(self, name, default=''):
+        v = self._qs.get(name)
+        return v[0] if v else default
+
+    def _body_form(self):
+        data = {}
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+            if n:
+                raw = self.rfile.read(min(n, 8192)).decode('utf-8', 'replace')
+                try:
+                    j = json.loads(raw)
+                    if isinstance(j, dict):
+                        data = {str(k): str(v) for k, v in j.items()}
+                except ValueError:
+                    data = {k: v for k, v in urllib.parse.parse_qsl(raw)}
+        except OSError:
+            pass
+        return data
+
+    # ---- routing -------------------------------------------------------
+
+    def _route(self):
+        p = self._path
+        if p == '/':
+            try:
+                with open(INDEX_FILE, 'rb') as f:
+                    self._send(200, f.read(), 'text/html; charset=utf-8')
+            except OSError:
+                self._json({'ok': 0, 'err': 'index.html missing'}, 500)
+        elif p == '/ping':
+            self._json({'ok': 1})
+        elif p == '/config':
+            self._json({'ok': 1, 'key': read_key(), 'model': MODEL, 'voice': VOICE,
+                        'instruction': build_instruction()})
+        elif p == '/state':
+            with _lock:
+                call = dict(_call) if _call else None
+                retry = _retry
+            self._json({'ok': 1, 'call': call, 'retry': retry})
+        elif p == '/ring':
+            start_ring(self._one('t'), _int(self._one('miss', '60'), 60))
+            self._json({'ok': 1})
+        elif p == '/claim':
+            tab = self._one('id')
+            stamp = self._one('stamp')
+            with _lock:
+                c = _call
+                ok = bool(c and c['t'] == stamp and c['ringing'] and c['claim'] is None)
+                if ok:
+                    c['claim'] = tab
+            self._json({'ok': 1 if ok else 0})
+        elif p == '/pickup':
+            with _lock:
+                c = _call
+                ok = bool(c and c['ringing'])
+                if ok:
+                    c['ringing'] = False
+                    c['picked'] = True
+            self._json({'ok': 1 if ok else 0})
+        elif p == '/shown':
+            with _lock:
+                if _call:
+                    _call['shown'] = True
+            self._json({'ok': 1})
+        elif p == '/missed':
+            # Page ne miss DEKHA — server ka timer miss hote hi yahi karta hai.
+            # Yahan sirf ensure hota hai ki call missed hai; decline iska
+            # matlab nahi, isliye retry wahi rehta hai jo timer ne book kiya.
+            with _lock:
+                c = _call
+                if c and not c['picked']:
+                    c['ringing'] = False
+                    c['missed'] = True
+            self._json({'ok': 1})
+        elif p == '/declined':
+            # User ne khud Decline dabaya — dobara bajana nahi chahiye
+            decline_call()
+            self._json({'ok': 1})
+        elif p == '/schedule':
+            schedule_call(self._one('minutes', '5'))
+            self._json({'ok': 1})
+        elif p == '/cancel':
+            cancel_all()
+            self._json({'ok': 1})
+        elif p == '/back':
+            end_cycle()
+            self._json({'ok': 1})
+        elif p == '/said':
+            form = self._body_form() if self.command == 'POST' else {}
+            who = (form.get('who') or self._one('who', 'her')).lower()
+            text = form.get('text') or self._one('text', '')
+            if who not in ('her', 'me'):
+                who = 'her'
+            append_said(who, text)
+            self._json({'ok': 1})
+        else:
+            self._json({'ok': 0, 'err': 'not found'}, 404)
+
+    def do_GET(self):
+        try:
+            self._route()
+        except Exception as e:
+            self._json({'ok': 0, 'err': str(e)}, 500)
+
+    def do_POST(self):
+        try:
+            self._route()
+        except Exception as e:
+            self._json({'ok': 0, 'err': str(e)}, 500)
+
+
+def lan_ips():
+    ips = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(('1.1.1.1', 80))
+            ips.append(s.getsockname()[0])
+        finally:
+            s.close()
+    except OSError:
+        pass
+    return ips
+
+
+def main():
+    port = _int(sys.argv[1], 8765) if len(sys.argv) > 1 else 8765
+    threading.Thread(target=memory_thread, daemon=True).start()
+    httpd = ThreadingHTTPServer(('0.0.0.0', port), Handler)
+    httpd.daemon_threads = True
+    base = 'http://%s:%d' % (lan_ips()[0] if lan_ips() else 'localhost', port)
+    print('gvoice ready — %s' % base, flush=True)
+    print('  ?call=1  one-tap call | ?ring=1&t=<stamp>&miss=60  ring | ?idle=1  wait', flush=True)
+    if os.path.exists(KEY_FILE):
+        print('  key ok (%s)' % KEY_FILE, flush=True)
+    else:
+        print('  WARNING: API key nahi mila — %s me ek line me daalo' % KEY_FILE, flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == '__main__':
+    main()

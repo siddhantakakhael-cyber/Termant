@@ -23,8 +23,30 @@
     <string name="alarm_ringing">Band karne ke liye tap karein</string>
     <string name="alarm_stop">Band karein</string>
     <string name="ask_hint">Hindi ya English mein poochein…</string>
+    <string name="attach_file">Photo ya file jodein</string>
+    <string name="skills_title">Skills</string>
+    <string name="skills_empty">Abhi koi skill nahi. Jab Termant kisi kaam ka tareeka seekhega, woh yahan rahega, aur aap @ likh kar use chun sakte hain.</string>
+    <string name="attach_remove">%1$s hatayein</string>
+    <string name="attach_default">Yeh file dekho aur batao isme kya hai.</string>
+    <string name="attach_failed">Yeh file nahi jud payi (bahut badi hai, ya padhi nahi ja sakti).</string>
+    <string name="undo_changes">Badli hui files wapas laayein</string>
+    <string name="picture_drawn">Tasveer: %1$s</string>
+    <string name="picture_gone">Tasveer %1$s ab nahi hai.</string>
+    <string name="picture_in_gallery">Ek copy phone ki gallery mein hai: %1$s</string>
+    <string name="picture_in_ubuntu">Ubuntu mein rakhi hai: %1$s</string>
+    <string name="picture_open">Gallery mein kholein</string>
+    <string name="picture_share">Share karein</string>
+    <string name="picture_no_app">Is phone ka koi app yeh tasveer nahi le paya.</string>
     <string name="ask_send">Bhejein</string>
     <string name="ask_voice">Bolkar likhein</string>
+    <string name="call_gvoice">Termant se baat</string>
+    <string name="gvoice_no_ubuntu">Voice call ke liye Ubuntu chahiye, jo abhi taiyaar nahi hai.</string>
+    <string name="gvoice_no_server">Voice call ka server Ubuntu me nahi chal paaya.</string>
+    <string name="gvoice_mic_denied">Voice call ko mic chahiye. Settings → Apps → Termant → Microphone se ijazat dein.</string>
+    <string name="call_channel">Awaaz ki call</string>
+    <string name="call_ring_title">Termant call kar raha hai</string>
+    <string name="call_ring_text">is phone par awaaz ki call baj rahi hai</string>
+    <string name="call_pickup">Uthaao</string>
     <string name="voice_missing">Is phone mein voice typing app nahi hai. Keyboard ka microphone button istemal karein.</string>
     <string name="rule_failed">Rule fail hua: %1$s</string>
     <string name="model_auto">Auto</string>
@@ -42,6 +64,56 @@
     <string name="settings">Settings</string>
     <string name="settings_agent">AI agent</string>
     <string name="settings_model_note">Chat mein kaunsa AI model jawab dega.</string>
+    <string name="settings_local">Local model</string>
+    <string name="settings_local_note">Ek model jo sirf is phone par chalta hai: na internet chahiye, na koi tumhari baat padhta hai, aur wo mana nahi karta. Online models se dheema hai.</string>
+    <string name="local_title">Local model</string>
+    <string name="local_note">Qwen 3.5 4B, refusals hata kar, sirf is phone par. Private aur offline, par dheema.</string>
+    <string name="model_local">Qwen 3.5 4B — is phone par (bina internet ke)</string>
+    <string name="local_download">Download (2.7 GB)</string>
+    <string name="local_continue">Download aage badhao</string>
+    <string name="local_ready">Taiyaar</string>
+    <string name="local_in_use">Kaam par hai</string>
+    <string name="local_step_tools">Ubuntu ke tools ban rahe hain</string>
+    <string name="local_step_build">Engine bana raha hai</string>
+    <string name="local_step_download">Model aa raha hai</string>
+    <string name="local_step_test">Pehle shabd</string>
+    <string name="local_step_done">Aakhri kaam</string>
+    <string name="local_starting">Local model suru ho raha hai…</string>
+    <string name="local_none_msg">Isse Qwen 3.5 4B (2.7 GB) download hoga aur uska engine Termant ke apne Ubuntu mein banega. Lagbhag 5 GB khali jagah chahiye. Ye sirf is phone par chalta hai: na internet jaata hai, na koi kuchh padhta hai, aur wo mana nahi karta. Online models se dheema hai, ek jawab mein ek minute lag sakta hai. Phone beech mein so bhi jaaye toh download wahi se aage badhta hai.</string>
+    <string name="local_ready_msg">Model phone par hai aur kaam karta hai. Use chat ka model banao, ya phir wapas hata do.</string>
+    <string name="local_paused">Download beech mein ruk gaya (phone so gaya, ya app band hua). Woh wahi se aage badhega.</string>
+    <string name="local_use">Yahi model chalu karo</string>
+    <string name="local_remove">Hatao</string>
+    <string name="local_remove_msg">Isse model aur uska engine (2.7 GB) phone se hategi. Chats aur baaki models par asar nahi hoga.</string>
+    <string name="local_download_btn">Download</string>
+    <string name="local_cancel_install">Download roko</string>
+    <string name="local_no_room">Itni khali jagah nahi hai: lagbhag 5 GB chahiye.</string>
+    <string name="local_needs_ubuntu">Local model ke liye pehle Termant ka Ubuntu chahiye: setup poora karo, phir yahan wapas aao.</string>
+    <string name="persona_title">Chat persona</string>
+    <string name="persona_note">Agent chat mein kaunsa role khelta hai: ye sirf uski baat badalta hai, na ki uski taakat.</string>
+    <string name="persona_off">Band</string>
+    <string name="persona_gf">Girlfriend</string>
+    <string name="persona_employee">Employee</string>
+    <string name="persona_secretary">Secretary</string>
+    <string name="persona_manager">Manager</string>
+    <string name="settings_voice">Awaaz</string>
+    <string name="voice_title">Awaaz</string>
+    <string name="voice_note">Jawab padh ke sunane wali awaaz; ek naam chuniye, ya use band kijiye.</string>
+    <string name="voice_off">Band</string>
+    <string name="voice_none">Is phone par bolne ka engine nahi hai, isliye awaaz khamosh rehti hai.</string>
+    <string name="speed_title">Bolne ki tez</string>
+    <string name="speed_note">Awaaz kitni tez bolegi; tap karne par aglee tez par, 0.8 se 1.5 tak.</string>
+    <string name="speak_title">Jawab padh ke sunao</string>
+    <string name="speak_note">Agent ka har mukammal jawab upar wali awaaz mein padh ke sunaya jayega.</string>
+    <string name="speak_listen">Suniye</string>
+    <string name="voice_set">Awaaz: %1$s</string>
+    <string name="voice_confirm">%1$s ki awaaz laga di gayi</string>
+    <string name="mode_chat">Chat</string>
+    <string name="mode_builder">Builder</string>
+    <string name="mode_agent">Agent</string>
+    <string name="mode_pipeline">Pipeline</string>
+    <string name="mode_pick">Chat tarika: %1$s</string>
+    <string name="learn_when">%1$s ko yaad rakhi gayi</string>
     <string name="settings_workspace_note">Ubuntu ka woh folder jahan agent apni files rakhta aur chalata hai.</string>
     <string name="settings_keys">Aapki apni API key</string>
     <string name="settings_keys_note">Zaroori nahi. Bina key ke free models chalte hain. Key daalne par us company ke models list mein aa jaate hain aur kharcha aapke account se katta hai. Keys isi phone mein rehti hain, Ubuntu ki ~/.config/termant/keys.env file mein.</string>
@@ -85,6 +157,7 @@
     <string name="backups_all_free">Sabhi free</string>
     <string name="backups_note">Jin models par switch karna hai; list mein upar se neeche try hote hain. Kuch bhi tick na karein to sabhi free models istemal honge. Jis provider ki key aapne daali hai uske models ka paisa lag sakta hai, agar woh key free plan par na ho.</string>
     <string name="arena_title">Arena.ai</string>
+    <string name="compare_arena">Arena pe compare karo</string>
     <string name="arena_description">Arena.ai browser mein kholein</string>
     <string name="arena_note">Aapke browser mein arena.ai website kholta hai, jahan sign in karke use karein. Yeh is chat se alag hai: yeh phone ya Ubuntu ko control nahi kar sakta.</string>
     <string name="arena_no_browser">Is phone mein koi browser app nahi mila.</string>
@@ -102,12 +175,19 @@
     <string name="history_none">Abhi koi purani chat nahi hai.</string>
     <string name="history_untitled">Chat</string>
     <string name="history_delete">Chat delete karein</string>
+    <string name="history_search">Chats mein dhundhein</string>
+    <string name="history_search_hint">Kisi bhi chat ke shabd</string>
+    <string name="history_no_results">“%1$s” par kuch nahi mila.</string>
+    <string name="history_share">Chat bhejein</string>
+    <string name="history_share_this">Yeh chat bhejein</string>
+    <string name="history_share_failed">Yeh chat padhi nahi ja saki.</string>
+    <string name="widget_ready">Taiyaar</string>
     <string name="chat_stopped">Rok diya.</string>
     <string name="chat_done">Ho gaya.</string>
     <string name="chat_no_answer">Agent ne koi jawab nahi diya. Internet connection check karke dobara koshish karein.</string>
     <string name="chat_setup_failed">Agent setup nahi ho paya. Internet connection check karke dobara koshish karein.</string>
     <string name="chat_welcome">Namaste. Kya karna hai?</string>
-    <string name="chat_welcome_text">Hindi ya English mein poochein. Main alarm aur timer laga sakta hoon, phone control kar sakta hoon, aur Ubuntu mein code likhkar chala sakta hoon. Pehli request par agent download hoga (lagbhag 100 MB).</string>
+    <string name="chat_welcome_text">Hindi ya English mein poochein. Main alarm aur timer laga sakta hoon, phone control kar sakta hoon, aur Ubuntu mein code likhkar chala sakta hoon. Pehli request par agent download hoga (lagbhag 120 MB).</string>
     <string name="notification_text_none">Taiyaar</string>
     <string name="menu_new">Naya session</string>
     <string name="menu_agent">AI agent (OpenCode)</string>
@@ -133,7 +213,8 @@
     <string name="theme_title">Rang (Theme)</string>
     <string name="theme_dark">Andhera (Dark)</string>
     <string name="theme_light">Ujala (Light)</string>
-    <string name="theme_note">Poore app ke liye dark ya light rang.</string>
+    <string name="theme_ember">Angaar (Ember)</string>
+    <string name="theme_note">Poore app ke liye dark, light ya angaar. Tap karke badlo.</string>
     <string name="lang_title">Bhasha (Language)</string>
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
@@ -143,6 +224,11 @@
     <string name="voice_denied">Microphone ki ijazat nahi mili, isliye bolkar likhna kaam nahi karega.</string>
     <string name="voice_nothing">Samajh nahi aaya. Microphone dabakar dobara bolein.</string>
     <string name="voice_failed">Voice input ruk gaya (%1$s). Internet connection check karke dobara koshish karein.</string>
+    <string name="wake_title">"hey Termant" ke liye suno</string>
+    <string name="wake_note">Phone chhue bina "hey Termant" bolo, phir apna kaam; Termant karke chit mein jawab dega. Microphone ki ijazat ek baar chahiye — pehle chit ka microphone button dabayein. Jab tak sunta hai, notification mein likha rehta hai; "hey Termant" sunte hi bolein kahunega.</string>
+    <string name="wake_armed">Ab sun raha hoon — kaam bolein</string>
+    <string name="notification_wake">"hey Termant" ke liye sun raha hai</string>
+    <string name="notification_wake_off">hey Termant band hai (%1$s)</string>
     <!-- What the agent is doing right now; same order as Chat.ACT_*. -->
     <string-array name="activity_titles">
         <item>Agent shuru ho raha hai</item>
@@ -165,6 +251,7 @@
         <item>Model busy hai, dobara koshish kar raha hoon</item>
         <item>Nateeja dekh raha hoon</item>
         <item>Aapke jawab ka intezaar hai</item>
+        <item>Tez se soch raha hoon</item>
     </string-array>
     <string name="activity_setup">AI agent install ho raha hai (sirf ek baar)</string>
     <string-array name="tips">
@@ -199,6 +286,12 @@
     <string name="github_rejected">GitHub ne yeh token nahi maana. Dobara copy karein ya naya banayein.</string>
     <string name="github_saved">GitHub se jud gaya: @%1$s</string>
     <string name="github_saved_unchecked">Token save ho gaya. Jaanch ke liye GitHub tak pahunch nahi hui.</string>
+    <string name="fast_title">Tez jawab</string>
+    <string name="fast_note">Sade sawaal seedha model ko jaate hain, bina agent ke aur bina download ke. Kaam phir bhi agent se hota hai.</string>
+    <string name="fast_auto">Smart (khud)</string>
+    <string name="fast_on">Hamesha (bina kaam)</string>
+    <string name="fast_off">Band</string>
+    <string name="note_fast">tez jawab</string>
     <string name="search_title">Web par khoj</string>
     <string name="search_note">Taaza jaankari chahiye ho to agent internet par dhoondh leta hai. Muft, koi key nahi chahiye.</string>
     <string name="search_key">%1$s search key (zaroori nahi)</string>
@@ -211,7 +304,7 @@
     <string name="screen_stop">Band karein</string>
     <string name="screen_no_settings">Android Settings → Accessibility khud kholein.</string>
     <string name="screen_service_label">Termant screen control</string>
-    <string name="screen_service_description">Aapke chat mein kehne par Termant ka AI agent screen padh sakta hai aur doosre apps mein tap, type aur swipe kar sakta hai. Yeh apne aap kuch nahi karta, kuch record nahi karta, aur password wale box mein kabhi type nahi karta.</string>
+    <string name="screen_service_description">Aapke chat mein kehne par Termant ka AI agent screen padh sakta hai aur doosre apps mein tap, type aur swipe kar sakta hai. Jahan koi app nahi batata ki usmein kya dikh raha hai, wahan Termant screen ki picture lekar uski likhawat phone par hi padhta hai; picture na rakhi jaati hai, na kahin bheji jaati hai. Yeh apne aap kuch nahi karta, kuch record nahi karta, aur password wale box mein kabhi type nahi karta.</string>
     <string name="paste_text">Paste karein</string>
     <string name="copy_text">Copy karein</string>
     <string-array name="chat_ideas">
@@ -219,6 +312,7 @@
         <item>10 minute baad chai ka timer bajana</item>
         <item>Aaj ki badi khabrein web par dhoondh kar batao</item>
         <item>Python script likho aur chalao jo pehle 20 prime number dikhaye</item>
+        <item>Team: raat ko chai peena theek hai?</item>
     </string-array>
     <!-- Over other apps: what the agent is doing, and its questions. -->
     <string name="ask_from">Termant pooch raha hai</string>
@@ -264,4 +358,10 @@
     <string name="care_reply">Jawab dein</string>
     <string name="care_reply_hint">Apna jawab likhein</string>
     <string name="care_now_failed">Agent abhi likh nahi paya: model ne jawab nahi diya (network nahi hai, ya uski limit khatam hai). Wajah dekhne ke liye ek aam message bhejein.</string>
+    <string name="task_channel">Chat ke peeche chalti tasks</string>
+    <string name="task_done">Task ho gayi: %1$s</string>
+    <string name="task_stopped">Jagah banane ke liye task roki gayi: %1$s (do task ek saath)</string>
+    <string name="task_title">Chat</string>
+    <string name="task_running">Is chat ke peeche chal rahi task: %1$s · %2$s</string>
+    <string name="task_stop">Is task ko rokein</string>
 </resources>

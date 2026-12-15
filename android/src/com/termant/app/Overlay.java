@@ -101,13 +101,13 @@ final class Overlay {
     }
 
     private static boolean hasAnswer(Chat chat) {
-        if (chat.messages.isEmpty()) return false;
+        if (chat.messages().isEmpty()) return false;
         Chat.Message last = last(chat);
         return !last.user && !last.text.trim().isEmpty();
     }
 
     private static Chat.Message last(Chat chat) {
-        return chat.messages.get(chat.messages.size() - 1);
+        return chat.messages().get(chat.messages().size() - 1);
     }
 
     /** Shows, changes or removes the card to match what is going on. */
@@ -176,6 +176,16 @@ final class Overlay {
      * While the agent itself taps or swipes, the card must not be in the way:
      * a tap on a button under it would land on the card.
      */
+    /** The card is taken out of sight for the moment in which a picture of the screen is made. */
+    static void setSeen(boolean seen) {
+        if (shown == null) return;
+        try {
+            shown.card.setVisibility(seen ? View.VISIBLE : View.INVISIBLE);
+        } catch (Exception e) {
+            // gone meanwhile
+        }
+    }
+
     static void letThrough(boolean through) {
         if (shown == null) return;
         try {
@@ -481,7 +491,7 @@ final class Overlay {
     // ------------------------------------------------------------ the answer
 
     private void addResult() {
-        Chat.Message answer = service.chat.messages.get(service.chat.messages.size() - 1);
+        Chat.Message answer = service.chat.messages().get(service.chat.messages().size() - 1);
         LinearLayout box = box();
         addHead(box, context.getString(answer.failed ? R.string.result_failed
                         : answer.first ? R.string.care_card : R.string.result_done),

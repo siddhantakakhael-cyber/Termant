@@ -12,7 +12,7 @@ phone battery; echo "battery-exit=$?"
 phone info; echo "info-exit=$?"
 phone alarm 25:00; echo "bad-alarm-exit=$?"
 phone notify "Termant test" "Hello from Ubuntu"; echo "notify-exit=$?"
-phone clipboard set "termant clip"; phone clipboard get; echo "clipboard-exit=$?"
+phone clipboard set "termant ok"; phone clipboard get; echo "clipboard-exit=$?"
 phone alarm 06:45 CI-direct; echo "alarm-exit=$?"
 phone timer 4s CI-timer; echo "timer-exit=$?"
 sleep 9; phone stop; echo "stop-exit=$?"
@@ -31,4 +31,11 @@ timeout 240 opencode run --standalone --auto "mujhe subah 7 baje utha dena" 2>&1
 echo "== raw output of a coding request (what the chat has to read)"
 timeout 240 opencode run --standalone --auto --continue "Write hi.py that prints hi, run it, and tell me what it printed" </dev/null 2>&1 | cat -v | tail -60; echo "code-exit=$?"
 echo "== timed rule"; for i in $(seq 1 30); do [ -f /root/timed.txt ] && break; sleep 5; done; date; cat /root/timed.txt; echo "timed-exit=$?"; phone rule list
+# the phone's hands, last: the call opens the dialer on the screen, and the
+# host closes it; everything that needs the app on screen goes before it
+echo "== the phone's hands: a WhatsApp draft and a call from the SIM"
+phone wa; echo "bad-wa-exit=$?"
+phone call; echo "bad-call-exit=$?"
+phone wa +911234567890 "test message"; echo "wa-missing-exit=$?"
+phone call +911234567890; echo "call-exit=$?"
 echo TERMANT-TEST-END

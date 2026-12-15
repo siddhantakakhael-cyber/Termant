@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
 
 /** The agent's settings: model, workspace folder and the user's own API keys. */
 final class Config {
+    /** The model that runs on the phone itself (see LocalModel); a name OpenCode knows. */
+    static final String LOCAL_MODEL_ID = LocalModel.MODEL_ID;
     /** Model services a key can be entered for: {name shown, environment variable OpenCode reads}. */
     static final String[][] PROVIDERS = {
             {"Anthropic (Claude)", "ANTHROPIC_API_KEY"},
@@ -43,10 +45,22 @@ final class Config {
     static final String GITHUB_KEY = "GH_TOKEN", GITHUB_USER = "GITHUB_USER", GITHUB_EMAIL = "GITHUB_EMAIL";
     /** Path inside Ubuntu of the file that signs git and gh in with that token. */
     static final String GITHUB_FILE = "/usr/local/lib/termant/github.sh";
-    /** Free models to fall back on before the real list has been fetched. */
+    /** Free models to fall back on before the real list has been fetched.
+     *  First is the default free model: on the arena's leaderboard the efficient
+     *  pick (the best score for the price, among the free ones) is Muse Ember 1.1. */
     private static final String[] KNOWN_FREE = {
-            "opencode/big-pickle", "opencode/glm-5.3-flash-free",
-            "opencode/deepseek-v4.1-flash-free", "opencode/minimax-m3.1-flash-free",
+            "opencode/muse-ember-1.1-free", "opencode/big-pickle",
+            "opencode/glm-5.3-flash-free", "opencode/deepseek-v4.1-flash-free",
+            "opencode/minimax-m3.1-flash-free", "opencode/subq-savant-1.4-free",
+            "opencode/flint-v1.1-free", "opencode/seaglass-alpha-free",
+    };
+    /** Termant's own commands in Ubuntu (guest/kit); the agent may run them without asking. */
+    static final String[] KIT_TOOLS = {"safe", "tidy", "study", "readfile", "me", "watch", "diary", "draw", "apilayer"};
+    /** Shell commands OpenCode refuses outright, for the main agent and its helpers. */
+    static final String[] NEVER = {
+            "rm /sdcard*", "rm -* /sdcard*", "rm /storage*", "rm -* /storage*",
+            "rm -* /", "rm -* ~", "rm -* ~/", "rm -* /root", "rm -* /root/",
+            "mkfs*", "dd * of=/dev/*",
     };
     /** How long the app stays on a model it switched to before trying the chosen one again. */
     private static final long SWITCH_LASTS_MS = 3 * 60 * 60 * 1000;
@@ -101,6 +115,93 @@ final class Config {
         return m.isEmpty() ? Lang.of(c).getString(R.string.model_auto) : m.substring(m.lastIndexOf('/') + 1);
     }
 
+    // ------------------------------------------------------------ persona
+
+    /**
+     * The chat persona: "" (Termant as usual), "gf", "employee", "secretary" or "manager".
+     * It changes how the agent speaks and behaves, never what it may do.
+     */
+    static String persona(Context c) {
+        String name = prefs(c).getString("persona", "");
+        switch (name) {
+            case "gf":
+            case "employee":
+            case "secretary":
+            case "manager":
+                return name;
+            default:
+                return "";
+        }
+    }
+
+    static void setPersona(Context c, String name) {
+        prefs(c).edit().putString("persona", name).apply();
+    }
+
+    // ------------------------------------------------------------ the speaking voice
+
+    /**
+     * The voice that reads the replies aloud: "off", or one of the names the
+     * phone knows (Speak.NAMES). It changes who speaks, never what is said.
+     */
+    static String voice(Context c) {
+        String name = prefs(c).getString("voice", "off");
+        if (name.equals("off")) return "off";
+        for (String n : Speak.NAMES) if (n.equals(name)) return n;
+        return "off";
+    }
+
+    static void setVoice(Context c, String name) {
+        prefs(c).edit().putString("voice", name).apply();
+    }
+
+    /** How fast the voice speaks: 0.8 to 1.5, the phone's own default is 1.0. */
+    static float ttsRate(Context c) {
+        float rate = prefs(c).getFloat("tts_rate", 1.0f);
+        if (rate < 0.8f) rate = 0.8f;
+        if (rate > 1.5f) rate = 1.5f;
+        return rate;
+    }
+
+    static void setTtsRate(Context c, float rate) {
+        prefs(c).edit().putFloat("tts_rate", rate).apply();
+    }
+
+    /** Whether every finished reply of the agent is read aloud, in the voice. */
+    static boolean speakReplies(Context c) {
+        return prefs(c).getBoolean("speak_replies", false);
+    }
+
+    static void setSpeakReplies(Context c, boolean on) {
+        prefs(c).edit().putBoolean("speak_replies", on).apply();
+    }
+
+    // ------------------------------------------------------------ the chat mode
+
+    /**
+     * The mode the chat works in: "chat" (a plain chat), "builder" (make an app,
+     * a website, a game), "agent" (do a job on the phone) or "pipeline" (run a
+     * project, step by step). It changes how the work is shaped, never what the
+     * agent may do.
+     */
+    static String chatMode(Context c) {
+        String mode = prefs(c).getString("chat_mode", "chat");
+        switch (mode) {
+            case "builder":
+            case "agent":
+            case "pipeline":
+                return mode;
+            default:
+                return "chat";
+        }
+    }
+
+    static void setChatMode(Context c, String mode) {
+        prefs(c).edit().putString("chat_mode", mode).apply();
+    }
+
+    // ------------------------------------------------------------ the live call
+
     // ------------------------------------------------------------ auto-switch
 
     static boolean autoSwitch(Context c) {
@@ -109,6 +210,15 @@ final class Config {
 
     static void setAutoSwitch(Context c, boolean on) {
         prefs(c).edit().putBoolean("auto_switch", on).apply();
+    }
+
+    /** Whether the agent waits for the words "hey Termant" in the background. */
+    static boolean wakeWord(Context c) {
+        return prefs(c).getBoolean("wake_word", false);
+    }
+
+    static void setWakeWord(Context c, boolean on) {
+        prefs(c).edit().putBoolean("wake_word", on).apply();
     }
 
     static boolean isFree(String model) {
@@ -361,6 +471,19 @@ final class Config {
         prefs(c).edit().putBoolean("web_search", on).apply();
     }
 
+    // ------------------------------------------------------------ fast answers
+
+    /** Whether a plain question may go straight to the model: "auto" (default), "on" or "off". */
+    static String fast(Context c) {
+        String mode = prefs(c).getString("fast", "auto");
+        if (mode.equals("on") || mode.equals("off")) return mode;
+        return "auto";
+    }
+
+    static void setFast(Context c, String mode) {
+        prefs(c).edit().putString("fast", mode).apply();
+    }
+
     /** The search service in use: one the user has a key for, else Exa, which works without one. */
     static String searchProvider(Context c) {
         Map<String, String> keys = keys(c);
@@ -410,6 +533,15 @@ final class Config {
             perms.put(new JSONObject().put("action", "shell").put("resource", "phone *").put("effect", "allow"));
             perms.put(new JSONObject().put("action", "shell").put("resource", "date *").put("effect", "allow"));
             perms.put(new JSONObject().put("action", "shell").put("resource", "learn *").put("effect", "allow"));
+            perms.put(new JSONObject().put("action", "shell").put("resource", "team *").put("effect", "allow"));
+            for (String tool : KIT_TOOLS) {
+                perms.put(new JSONObject().put("action", "shell").put("resource", tool + " *").put("effect", "allow"));
+            }
+            // Never, whoever asks (helpers too): wiping the phone's storage or the system. Deleting
+            // the user's files goes through `safe rm`, which keeps them and asks before a folder.
+            for (String never : NEVER) {
+                perms.put(new JSONObject().put("action", "shell").put("resource", never).put("effect", "deny"));
+            }
             // What the agent learned in earlier chats (notes, own tools); "learn refresh" writes the file.
             o.put("instructions", new JSONArray().put(LEARNED_FILE));
             // Without a search service named here OpenCode asks which one to use, and in a chat nobody can answer.
@@ -432,6 +564,10 @@ final class Config {
                 servers.put(e.getKey(), s);
             }
             if (servers.length() > 0) o.put("mcp", new JSONObject().put("servers", servers));
+            // The model that runs on the phone itself: OpenCode reaches it through the loopback
+            // the service keeps the server on (see LocalModel). Written only once it is there,
+            // so a chat that is not for it never waits for a dead server.
+            if (LocalModel.isReady(c)) o.put("provider", new JSONObject().put("local", LocalModel.opencodeProvider()));
             Installer.write(conf, o.toString(2) + "\n");
             try { Os.chmod(conf.getPath(), 0644); } catch (Exception ignored) {}
         } catch (Exception e) {

@@ -9,10 +9,16 @@ mkdir -p "$OUT"
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png" || true; }
 run_as() { adb shell run-as "$PKG" "$@"; }
+fake_model=
+fake_draw=
+fake_apilayer=
 finish() {
   shot "final"
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1
   adb logcat -d -t 4000 > "$OUT/logcat.txt" 2>&1 || true
+  [ -n "$fake_model" ] && kill "$fake_model" 2>/dev/null  # a test that leaves it running keeps the job open
+  [ -n "$fake_draw" ] && kill "$fake_draw" 2>/dev/null
+  [ -n "$fake_apilayer" ] && kill "$fake_apilayer" 2>/dev/null
   echo "RESULT: $1" | tee "$OUT/verdict.txt"
   [ "$1" = PASS ]
   exit $?
@@ -95,10 +101,21 @@ adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/t2.sh'" < android/ci/guest
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/t3.sh'" < android/ci/guest-test3.sh
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/t4.sh'" < android/ci/guest-test4.sh
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/t5.sh'" < android/ci/guest-test5.sh
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/learn-check.sh'" < android/ci/learn-check.sh
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/fake_web.py'" < android/ci/fake_web.py
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/team-check.sh'" < android/ci/team-check.sh
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/fake_model.py'" < android/ci/fake_model.py
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/kit-check.sh'" < android/ci/kit-check.sh
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/fake_draw.py'" < android/ci/fake_draw.py
+# the pretend APILayer and its saved pages, for the kit check inside Ubuntu (unpacked in guest-test5.sh)
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/fake_apilayer.py'" < android/ci/fake_apilayer.py
+tar -C android/ci -czf "$OUT/apilayer-pages.tgz" apilayer-pages
+base64 -w 76 "$OUT/apilayer-pages.tgz" | adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/apilayer-pages.b64'"
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/t6.sh'" < android/ci/guest-test6.sh
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/t7.sh'" < android/ci/guest-test7.sh
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/t8.sh'" < android/ci/guest-test8.sh
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/t9.sh'" < android/ci/guest-test9.sh
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/t10.sh'" < android/ci/guest-test10.sh
 type_line 'sh%st.sh'
 wait_for_end files/rootfs/root/result.txt 180 || { shot 3-timeout; run_as cat files/rootfs/root/result.txt > "$OUT/result.txt"; finish "FAIL test script did not finish"; }
 run_as cat files/rootfs/root/result.txt > "$OUT/result.txt"
@@ -126,12 +143,15 @@ type_line 'sh%st3.sh'
 wait_for_end files/rootfs/root/result3.txt 420 || { run_as cat files/rootfs/root/result3.txt > "$OUT/result3.txt"; shot 5-agent-timeout; finish "FAIL agent test did not finish"; }
 run_as cat files/rootfs/root/result3.txt > "$OUT/result3.txt"
 grep -q '^version-exit=0' "$OUT/result3.txt" || finish "FAIL OpenCode did not install or start"
+# its download (about 120 MB) says how far it is, one line for every percent, for the chat to show
+echo "agent-download-lines=$(grep -c '^Downloading the AI agent (OpenCode): [0-9]*%$' "$OUT/result3.txt")"
+grep -q '^Downloading the AI agent (OpenCode): [0-9]*%$' "$OUT/result3.txt" || finish "FAIL the agent's download did not say how far it is"
 
 echo "Phone control"
 adb logcat -d -s Termant:I > "$OUT/phone-log.txt"
 grep -q '^battery-exit=0' "$OUT/result3.txt" || finish "FAIL phone battery"
 grep -q '^bad-alarm-exit=1' "$OUT/result3.txt" || finish "FAIL phone alarm accepted a wrong time"
-grep -q '^termant clip' "$OUT/result3.txt" || finish "FAIL phone clipboard"
+grep -q '^termant ok' "$OUT/result3.txt" || finish "FAIL phone clipboard"
 grep -q '^alarm-exit=0' "$OUT/result3.txt" || finish "FAIL phone alarm"
 grep -q 'alarm 06:45 sent to the Clock app' "$OUT/phone-log.txt" || finish "FAIL alarm did not reach the Clock app"
 grep -q 'ringing: CI-timer' "$OUT/phone-log.txt" || finish "FAIL timer did not ring"
@@ -146,6 +166,21 @@ grep -q '^manual: .*20[0-9][0-9]' "$OUT/result3.txt" || finish "FAIL phone rule 
 grep -q '^timed-rule-ran' "$OUT/result3.txt" || finish "FAIL the timed rule did not run by itself"
 grep -q '^volume-exit=0' "$OUT/result3.txt" || finish "FAIL phone volume"
 grep -q '^bad-sms-exit=1' "$OUT/result3.txt" || finish "FAIL phone sms without text was accepted"
+# The phone's hands: a WhatsApp draft and a call. The emulator has no WhatsApp, so the
+# draft must say so; the call opens the dialer, ready for the user's green press.
+grep -q '^bad-wa-exit=1' "$OUT/result3.txt" || finish "FAIL phone wa without a message was accepted"
+grep -q '^bad-call-exit=1' "$OUT/result3.txt" || finish "FAIL phone call without a number was accepted"
+grep -q '^wa-missing-exit=1' "$OUT/result3.txt" || finish "FAIL phone wa did not notice WhatsApp is missing"
+grep -q '^call-exit=0' "$OUT/result3.txt" || finish "FAIL phone call did not open the dialer"
+sleep 2
+shot 5b-dialer
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+# the dialer shows the number with spaces ("+91 1234 567 890"), so strip them first
+adb shell "tr -d ' ' < /sdcard/ui.xml" | grep -q "1234567890" || finish "FAIL the dialer does not show the number"
+adb shell "grep -q 'content-desc=\"dial\"' /sdcard/ui.xml" || finish "FAIL the dialer has no dial button"
+# one back press only leaves the dialer's home screen; close the dialer properly
+adb shell am force-stop com.android.dialer
+sleep 2
 # Plug the charger in: the "charging" rule must write its file with nobody asking.
 adb shell dumpsys battery unplug; sleep 4
 adb shell dumpsys battery set ac 1; sleep 12
@@ -182,6 +217,32 @@ if wait_for_reply 60; then echo "second chat message answered" > "$OUT/chat2.txt
 sleep 2
 shot 9-chat-code
 
+# Typing @ in the box offers the skills the agent learned on this phone; a pick
+# points the message at one of them with @name.
+adb shell "run-as $PKG sh -c 'mkdir -p files/rootfs/root/.config/termant/learned/skills && printf \"# ci-skill\\nwhat: A skill the test taught\\nlearned: 2026-12-04\\n---\\n1. Do the thing\\n\" > files/rootfs/root/.config/termant/learned/skills/ci-skill.md'" || finish "FAIL @: could not write the test skill"
+tap_on 'class="android.widget.EditText"' || finish "FAIL @: message box not found"
+sleep 2
+adb shell input text '@'
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"Skills\"' /sdcard/ui.xml" || { shot 11a-skill-offer; finish "FAIL @: the offer of skills did not rise from the box"; }
+adb shell "grep -q 'text=\"@ci-skill\"' /sdcard/ui.xml" || finish "FAIL @: the learned skill is not in the offer"
+shot 11a-skill-offer
+tap_on 'text="@ci-skill"' || finish "FAIL @: the skill cannot be picked"
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"@ci-skill \"' /sdcard/ui.xml" || { shot 11b-skill-picked; finish "FAIL @: the pick did not put @ci-skill in the box"; }
+shot 11b-skill-picked
+# the box is empty again, so the next message does not carry the old @.
+# The offer never rises over a deletion, so the plain backspacings are safe.
+tap_on 'class="android.widget.EditText"'
+sleep 1
+for _ in $(seq 1 20); do adb shell input keyevent 67; done
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"@ci-skill' /sdcard/ui.xml" && finish "FAIL @: the box kept the old @ after the letters were deleted"
+run_as rm -f files/rootfs/root/.config/termant/learned/skills/ci-skill.md
+
 echo "Rule from the chat"
 tap_on 'class="android.widget.EditText"' && sleep 2
 adb shell input text 'roz%sraat%s11%sbaje%sWiFi%sband%skaro'
@@ -192,6 +253,9 @@ sleep 2
 shot 10-chat-rule
 run_as cat files/rules.json > "$OUT/rules.json"
 grep -q '"trigger":"at 23:00","command":"phone wifi off"' "$OUT/rules.json" || finish "FAIL chat: the agent did not create the 23:00 Wi-Fi rule"
+# which way the first three messages went: OpenCode started for the message, or the server Termant keeps
+run_as cat files/rootfs/root/.cache/termant/server.history > "$OUT/server-history-3.txt" 2>/dev/null
+echo "the first chat messages went: $(tr '\n' ';' < "$OUT/server-history-3.txt")"
 
 echo "Model and workspace"
 tap_on 'content-desc="Model"' || finish "FAIL model chip not found"
@@ -220,6 +284,18 @@ sleep 2
 shot 13-chat-workspace
 run_as test -f files/rootfs/root/ci-project/note.txt || finish "FAIL the agent did not work in the chosen workspace"
 
+echo "Compare on Arena"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/compare-ui.xml" >/dev/null 2>&1
+grep -q 'text="Compare on Arena"' "$OUT/compare-ui.xml" || { shot 13c-no-compare; finish "FAIL the answer has no Compare on Arena"; }
+tap_on 'text="Compare on Arena"' || finish "FAIL the Compare on Arena chip could not be tapped"
+sleep 8
+adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' > "$OUT/compare-arena.txt"
+adb shell dumpsys activity activities | grep -m3 'arena.ai' >> "$OUT/compare-arena.txt"
+grep -q "$PKG" "$OUT/compare-arena.txt" && finish "FAIL the compare chip did not open a browser"
+grep -q 'arena.ai' "$OUT/compare-arena.txt" || finish "FAIL the compare chip was not given the arena.ai address"
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+sleep 3
+
 echo "Arena button"
 tap_on 'content-desc="Open Arena.ai in the browser"' || finish "FAIL Arena button not found"
 sleep 8
@@ -243,6 +319,26 @@ scroll_to() { # <content-desc of a Settings row>: scrolls down until it is on sc
   done
   return 1
 }
+# The voice: the picker keeps a named voice, and the speed and the reading stay in the settings
+scroll_to 'Voice' || finish "FAIL the Voice row is not in Settings"
+tap_on 'content-desc="Voice"' || finish "FAIL the Voice row is not there"
+sleep 2
+shot 15b-voice-picker
+tap_on 'text="Rohan"' || finish "FAIL the voice picker has no names"
+sleep 2
+run_as cat shared_prefs/termant.xml > "$OUT/prefs-voice.xml" 2>/dev/null
+grep -q '<string name="voice">rohan</string>' "$OUT/prefs-voice.xml" || { shot 15c-voice; finish "FAIL the voice was not kept"; }
+scroll_to 'Speaking speed' || { shot 15c-voice; finish "FAIL the voice settings are missing their speed"; }
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'content-desc=\\\"Read replies aloud\\\"' /sdcard/ui.xml" \
+    || { shot 15c-voice; finish "FAIL the voice settings are missing their reading"; }
+shot 15c-voice
+# The model that runs on the phone itself: the settings offer its download
+# (the download itself is not run in the test: it is 2.7 GB).
+scroll_to 'Local model' || finish "FAIL the Local model row is not in Settings"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"Download (2.7 GB)\"' /sdcard/ui.xml" || { shot 14b-local-model; finish "FAIL the local model row does not offer the download"; }
+shot 14b-local-model
 scroll_to GitHub || finish "FAIL GitHub row not found in Settings"
 shot 14-settings-tools
 scroll_to 'Web search' || finish "FAIL Web search row not found in Settings"
@@ -260,6 +356,15 @@ adb shell input swipe 160 500 160 100 300; sleep 1
 shot 16-settings-rules
 run_as grep -q OPENROUTER_API_KEY files/rootfs/root/.config/termant/keys.env || finish "FAIL the API key was not saved"
 tap_on 'content-desc="Back to the chat"' || finish "FAIL Back arrow not found in settings"
+sleep 2
+# the mode tabs on the chat: the builder goes on, the plain chat comes back
+tap_on 'content-desc="Chat mode: Builder"' || finish "FAIL the mode tabs are not on the chat"
+sleep 1
+shot 15d-mode-builder
+run_as cat shared_prefs/termant.xml > "$OUT/prefs-mode.xml" 2>/dev/null
+grep -q '<string name="chat_mode">builder</string>' "$OUT/prefs-mode.xml" || finish "FAIL the mode was not kept"
+tap_on 'content-desc="Chat mode: Chat"' || finish "FAIL back to the plain chat"
+sleep 1
 sleep 2
 
 echo "Settings reach Ubuntu; Wi-Fi switch"
@@ -437,6 +542,15 @@ wait_for_reply 80 || finish "FAIL history: no reply in chat two"
 tap_on 'content-desc="Chat history"' || finish "FAIL history button not found"
 sleep 2
 shot 20-history
+# the search finds the earlier chat by its own words, and the list comes back when it is cleared
+tap_on 'content-desc="Search chats"' || finish "FAIL the search box is not in the history"
+adb shell input text 'secret'
+sleep 2
+shot 20b-history-search
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'Remember this secret' /sdcard/ui.xml" || { shot 20c-history-search-fail; finish "FAIL the search did not find the earlier chat"; }
+for _ in 1 2 3 4 5 6 7 8; do adb shell input keyevent 67; sleep 0.2; done
+sleep 1
 tap_on 'Remember this secret' || finish "FAIL the earlier chat is not in the history list"
 sleep 3
 run_as cat files/chat.json > "$OUT/chat-reopened.json"
@@ -692,12 +806,299 @@ sleep 2
 shot 23-stream-done
 adb logcat -d -s Termant:I | grep 'stream:' > "$OUT/stream.txt"
 cat "$OUT/stream.txt"
-feed=files/rootfs/root/.cache/termant/events.txt
+# the reply's words went into this chat's own feed file, not a shared one
+feedid=$(run_as cat files/chat.json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' 2>/dev/null)
+[ -n "$feedid" ] || finish "FAIL streaming: could not read the chat id"
+feed=files/rootfs/root/.cache/termant/events-$feedid.txt
 run_as cat "$feed.log" 2>&1 | tail -n 60 > "$OUT/stream-server-log.txt"
 run_as cat "$feed" 2>/dev/null | grep -o '"type":"[^"]*"' | sort | uniq -c > "$OUT/stream-event-types.txt"
 run_as cat "$feed" 2>/dev/null | grep -m 3 'session.text.delta' | cut -c 1-600 > "$OUT/stream-sample.txt"
 cat "$OUT/stream-event-types.txt"
 grep -q 'stream: [1-9][0-9]* pieces' "$OUT/stream.txt" || finish "FAIL streaming: no reply arrived piece by piece"
+
+echo "Helper agents in the chat: the main agent hands two parts of a job to helpers"
+# OpenCode is the real one. The model is a pretend one on the test machine (fake_model.py),
+# so that the result does not hang on whether a real model chooses to use helpers.
+rm -f "$OUT/fake-model-port" "$OUT/helpers-model-asked.txt"
+python3 android/ci/fake_model.py "$OUT/fake-model-port" "$OUT/helpers-model-asked.txt" 'touch /root/helper-ran.txt' 0.0.0.0 > "$OUT/fake-model.log" 2>&1 < /dev/null &
+fake_model=$!
+for _ in $(seq 1 50); do [ -s "$OUT/fake-model-port" ] && break; sleep 0.2; done
+[ -s "$OUT/fake-model-port" ] || finish "FAIL helpers: the pretend model did not start"
+# a pretend picture service too, for `draw` in the chat (further down)
+rm -f "$OUT/fake-draw-port" "$OUT/draw-asked.txt"
+python3 android/ci/fake_draw.py "$OUT/fake-draw-port" "$OUT/draw-asked.txt" 0.0.0.0 > "$OUT/fake-draw.log" 2>&1 < /dev/null &
+fake_draw=$!
+for _ in $(seq 1 50); do [ -s "$OUT/fake-draw-port" ] && break; sleep 0.2; done
+[ -s "$OUT/fake-draw-port" ] || finish "FAIL picture: the pretend picture service did not start"
+# and a pretend APILayer, for `apilayer` in the chat (further down)
+rm -f "$OUT/fake-apilayer-port" "$OUT/apilayer-asked.txt"
+python3 android/ci/fake_apilayer.py "$OUT/fake-apilayer-port" "$OUT/apilayer-asked.txt" 0.0.0.0 > "$OUT/fake-apilayer.log" 2>&1 < /dev/null &
+fake_apilayer=$!
+for _ in $(seq 1 50); do [ -s "$OUT/fake-apilayer-port" ] && break; sleep 0.2; done
+[ -s "$OUT/fake-apilayer-port" ] || finish "FAIL apilayer: the pretend APILayer did not start"
+KEYS=files/rootfs/root/.config/termant/keys.env
+keys_before=$(mktemp)
+sleep 2
+adb shell am force-stop "$PKG"
+run_as cat shared_prefs/termant.xml > "$OUT/prefs-before-helpers.xml"
+grep -q '</map>' "$OUT/prefs-before-helpers.xml" || finish "FAIL helpers: could not read the settings"
+had_keys=; run_as test -f "$KEYS" && had_keys=1 && run_as cat "$KEYS" > "$keys_before"
+# the keys file is read before every chat message: it points OpenCode at the pretend model (10.0.2.2 is the test machine)
+{
+  cat "$keys_before"
+  echo "export OPENCODE_CONFIG_CONTENT='{\"provider\":{\"termanttest\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"Termant test\",\"options\":{\"baseURL\":\"http://10.0.2.2:$(cat "$OUT/fake-model-port")/v1\",\"apiKey\":\"x\"},\"models\":{\"fake\":{\"name\":\"Fake\"}}}}}'"
+  # and `draw` at the pretend picture services: the user's own (pretend) Puter
+  # account first, then the keyless services
+  echo "export TERMANT_DRAW_PUTER=http://10.0.2.2:$(cat "$OUT/fake-draw-port")/puterok TERMANT_DRAW_POLLINATIONS=http://10.0.2.2:$(cat "$OUT/fake-draw-port")/png TERMANT_DRAW_HORDE=http://10.0.2.2:$(cat "$OUT/fake-draw-port")/horde TERMANT_DRAW_GAP=0 TERMANT_DRAW_POLL=0.2"
+  # and `apilayer` at the pretend APILayer
+  echo "export TERMANT_APILAYER=http://10.0.2.2:$(cat "$OUT/fake-apilayer-port")/gw TERMANT_APILAYER_MARKET=http://10.0.2.2:$(cat "$OUT/fake-apilayer-port")"
+} | adb shell "run-as $PKG sh -c 'mkdir -p files/rootfs/root/.config/termant && cat > $KEYS'"
+# the token of the pretend Puter account, as "draw puter add" would save it
+adb shell "run-as $PKG sh -c 'umask 077 && echo ci-puter-token > files/rootfs/root/.config/termant/puter.token'"
+change_prefs model=termanttest/fake switched= switched_at= free_limit_until= || finish "FAIL helpers: could not prepare the settings"
+run_as rm -f files/rootfs/root/helper-ran.txt
+# a helper of the user's own, as "team add poet ..." writes it
+adb shell "run-as $PKG sh -c 'mkdir -p files/rootfs/root/.config/opencode/agents && cat > files/rootfs/root/.config/opencode/agents/poet.md'" <<'POET'
+---
+description: "Writes one short line of verse on a given subject."
+mode: subagent
+---
+POET-MARK You write one short line of verse about the subject you are given.
+
+Do not touch the screen. Do not ask the user anything. Your last message is your report to the main agent.
+POET
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+sleep 8
+tap_on 'content-desc="Start a new chat"' || finish "FAIL helpers: New chat button not found"
+sleep 2
+ask 'TEAM%splease' || finish "FAIL helpers: could not send the request"
+for i in 1 2 3; do sleep 2; shot "23b-helpers-$i"; done
+wait_for_reply 100 || { shot 23c-helpers-timeout; adb logcat -d -s Termant:I | tail -30; cat "$OUT/helpers-model-asked.txt"; finish "FAIL helpers: no reply"; }
+sleep 2
+shot 23d-helpers-done
+cp "$OUT/chat.json" "$OUT/chat-helpers.json"
+# the newest "activity:" line is that of this reply
+adb logcat -d -s Termant:I | grep 'activity:' | tail -n 1 > "$OUT/helpers-activity.txt"
+cat "$OUT/helpers-activity.txt" "$OUT/helpers-model-asked.txt"
+python3 - "$OUT/chat-helpers.json" <<'PY' || finish "FAIL helpers: the chat does not show the two helpers and what they reported"
+import json, sys
+m = json.load(open(sys.argv[1]))["messages"][-1]
+print("helpers: reply:", m)
+ok = (not m["failed"] and "RESEARCH REPORT: chai is tea." in m["text"] and "POEM REPORT: garam chai" in m["text"]
+      and "Helper researcher: Find out about chai" in m["steps"] and "Helper poet: A poem about chai" in m["steps"]
+      and not any(s.startswith("Helper: ") for s in m["steps"]))
+sys.exit(0 if ok else 1)
+PY
+run_as test -f files/rootfs/root/helper-ran.txt || finish "FAIL helpers: the helper did not run its command"
+grep -q 'activity: .*helper' "$OUT/helpers-activity.txt" || finish "FAIL helpers: the app did not notice that helper agents were working"
+
+echo "Team mode: three teammates at once, then the summary"
+tap_on 'content-desc="Start a new chat"' || finish "FAIL team mode: New chat button not found"
+sleep 2
+ask 'TEAMMODE%sis%schai%sgood' || finish "FAIL team mode: could not send the request"
+wait_for_reply 120 || { shot 24-team-timeout; tail -n 10 "$OUT/helpers-model-asked.txt"; finish "FAIL team mode: no reply"; }
+shot 24-team-done
+cp "$OUT/chat.json" "$OUT/chat-team.json"
+python3 - "$OUT/chat-team.json" <<'PY' || finish "FAIL team mode: the chat does not show the three teammates and the summary"
+import json, sys
+m = json.load(open(sys.argv[1]))["messages"][-1]
+print("team mode: reply:", m)
+ok = (not m["failed"]
+      and "FRIDAY REPORT" in m["text"] and "ULTRON REPORT" in m["text"] and "JARVIS REPORT" in m["text"]
+      and "Helper friday: The careful one" in m["steps"] and "Helper ultron: The different one" in m["steps"]
+      and "Helper jarvis: The quick one" in m["steps"]
+      and not any(s.startswith("Helper: ") for s in m["steps"]))
+sys.exit(0 if ok else 1)
+PY
+
+echo "A picture from words in the chat: the agent runs draw, the picture shows under the reply, the gallery has a copy"
+# The model is the pretend one (asked "RUN command" it runs that command); `draw`, the app and the
+# phone's gallery are the real ones. The picture comes from the pretend picture service.
+tap_on 'content-desc="Start a new chat"' || finish "FAIL picture: New chat button not found"
+sleep 2
+ask 'RUN%sdraw%s--wide%ssunrise%sover%sgreen%shills' || finish "FAIL picture: could not send the request"
+wait_for_reply 60 || { shot 23e-picture-timeout; adb logcat -d -s Termant:I | tail -30; finish "FAIL picture: no reply"; }
+sleep 3
+shot 23e-picture
+cp "$OUT/chat.json" "$OUT/chat-picture.json"
+# what the run named itself, and what `draw` listed where: the two must agree for the reply to carry the picture
+{
+  echo "== files/rootfs/root/.cache/termant"
+  run_as ls -la files/rootfs/root/.cache/termant
+  echo "== turn file:"
+  adb shell "run-as $PKG cat files/rootfs/root/.cache/termant/turn" 2>&1
+  echo "== drawn lists:"
+  adb shell "run-as $PKG sh -c 'for f in files/rootfs/root/.cache/termant/drawn-*.txt; do echo -- \$f; cat \$f; done'" 2>&1 || true
+  echo "== any drawn list or turn file anywhere in Ubuntu:"
+  adb shell "run-as $PKG sh -c 'find files/rootfs/root -name drawn-*.txt -o -path *cache/termant/turn 2>/dev/null | while read -r f; do echo -- \$f; cat \$f 2>/dev/null; done'" 2>&1 || true
+} > "$OUT/picture-cache.txt" 2>&1
+cat "$OUT/draw-asked.txt"
+python3 - "$OUT/chat-picture.json" "$OUT/picture-path.txt" <<'PY' || finish "FAIL picture: the reply does not carry the picture that was drawn"
+import json, sys
+m = json.load(open(sys.argv[1]))["messages"][-1]
+print("picture: reply:", m)
+pictures = m.get("pictures") or []
+ok = (not m["failed"] and len(pictures) == 1 and "drawn by Puter" in m["text"]
+      and "A copy is in the phone's gallery: Pictures/Termant/sunrise-over-green-hills-" in m["text"])
+if ok:
+    path, _, address = pictures[0].partition("\t")
+    print("picture: file", path, "address", address)
+    ok = (path.startswith("/root/pictures/sunrise-over-green-hills-") and path.endswith(".png")
+          and address.startswith("content://media/"))
+    open(sys.argv[2], "w").write(path)
+sys.exit(0 if ok else 1)
+PY
+run_as test -s "files/rootfs$(cat "$OUT/picture-path.txt")" || finish "FAIL picture: the picture's file is not in Ubuntu"
+grep -q '^POST /puterok/drivers/call .*"prompt": "sunrise over green hills".*"ratio": {"w": 1536, "h": 1024}' "$OUT/draw-asked.txt" || finish "FAIL picture: Puter was not asked for a wide picture of these words"
+grep -q '^POST /puterok/drivers/call .*"auth_token": "ci-puter-token"' "$OUT/draw-asked.txt" || finish "FAIL picture: the saved Puter token was not sent"
+adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path:mime_type:_size > "$OUT/gallery.txt" 2>&1
+cat "$OUT/gallery.txt"
+grep -q "_display_name=$(basename "$(cat "$OUT/picture-path.txt")"), relative_path=Pictures/Termant/, mime_type=image/png" "$OUT/gallery.txt" || finish "FAIL picture: the phone's gallery has no copy in Pictures/Termant"
+adb logcat -d -s Termant:I | grep -q 'chat: pictures drawn: 1' || finish "FAIL picture: the app did not take the picture into the reply"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'content-desc=\"Picture: sunrise-over-green-hills-' /sdcard/ui.xml" || finish "FAIL picture: the chat does not show the picture"
+tap_on 'content-desc="Picture: sunrise-over-green-hills-' || finish "FAIL picture: the picture cannot be tapped"
+sleep 3
+shot 23f-picture-open
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"Open in gallery\"' /sdcard/ui.xml" || finish "FAIL picture: opened large, it does not offer the gallery"
+adb shell "grep -q 'text=\"Share\"' /sdcard/ui.xml" || finish "FAIL picture: opened large, it does not offer to share"
+tap_on 'text="Close"' || adb shell input keyevent 4
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'content-desc=\"Send\"' /sdcard/ui.xml" || finish "FAIL picture: the chat did not come back after the large picture"
+# the picture is still under the reply when the app is opened again (it is kept with the chat)
+adb shell am force-stop "$PKG"
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+sleep 8
+shot 23g-picture-kept
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'content-desc=\"Picture: sunrise-over-green-hills-' /sdcard/ui.xml" || finish "FAIL picture: after the app was opened again the chat has lost the picture"
+
+echo "A command that runs for a while: the chat shows the newest line it has printed (how far a download is)"
+# The model is the pretend one; OpenCode, its event feed and the app are the real ones. The command
+# prints a line every 2 s, the way a download says how far it is.
+printf '%s\n' 'for i in 1 2 3 4 5 6; do echo "got $i of 6 MB"; sleep 2; done' > "$OUT/slow.sh"
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/slow.sh'" < "$OUT/slow.sh"
+tap_on 'content-desc="Start a new chat"' || finish "FAIL progress: New chat button not found"
+sleep 2
+ask 'RUN%sbash%s/root/slow.sh' || finish "FAIL progress: could not send the request"
+sleep 4
+shot 23d-progress
+wait_for_reply 40 || { shot 23d-progress-timeout; adb logcat -d -s Termant:I | tail -30; finish "FAIL progress: no reply"; }
+cp "$OUT/chat.json" "$OUT/chat-progress.json"
+python3 - "$OUT/chat-progress.json" <<'PY' || finish "FAIL progress: the command did not run to its end in the chat"
+import json, sys
+m = json.load(open(sys.argv[1]))["messages"][-1]
+print("progress: reply:", m)
+sys.exit(0 if not m["failed"] and "got 6 of 6 MB" in m["text"] and any("slow.sh" in step for step in m.get("steps", [])) else 1)
+PY
+adb logcat -d -s Termant:I | grep 'progress:' | tail -n 1 > "$OUT/progress.txt"
+cat "$OUT/progress.txt"
+# at least three of the six lines must have been seen while the command was still running
+grep -q 'progress: \([3-9]\|[1-9][0-9]\) lines of running commands shown' "$OUT/progress.txt" || finish "FAIL progress: the app did not follow what the running command printed"
+
+echo "Two chats at a time: the task in one goes on running while the other answers"
+# The model is the pretend one; the two chats, their own event feeds and the app are real.
+# Chat A gets a command that runs for 45 s; the user starts chat B while it runs and asks its
+# own (a few seconds). Each chat must answer with the output of its own command, no words of
+# the other's, and A must still be running when B has answered.
+printf '%s\n' 'sleep 45; echo PARALLEL-A-DONE' > "$OUT/parallel-a.sh"
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/parallel-a.sh'" < "$OUT/parallel-a.sh"
+printf '%s\n' 'sleep 2; echo PARALLEL-B-DONE' > "$OUT/parallel-b.sh"
+adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/parallel-b.sh'" < "$OUT/parallel-b.sh"
+tap_on 'content-desc="Start a new chat"' || finish "FAIL parallel: New chat button not found"
+sleep 2
+ask 'RUN%sbash%s/root/parallel-a.sh' || finish "FAIL parallel: could not send to chat A"
+sleep 6 # the model has asked for the command and OpenCode is running it now
+run_as cat files/chat.json > "$OUT/chat-a.json" 2>/dev/null
+a_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$OUT/chat-a.json" 2>/dev/null)
+[ -n "$a_id" ] || finish "FAIL parallel: could not read the id of chat A"
+tap_on 'content-desc="Start a new chat"' || finish "FAIL parallel: New chat button not found (the second)"
+sleep 3
+# the task that runs behind the screen is shown above the messages
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'Running behind this chat' /sdcard/ui.xml" || { shot 24a-parallel-no-chip; adb logcat -d -s Termant:I | tail -30; finish "FAIL parallel: the task running behind the chat is not shown"; }
+shot 24a-parallel-chip
+ask 'RUN%sbash%s/root/parallel-b.sh' || finish "FAIL parallel: could not send to chat B"
+wait_for_reply 80 || { shot 24b-parallel-b-timeout; adb logcat -d -s Termant:I | tail -30; finish "FAIL parallel: no reply in chat B while A runs"; }
+# B has answered; A must still be running (its command takes 45 s, B a moment)
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'Running behind this chat' /sdcard/ui.xml" || { shot 24b-parallel-a-finished-early; finish "FAIL parallel: chat A was not still running when B answered"; }
+shot 24b-parallel-both-running
+run_as cat files/chat.json > "$OUT/chat-b.json" 2>/dev/null
+b_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$OUT/chat-b.json" 2>/dev/null)
+[ -n "$b_id" ] && [ "$b_id" != "$a_id" ] || finish "FAIL parallel: chat B is not a different chat from A"
+# the parked chat finishes behind the screen: it is saved to its own file, and told of
+a_file="files/chats/$a_id.json"
+for _ in $(seq 1 40); do
+  run_as cat "$a_file" 2>/dev/null | grep -q 'PARALLEL-A-DONE' && break
+  sleep 3
+done
+run_as cat "$a_file" > "$OUT/chat-a-done.json" 2>/dev/null
+python3 - "$OUT/chat-a-done.json" "$OUT/chat-b.json" <<'PY' || { shot 24c-parallel-mixed; adb logcat -d -s Termant:I | tail -40; finish "FAIL parallel: the two chats mixed each other's words"; }
+import json, sys
+a = json.load(open(sys.argv[1]))["messages"][-1]
+b = json.load(open(sys.argv[2]))["messages"][-1]
+print("A replied:", a["text"][:120])
+print("B replied:", b["text"][:120])
+ok = (not a["failed"] and not b["failed"]
+      and "PARALLEL-A-DONE" in a["text"] and "PARALLEL-B-DONE" not in a["text"]
+      and "PARALLEL-B-DONE" in b["text"] and "PARALLEL-A-DONE" not in b["text"])
+sys.exit(0 if ok else 1)
+PY
+shot 24c-parallel-both-done
+# the chat on screen comes back to where the test begins: a fresh chat
+tap_on 'content-desc="Start a new chat"' || finish "FAIL parallel: New chat button not found (the third)"
+sleep 2
+
+echo "APILayer in the chat: the key typed as a message is saved without a model, then the agent calls an API with it"
+# `apilayer`, the app and the chat are the real ones; APILayer is the pretend one, the model too.
+tap_on 'content-desc="Start a new chat"' || finish "FAIL apilayer: New chat button not found"
+sleep 2
+run_as rm -f files/rootfs/root/.config/termant/apilayer.json
+asked_before=$(wc -l < "$OUT/helpers-model-asked.txt")
+ask 'apilayer%skey%sgoodkey0123456789goodkey01234567' || finish "FAIL apilayer: could not send the key"
+wait_for_reply 40 || { shot 23h-apilayer-key-timeout; adb logcat -d -s Termant:I | tail -30; finish "FAIL apilayer: no reply to the key"; }
+sleep 2
+shot 23h-apilayer-key
+cp "$OUT/chat.json" "$OUT/chat-apilayer-key.json"
+python3 - "$OUT/chat-apilayer-key.json" <<'PY' || finish "FAIL apilayer: the key typed as a message was not saved by the app itself"
+import json, sys
+m = json.load(open(sys.argv[1]))["messages"][-1]
+print("apilayer: reply to the key:", m)
+sys.exit(0 if not m["failed"] and "Saved the key good...67 (32 letters)" in m["text"] and "goodkey0123456789goodkey01234567" not in m["text"] else 1)
+PY
+[ "$(wc -l < "$OUT/helpers-model-asked.txt")" = "$asked_before" ] || { tail -n 5 "$OUT/helpers-model-asked.txt"; finish "FAIL apilayer: the message with the key went to a model"; }
+run_as cat files/rootfs/root/.config/termant/apilayer.json > "$OUT/apilayer-saved.json" 2>/dev/null
+grep -q '"key": "goodkey0123456789goodkey01234567"' "$OUT/apilayer-saved.json" || finish "FAIL apilayer: the key is not saved in Ubuntu"
+ask 'RUN%sapilayer%sget%sexchangerates_data/latest%sbase=USD%ssymbols=INR' || finish "FAIL apilayer: could not send the request"
+wait_for_reply 60 || { shot 23i-apilayer-timeout; adb logcat -d -s Termant:I | tail -30; finish "FAIL apilayer: no reply"; }
+sleep 2
+shot 23i-apilayer-answer
+cp "$OUT/chat.json" "$OUT/chat-apilayer.json"
+cat "$OUT/apilayer-asked.txt"
+python3 - "$OUT/chat-apilayer.json" <<'PY' || finish "FAIL apilayer: the reply does not carry what the API answered"
+import json, sys
+m = json.load(open(sys.argv[1]))["messages"][-1]
+print("apilayer: reply:", m)
+sys.exit(0 if not m["failed"] and "83.512345" in m["text"] else 1)
+PY
+grep -q '^GET /gw/exchangerates_data/latest?base=USD&symbols=INR key=goodkey0123456789goodkey01234567 ' "$OUT/apilayer-asked.txt" || finish "FAIL apilayer: the gateway was not asked with the saved key"
+run_as rm -f files/rootfs/root/.config/termant/apilayer.json
+
+# Back to the real models and the settings from before.
+kill $fake_model 2>/dev/null; fake_model=
+kill $fake_draw 2>/dev/null; fake_draw=
+kill $fake_apilayer 2>/dev/null; fake_apilayer=
+run_as rm -f files/rootfs/root/.config/opencode/agents/poet.md
+sleep 2
+adb shell am force-stop "$PKG"
+if [ -n "$had_keys" ]; then adb shell "run-as $PKG sh -c 'cat > $KEYS'" < "$keys_before"; else run_as rm -f "$KEYS"; fi
+rm -f "$keys_before"
+adb shell "run-as $PKG sh -c 'cat > shared_prefs/termant.xml'" < "$OUT/prefs-before-helpers.xml"
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+sleep 8
 
 echo "Voice button: this emulator has no speech service, so only that nothing breaks"
 tap_on 'content-desc="Speak"' || finish "FAIL microphone button not found"
@@ -863,17 +1264,130 @@ sleep 3
 run_as cat files/chat.json > "$OUT/chat-card.json" 2>/dev/null
 grep -q 'only with the word BYE' "$OUT/chat-card.json" || finish "FAIL the message typed on the card is not in the chat"
 shot 52-chat-after-card
+echo "gvoice: the voice call inside the app — the server in Ubuntu, the ring, the miss, the retry"
+tap_on 'content-desc="Call Termant"' || finish "FAIL the Call button is not on the chat screen"
+sleep 12 # the server starts inside Ubuntu, and the call screen opens in the WebView
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/gvoice-ui.xml" >/dev/null 2>&1
+grep -q 'android.webkit.WebView' "$OUT/gvoice-ui.xml" || { shot 53-no-webview; finish "FAIL the call screen did not open inside the app"; }
+adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' > "$OUT/call-activity.txt"
+grep -q 'CallActivity' "$OUT/call-activity.txt" || { shot 53-no-activity; finish "FAIL the call screen is not its own activity"; }
+shot 53-call-screen
+adb shell input keyevent 4 # back: the call activity ends, the app (and its panel) stays
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/gvoice-after-back.xml" >/dev/null 2>&1
+grep -q 'android.webkit.WebView' "$OUT/gvoice-after-back.xml" 2>/dev/null && { shot 53b-back-failed; finish "FAIL back did not close the call screen"; }
+adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q 'MainActivity' || finish "FAIL back did not return to the app"
+echo "gvoice: the ring while the app is behind — the notification, and its button, are the call"
+adb shell input keyevent 3 # home: the app goes behind; the service, the line, and the watch stay
+sleep 3
+# the server sits on the phone's own loopback, where there is no curl; the host reaches it
+adb forward tcp:18765 tcp:8765 || finish "FAIL the ring: could not reach the call server"
+curl -s --max-time 5 'http://127.0.0.1:18765/ring?t=bgtest&miss=60' > /dev/null
+sleep 4 # the watch's tick, and the notification it raises
+adb shell dumpsys notification --noredact > "$OUT/gvoice-ring-notif.txt" 2>&1
+grep -q "Termant is calling" "$OUT/gvoice-ring-notif.txt" || { shot 55-no-ring-notification; finish "FAIL the ring did not reach the app behind"; }
+# the line must still be ringing when the shade opens: if the server in Ubuntu
+# died under the test's load, the watch has already taken the notification down
+curl -s --max-time 5 'http://127.0.0.1:18765/state' | grep -q '"ringing": *true' \
+    || { run_as cat files/gvoice-server.log > "$OUT/gvoice-server.log" 2>/dev/null; shot 55-line-gone; finish "FAIL the call server went quiet before the shade opened"; }
+# the shade: the statusbar's own command; the button, once the shade shows it; every
+# dump is kept, so a shade that hides the card says why
+adb shell cmd statusbar expand-notifications 2>/dev/null
+sleep 3
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/55-shade1.xml" >/dev/null 2>&1
+if ! adb shell "grep -Eq 'content-desc=\"(Pick up|Uthaao)\"' /sdcard/ui.xml"; then
+    sleep 3 # the card may render after the shade settles
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/55-shade2.xml" >/dev/null 2>&1
+fi
+# the button's own text is uppercased (PICK UP); its description keeps the name
+if adb shell "grep -Eq 'content-desc=\"(Pick up|Uthaao)\"' /sdcard/ui.xml"; then
+    tap_on 'content-desc="Pick up"' || tap_on 'content-desc="Uthaao"' || { shot 55-no-pickup; finish "FAIL the ring notification has no pickup"; }
+    sleep 4
+    adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q 'CallActivity' || { shot 55-no-call; finish "FAIL the pickup did not open the call"; }
+    shot 55-background-call
+    adb shell input keyevent 4 # back: the call ends, the app comes back
+    sleep 2
+else
+    # the button will not show on this emulator; then it is proven the way the system
+    # itself reports it: a "Pick up" action that starts the call activity
+    grep -Eq '"(Pick up|Uthaao)" -> PendingIntent.*startActivity' "$OUT/gvoice-ring-notif.txt" \
+        || { shot 55-no-pickup; finish "FAIL the ring notification has no pickup"; }
+    echo "the button would not show on this emulator; the Pick up action is verified in dumpsys"
+    # what the shade looked like without the button, and the line's own story
+    adb pull /sdcard/ui.xml "$OUT/55-shade.xml" >/dev/null 2>&1
+    adb shell dumpsys notification --noredact > "$OUT/gvoice-ring-shade.txt" 2>&1
+    run_as cat files/gvoice-server.log > "$OUT/gvoice-server.log" 2>/dev/null
+    curl -s --max-time 5 -X POST 'http://127.0.0.1:18765/cancel' > /dev/null
+    sleep 2 # the ring is over before the app comes forward: the watch would otherwise open the call in the app
+    adb shell cmd statusbar collapse 2>/dev/null # the shade's own command closes it; back does not, on this build
+    sleep 1
+    adb shell input keyevent 4 # the shade, if it is still open, closes on back; the launcher does nothing
+    sleep 1
+    adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+    sleep 3
+fi
+curl -s --max-time 5 -X POST 'http://127.0.0.1:18765/cancel' > /dev/null
+sleep 2 # the watch's tick clears the ringing, and the notification with it
+adb shell dumpsys notification --noredact > "$OUT/gvoice-ring-cleared.txt" 2>&1
+grep -q "Termant is calling" "$OUT/gvoice-ring-cleared.txt" && { shot 55-ring-lingered; finish "FAIL the ring notification outlived the ring"; }
+adb forward --remove tcp:18765
+adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' > "$OUT/after-call-top.txt" 2>&1
+tap_on 'content-desc="Open the Ubuntu terminal"' || {
+    shot 55-not-back-to-chat
+    cat "$OUT/after-call-top.txt"
+    adb shell cmd statusbar collapse 2>/dev/null # a shade that would not let go
+    sleep 1
+    adb shell am start -W -n "$PKG/.MainActivity" >/dev/null # bring the chat forward one more time
+    sleep 3
+    tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL the call's back press did not return to the chat"
+}
+sleep 3
+type_line 'sh%st10.sh'
+wait_for_end files/rootfs/root/gv10.txt 90 || { run_as cat files/rootfs/root/gv10.txt > "$OUT/gv10.txt"; shot 54-gvoice-timeout; finish "FAIL the gvoice test did not finish"; }
+run_as cat files/rootfs/root/gv10.txt > "$OUT/gv10.txt"
+cat "$OUT/gv10.txt"
+shot 54-gvoice
+grep -q '^gv-ping={"ok": 1}$' "$OUT/gv10.txt" || finish "FAIL the gvoice server is not answering inside the app"
+grep -q '^gv-model=yes' "$OUT/gv10.txt" || finish "FAIL the gvoice model is not the one the phone runs"
+grep -q '^gv-instruction=yes' "$OUT/gv10.txt" || finish "FAIL the gvoice has no instruction for the voice"
+grep -q '^gv-missed=yes' "$OUT/gv10.txt" || finish "FAIL the gvoice ring did not miss"
+grep -q '^gv-retry=yes' "$OUT/gv10.txt" || finish "FAIL the gvoice did not book the retry after the miss"
+grep -q '^gv-not-declined=yes' "$OUT/gv10.txt" || finish "FAIL the gvoice called a miss a decline"
+grep -q '^gv-cancel=yes' "$OUT/gv10.txt" || finish "FAIL the gvoice retry did not go away"
+grep -q '^gv-declined=yes' "$OUT/gv10.txt" || finish "FAIL the gvoice decline was not marked"
+grep -q '^gv-no-retry-on-decline=yes' "$OUT/gv10.txt" || finish "FAIL the gvoice declined call still books a retry"
+grep -q '^gv-transcript=yes' "$OUT/gv10.txt" || finish "FAIL the gvoice did not keep the transcript"
+# the test's own ring rang while the chat was on screen, so the call screen the watch
+# opens for it sits over the terminal; the back closes the call, and the panel's own
+# button takes the terminal down (a second back would only close the keyboard)
+adb shell input keyevent 4
+sleep 2
+adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q 'MainActivity' \
+    || { shot 55-call-would-not-close; finish "FAIL the call screen would not go back to the chat"; }
+tap_on 'content-desc="Back to the chat"' || { shot 55-still-terminal; finish "FAIL the terminal would not go back to the chat"; }
+sleep 2
 tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found for the screen control test"
 sleep 3
 # What the user does by hand in Android's Accessibility settings.
 adb shell settings put secure enabled_accessibility_services "$PKG/$PKG.ScreenService"
+# A photo for `phone look`: a dog in front of a bicycle, with a pickup truck behind (from the darknet
+# project's examples; fetched at a fixed revision, not kept in this repository). One copy goes into
+# Ubuntu, one into the phone's Pictures as its newest picture.
+curl -sSL --fail --retry 3 -o "$OUT/dog.jpg" https://raw.githubusercontent.com/pjreddie/darknet/f6afaabcdf85f77e7aff2ec55c020c0e297c77f9/data/dog.jpg \
+  && [ "$(sha256sum < "$OUT/dog.jpg" | cut -d' ' -f1)" = "5a9522051c3cec2bbd2f6323fccba32e8fbf3ddcc2b3e2fd46b04c720bc6f866" ] || finish "FAIL the test photo could not be fetched"
+adb push "$OUT/dog.jpg" /data/local/tmp/dog.jpg >/dev/null
+run_as cp /data/local/tmp/dog.jpg files/rootfs/root/dog.jpg || adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/dog.jpg'" < "$OUT/dog.jpg"
+adb shell mkdir -p /sdcard/Pictures
+adb push "$OUT/dog.jpg" /sdcard/Pictures/termant-test-photo.jpg >/dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/termant-test-photo.jpg >/dev/null 2>&1
+rm -f "$OUT/dog.jpg"
 adb shell settings put secure accessibility_enabled 1
 sleep 6
 adb logcat -d -s Termant:I | grep 'screen control:' > "$OUT/screen-control.txt"
 cat "$OUT/screen-control.txt"
 grep -q 'screen control: on' "$OUT/screen-control.txt" || finish "FAIL Android did not start the screen control service"
 type_line 'sh%st5.sh'
-wait_for_end files/rootfs/root/result5.txt 40 || { run_as cat files/rootfs/root/result5.txt > "$OUT/result5.txt"; shot 35-screen-timeout; finish "FAIL screen control test did not finish"; }
+wait_for_end files/rootfs/root/result5.txt 220 || { run_as cat files/rootfs/root/result5.txt > "$OUT/result5.txt"; shot 35-screen-timeout; finish "FAIL screen control test did not finish"; }
 run_as cat files/rootfs/root/result5.txt > "$OUT/result5.txt"
 cat "$OUT/result5.txt"
 sleep 2
@@ -883,12 +1397,81 @@ grep -q '^App: ' "$OUT/result5.txt" || finish "FAIL phone screen did not describ
 grep -q '^apps-exit=0' "$OUT/result5.txt" || finish "FAIL phone apps"
 grep -q '^app-exit=0' "$OUT/result5.txt" || finish "FAIL phone app"
 grep -q '^app-opened=yes' "$OUT/result5.txt" || finish "FAIL phone app did not bring the Settings app to the screen"
+run_as cat files/rootfs/root/screen-ocr.txt > "$OUT/screen-ocr.txt" 2>/dev/null
+adb logcat -d -s Termant:I | grep 'mirage:' > "$OUT/mirage-log.txt"; cat "$OUT/mirage-log.txt"
+grep -q '^ocr-exit=0' "$OUT/result5.txt" || finish "FAIL phone screen ocr"
+grep -q '^Read from a picture of the screen by Mirage' "$OUT/screen-ocr.txt" || finish "FAIL phone screen ocr did not read a picture of the screen"
+grep -q '^ocr-item=[0-9]' "$OUT/result5.txt" || finish "FAIL the picture of Settings was read without its \"Network & internet\""
+grep -q '^ocr-tap-exit=0' "$OUT/result5.txt" || finish "FAIL phone tap on an item seen in the picture"
+grep -q '^ocr-tap-opened=yes' "$OUT/result5.txt" || finish "FAIL the tap on \"Network & internet\" as seen in the picture did not open that page"
+grep -q '^ocr-again-exit=0' "$OUT/result5.txt" || finish "FAIL the second phone screen ocr"
+# what is in a photo and where
+for f in look-file look-screen look-last; do run_as cat files/rootfs/root/$f.txt > "$OUT/$f.txt" 2>/dev/null; done
+grep -q '^look-file-exit=0' "$OUT/result5.txt" || finish "FAIL phone look FILE"
+grep -q '^look-file-head=yes' "$OUT/result5.txt" || finish "FAIL phone look FILE did not name the picture and its size"
+grep -q '^look-file-dog=yes' "$OUT/result5.txt" || finish "FAIL phone look did not find the dog in the photo"
+grep -q '^look-file-dog-left=yes' "$OUT/result5.txt" || finish "FAIL phone look did not place the dog on the left of the photo"
+grep -q '^look-relative=yes' "$OUT/result5.txt" || finish "FAIL phone look with a file name relative to the folder"
+grep -q '^look-missing-exit=1' "$OUT/result5.txt" || finish "FAIL phone look accepted a file that is not there"
+grep -q '^look-not-a-picture-exit=1' "$OUT/result5.txt" || finish "FAIL phone look accepted a file that is no picture"
+grep -q '^look-usage-exit=1' "$OUT/result5.txt" || finish "FAIL phone look accepted two files"
+grep -q '^look-screen-exit=0' "$OUT/result5.txt" || finish "FAIL phone look (the screen)"
+grep -q '^look-screen-head=yes' "$OUT/result5.txt" || finish "FAIL phone look did not look at a picture of the screen"
+grep -q '^look-last-exit=0' "$OUT/result5.txt" || finish "FAIL phone look last"
+grep -q '^look-last-head=yes' "$OUT/result5.txt" || finish "FAIL phone look last did not take the newest picture on the phone"
+grep -q '^look-last-dog=yes' "$OUT/result5.txt" || finish "FAIL phone look last did not find the dog"
+run_as cat files/rootfs/root/learn-check.txt > "$OUT/learn-check.txt" 2>/dev/null
+run_as cat files/rootfs/root/youtube-search.txt > "$OUT/youtube-search.txt" 2>/dev/null
+run_as cat files/rootfs/root/youtube-read.txt > "$OUT/youtube-read.txt" 2>/dev/null
+grep -q '^learn-check-exit=0' "$OUT/result5.txt" || finish "FAIL learning (YouTube, skills, today, ElevenLabs keys) inside Ubuntu"
+run_as cat files/rootfs/root/team-check.txt > "$OUT/team-check.txt" 2>/dev/null
+grep -q '^team-check-exit=0' "$OUT/result5.txt" || finish "FAIL helper agents (the team command, OpenCode with helpers) inside Ubuntu"
+grep -q '^team-real-run=yes' "$OUT/result5.txt" || finish "FAIL helper agents: OpenCode did not run with helpers inside Ubuntu"
+grep -q '^team-add-exit=0' "$OUT/result5.txt" || finish "FAIL team add"
+run_as cat files/rootfs/root/kit-check.txt > "$OUT/kit-check.txt" 2>/dev/null
+grep -q '^kit-check-exit=0' "$OUT/result5.txt" || finish "FAIL the kit (undo, tidy, study, readfile, me, watch, diary, draw, apilayer, attached files) inside Ubuntu"
+grep -q '^gallery-exit=0' "$OUT/result5.txt" || finish "FAIL phone gallery did not put a picture into the phone's gallery"
+grep -q '^gallery-said=yes' "$OUT/result5.txt" || finish "FAIL phone gallery did not say where the copy is"
+grep -q '^gallery-not-a-picture-exit=1' "$OUT/result5.txt" || finish "FAIL phone gallery took a file that is no picture"
+grep -q '^draw-command=yes' "$OUT/result5.txt" || finish "FAIL draw is not a command in Ubuntu"
+grep -q '^phone-draw=yes' "$OUT/result5.txt" || finish "FAIL phone draw does not lead to draw"
+grep -q '^apilayer-command=yes' "$OUT/result5.txt" || finish "FAIL apilayer is not a command in Ubuntu"
+grep -q '^apilayer-no-key=yes' "$OUT/result5.txt" || finish "FAIL apilayer without a key does not say that it needs one"
+grep -q '^every-rule-exit=0' "$OUT/result5.txt" || finish "FAIL phone rule add every 20m"
+grep -q '^bad-every-exit=1' "$OUT/result5.txt" || finish "FAIL a rule for every 5 minutes was accepted"
+grep -q '^bad-job-exit=1' "$OUT/result5.txt" || finish "FAIL phone job without a task was accepted"
+grep -q '^notifications-said=yes' "$OUT/result5.txt" || finish "FAIL phone notifications did not say how to allow it"
+grep -q '^sms-alone-said=yes' "$OUT/result5.txt" || finish "FAIL phone sms in a job the agent does alone was not held back"
+grep -q '^voice-add-exit=0' "$OUT/result5.txt" || finish "FAIL phone voice add"
+grep -q '^say-exit=0' "$OUT/result5.txt" || finish "FAIL phone say with ElevenLabs keys"
+grep -q '^say-second-key=yes' "$OUT/result5.txt" || finish "FAIL phone say did not move on to the second ElevenLabs key"
+grep -q '^say-skips-used-up-key=yes' "$OUT/result5.txt" || finish "FAIL phone say asked the used-up ElevenLabs key again"
+grep -q '^voice-report=yes' "$OUT/result5.txt" || finish "FAIL phone voice did not report the keys"
+grep -q '^play-exit=0' "$OUT/result5.txt" || finish "FAIL phone play"
+grep -q '^play-length=yes' "$OUT/result5.txt" || finish "FAIL phone play did not play the one-second sound"
+grep -q '^play-not-a-sound-exit=1' "$OUT/result5.txt" || finish "FAIL phone play accepted a file that is no sound"
+grep -q '^play-missing-exit=1' "$OUT/result5.txt" || finish "FAIL phone play accepted a file that is not there"
+grep -q '^gemini-add-exit=0' "$OUT/result5.txt" || finish "FAIL phone voice gemini add"
+grep -q '^gsay-exit=0' "$OUT/result5.txt" || finish "FAIL phone say with the Gemini voice"
+grep -q '^gsay-said=yes' "$OUT/result5.txt" || finish "FAIL the Gemini voice did not say who spoke"
+grep -q '^gsay-asked=yes' "$OUT/result5.txt" || finish "FAIL the Gemini voice did not ask Google with the saved key"
+grep -q '^gsay-wav=yes' "$OUT/result5.txt" || finish "FAIL the Gemini sound is not a 24 kHz WAV the phone can play"
+grep -q '^gplay-exit=0' "$OUT/result5.txt" || finish "FAIL phone play with the Gemini sound"
+grep -q '^gplay-length=yes' "$OUT/result5.txt" || finish "FAIL the phone did not play the one-second Gemini sound"
+grep -q '^gvoice-report=yes' "$OUT/result5.txt" || finish "FAIL phone voice did not report the Gemini key"
+grep -q '^gbad-fell-back=yes' "$OUT/result5.txt" || finish "FAIL a refused Gemini key did not fall back to the phone's own voice"
+grep -q '^gengine-switch=yes' "$OUT/result5.txt" || finish "FAIL the voice engine could not be changed"
 grep -q '^swipe-exit=0' "$OUT/result5.txt" || finish "FAIL phone swipe"
 grep -q '^swipe-moved=yes' "$OUT/result5.txt" || finish "FAIL after a swipe the screen was described as before it"
 grep -q '^tap-exit=0' "$OUT/result5.txt" || finish "FAIL phone tap by words"
 grep -q '^tap-number-exit=0' "$OUT/result5.txt" || finish "FAIL phone tap by number"
 grep -q '^key-back-exit=0' "$OUT/result5.txt" || finish "FAIL phone key back"
 grep -q '^key-home-exit=0' "$OUT/result5.txt" || finish "FAIL phone key home"
+# on the launcher there is no text box with the cursor: copy is refused, or a harmless no-op
+grep -Eq '^key-copy-exit=[01]' "$OUT/result5.txt" || finish "FAIL phone key copy did not answer"
+grep -q 'Pressed copy\|no text box with the cursor to copy' "$OUT/result5.txt" || finish "FAIL phone key copy did not say what it did"
+grep -q '^seq-exit=0' "$OUT/result5.txt" || finish "FAIL phone seq"
+grep -q '^In one go: key home, key notifications, key back' "$OUT/result5.txt" || finish "FAIL phone seq did not say what it did"
 grep -q '^bad-key-exit=1' "$OUT/result5.txt" || finish "FAIL phone key accepted an unknown key"
 grep -q '^bad-app-exit=1' "$OUT/result5.txt" || finish "FAIL phone app accepted an unknown app"
 grep -q '^return-exit=0' "$OUT/result5.txt" || finish "FAIL phone app could not bring Termant back"
@@ -898,6 +1481,8 @@ grep -q '^other: password=ci-token-not-real' "$OUT/result5.txt" && finish "FAIL 
 grep -q '^git-name=ci-user' "$OUT/result5.txt" || finish "FAIL git did not get the account's name for commits"
 grep -q '"websearch"' "$OUT/result5.txt" || finish "FAIL web search is not in the agent's settings"
 grep -q '"provider": *"exa"' "$OUT/result5.txt" || finish "FAIL web search has no search service chosen"
+grep -q '^persona-file=kept' "$OUT/result5.txt" || finish "FAIL the persona file was not written before the agent"
+grep -q '^persona-bytes=0' "$OUT/result5.txt" || finish "FAIL the persona file is not empty though no persona is chosen"
 
 echo "Questions from the agent: over another app, then inside Termant"
 choices=$(count_log 'overlay: choice 1 at'); boxes=$(count_log 'overlay: box at')
@@ -986,6 +1571,17 @@ adb logcat -d -s Termant:I | grep 'activity:' > "$OUT/activity.txt"
 adb shell settings delete secure enabled_accessibility_services
 sleep 2
 
+# the screen step can leave the agent's question open over the chat (the test does not
+# answer it), and a dialog on the screen keeps the dump of the chat behind it away:
+# close the question, and come back to the chat before reading the look
+for _ in $(seq 1 4); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell grep -q 'content-desc="Settings"' /sdcard/ui.xml 2>/dev/null && break
+  adb shell grep -q 'Termant asks' /sdcard/ui.xml 2>/dev/null && tap_on 'text="SKIP"'
+  adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+  sleep 4
+done
+
 echo "Look: light theme, then Hindi"
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the look test"
 sleep 2
@@ -1030,5 +1626,11 @@ adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -o 'text="[^"]*\(pehle\|Abhi\|
 cat "$OUT/history-hindi.txt"
 grep -q ' ago"' "$OUT/history-hindi.txt" && finish "FAIL the chat list still says 'ago' in Hindi"
 grep -q 'pehle\|Abhi' "$OUT/history-hindi.txt" || finish "FAIL the chat list shows no time in Hindi"
+
+# Which way every chat message of this test went. At least one must have used the
+# server that Termant keeps between messages, or keeping it does not work on a phone.
+run_as cat files/rootfs/root/.cache/termant/server.history > "$OUT/server-history.txt" 2>/dev/null
+echo "chat messages that started OpenCode themselves: $(grep -c ' own$' "$OUT/server-history.txt"), that used the kept server: $(grep -c ' kept$' "$OUT/server-history.txt")"
+grep -q ' kept$' "$OUT/server-history.txt" || finish "FAIL no chat message used the kept OpenCode server"
 
 finish PASS
