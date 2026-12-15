@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -117,6 +118,8 @@ public class CallActivity extends Activity {
                 // the page has said hello; the night can go
                 if (pageLoaded(url)) {
                     pageAlive = true;
+                    poller.removeCallbacks(pageWatch);
+                    Log.i("Termant", "the call page has opened");
                     stopPulse();
                     waitLayer.setVisibility(View.GONE);
                     errLayer.setVisibility(View.GONE);
@@ -180,12 +183,43 @@ public class CallActivity extends Activity {
      */
     private int lineTries;
     private boolean restarted;
+    /** How many times the page's load has been asked again: the line answered, but the page did not. */
+    private int pageTries;
+
+    /**
+     * The page is asked for, and the app keeps an eye on the ask: a phone under
+     * load can swallow a page's load without saying a word — no error, no hello.
+     * The app asks again, and again, and only then does the screen say so.
+     */
+    private final Runnable pageWatch = new Runnable() {
+        @Override
+        public void run() {
+            if (pageAlive || web == null || web.getVisibility() != View.VISIBLE) return;
+            if (pageTries < 2) {
+                pageTries++;
+                Log.i("Termant", "the call page has not said hello; the page is asked again (" + pageTries + ")");
+                try {
+                    web.reload();
+                } catch (Exception e) {
+                    showNoLine();
+                    return;
+                }
+                poller.postDelayed(this, 10000);
+            } else {
+                Log.i("Termant", "the call page would not open");
+                showNoLine();
+            }
+        }
+    };
 
     private void startLine() {
         if (pendingUrl == null || web == null) return;
         pageAlive = false;
         lineTries = 0;
         restarted = false;
+        pageTries = 0;
+        poller.removeCallbacks(pageWatch);
+        Log.i("Termant", "the call line is asked: " + pendingUrl);
         errLayer.setVisibility(View.GONE);
         web.setVisibility(View.GONE);
         showWait(true);
@@ -210,11 +244,16 @@ public class CallActivity extends Activity {
                         if (web == null) return; // the screen is gone; the line is not
                         if (pageAlive || attempt != lineTries) return; // a newer ask took over
                         if (up) {
+                            Log.i("Termant", "the line has answered; the page is asked");
+                            pageTries = 0;
+                            poller.removeCallbacks(pageWatch);
+                            poller.postDelayed(pageWatch, 10000);
                             stopPulse();
                             waitLayer.setVisibility(View.GONE);
                             web.setVisibility(View.VISIBLE);
                             web.loadUrl(pendingUrl);
                         } else if (lineTries >= 30) { // ~half a minute of waiting
+                            Log.i("Termant", "the line has not answered in " + lineTries + " asks");
                             stopPulse();
                             showNoLine();
                         } else {
@@ -222,6 +261,7 @@ public class CallActivity extends Activity {
                             // phone's load — wake it again, once, and keep asking
                             if (!restarted && lineTries >= 10) {
                                 restarted = true;
+                                Log.i("Termant", "the line is woken again");
                                 new Thread("call-line-restart") {
                                     @Override
                                     public void run() {

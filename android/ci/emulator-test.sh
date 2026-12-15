@@ -1289,19 +1289,25 @@ grep -q 'only with the word BYE' "$OUT/chat-card.json" || finish "FAIL the messa
 shot 52-chat-after-card
 echo "gvoice: the voice call inside the app — the server in Ubuntu, the ring, the miss, the retry"
 tap_on 'content-desc="Call Termant"' || finish "FAIL the Call button is not on the chat screen"
-sleep 20 # the server starts inside Ubuntu, the screen waits for its answer, and the page opens in the WebView
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/gvoice-ui.xml" >/dev/null 2>&1
-grep -q 'android.webkit.WebView' "$OUT/gvoice-ui.xml" \
+# the server starts inside Ubuntu, the screen waits for its answer, and the page opens in the
+# WebView; under the test's load the asking may take a while, so the ask goes a few times
+call_open=0
+for i in 1 2 3 4 5; do
+    sleep 8
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/gvoice-ui.xml" >/dev/null 2>&1
+    if grep -q 'android.webkit.WebView' "$OUT/gvoice-ui.xml"; then call_open=1; break; fi
+done
+[ "$call_open" = "1" ] \
     || { run_as cat files/gvoice-server.log > "$OUT/gvoice-server.log" 2>/dev/null; shot 53-no-webview; finish "FAIL the call screen did not open inside the app"; }
 adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' > "$OUT/call-activity.txt"
 grep -q 'CallActivity' "$OUT/call-activity.txt" || { shot 53-no-activity; finish "FAIL the call screen is not its own activity"; }
 shot 53-call-screen
-# the page itself is alive: the line's page polls the state, and the server
-# keeps the story of the asks — a WebView that never woke says nothing, so
-# this is how a dark call screen would fail the test
+# the page itself is alive: when the call's page wakes, it asks the server for its
+# config — the server's own story says so. The line's watch also polls, but only
+# the state; the config ask is the page's, so this is how a dark call screen fails
 sleep 5
 run_as cat files/gvoice-server.log > "$OUT/gvoice-page-alive.log" 2>/dev/null
-grep -q 'GET /state' "$OUT/gvoice-page-alive.log" \
+grep -q 'GET /config' "$OUT/gvoice-page-alive.log" \
     || { shot 53-page-dead; finish "FAIL the call page is dark: it never woke on the server"; }
 adb shell input keyevent 4 # back: the call activity ends, the app (and its panel) stays
 sleep 2
