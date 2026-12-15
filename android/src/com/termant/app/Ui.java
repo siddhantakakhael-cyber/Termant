@@ -49,7 +49,7 @@ final class Ui {
     /** One colour running into the next: the app's glow, as a background. */
     static GradientDrawable gradient(Context c, int from, int to, float radiusDp) {
         GradientDrawable d = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_LEFT, new int[]{from, to});
+                GradientDrawable.Orientation.TL_BR, new int[]{from, to});
         d.setCornerRadius(dp(c, radiusDp));
         return d;
     }
@@ -105,7 +105,7 @@ final class Ui {
         return ripple(c, rounded(c, color, radiusDp), radiusDp);
     }
 
-    private static Drawable ripple(Context c, Drawable content, float radiusDp) {
+    static Drawable ripple(Context c, Drawable content, float radiusDp) {
         return new RippleDrawable(ColorStateList.valueOf(Theme.ripple()), content, rounded(c, 0xffffffff, radiusDp));
     }
 
