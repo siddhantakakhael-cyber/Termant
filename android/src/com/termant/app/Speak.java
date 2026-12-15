@@ -1,6 +1,7 @@
 package com.termant.app;
 
 import android.content.Context;
+import android.content.Intent;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
@@ -8,6 +9,7 @@ import android.speech.tts.Voice;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The phone's own speaking voice: it reads the agent's replies aloud through
@@ -34,10 +36,15 @@ final class Speak {
         return "emma".equals(name) ? "en-IN" : "hi-IN";
     }
 
-    /** Whether this phone has a text-to-speech engine to speak with. */
+    /**
+     * Whether this phone has a text-to-speech engine to speak with: the phone's
+     * own book of services, not the engine's own answer, which some phones
+     * (and some SDKs) do not give.
+     */
     static boolean available(Context c) {
         try {
-            return TextToSpeech.isTtsAvailable(c);
+            Intent i = new Intent("android.intent.action.TTS_SERVICE");
+            return c.getPackageManager().queryIntentServices(i, 0).size() > 0;
         } catch (Exception e) {
             return false;
         }
@@ -98,8 +105,7 @@ final class Speak {
                 if (tts == null || !ready) return;
                 String name = Config.voice(c);
                 tts.setLanguage(Locale.forLanguageTag(languageOf(name)));
-                Voice voice = pickVoice(name);
-                if (voice != null) tts.selectVoice(voice);
+                applyVoice(name);
                 tts.setSpeechRate(Config.ttsRate(c));
                 String id = "u" + System.nanoTime();
                 if (tts.speak(clean(text), TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS) {
@@ -128,22 +134,35 @@ final class Speak {
         return !speaking.isEmpty();
     }
 
-    /** The engine's own voice for the name: the first of its language, or the second. */
-    private static Voice pickVoice(String name) {
+    /**
+     * Puts the engine on the voice for the name: the first of the name's
+     * language, or the second. The ask is made the way this build of the
+     * platform allows it — the newer word first, the older one behind it —
+     * and when neither is there, the engine keeps the language's own voice.
+     */
+    private static void applyVoice(String name) {
         try {
-            List<Voice> all = tts.getVoices();
-            if (all == null || all.isEmpty()) return null;
+            Set<Voice> all = tts.getVoices();
+            if (all == null || all.isEmpty()) return;
             List<Voice> fit = new ArrayList<>();
             String lang = languageOf(name);
             for (Voice v : all) {
                 if (v == null || v.getLocale() == null) continue;
                 if (lang.startsWith(v.getLocale().getLanguage())) fit.add(v);
             }
-            if (fit.isEmpty()) fit = all;
+            if (fit.isEmpty()) fit = new ArrayList<>(all);
             int slot = "swara".equals(name) || "arav".equals(name) ? 0 : 1;
-            return fit.size() > slot ? fit.get(slot) : fit.get(0);
+            Voice voice = fit.size() > slot ? fit.get(slot) : fit.get(0);
+            for (String word : new String[]{"selectVoice", "setVoice"}) {
+                try {
+                    tts.getClass().getMethod(word, Voice.class).invoke(tts, voice);
+                    return;
+                } catch (NoSuchMethodException e) {
+                    // this platform does not have that word; the next one may
+                }
+            }
         } catch (Exception e) {
-            return null;
+            // the engine keeps its own voice for the language
         }
     }
 
