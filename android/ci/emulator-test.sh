@@ -1281,9 +1281,10 @@ grep -q 'only with the word BYE' "$OUT/chat-card.json" || finish "FAIL the messa
 shot 52-chat-after-card
 echo "gvoice: the voice call inside the app — the server in Ubuntu, the ring, the miss, the retry"
 tap_on 'content-desc="Call Termant"' || finish "FAIL the Call button is not on the chat screen"
-sleep 12 # the server starts inside Ubuntu, and the call screen opens in the WebView
+sleep 20 # the server starts inside Ubuntu, the screen waits for its answer, and the page opens in the WebView
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/gvoice-ui.xml" >/dev/null 2>&1
-grep -q 'android.webkit.WebView' "$OUT/gvoice-ui.xml" || { shot 53-no-webview; finish "FAIL the call screen did not open inside the app"; }
+grep -q 'android.webkit.WebView' "$OUT/gvoice-ui.xml" \
+    || { run_as cat files/gvoice-server.log > "$OUT/gvoice-server.log" 2>/dev/null; shot 53-no-webview; finish "FAIL the call screen did not open inside the app"; }
 adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' > "$OUT/call-activity.txt"
 grep -q 'CallActivity' "$OUT/call-activity.txt" || { shot 53-no-activity; finish "FAIL the call screen is not its own activity"; }
 shot 53-call-screen

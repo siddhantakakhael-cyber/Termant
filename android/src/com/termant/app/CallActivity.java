@@ -179,11 +179,13 @@ public class CallActivity extends Activity {
      * line answers, so what the phone shows is always true.
      */
     private int lineTries;
+    private boolean restarted;
 
     private void startLine() {
         if (pendingUrl == null || web == null) return;
         pageAlive = false;
         lineTries = 0;
+        restarted = false;
         errLayer.setVisibility(View.GONE);
         web.setVisibility(View.GONE);
         showWait(true);
@@ -216,6 +218,17 @@ public class CallActivity extends Activity {
                             stopPulse();
                             showNoLine();
                         } else {
+                            // ten asks unheard: the line may have died under the
+                            // phone's load — wake it again, once, and keep asking
+                            if (!restarted && lineTries >= 10) {
+                                restarted = true;
+                                new Thread("call-line-restart") {
+                                    @Override
+                                    public void run() {
+                                        Gvoice.of(CallActivity.this).ensureRunning();
+                                    }
+                                }.start();
+                            }
                             poller.postDelayed(new Runnable() {
                                 @Override
                                 public void run() {
