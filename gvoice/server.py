@@ -283,6 +283,25 @@ def append_call(event, payload=''):
         pass
 
 
+def begin_call():
+    """The call is really on: the page says so once, and the story gets its
+    line (a one-tap call has no ring before it)."""
+    global _call
+    with _lock:
+        c = _call
+        if c is None:
+            _call = {'t': str(int(_now() * 1000)), 'ringing': False, 'picked': True,
+                     'shown': True, 'missed': False, 'declined': False, 'cancelled': False,
+                     'claim': None, 'started': _now(), 'miss': 0, 'logged': True}
+            started = True
+        else:
+            c['picked'] = True
+            started = not c.get('logged')
+            c['logged'] = True
+    if started:
+        append_call('START')
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = 'gvoice/1'
     protocol_version = 'HTTP/1.0'  # Connection: close — half-open connections ka risk nahi
@@ -431,21 +450,7 @@ class Handler(BaseHTTPRequestHandler):
                     c['picked'] = True
             self._json({'ok': 1 if ok else 0})
         elif p == '/begin':
-            # The call is really on: the page says so once, and the story gets its line
-            with _lock:
-                c = _call
-                if c is None:
-                    # a one-tap call with no ring before it
-                    _call = {'t': str(int(_now() * 1000)), 'ringing': False, 'picked': True,
-                             'shown': True, 'missed': False, 'declined': False, 'cancelled': False,
-                             'claim': None, 'started': _now(), 'miss': 0, 'logged': True}
-                    just_started = True
-                else:
-                    c['picked'] = True
-                    just_started = not c.get('logged')
-                    c['logged'] = True
-            if just_started:
-                append_call('START')
+            begin_call()
             self._json({'ok': 1})
         elif p == '/tool':
             self._json(self._tool())
