@@ -50,6 +50,12 @@
     <string name="call_ring_title">Termant is calling</string>
     <string name="call_ring_text">the voice call is ringing on this phone</string>
     <string name="call_pickup">Pick up</string>
+    <string name="call_waiting">Reaching the line…</string>
+    <string name="call_waiting_note">The call server wakes inside Ubuntu; it keeps trying until the line answers.</string>
+    <string name="call_noline">The line did not answer</string>
+    <string name="call_noline_note">The call server is not responding right now. Give it a moment — or try again.</string>
+    <string name="call_retry">Try again</string>
+    <string name="call_live">live</string>
     <string name="voice_missing">This phone has no voice typing app. Use the microphone key on your keyboard instead.</string>
     <string name="rule_failed">Rule failed: %1$s</string>
     <string name="model_auto">Auto</string>

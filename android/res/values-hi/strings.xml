@@ -47,6 +47,12 @@
     <string name="call_ring_title">Termant call kar raha hai</string>
     <string name="call_ring_text">is phone par awaaz ki call baj rahi hai</string>
     <string name="call_pickup">Uthaao</string>
+    <string name="call_waiting">Line tak raahi hai…</string>
+    <string name="call_waiting_note">Call ka server Ubuntu ke andar uthta hai; line jawab de tak koshish karte rahenge.</string>
+    <string name="call_noline">Line tak nahi pahunchi</string>
+    <string name="call_noline_note">Call ka server abhi jawab nahi de raha. Ek pal do — ya phir se koshish karo.</string>
+    <string name="call_retry">Phir se koshish karo</string>
+    <string name="call_live">live</string>
     <string name="voice_missing">Is phone mein voice typing app nahi hai. Keyboard ka microphone button istemal karein.</string>
     <string name="rule_failed">Rule fail hua: %1$s</string>
     <string name="model_auto">Auto</string>

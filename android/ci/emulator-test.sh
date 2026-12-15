@@ -1287,6 +1287,13 @@ grep -q 'android.webkit.WebView' "$OUT/gvoice-ui.xml" || { shot 53-no-webview; f
 adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' > "$OUT/call-activity.txt"
 grep -q 'CallActivity' "$OUT/call-activity.txt" || { shot 53-no-activity; finish "FAIL the call screen is not its own activity"; }
 shot 53-call-screen
+# the page itself is alive: the line's page polls the state, and the server
+# keeps the story of the asks — a WebView that never woke says nothing, so
+# this is how a dark call screen would fail the test
+sleep 5
+run_as cat files/gvoice-server.log > "$OUT/gvoice-page-alive.log" 2>/dev/null
+grep -q 'GET /state' "$OUT/gvoice-page-alive.log" \
+    || { shot 53-page-dead; finish "FAIL the call page is dark: it never woke on the server"; }
 adb shell input keyevent 4 # back: the call activity ends, the app (and its panel) stays
 sleep 2
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/gvoice-after-back.xml" >/dev/null 2>&1

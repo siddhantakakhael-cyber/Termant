@@ -5,6 +5,8 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -42,6 +44,38 @@ final class Ui {
         d.setColor(color);
         d.setCornerRadius(dp(c, radiusDp));
         return d;
+    }
+
+    /** One colour running into the next: the app's glow, as a background. */
+    static GradientDrawable gradient(Context c, int from, int to, float radiusDp) {
+        GradientDrawable d = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_LEFT, new int[]{from, to});
+        d.setCornerRadius(dp(c, radiusDp));
+        return d;
+    }
+
+    /** A surface with a neon edge: the accent fading into its partner around it. */
+    static Drawable glowCard(Context c, float radiusDp) {
+        GradientDrawable edge = gradient(c, Theme.accent(), Theme.accent2(), radiusDp);
+        GradientDrawable fill = rounded(c, Theme.surface(), Math.max(2f, radiusDp - 2f));
+        int inset = dp(c, 2);
+        InsetDrawable inner = new InsetDrawable(fill, inset, inset, inset, inset);
+        return new LayerDrawable(new Drawable[]{edge, inner});
+    }
+
+    /** The neon-edge card that can be tapped. */
+    static Drawable glowCardButton(Context c, float radiusDp) {
+        return ripple(c, glowCard(c, radiusDp), radiusDp);
+    }
+
+    /**
+     * The call screen's own night: the page under it is dark in every theme,
+     * so the native screens that sit behind it are dark too — a night that
+     * is not flat, but a deep place with a glow at the top.
+     */
+    static GradientDrawable callNight(Context c) {
+        return new GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xff0b1220, 0xff04060b});
     }
 
     /** A filled shape with a hairline around it. */
@@ -135,7 +169,7 @@ final class Ui {
         return v;
     }
 
-    /** A filled button with words: the one thing to do on a screen. */
+    /** A filled button with words: the one thing to do on a screen. The glow runs across it. */
     static TextView primaryButton(Context c, CharSequence text) {
         TextView v = new TextView(c);
         v.setText(text);
@@ -146,7 +180,7 @@ final class Ui {
         v.setSingleLine(true);
         v.setClickable(true);
         v.setPadding(dp(c, 22), 0, dp(c, 22), 0);
-        v.setBackground(pressable(c, Theme.accent(), 22));
+        v.setBackground(ripple(c, gradient(c, Theme.accent(), Theme.accent2(), 22), 22));
         return v;
     }
 

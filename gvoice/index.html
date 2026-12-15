@@ -6,55 +6,91 @@
 <title>Termant Voice</title>
 <style>
 :root{
-  --bg:#07090c; --card:#10151c; --line:#1d2733; --tx:#e8f1f8; --dim:#8fa3b5;
-  --acc:#39c6ff; --ok:#3ddc84; --bad:#ff5d5d;
+  --bg:#04060b; --card:rgba(16,24,38,.72); --line:rgba(120,160,255,.14);
+  --tx:#eaf2ff; --dim:#8296b5;
+  --acc:#2fd6ff; --acc2:#8b5cf6;
+  --ok:#3ddc84; --bad:#ff5d6e;
+  --glow:0 0 24px rgba(47,214,255,.22), 0 0 64px rgba(139,92,246,.12);
 }
 *{ box-sizing:border-box; margin:0; padding:0; }
 html,body{ height:100%; }
 body{
-  background:radial-gradient(1200px 700px at 50% -10%, #0d1722 0%, var(--bg) 60%);
+  background:
+    radial-gradient(900px 480px at 50% -12%, rgba(47,214,255,.14) 0%, rgba(0,0,0,0) 62%),
+    radial-gradient(760px 420px at 88% 112%, rgba(139,92,246,.16) 0%, rgba(0,0,0,0) 60%),
+    linear-gradient(180deg,#070b14 0%, var(--bg) 55%);
   color:var(--tx);
   font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   -webkit-tap-highlight-color:transparent;
+  position:relative;
 }
-#app{ min-height:100%; display:flex; align-items:center; justify-content:center; padding:24px; }
+/* the night's own grid: faint, so the eye knows it is a machine's room */
+body::before{
+  content:""; position:fixed; inset:0; pointer-events:none;
+  background:
+    repeating-linear-gradient(0deg, rgba(120,160,255,.045) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(90deg, rgba(120,160,255,.045) 0 1px, transparent 1px 44px);
+  mask-image:radial-gradient(700px 700px at 50% 30%, #000 0%, transparent 78%);
+  -webkit-mask-image:radial-gradient(700px 700px at 50% 30%, #000 0%, transparent 78%);
+}
+#app{ min-height:100%; display:flex; align-items:center; justify-content:center; padding:24px; position:relative; }
 .screen{ display:none; width:100%; max-width:420px; text-align:center; flex-direction:column; align-items:center; gap:18px; }
 .screen.on{ display:flex; }
 .avatar{
-  width:120px; height:120px; border-radius:50%;
-  background:linear-gradient(145deg,#12202e,#0b1219);
-  border:1px solid var(--line);
+  width:124px; height:124px; border-radius:50%;
+  background:
+    radial-gradient(120px 120px at 30% 22%, rgba(47,214,255,.20) 0%, rgba(0,0,0,0) 55%),
+    linear-gradient(150deg,#101a2c 0%,#0a101c 70%);
+  border:1px solid rgba(47,214,255,.35);
+  box-shadow:var(--glow), inset 0 0 30px rgba(47,214,255,.10);
   display:flex; align-items:center; justify-content:center; position:relative;
 }
-.avatar svg{ width:54px; height:54px; fill:var(--acc); }
-.avatar.miss svg{ fill:var(--bad); }
-.avatar.idle svg{ fill:var(--dim); }
+.avatar svg{ width:56px; height:56px; fill:var(--acc); filter:drop-shadow(0 0 10px rgba(47,214,255,.55)); }
+.avatar.miss svg{ fill:var(--bad); filter:drop-shadow(0 0 10px rgba(255,93,110,.5)); }
+.avatar.idle svg{ fill:var(--dim); filter:none; }
 .avatar.ringing::before,.avatar.ringing::after{
-  content:""; position:absolute; inset:-6px; border-radius:50%;
-  border:1px solid rgba(57,198,255,.5); animation:pw 2.5s infinite;
+  content:""; position:absolute; inset:-8px; border-radius:50%;
+  border:1px solid rgba(47,214,255,.6); animation:pw 2.4s infinite;
 }
-.avatar.ringing::after{ animation-delay:1.25s; }
-@keyframes pw{ 0%{ transform:scale(.92); opacity:.9; } 100%{ transform:scale(1.35); opacity:0; } }
-h1{ font-size:26px; letter-spacing:.3px; }
+.avatar.ringing::after{ animation-delay:1.2s; }
+@keyframes pw{ 0%{ transform:scale(.94); opacity:.95; } 100%{ transform:scale(1.4); opacity:0; } }
+h1{
+  font-size:28px; letter-spacing:.4px; font-weight:700;
+  background:linear-gradient(92deg,#eaf2ff 30%, #9fd8ff 68%, #b7a5ff 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  text-shadow:0 0 34px rgba(47,214,255,.18);
+}
 .sub{ color:var(--dim); font-size:14px; }
 .chip{
   font-size:12px; color:var(--dim); border:1px solid var(--line);
   padding:4px 12px; border-radius:999px; visibility:visible;
+  background:rgba(10,16,28,.5); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
 }
 .chip.pulse{ animation:pl 1.2s infinite; }
 @keyframes pl{ 50%{ opacity:.35; } }
 .row{ display:flex; gap:16px; }
 .btn{
-  appearance:none; border:1px solid var(--line); background:var(--card); color:var(--tx);
+  appearance:none; border:1px solid var(--line);
+  background:linear-gradient(180deg, rgba(23,33,52,.9), rgba(13,20,34,.9));
+  color:var(--tx);
   font-size:16px; padding:14px 28px; border-radius:999px; cursor:pointer; min-height:52px;
+  backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+  transition:transform .08s ease, box-shadow .2s ease;
 }
 .btn:active{ transform:scale(.97); }
 .btn:focus-visible{ outline:2px solid var(--acc); outline-offset:2px; }
-.btn.ok{ background:var(--ok); border-color:var(--ok); color:#052012; font-weight:600; }
-.btn.bad{ background:transparent; border-color:var(--bad); color:var(--bad); }
+.btn.ok{
+  background:linear-gradient(135deg,var(--acc) 0%,var(--acc2) 100%);
+  border-color:transparent; color:#03121c; font-weight:700; letter-spacing:.2px;
+  box-shadow:0 6px 26px rgba(47,214,255,.35), 0 0 0 1px rgba(47,214,255,.25) inset;
+}
+.btn.bad{ background:rgba(255,93,110,.08); border-color:rgba(255,93,110,.5); color:var(--bad); }
 .big{ width:100%; font-size:18px; padding:18px 26px; }
-#timer{ font-size:34px; font-variant-numeric:tabular-nums; letter-spacing:1px; }
-#status{ min-height:20px; color:var(--dim); font-size:13px; }
+#timer{
+  font-size:38px; font-variant-numeric:tabular-nums; letter-spacing:2px; font-weight:600;
+  text-shadow:0 0 26px rgba(47,214,255,.35);
+}
+#status{ min-height:20px; color:var(--dim); font-size:13px; letter-spacing:.3px; }
 /* Chhoti screen (Picture-in-Picture, ya side-by-side): sab chhota, call aage badhta hai */
 @media (max-width: 340px){
   #app{ padding:12px; }

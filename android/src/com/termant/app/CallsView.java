@@ -21,6 +21,7 @@ import java.util.Locale;
  * The call log of this phone's own voice line: who, when, how long, what was
  * said — and the one-tap way into a voice chat that keeps going without a
  * microphone button. The story lives in Ubuntu, next to the line itself.
+ * The line's own mark glows at the top of the tab; the story waits below it.
  */
 final class CallsView extends LinearLayout {
     interface Host {
@@ -40,13 +41,17 @@ final class CallsView extends LinearLayout {
         setOrientation(VERTICAL);
         setBackgroundColor(BG);
 
+        LinearLayout head = new LinearLayout(context);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(16), dp(12), dp(16), dp(2));
         TextView title = new TextView(context);
         title.setText(R.string.calls_title);
-        title.setTextSize(22);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(Ui.TITLE);
+        title.setTypeface(Ui.medium());
         title.setTextColor(TEXT);
-        title.setPadding(dp(16), dp(14), dp(16), dp(2));
-        addView(title);
+        Ui.leading(title, R.drawable.ic_phone, ACCENT, 20, 8);
+        head.addView(title);
+        addView(head);
 
         content = new LinearLayout(context);
         content.setOrientation(VERTICAL);
@@ -64,35 +69,51 @@ final class CallsView extends LinearLayout {
         content.removeAllViews();
         final Context c = getContext();
 
-        // the one-tap line: a voice chat that keeps going, no microphone button
+        // the one-tap line: a voice chat that keeps going, no microphone button —
+        // the tab's own glow, with the mark that is the line
         LinearLayout card = new LinearLayout(c);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(14), dp(12), dp(10), dp(12));
-        card.setBackground(Ui.cardButton(c, Ui.R_ROW));
+        card.setPadding(dp(14), dp(14), dp(12), dp(14));
+        card.setBackground(Ui.glowCardButton(c, Ui.R_CARD));
+
+        TextView mark = new TextView(c);
+        mark.setText("\u260E");
+        mark.setTextSize(18);
+        mark.setTextColor(Theme.onAccent());
+        mark.setGravity(Gravity.CENTER);
+        int mk = dp(48);
+        mark.setBackground(Ui.gradient(c, Theme.accent(), Theme.accent2(), mk / 2f));
+        card.addView(mark, new LayoutParams(mk, mk));
 
         LinearLayout lines = new LinearLayout(c);
         lines.setOrientation(VERTICAL);
+        lines.setPadding(dp(14), 0, dp(6), 0);
+        LinearLayout top = new LinearLayout(c);
+        top.setGravity(Gravity.CENTER_VERTICAL);
         TextView n = new TextView(c);
         n.setText(R.string.call_termant);
-        n.setTextSize(15);
-        n.setTypeface(Typeface.DEFAULT_BOLD);
-        n.setTextColor(ACCENT);
-        lines.addView(n);
+        n.setTextSize(Ui.BODY);
+        n.setTypeface(Ui.medium());
+        n.setTextColor(TEXT);
+        n.setSingleLine(true);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(n, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView live = new TextView(c);
+        live.setText("● " + c.getString(R.string.call_live));
+        live.setTextSize(10.5f);
+        live.setTypeface(Ui.medium());
+        live.setTextColor(Theme.accent());
+        top.addView(live);
+        lines.addView(top);
         TextView sub = new TextView(c);
         sub.setText(R.string.call_termant_note);
         sub.setTextSize(12.5f);
         sub.setTextColor(MUTED);
+        sub.setLineSpacing(dp(1), 1f);
+        int pad = dp(4);
+        sub.setPadding(0, pad, 0, 0);
         lines.addView(sub);
         card.addView(lines, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        android.widget.ImageView go = Ui.iconButton(c, R.drawable.ic_phone, c.getString(R.string.call_termant), ACCENT, 44, 20);
-        go.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.onCallTermant();
-            }
-        });
-        card.addView(go, new LayoutParams(dp(44), dp(44)));
         card.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -106,8 +127,9 @@ final class CallsView extends LinearLayout {
 
         TextView section = new TextView(c);
         section.setText(R.string.calls_section);
-        section.setTextSize(12.5f);
+        section.setTextSize(11.5f);
         section.setTypeface(Ui.medium());
+        section.setLetterSpacing(0.12f);
         section.setTextColor(MUTED);
         section.setPadding(dp(6), 0, dp(6), dp(6));
         content.addView(section);
@@ -116,7 +138,8 @@ final class CallsView extends LinearLayout {
         waiting.setText(R.string.calls_loading);
         waiting.setTextColor(MUTED);
         waiting.setTextSize(13);
-        waiting.setPadding(dp(6), dp(6), dp(6), dp(6));
+        waiting.setGravity(Gravity.CENTER);
+        waiting.setPadding(dp(6), dp(10), dp(6), dp(10));
         content.addView(waiting);
 
         new Thread("calls-load") {
@@ -235,7 +258,9 @@ final class CallsView extends LinearLayout {
             none.setText(R.string.calls_none);
             none.setTextColor(MUTED);
             none.setTextSize(13);
-            none.setPadding(dp(6), dp(8), dp(6), dp(8));
+            none.setGravity(Gravity.CENTER);
+            int pad = dp(16);
+            none.setPadding(pad, dp(12), pad, dp(12));
             content.addView(none);
             return;
         }
@@ -248,12 +273,23 @@ final class CallsView extends LinearLayout {
             LinearLayout top = new LinearLayout(c);
             top.setGravity(Gravity.CENTER_VERTICAL);
             TextView t = new TextView(c);
-            t.setText(s[0] + "  ·  " + s[1]);
+            t.setText(s[0]);
             t.setTextSize(13.5f);
+            t.setTypeface(Ui.medium());
             t.setTextColor(TEXT);
             t.setSingleLine(true);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             top.addView(t, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView chip = new TextView(c);
+            chip.setText(s[1]);
+            chip.setTextSize(11.5f);
+            chip.setTypeface(Ui.medium());
+            boolean missed = s[1].equals(c_text(R.string.call_missed));
+            chip.setTextColor(missed ? Theme.error() : Theme.accent());
+            chip.setBackground(Ui.rounded(c, missed ? 0x33ff6b81 : Theme.accentSoft(), 10));
+            int cp = dp(8);
+            chip.setPadding(cp, dp(3), cp, dp(3));
+            top.addView(chip);
             card.addView(top);
 
             if (!s[2].isEmpty()) {

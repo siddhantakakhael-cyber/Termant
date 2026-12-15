@@ -351,11 +351,13 @@ public class MainActivity extends Activity
         setupPanel.setVisibility(View.GONE);
         contactsPanel.setVisibility(View.GONE);
         callsPanel.setVisibility(View.GONE);
-        // The tabs above the panels: the chat, the people, the calls
+        // The tabs above the panels: the chat, the people, the calls — one
+        // segmented piece, the live one glowing across it
         LinearLayout appTabs = new LinearLayout(this);
         appTabs.setOrientation(LinearLayout.HORIZONTAL);
-        appTabs.setPadding(dp(6), dp(4), dp(6), dp(2));
-        appTabs.setBackgroundColor(bg());
+        appTabs.setGravity(Gravity.CENTER_VERTICAL);
+        appTabs.setPadding(dp(4), dp(4), dp(4), dp(4));
+        appTabs.setBackground(Ui.rounded(this, Theme.surface(), 22));
         tabChat = appTab(R.string.tab_chat, R.drawable.ic_chat, new Runnable() {
             @Override
             public void run() {
@@ -381,8 +383,10 @@ public class MainActivity extends Activity
         root.setOrientation(LinearLayout.VERTICAL);
         root.setFitsSystemWindows(true); // the tabs now sit at the very top of the screen
         rootView.setFitsSystemWindows(false);
-        root.addView(appTabs, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams tabsPlace = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tabsPlace.setMargins(dp(10), dp(8), dp(10), dp(6));
+        root.addView(appTabs, tabsPlace);
         root.addView(rootView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
@@ -1240,8 +1244,9 @@ public class MainActivity extends Activity
         v.setSingleLine(true);
         v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         v.setClickable(true);
-        v.setPadding(dp(6), 0, dp(6), 0);
-        Ui.leading(v, icon, Theme.muted(), 14, 4);
+        v.setFocusable(true);
+        v.setPadding(dp(2), 0, dp(2), 0);
+        Ui.leading(v, icon, Theme.muted(), 15, 5);
         v.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -1258,10 +1263,25 @@ public class MainActivity extends Activity
         styleTab(tabCalls, which == 2, R.string.tab_calls, R.drawable.ic_phone);
     }
 
+    /**
+     * The live tab glows: a gradient pill across the accent and its partner,
+     * with the words in the colour the glow is made of. The waiting tabs stay
+     * a quiet grey, so the phone says where it is.
+     */
     private void styleTab(TextView tab, boolean on, int title, int icon) {
-        tab.setTextColor(on ? Theme.accent() : Theme.muted());
-        tab.setBackground(on ? Ui.chip(this, Theme.accentSoft(), 15) : null);
-        Ui.leading(tab, icon, on ? Theme.accent() : Theme.muted(), 14, 4);
+        int h = tab.getHeight();
+        int radius = (h > 0 ? h : dp(38)) / 2;
+        if (on) {
+            tab.setTextColor(Theme.onAccent());
+            tab.setBackground(Ui.ripple(this,
+                    Ui.gradient(this, Theme.accent(), Theme.accent2(), radius), radius));
+            Ui.leading(tab, icon, Theme.onAccent(), 15, 5);
+        } else {
+            tab.setTextColor(Theme.muted());
+            tab.setBackground(Ui.ripple(this,
+                    Ui.rounded(this, 0x00000000, radius), radius));
+            Ui.leading(tab, icon, Theme.muted(), 15, 5);
+        }
     }
 
     // ------------------------------------------------------------ dialing a contact

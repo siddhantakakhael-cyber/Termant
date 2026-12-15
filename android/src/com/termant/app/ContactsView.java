@@ -19,7 +19,9 @@ import java.util.List;
 /**
  * The people this phone knows, and the way to call any of them. A tap on a
  * contact dials the number, and the app keeps its own line in the call log —
- * who, when, so the Calls tab can say how many times.
+ * who, when, so the Calls tab can say how many times. The tab asks for the
+ * phone book by itself the first time it is opened, and says plainly what
+ * it is doing at every step — waiting, allowed, or an empty book.
  */
 final class ContactsView extends LinearLayout {
     interface Host {
@@ -32,6 +34,8 @@ final class ContactsView extends LinearLayout {
 
     private final Host host;
     private final LinearLayout content;
+    /** The ask goes out by itself once per waking of the app, not again on a denial. */
+    private boolean askedThisSession;
     private final int BG = Theme.bg(), SURFACE = Theme.surface(),
             SURFACE_HIGH = Theme.surfaceHigh(), TEXT = Theme.text(), MUTED = Theme.muted(),
             ACCENT = Theme.accent();
@@ -42,19 +46,24 @@ final class ContactsView extends LinearLayout {
         setOrientation(VERTICAL);
         setBackgroundColor(BG);
 
+        // the head of the tab: the mark and the name, the way a phone keeps its people
+        LinearLayout head = new LinearLayout(context);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(16), dp(12), dp(16), dp(2));
         TextView title = new TextView(context);
         title.setText(R.string.contacts_title);
-        title.setTextSize(22);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(Ui.TITLE);
+        title.setTypeface(Ui.medium());
         title.setTextColor(TEXT);
-        title.setPadding(dp(16), dp(14), dp(16), dp(2));
-        addView(title);
+        Ui.leading(title, R.drawable.ic_person, ACCENT, 20, 8);
+        head.addView(title);
+        addView(head);
 
         TextView note = new TextView(context);
         note.setText(R.string.contacts_note);
         note.setTextSize(12.5f);
         note.setTextColor(MUTED);
-        note.setPadding(dp(16), 0, dp(16), dp(8));
+        note.setPadding(dp(18), 0, dp(16), dp(8));
         addView(note);
 
         content = new LinearLayout(context);
@@ -65,51 +74,67 @@ final class ContactsView extends LinearLayout {
         scroll.addView(content);
         addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        refresh();
+        refresh(false);
     }
 
-    /** The list, or the ask for the permission it needs. */
-    void refresh() {
+    /**
+     * The list, or the ask for the permission it needs. With autoAsk (the tab
+     * being opened by the person), the ask goes out by itself the first time
+     * in this waking — a tab that waits for a tap is a tab the phone forgets;
+     * without it (the app starting) the card waits quietly for its tap.
+     */
+    void refresh(boolean autoAsk) {
         content.removeAllViews();
         final Context c = getContext();
         Activity a = (Activity) c;
         if (a.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            LinearLayout card = new LinearLayout(c);
-            card.setOrientation(VERTICAL);
-            card.setPadding(dp(16), dp(12), dp(16), dp(12));
-            card.setBackground(Ui.rounded(c, SURFACE, 14));
-
-            TextView t = new TextView(c);
-            t.setText(R.string.contacts_allow);
-            t.setTextSize(15);
-            t.setTextColor(TEXT);
-            card.addView(t);
-
-            TextView b = new TextView(c);
-            b.setText(R.string.contacts_allow_button);
-            b.setTextColor(ACCENT);
-            b.setTextSize(14);
-            b.setTypeface(Typeface.DEFAULT_BOLD);
-            b.setGravity(Gravity.CENTER);
-            b.setSingleLine(true);
-            b.setClickable(true);
-            b.setPadding(dp(14), 0, dp(14), 0);
-            b.setBackground(Ui.chip(c, Theme.accentSoft(), 15));
-            b.setOnClickListener(new OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    host.onAskContacts();
-                }
-            });
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
-            size.topMargin = dp(8);
-            card.addView(b, size);
-            content.addView(card, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            askCard(a);
+            if (autoAsk && !askedThisSession) {
+                askedThisSession = true;
+                host.onAskContacts();
+            }
             return;
         }
         load(a);
+    }
+
+    /** The answer to a permission ask, from wherever it came. */
+    void refresh() {
+        refresh(true);
+    }
+
+    /** The phone book is the phone's own: the ask, with a button that means it. */
+    private void askCard(Activity a) {
+        final Context c = getContext();
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(dp(18), dp(16), dp(18), dp(16));
+        card.setBackground(Ui.glowCard(c, Ui.R_CARD));
+
+        TextView t = new TextView(c);
+        t.setText(R.string.contacts_allow);
+        t.setTextSize(14.5f);
+        t.setTextColor(TEXT);
+        t.setGravity(Gravity.CENTER);
+        t.setLineSpacing(dp(2), 1f);
+        card.addView(t);
+
+        TextView b = Ui.primaryButton(c, c.getString(R.string.contacts_allow_button));
+        int h = dp(42);
+        b.setMinHeight(h);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, h);
+        size.topMargin = dp(14);
+        b.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.onAskContacts();
+            }
+        });
+        card.addView(b, size);
+        content.addView(card, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     /** The phone's own people, on a worker: the query may take a breath. */
@@ -118,7 +143,8 @@ final class ContactsView extends LinearLayout {
         waiting.setText(R.string.contacts_loading);
         waiting.setTextColor(MUTED);
         waiting.setTextSize(13);
-        waiting.setPadding(dp(4), dp(8), dp(4), dp(8));
+        waiting.setGravity(Gravity.CENTER);
+        waiting.setPadding(dp(4), dp(24), dp(4), dp(24));
         content.addView(waiting);
         new Thread("contacts-load") {
             @Override
@@ -160,12 +186,25 @@ final class ContactsView extends LinearLayout {
     private void show(List<String[]> rows) {
         final Context c = getContext();
         if (rows.isEmpty()) {
-            TextView none = new TextView(c);
-            none.setText(R.string.contacts_none);
-            none.setTextColor(MUTED);
-            none.setTextSize(13);
-            none.setPadding(dp(6), dp(10), dp(6), dp(10));
-            content.addView(none);
+            LinearLayout none = new LinearLayout(c);
+            none.setOrientation(VERTICAL);
+            none.setGravity(Gravity.CENTER_HORIZONTAL);
+            none.setPadding(dp(10), dp(20), dp(10), dp(20));
+            TextView icon = new TextView(c);
+            icon.setText("\u260E");
+            icon.setTextSize(30);
+            icon.setTextColor(MUTED);
+            none.addView(icon);
+            TextView t = new TextView(c);
+            t.setText(R.string.contacts_none);
+            t.setTextColor(MUTED);
+            t.setTextSize(13);
+            t.setGravity(Gravity.CENTER);
+            int pad = dp(16);
+            t.setPadding(pad, dp(8), pad, 0);
+            none.addView(t);
+            content.addView(none, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
             return;
         }
         for (final String[] row : rows) {
@@ -173,14 +212,27 @@ final class ContactsView extends LinearLayout {
             final String number = row[1];
             LinearLayout card = new LinearLayout(c);
             card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding(dp(14), dp(10), dp(10), dp(10));
+            card.setPadding(dp(12), dp(8), dp(8), dp(8));
             card.setBackground(Ui.cardButton(c, Ui.R_ROW));
+
+            // the person: a glowing mark with the first of their name
+            TextView avatar = new TextView(c);
+            avatar.setText(initials(name));
+            avatar.setTextSize(Ui.LABEL);
+            avatar.setTypeface(Ui.medium());
+            avatar.setTextColor(0xffffffff);
+            avatar.setGravity(Gravity.CENTER);
+            int av = dp(40);
+            avatar.setBackground(Ui.gradient(c, Theme.accent(), Theme.accent2(), av / 2f));
+            card.addView(avatar, new LayoutParams(av, av));
 
             LinearLayout lines = new LinearLayout(c);
             lines.setOrientation(VERTICAL);
+            lines.setPadding(dp(12), 0, dp(6), 0);
             TextView n = new TextView(c);
             n.setText(name);
             n.setTextSize(15);
+            n.setTypeface(Ui.medium());
             n.setTextColor(TEXT);
             n.setSingleLine(true);
             n.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -194,15 +246,22 @@ final class ContactsView extends LinearLayout {
             lines.addView(num);
             card.addView(lines, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
-            android.widget.ImageView dial = Ui.iconButton(c, R.drawable.ic_phone,
-                    c.getString(R.string.contact_call, name), ACCENT, 40, 18);
+            // the dial: the phone's own glow, the way the app's line glows
+            TextView dial = new TextView(c);
+            dial.setText("\u260E");
+            dial.setTextSize(16);
+            dial.setTextColor(Theme.onAccent());
+            dial.setGravity(Gravity.CENTER);
+            int db = dp(42);
+            dial.setBackground(Ui.gradient(c, Theme.accent(), Theme.accent2(), db / 2f));
+            dial.setContentDescription(c.getString(R.string.contact_call, name));
             dial.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     host.onCallNumber(name, number);
                 }
             });
-            card.addView(dial, new LayoutParams(dp(40), dp(40)));
+            card.addView(dial, new LayoutParams(db, db));
             card.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -214,6 +273,17 @@ final class ContactsView extends LinearLayout {
             size.bottomMargin = dp(6);
             content.addView(card, size);
         }
+    }
+
+    /** The first of the name, for the mark: two when the name is two words. */
+    private static String initials(String name) {
+        String n = name.trim();
+        if (n.isEmpty()) return "?";
+        StringBuilder out = new StringBuilder();
+        out.append(n.substring(0, 1).toUpperCase());
+        int space = n.indexOf(' ');
+        if (space > 0 && space + 1 < n.length()) out.append(n.charAt(space + 1));
+        return out.toString().toUpperCase();
     }
 
     private int dp(float value) {
