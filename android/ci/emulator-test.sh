@@ -983,12 +983,20 @@ sleep 2
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'content-desc=\"Send\"' /sdcard/ui.xml" || finish "FAIL picture: the chat did not come back after the large picture"
 # the picture is still under the reply when the app is opened again (it is kept with the chat)
+# the picture is still under the reply when the app is opened again (it is kept with the
+# chat). The phone may take a breath to bring the chat back, so the asking goes a few
+# times; if the picture is still gone, the chat's own story comes with the failure.
 adb shell am force-stop "$PKG"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-sleep 8
+pic_kept=0
+for i in 1 2 3 4; do
+    sleep 7
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    if adb shell "grep -q 'content-desc=\"Picture: sunrise-over-green-hills-' /sdcard/ui.xml"; then pic_kept=1; break; fi
+done
 shot 23g-picture-kept
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'content-desc=\"Picture: sunrise-over-green-hills-' /sdcard/ui.xml" || finish "FAIL picture: after the app was opened again the chat has lost the picture"
+[ "$pic_kept" = "1" ] \
+    || { run_as cat files/chat.json > "$OUT/chat-reopened.json" 2>/dev/null; adb logcat -d -s Termant:I | tail -40 > "$OUT/chat-reopened-logcat.txt" 2>/dev/null; finish "FAIL picture: after the app was opened again the chat has lost the picture"; }
 
 echo "A command that runs for a while: the chat shows the newest line it has printed (how far a download is)"
 # The model is the pretend one; OpenCode, its event feed and the app are the real ones. The command
