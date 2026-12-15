@@ -122,7 +122,7 @@ public class CallActivity extends Activity {
 
     /** Leaving the small window brings the full call screen back. */
     @Override
-    protected void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, android.content.res.Configuration newConfig) {
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, android.content.res.Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
     }
 

@@ -123,7 +123,7 @@ final class CallsView extends LinearLayout {
             @Override
             public void run() {
                 final List<String[]> sessions = readSessions();
-                c.runOnUiThread(new Runnable() {
+                ((android.app.Activity) c).runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
                         if (content.indexOfChild(waiting) >= 0) content.removeView(waiting);
