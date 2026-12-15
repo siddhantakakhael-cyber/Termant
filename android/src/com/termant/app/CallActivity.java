@@ -29,6 +29,8 @@ public class CallActivity extends Activity {
     static final String EXTRA_URL = "url";
 
     private WebView web;
+    /** Whether the line is live, so leaving the phone mid-call shrinks to a window, not the home screen. */
+    private boolean inCall;
 
     /** Sends this phone to the call screen showing this page. */
     static void open(Context c, String url) {
@@ -96,6 +98,67 @@ public class CallActivity extends Activity {
         if (url != null && web != null) web.loadUrl(url);
     }
 
+    /**
+     * Mid-call, leaving for another app does not drop the line: the call shrinks
+     * into the phone's own small call window (Picture-in-Picture), the page's
+     * compact layout takes over, and the line keeps talking underneath.
+     */
+    @Override
+    protected void onUserLeaveHint() {
+        if (inCall && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            try {
+                android.app.PictureInPictureParams params =
+                        new android.app.PictureInPictureParams.Builder()
+                                .setAspectRatio(new android.util.Rational(3, 4))
+                                .build();
+                enterPictureInPictureMode(params);
+                return;
+            } catch (Exception e) {
+                // this phone will not go picture-in-picture; the line stays as it is
+            }
+        }
+        super.onUserLeaveHint();
+    }
+
+    /** Leaving the small window brings the full call screen back. */
+    @Override
+    protected void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, android.content.res.Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+    }
+
+    /** The back key is a cut: it says so with a tone, then the line ends. */
+    @Override
+    public void onBackPressed() {
+        cutTone();
+        finish();
+    }
+
+    /** The app-side cut tone, for ends that do not go through the page. */
+    private void cutTone() {
+        new Thread("call-cut-tone") {
+            @Override
+            public void run() {
+                android.media.ToneGenerator tg = null;
+                try {
+                    tg = new android.media.ToneGenerator(
+                            android.media.AudioManager.STREAM_VOICE_CALL, 80);
+                    tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 260);
+                    Thread.sleep(300);
+                } catch (Exception e) {
+                    // no tone available; the cut is still a cut
+                } finally {
+                    if (tg != null) {
+                        try {
+                            tg.release();
+                        } catch (Exception e) {
+                            // it was already gone
+                        }
+                    }
+                }
+            }
+        }.start();
+    }
+
     /** Opens a link the call page met, in the phone's own browser. */
     private void openExternal(String url) {
         try {
@@ -137,7 +200,29 @@ public class CallActivity extends Activity {
 
         @JavascriptInterface
         public void busy(String state) {
-            // the page says whether the line is live; the screen decides nothing from it
+            // the page says whether the line is live; that decides the picture-in-picture
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    inCall = "in-call".equals(state);
+                }
+            });
+        }
+
+        /**
+         * A big job from the call — make an app, build a site, run a long task —
+         * goes to the main chat, where the agent has the terminal and the files.
+         */
+        @JavascriptInterface
+        public void chatSend(final String text) {
+            if (text == null || text.trim().isEmpty()) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    TermService service = TermService.get();
+                    if (service != null && service.chat != null) service.chat.send(text.trim());
+                }
+            });
         }
     }
 }

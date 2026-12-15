@@ -307,6 +307,19 @@ grep -q 'arena.ai' "$OUT/arena.txt" || finish "FAIL the browser was not given th
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 3
 
+# The tabs: contacts and calls sit above the chat; the calls tab offers the voice line
+adb shell pm grant "$PKG" android.permission.READ_CONTACTS >/dev/null 2>&1
+tap_on 'content-desc="Contacts"' || finish "FAIL the Contacts tab is not there"
+sleep 2
+shot 20-tabs-contacts
+tap_on 'content-desc="Calls"' || finish "FAIL the Calls tab is not there"
+sleep 2
+shot 20b-tabs-calls
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'text=\"Call Termant\"' /sdcard/ui.xml" || { shot 20c-calls; finish "FAIL the Calls tab does not offer a voice call"; }
+tap_on 'content-desc="Chat"' || finish "FAIL the Chat tab is not there"
+sleep 2
+
 echo "Settings"
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found"
 sleep 2

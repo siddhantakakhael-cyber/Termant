@@ -25,6 +25,8 @@ Design notes (traps se bachne ke liye):
 """
 import json
 import os
+import secrets
+import shlex
 import socket
 import subprocess
 import sys
@@ -40,12 +42,20 @@ KEY_FILE = os.path.join(CFG, 'gemini.key')
 PERSONA_FILE = os.path.join(HOME, '.config', 'opencode', 'persona')
 MEMORY_FILE = os.path.join(DIR, 'memory.txt')
 TRANSCRIPT_FILE = os.path.join(DIR, 'transcript.txt')
+CALLS_FILE = os.path.join(DIR, 'calls.log')
 BUILD_MEMORY = os.path.join(DIR, 'build-memory.py')
 INDEX_FILE = os.path.join(DIR, 'index.html')
 CHAT_CANDIDATES = (os.path.join(DIR, 'chat.txt'), os.path.join(CFG, 'chat.txt'))
 
 MODEL = os.environ.get('GVOICE_MODEL', 'gemini-3.8-live')
 VOICE = os.environ.get('GVOICE_VOICE', 'Puck')
+
+# The call's own key to the phone tools: fresh on every start of the server,
+# handed to the page through /config. A stranger on the network has neither
+# the page nor the token.
+TOOL_TOKEN = secrets.token_hex(8)
+# Which phone tools the call may run, by name (the `phone` command's own words).
+TOOL_NAMES = ('sms', 'call', 'wa', 'wifi', 'volume', 'notifications', 'care', 'job')
 
 # Ek chhooti gayi call itne minute baad dobara bajti hai (app ke andar incoming ke liye).
 RETRY_AFTER_MISS_MIN = 3
@@ -57,6 +67,15 @@ BASE_RULES = """RULES:
 - Apne aap ko AI, robot, machine ya model mat kaho.
 - Agar user "bye", "bai" ya "alvida" bole, to tool end_call call karo (pehle use chhota sa alvida bolo).
 - Agar user kahe "N minute baad call karna hai" ya aisi koi baat, to tool schedule_call karo (minutes me number).
+- Phone ke chhote kaam ke liye tool do_tool hai (name + args):
+  "sms" (+91number, "message"), "call" (+91number — dialer khulta hai, user green dabata hai),
+  "wa" (number ya naam, "message" — WhatsApp draft, user send dabata hai), "wifi" (on ya off),
+  "volume" (0-100), "notifications" (screen ki notifications padho),
+  "care" ("in 2h", "kya hua?" — baad me khud yaad karke poochhna), "job" ("task" — abhi kaam).
+  SMS ya call se pehle user se ek line me poochh lo ("bhej doon?"); haan ke baad hi do_tool.
+- Bada kaam — app/code/site banana, research, koi lambi baat — ke liye send_to_chat karo
+  (request = poora kaam apne shabdon me). Wahan Termant ka agent hai jo terminal aur files
+  ke saath kaam karta hai; use bata do ki jawab chat me aayega, call yahan aage badho.
 - Naam ya facts ke liye neeche MEMORY / RECENT CHAT / PICHHLI CALLS padho; wahan na mile to pakka mat bolo, puchh lo."""
 
 _lock = threading.Lock()
@@ -121,9 +140,12 @@ def build_instruction():
             break
     if chat:
         parts.append('RECENT CHAT (context):\n' + chat)
-    tr = _text(TRANSCRIPT_FILE, 1000).strip()
+    calls = _text(CALLS_FILE, 600).strip()
+    if calls:
+        parts.append('CALL HISTORY (kisko kab, kitni baar, kitni der):\n' + calls)
+    tr = _text(TRANSCRIPT_FILE, 2500).strip()
     if tr:
-        parts.append('PICHHLI CALLS:\n' + tr)
+        parts.append('PICHHLI CALLS (kya kaha gaya):\n' + tr)
     val = '\n\n'.join(parts)
     _instr_cache['at'] = _now()
     _instr_cache['val'] = val
@@ -157,16 +179,20 @@ def start_ring(stamp, miss=60, retry_after=RETRY_AFTER_MISS_MIN):
     with _lock:
         _call = {'t': stamp, 'ringing': True, 'picked': False, 'shown': False,
                  'missed': False, 'declined': False, 'cancelled': False,
-                 'claim': None, 'started': _now(), 'miss': miss}
+                 'claim': None, 'started': _now(), 'miss': miss, 'logged': False}
     def timer():
         time.sleep(miss)
         retried = False
+        just_missed = False
         with _lock:
             c = _call
             if c and c['t'] == stamp and c['ringing'] and not c['picked'] and not c['declined']:
                 c['ringing'] = False
                 c['missed'] = True
+                just_missed = True
                 retried = retry_after > 0
+        if just_missed:
+            append_call('MISSED')
         # chhooti gayi (decline nahi ki) — baad me dobara bajana
         if retried:
             schedule_call(retry_after)
@@ -241,6 +267,22 @@ def append_said(who, text):
         pass
 
 
+def append_call(event, payload=''):
+    """The call's own story, one line a session: the app's Calls tab reads it.
+    Every line ends with the epoch; the middle word is the event's own:
+      START <epoch>             the call was picked / began
+      END <seconds> <epoch>     it ended, after so many seconds
+      MISSED <epoch>            the ring went by
+      OUT <number> <epoch>      the app dialed a number from the Contacts tab
+    """
+    try:
+        line = event if payload == '' else '%s %s' % (event, payload)
+        with open(CALLS_FILE, 'a', encoding='utf-8') as f:
+            f.write('%s %d\n' % (line, int(_now())))
+    except OSError:
+        pass
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = 'gvoice/1'
     protocol_version = 'HTTP/1.0'  # Connection: close — half-open connections ka risk nahi
@@ -302,6 +344,52 @@ class Handler(BaseHTTPRequestHandler):
             pass
         return data
 
+    def _body_json(self):
+        """The request body as real JSON (a tool's args keep their words whole)."""
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+            if not n:
+                return None
+            raw = self.rfile.read(min(n, 8192)).decode('utf-8', 'replace')
+            j = json.loads(raw)
+            return j if isinstance(j, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def _tool(self):
+        """Run one of the phone's tools for the call. Token-gated: the page
+        got the token from /config; a stranger has neither. The command is
+        the `phone` word itself, so its own rules (the ask for an SMS in an
+        unattended run) still stand."""
+        body = self._body_json() or {}
+        if body.get('token') != TOOL_TOKEN:
+            return {'ok': 0, 'out': 'token nahi mila'}
+        name = str(body.get('name') or '')
+        args = body.get('args')
+        if name not in TOOL_NAMES:
+            return {'ok': 0, 'out': 'yeh tool nahi: ' + name}
+        if isinstance(args, str):
+            args = shlex.split(args)
+        if not isinstance(args, list):
+            return {'ok': 0, 'out': 'args nahi the'}
+        args = [str(a) for a in args]
+        if len(args) > 8 or any(len(a) > 500 for a in args):
+            return {'ok': 0, 'out': 'bahut lamba tha'}
+        try:
+            r = subprocess.run(
+                ['/usr/local/bin/phone', name] + args,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+            )
+            out = (r.stdout or b'').decode('utf-8', 'replace').strip()
+            ok = r.returncode == 0
+        except subprocess.TimeoutExpired:
+            return {'ok': 0, 'out': 'kahin atak gaya (30s)'}
+        except Exception as e:
+            return {'ok': 0, 'out': str(e)[:200]}
+        if not out:
+            out = 'ok' if ok else 'nahi hua'
+        return {'ok': 1 if ok else 0, 'out': out[:600]}
+
     # ---- routing -------------------------------------------------------
 
     def _route(self):
@@ -316,7 +404,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({'ok': 1})
         elif p == '/config':
             self._json({'ok': 1, 'key': read_key(), 'model': MODEL, 'voice': VOICE,
-                        'instruction': build_instruction()})
+                        'instruction': build_instruction(), 'tool_token': TOOL_TOKEN})
         elif p == '/state':
             with _lock:
                 call = dict(_call) if _call else None
@@ -342,6 +430,25 @@ class Handler(BaseHTTPRequestHandler):
                     c['ringing'] = False
                     c['picked'] = True
             self._json({'ok': 1 if ok else 0})
+        elif p == '/begin':
+            # The call is really on: the page says so once, and the story gets its line
+            with _lock:
+                c = _call
+                if c is None:
+                    # a one-tap call with no ring before it
+                    _call = {'t': str(int(_now() * 1000)), 'ringing': False, 'picked': True,
+                             'shown': True, 'missed': False, 'declined': False, 'cancelled': False,
+                             'claim': None, 'started': _now(), 'miss': 0, 'logged': True}
+                    just_started = True
+                else:
+                    c['picked'] = True
+                    just_started = not c.get('logged')
+                    c['logged'] = True
+            if just_started:
+                append_call('START')
+            self._json({'ok': 1})
+        elif p == '/tool':
+            self._json(self._tool())
         elif p == '/shown':
             with _lock:
                 if _call:
@@ -368,6 +475,12 @@ class Handler(BaseHTTPRequestHandler):
             cancel_all()
             self._json({'ok': 1})
         elif p == '/back':
+            with _lock:
+                c = _call
+                logged = bool(c and c.get('logged'))
+                began = c.get('started', 0.0) if c else 0.0
+            if logged:
+                append_call('END', str(max(0, int(_now() - began))))
             end_cycle()
             self._json({'ok': 1})
         elif p == '/said':

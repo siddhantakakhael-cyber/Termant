@@ -55,6 +55,17 @@ h1{ font-size:26px; letter-spacing:.3px; }
 .big{ width:100%; font-size:18px; padding:18px 26px; }
 #timer{ font-size:34px; font-variant-numeric:tabular-nums; letter-spacing:1px; }
 #status{ min-height:20px; color:var(--dim); font-size:13px; }
+/* Chhoti screen (Picture-in-Picture, ya side-by-side): sab chhota, call aage badhta hai */
+@media (max-width: 340px){
+  #app{ padding:12px; }
+  .screen{ gap:10px; }
+  .avatar{ width:84px; height:84px; }
+  .avatar svg{ width:36px; height:36px; }
+  h1{ font-size:20px; }
+  #timer{ font-size:26px; }
+  .btn{ padding:10px 18px; min-height:44px; font-size:15px; }
+  .big{ padding:14px 20px; }
+}
 @media (prefers-reduced-motion: reduce){
   .avatar.ringing::before,.avatar.ringing::after,.chip.pulse{ animation:none; }
 }
@@ -76,6 +87,7 @@ h1{ font-size:26px; letter-spacing:.3px; }
     <div id="ringAv" class="avatar ringing"><svg viewBox="0 0 24 24"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></div>
     <h1>Incoming call…</h1>
     <div class="sub">Termant · <span id="ringCount">60</span>s</div>
+    <div class="sub" style="font-size:12px">upar swipe = uthao · neeche swipe = manaao</div>
     <div id="tap2" class="chip pulse" style="visibility:hidden">tap for sound</div>
     <div class="row">
       <button id="decline" class="btn bad">Decline</button>
@@ -332,7 +344,14 @@ function openWs() {
         { name: 'schedule_call', description: 'Wapas call karo kitne minute baad',
           parameters: { type: 'OBJECT', properties: { minutes: { type: 'NUMBER' } }, required: ['minutes'] } },
         { name: 'end_call', description: 'Call abhi khatam karo',
-          parameters: { type: 'OBJECT', properties: {} } }
+          parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'do_tool', description: 'Phone ka kaam karo: sms/call/wa bhejna, wifi on-off, volume, notifications padhna, care (baad me poochhna), job. name do, aur args ek hi string me, words ke beech space, message ke words ke aaspaas quote. Example: name=sms, args=+919876543210 "milk order bhej doon"',
+          parameters: { type: 'OBJECT', properties: {
+            name: { type: 'STRING', enum: ['sms', 'call', 'wa', 'wifi', 'volume', 'notifications', 'care', 'job'] },
+            args: { type: 'STRING' }
+          }, required: ['name', 'args'] } },
+        { name: 'send_to_chat', description: 'Bada kaam (app/code/site banana, research) main chat ke agent ko bhejo; jawab wahan aayega',
+          parameters: { type: 'OBJECT', properties: { request: { type: 'STRING' } }, required: ['request'] } }
       ] }],
       realtimeInputConfig: { audioTranscriptionConfig: { enableTranscription: true } }
     }));
@@ -387,11 +406,45 @@ function onMsg(ev) {
       } else if (fc.name === 'end_call') {
         endCall();
         return;
+      } else if (fc.name === 'do_tool') {
+        doTool(fc);
+      } else if (fc.name === 'send_to_chat') {
+        var req = String((fc.args && fc.args.request) || '').slice(0, 500);
+        if (req && window.termant && window.termant.chatSend) {
+          try { window.termant.chatSend(req); } catch (e) {}
+        }
+        replyTool('send_to_chat', 'ok — main chat ke agent ko bhej diya, jawab wahan aayega');
       } else {
         ws.send(JSON.stringify({ functionResponses: [{ name: fc.name, response: { result: 'ok' } }] }));
       }
     }
   }
+}
+/* The call's own hands: the server runs the phone tool, the page carries the answer back */
+var toolSeq = 0, toolBusy = {};
+function doTool(fc) {
+  var name = String((fc.args && fc.args.name) || '');
+  var args = (fc.args && fc.args.args) || '';
+  var id = 't' + (++toolSeq);
+  toolBusy[id] = true;
+  if (S.screen === 'call') $('status').textContent = 'kaam ho raha hai…';
+  fetch('/tool', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name, args: args, token: (cfg && cfg.tool_token) || '' })
+  }).then(function (r) { return r.json(); }).then(function (r) {
+    if (toolBusy[id]) {
+      toolBusy[id] = false;
+      replyTool('do_tool', (r && r.ok ? 'ok: ' : 'fail: ') + ((r && r.out) || 'kuch nahi mila'));
+    }
+  }).catch(function () {
+    if (toolBusy[id]) { toolBusy[id] = false; replyTool('do_tool', 'fail: server sun nahi paya'); }
+  });
+}
+function replyTool(name, result) {
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ functionResponses: [{ name: name, response: { result: String(result).slice(0, 600) } }] }));
+  if (S.screen === 'call') $('status').textContent = 'kaam ho raha hai…';
 }
 async function beginCall() {
   if (S.inCall) return;
@@ -399,6 +452,7 @@ async function beginCall() {
   tellApp('in-call');
   herBuf = ''; meBuf = '';
   stopRingtone();
+  fire('/begin');
   screen('call');
   $('timer').textContent = '00:00';
   $('status').textContent = 'connecting…';
@@ -418,6 +472,25 @@ function failCall(msg) {
   tellApp('idle');
   setTimeout(function () { if (!S.inCall) screen(mode === 'idle' ? 'idle' : 'call1'); }, 3000);
 }
+/* The cut's own sound: a short two-tone, so the phone says it has let go. */
+function endBeep() {
+  var ctx = outCtx || ringCtx;
+  if (!ctx) { try { ctx = new AudioContext(); } catch (e) { return; } }
+  if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
+  var t = ctx.currentTime + 0.01;
+  [[880, t, 0.09], [587, t + 0.12, 0.16]].forEach(function (seg) {
+    try {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = seg[0];
+      g.gain.setValueAtTime(0.0001, seg[1]);
+      g.gain.linearRampToValueAtTime(0.28, seg[1] + 0.015);
+      g.gain.linearRampToValueAtTime(0.0001, seg[1] + seg[2]);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(seg[1]); o.stop(seg[1] + seg[2] + 0.02);
+    } catch (e) {}
+  });
+}
+
 function endCall() {
   if (S.ended) return;
   S.ended = true;
@@ -427,6 +500,7 @@ function endCall() {
   ws = null;
   stopMic(); stopRingtone();
   clearInterval(S.timerInt);
+  endBeep();
   fire('/back');
   goBack();
 }
@@ -505,10 +579,33 @@ $('pickup').onclick = function () { fire('/pickup'); beginCall(); };
 $('decline').onclick = function () {
   stopRingtone();
   fire('/declined'); // haath se mana diya — server retry book nahi karega
+  endBeep();
   screen('missed');
   $('missTime').textContent = 'decline kiya';
   setTimeout(goBack, 2000);
 };
+
+/* Swipes: upar uthao, neeche manaao ya band karo — bina button dabaye */
+var sw = null;
+document.addEventListener('touchstart', function (e) {
+  if (e.touches.length !== 1) { sw = null; return; }
+  var t = e.touches[0];
+  sw = { x: t.clientX, y: t.clientY, s: S.screen };
+}, { passive: true });
+document.addEventListener('touchend', function (e) {
+  if (!sw) return;
+  var t = e.changedTouches[0];
+  var dy = t.clientY - sw.y, dx = Math.abs(t.clientX - sw.x);
+  var s = sw.s;
+  sw = null;
+  if (Math.abs(dy) < 80 || dx > Math.abs(dy)) return; // chhota ya teer wala — button hi dabao
+  if (dy < 0) { // upar
+    if (s === 'ring' && S.claimed) { fire('/pickup'); beginCall(); }
+  } else { // neeche
+    if (s === 'ring' && S.claimed) $('decline').onclick();
+    else if (s === 'call' && S.inCall && !S.ended) endCall();
+  }
+}, { passive: true });
 $('mute').onclick = function () {
   S.muted = !S.muted;
   $('mute').textContent = S.muted ? 'Unmute' : 'Mute';

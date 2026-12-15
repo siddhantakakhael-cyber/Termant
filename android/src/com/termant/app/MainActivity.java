@@ -59,6 +59,8 @@ public class MainActivity extends Activity
     private static final int REQUEST_CALL_MIC = 7;
     private static final int REQUEST_ATTACH = 5;
     private static final int REQUEST_CONTACTS = 6;
+    /** The Contacts tab's own ask for the phone book. */
+    private static final int REQUEST_CONTACTS_TAB = 61;
     /** The biggest file the chat takes with a message. */
     private static final long ATTACH_LIMIT = 200L * 1024 * 1024;
 
@@ -120,6 +122,10 @@ public class MainActivity extends Activity
     private View terminalPanel;
     private ChatView chatPanel;
     private SettingsView settingsPanel;
+    private ContactsView contactsPanel;
+    private CallsView callsPanel;
+    /** The tabs above the panels: chat, contacts, calls. */
+    private TextView tabChat, tabContacts, tabCalls;
     /** The Call button asked for the mic permission; the answer may still start a call. */
     private boolean callWanted;
     private Runnable localModelWatcher;
@@ -316,15 +322,71 @@ public class MainActivity extends Activity
             }
         };
         LocalModel.addListener(localModelWatcher);
+        contactsPanel = new ContactsView(this, new ContactsView.Host() {
+            @Override
+            public void onCallNumber(String name, String number) {
+                dialContact(name, number);
+            }
+
+            @Override
+            public void onAskContacts() {
+                requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST_CONTACTS_TAB);
+            }
+        });
+        callsPanel = new CallsView(this, new CallsView.Host() {
+            @Override
+            public void onCallTermant() {
+                startCall();
+            }
+        });
         settingsPanel.setVisibility(View.GONE);
         rootView.addView(chatPanel, match());
         rootView.addView(settingsPanel, match());
         rootView.addView(terminalPanel, match());
         rootView.addView(setupPanel, match());
+        rootView.addView(contactsPanel, match());
+        rootView.addView(callsPanel, match());
         chatPanel.setVisibility(View.GONE);
         terminalPanel.setVisibility(View.GONE);
         setupPanel.setVisibility(View.GONE);
-        setContentView(rootView);
+        contactsPanel.setVisibility(View.GONE);
+        callsPanel.setVisibility(View.GONE);
+        // The tabs above the panels: the chat, the people, the calls
+        LinearLayout appTabs = new LinearLayout(this);
+        appTabs.setOrientation(LinearLayout.HORIZONTAL);
+        appTabs.setPadding(dp(6), dp(4), dp(6), dp(2));
+        appTabs.setBackgroundColor(bg());
+        tabChat = appTab(R.string.tab_chat, R.drawable.ic_chat, new Runnable() {
+            @Override
+            public void run() {
+                showChat();
+            }
+        });
+        tabContacts = appTab(R.string.tab_contacts, R.drawable.ic_person, new Runnable() {
+            @Override
+            public void run() {
+                showContacts();
+            }
+        });
+        tabCalls = appTab(R.string.tab_calls, R.drawable.ic_phone, new Runnable() {
+            @Override
+            public void run() {
+                showCalls();
+            }
+        });
+        appTabs.addView(tabChat, tabSize());
+        appTabs.addView(tabContacts, tabSize());
+        appTabs.addView(tabCalls, tabSize());
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setFitsSystemWindows(true); // the tabs now sit at the very top of the screen
+        rootView.setFitsSystemWindows(false);
+        root.addView(appTabs, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(rootView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        setContentView(root);
+        setTab(0);
         applyKeepScreenOn();
 
         Intent intent = new Intent(this, TermService.class);
@@ -544,7 +606,7 @@ public class MainActivity extends Activity
      * untouched, so showing the same place twice is as quiet as it was.
      */
     private void swapPanel(final View in) {
-        for (View v : new View[]{setupPanel, chatPanel, terminalPanel, settingsPanel}) {
+        for (View v : new View[]{setupPanel, chatPanel, terminalPanel, settingsPanel, contactsPanel, callsPanel}) {
             if (v == in || v.getVisibility() != View.VISIBLE) continue;
             if (v.getAlpha() < 1f) {
                 v.animate().cancel();
@@ -1136,7 +1198,22 @@ public class MainActivity extends Activity
         if (service != null) service.terminalShown = false;
         hideKeyboard();
         chatPanel.refreshChips();
+        setTab(0);
         swapPanel(chatPanel);
+    }
+
+    private void showContacts() {
+        hideKeyboard();
+        contactsPanel.refresh();
+        setTab(1);
+        swapPanel(contactsPanel);
+    }
+
+    private void showCalls() {
+        hideKeyboard();
+        callsPanel.refresh();
+        setTab(2);
+        swapPanel(callsPanel);
     }
 
     private void showSettings() {
@@ -1144,6 +1221,79 @@ public class MainActivity extends Activity
         settingsPanel.refresh();
         settingsPanel.toTop();
         swapPanel(settingsPanel);
+    }
+
+    // ------------------------------------------------------------ the tabs
+
+    private LinearLayout.LayoutParams tabSize() {
+        return new LinearLayout.LayoutParams(0, dp(38), 1);
+    }
+
+    /** One tab: the icon, the name, and the place it goes to. */
+    private TextView appTab(int title, int icon, final Runnable click) {
+        TextView v = new TextView(this);
+        v.setText(getString(title));
+        v.setContentDescription(getString(title));
+        v.setTextSize(13);
+        v.setTypeface(Ui.medium());
+        v.setGravity(Gravity.CENTER);
+        v.setSingleLine(true);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        v.setClickable(true);
+        v.setPadding(dp(6), 0, dp(6), 0);
+        Ui.leading(v, icon, Theme.muted(), 14, 4);
+        v.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                click.run();
+            }
+        });
+        return v;
+    }
+
+    /** The touched tab is the bright one; the others wait. */
+    private void setTab(int which) {
+        styleTab(tabChat, which == 0, R.string.tab_chat, R.drawable.ic_chat);
+        styleTab(tabContacts, which == 1, R.string.tab_contacts, R.drawable.ic_person);
+        styleTab(tabCalls, which == 2, R.string.tab_calls, R.drawable.ic_phone);
+    }
+
+    private void styleTab(TextView tab, boolean on, int title, int icon) {
+        tab.setTextColor(on ? Theme.accent() : Theme.muted());
+        tab.setBackground(on ? Ui.chip(this, Theme.accentSoft(), 15) : null);
+        Ui.leading(tab, icon, on ? Theme.accent() : Theme.muted(), 14, 4);
+    }
+
+    // ------------------------------------------------------------ dialing a contact
+
+    /**
+     * Dials a contact's number — at once when the phone allows it, through the
+     * dialer when it does not — and keeps the app's own line in the call log,
+     * so the Calls tab can say who and how many times.
+     */
+    private void dialContact(String name, String number) {
+        logOutgoingCall(number);
+        try {
+            android.net.Uri uri = android.net.Uri.parse("tel:" + number);
+            boolean mayCall = checkSelfPermission(Manifest.permission.CALL_PHONE)
+                    == PackageManager.PERMISSION_GRANTED;
+            startActivity(mayCall ? new Intent(Intent.ACTION_CALL, uri) : new Intent(Intent.ACTION_DIAL, uri));
+        } catch (Exception e) {
+            Toast.makeText(this, number, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** The app's own line in the call's story: the number, and the moment. */
+    private void logOutgoingCall(String number) {
+        try {
+            java.io.File dir = new java.io.File(Ubuntu.rootfs(this), "usr/local/lib/termant/gvoice");
+            if (!dir.isDirectory()) return;
+            java.io.FileWriter w = new java.io.FileWriter(new java.io.File(dir, "calls.log"), true);
+            w.write("OUT " + number + " " + (System.currentTimeMillis() / 1000) + "\n");
+            w.close();
+        } catch (Exception e) {
+            // the line is not installed yet; the call still goes
+        }
     }
 
     /** Opens the Arena.ai website in the phone's browser; signing in happens there. */
@@ -1633,6 +1783,11 @@ public class MainActivity extends Activity
         }
         if (request == REQUEST_CONTACTS) {
             settingsPanel.refresh();
+            return;
+        }
+        if (request == REQUEST_CONTACTS_TAB) {
+            // the phone book, or its refusal: the tab redraws either way
+            if (contactsPanel != null) contactsPanel.refresh();
             return;
         }
         if (request == REQUEST_MIC) {

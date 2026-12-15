@@ -953,6 +953,29 @@ pipeline splits a project into ordered steps and reports what is done and
 what is left. The mode changes how the work is shaped, never what the agent
 may do.
 
+**Contacts and Calls tabs.** Above the chat are three tabs: **Chat**,
+**Contacts** and **Calls**. The Contacts tab shows the phone's own people
+(asked once, through the phone's permission); a tap on a contact dials the
+number — at once where the phone allows it, through the dialer where it does
+not — and every such dial keeps a line in the app's own call log. The Calls
+tab holds that log — who, when, how long, and the first words of each call —
+above the one-tap **Call Termant** card, which opens the voice chat that
+keeps going: a live line, no microphone button, just talk.
+
+**The call's own hands.** On the call screen, a big swipe up picks the ring
+up and a swipe down declines it — or, mid-call, ends it; the end says so
+with a short tone, whether it comes from the page or from the back key.
+Going to another app mid-call shrinks the call into the phone's own small
+call window (picture-in-picture) instead of dropping the line; the window
+taps back into the full screen. And the call can do the phone's work: it may
+run the phone tools — send a text, open the dialer, a WhatsApp draft, Wi-Fi
+on or off, the volume, read the notifications, book a check-in — after
+confirming with you out loud, and it may hand a big job (build an app, write
+a site, a long task) to the main chat, where the agent has the terminal and
+the files. The call keeps its own story: every conversation is transcribed,
+every call is logged, and the next call is told who rang last and what was
+said, so it can remember.
+
 **Voice.** In Settings → Voice the phone picks a speaking voice — Emma
 (English), Swara, Anaya, Arav and Rohan (Hindi) — and how fast it speaks
 (0.8 to 1.5). The names ask the phone's own text-to-speech engine for its

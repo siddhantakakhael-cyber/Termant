@@ -29,6 +29,9 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Asked for only when the user or a rule first sends a text message. -->
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Asked for only when a call is started from a contact: it dials at once.
+         Without it the dialer opens with the number, and the user presses call. -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- Optional, asked only from the menu: makes phone storage visible as /sdcard. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
@@ -56,12 +59,15 @@
 
         <!-- The voice call: its own place, so the phone's mic and speakers
              point at it. The config changes keep its WebView from being
-             recreated mid-call; singleTop lets a new ring reuse the screen. -->
+             recreated mid-call; singleTop lets a new ring reuse the screen.
+             Mid-call, going to another app shrinks it into the phone's own
+             small call window (picture-in-picture). -->
         <activity
             android:name=".CallActivity"
             android:exported="false"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|pictureInPictureMode">
         </activity>
 
         <service android:name=".TermService" android:exported="false" />
