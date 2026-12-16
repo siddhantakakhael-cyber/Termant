@@ -944,60 +944,71 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         new Thread("key-test") {
             @Override
             public void run() {
-                final int code;
-                final String detail;
-                try {
-                    java.net.HttpURLConnection con = (java.net.HttpURLConnection)
-                            new java.net.URL(check[1].equals("query") ? check[0] + "?key=" + key : check[0]).openConnection();
-                    con.setRequestMethod("GET");
-                    con.setConnectTimeout(15000);
-                    con.setReadTimeout(25000);
-                    if (check[1].equals("anthropic")) {
-                        con.setRequestProperty("x-api-key", key);
-                        con.setRequestProperty("anthropic-version", "2023-06-01");
-                    } else if (check[1].equals("bearer")) {
-                        con.setRequestProperty("Authorization", "Bearer " + key);
-                    }
-                    code = con.getResponseCode();
-                    detail = "";
-                    if (code >= 400 && con.getErrorStream() != null) {
-                        java.io.InputStream bad = con.getErrorStream();
-                        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
-                        byte[] buf = new byte[256];
-                        int n;
-                        while ((n = bad.read(buf)) > 0) all.write(buf, 0, n);
-                        detail = new String(all.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim();
-                        if (detail.length() > 200) detail = detail.substring(0, 199) + "…";
-                    }
-                } catch (Exception e) {
-                    code = -1;
-                    detail = e.getMessage() == null ? e.toString() : e.getMessage();
-                }
-                runOnUiThread(new Runnable() {
+                final String[] result = askKey(check, key);
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
                     @Override
                     public void run() {
+                        final int code = Integer.parseInt(result[0]);
+                        final String detail = result[1];
                         try {
                             wait.dismiss();
                         } catch (Exception e) {
                             // the dialog is gone with the settings
                         }
                         String say;
-                        if (code == -1) say = getString(R.string.key_test_net, provider[0], detail);
-                        else if (code == 200) say = getString(R.string.key_test_ok, provider[0]);
-                        else if (code == 401) say = getString(R.string.key_test_401, provider[0]);
+                        if (code == -1) say = c.getString(R.string.key_test_net, provider[0], detail);
+                        else if (code == 200) say = c.getString(R.string.key_test_ok, provider[0]);
+                        else if (code == 401) say = c.getString(R.string.key_test_401, provider[0]);
                         else if (code == 403) say = "OPENROUTER_API_KEY".equals(provider[1])
-                                ? getString(R.string.key_test_403_or) : getString(R.string.key_test_403, provider[0]);
-                        else if (code == 402) say = getString(R.string.key_test_402, provider[0]);
-                        else if (code == 429) say = getString(R.string.key_test_429);
-                        else say = getString(R.string.key_test_other, code, provider[0], detail);
-                        new AlertDialog.Builder(c).setTitle(R.string.key_test_title)
-                                .setMessage(say)
-                                .setPositiveButton(R.string.close, null)
-                                .show();
+                                ? c.getString(R.string.key_test_403_or) : c.getString(R.string.key_test_403, provider[0]);
+                        else if (code == 402) say = c.getString(R.string.key_test_402, provider[0]);
+                        else if (code == 429) say = c.getString(R.string.key_test_429);
+                        else say = c.getString(R.string.key_test_other, code, provider[0], detail);
+                        try {
+                            new AlertDialog.Builder(c).setTitle(R.string.key_test_title)
+                                    .setMessage(say)
+                                    .setPositiveButton(R.string.close, null)
+                                    .show();
+                        } catch (Exception e) {
+                            // the settings went away while the answer was on its way
+                        }
                     }
                 });
             }
         }.start();
+    }
+
+    /** The one light GET: what the service answered, and the words it used. {code, detail}. */
+    private static String[] askKey(String[] check, String key) {
+        int code = -1;
+        String detail = "";
+        try {
+            java.net.HttpURLConnection con = (java.net.HttpURLConnection)
+                    new java.net.URL(check[1].equals("query") ? check[0] + "?key=" + key : check[0]).openConnection();
+            con.setRequestMethod("GET");
+            con.setConnectTimeout(15000);
+            con.setReadTimeout(25000);
+            if (check[1].equals("anthropic")) {
+                con.setRequestProperty("x-api-key", key);
+                con.setRequestProperty("anthropic-version", "2023-06-01");
+            } else if (check[1].equals("bearer")) {
+                con.setRequestProperty("Authorization", "Bearer " + key);
+            }
+            code = con.getResponseCode();
+            if (code >= 400 && con.getErrorStream() != null) {
+                java.io.InputStream bad = con.getErrorStream();
+                java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[256];
+                int n;
+                while ((n = bad.read(buf)) > 0) all.write(buf, 0, n);
+                detail = new String(all.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                if (detail.length() > 200) detail = detail.substring(0, 199) + "…";
+            }
+        } catch (Exception e) {
+            code = -1;
+            detail = e.getMessage() == null ? e.toString() : e.getMessage();
+        }
+        return new String[]{String.valueOf(code), detail};
     }
 
     private void addMcpServer(final String existingName, final String existingCommand) {

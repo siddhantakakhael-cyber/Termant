@@ -1455,14 +1455,14 @@ public class MainActivity extends Activity
         new Thread("ubuntu-clean") {
             @Override
             public void run() {
-                final String freed;
+                final String[] freed = { null }; // one word, decided in the try, read on the screen
                 try {
                     long kb = Ubuntu.cleanUbuntu(MainActivity.this);
-                    freed = kb >= 1024 * 1024
+                    freed[0] = kb >= 1024 * 1024
                             ? String.format(java.util.Locale.ROOT, "%.1f GB", kb / 1024.0 / 1024.0)
                             : (kb / 1024) + " MB";
                 } catch (Exception e) {
-                    freed = null;
+                    // the cleaner could not finish; the screen will say the clean failed
                 }
                 runOnUiThread(new Runnable() {
                     @Override
@@ -1473,9 +1473,9 @@ public class MainActivity extends Activity
                         } catch (Exception e) {
                             // the dialog is gone with the activity; the clean is done
                         }
-                        if (freed != null) {
-                            settingsPanel.setCleanResult(freed);
-                            Toast.makeText(MainActivity.this, getString(R.string.clean_freed, freed),
+                        if (freed[0] != null) {
+                            settingsPanel.setCleanResult(freed[0]);
+                            Toast.makeText(MainActivity.this, getString(R.string.clean_freed, freed[0]),
                                     Toast.LENGTH_LONG).show();
                         } else {
                             Toast.makeText(MainActivity.this, R.string.clean_failed, Toast.LENGTH_LONG).show();
