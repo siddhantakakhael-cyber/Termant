@@ -311,16 +311,8 @@ final class Config {
         List<String> known = cachedModels(c);
         List<String> gone = forgottenModels(c);
         known.removeAll(gone);
-        List<String> backups = chosenBackups(c);
-        if (backups.isEmpty() && hasModelKey(c)) {
-            // "Automatic" with saved keys: the free models go first, free while they
-            // last; the models behind the user's own keys stand behind them, and when
-            // the free allowance is used up the order below moves them to the front.
-            List<String> own = new ArrayList<>();
-            for (String m : known) if (!isFree(m)) own.add(m);
-            backups = own;
-        }
-        return order(first, autoSwitch(c), backups, known, freeLimitUntil(c) > 0, gone);
+        return order(first, autoSwitch(c), chosenBackups(c), known, freeLimitUntil(c) > 0, gone,
+                hasModelKey(c));
     }
 
     /**
@@ -331,11 +323,11 @@ final class Config {
      */
     static List<String> order(String first, boolean autoSwitch, List<String> chosen, List<String> known,
             boolean freeUsedUp) {
-        return order(first, autoSwitch, chosen, known, freeUsedUp, new ArrayList<String>());
+        return order(first, autoSwitch, chosen, known, freeUsedUp, new ArrayList<String>(), false);
     }
 
     static List<String> order(String first, boolean autoSwitch, List<String> chosen, List<String> known,
-            boolean freeUsedUp, List<String> gone) {
+            boolean freeUsedUp, List<String> gone, boolean keys) {
         List<String> all = new ArrayList<>();
         all.add(first);
         if (!autoSwitch) return all;
@@ -350,6 +342,12 @@ final class Config {
             // "Automatic" most likely means this one already, so it goes last
             if (first.isEmpty() && free.remove("opencode/big-pickle")) free.add("opencode/big-pickle");
             backups = mixed(free);
+            if (keys) {
+                // "Automatic" with the user's own keys saved: the free models lead,
+                // free while they last; the models behind the keys follow, and when
+                // the free allowance is used up the line moves on to them.
+                for (String m : known) if (!isFree(m) && !backups.contains(m)) backups.add(m);
+            }
         }
         for (String m : backups) if (!all.contains(m)) all.add(m);
         if (freeUsedUp) {
