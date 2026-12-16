@@ -37,9 +37,15 @@ if ! command -v opencode >/dev/null 2>&1; then
   for tool in curl git tar python3; do command -v $tool >/dev/null 2>&1 || missing=1; done
   [ -e /etc/ssl/certs/ca-certificates.crt ] || missing=1
   if [ -n "$missing" ]; then
-    apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      curl ca-certificates git tar python3 \
-      || { echo 'Could not install the tools the agent needs. Check your internet connection.'; exit 1; }
+    install_tools() {
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        curl ca-certificates git tar python3
+    }
+    apt-get update && install_tools \
+      || { # the lists may be stale: the mirror already has the newer packages in its pool
+           # and answers 404 for the ones the lists name. apt's own answer: update and try once more.
+           apt-get update && install_tools \
+             || { echo 'Could not install the tools the agent needs. Check your internet connection.'; exit 1; }; }
   fi
   if [ -t 1 ]; then
     # in a terminal the installer draws its own bar
