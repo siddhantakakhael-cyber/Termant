@@ -403,12 +403,17 @@ final class VoiceView extends LinearLayout {
     }
 
     private void toBottom() {
-        talkScroll.post(new Runnable() {
-            @Override
-            public void run() {
-                talkScroll.fullScroll(View.FOCUS_DOWN);
-            }
-        });
+        // the window may still be settling when the talk comes in (the voice
+        // face opens over the chat), and a fall into a view that is not
+        // measured yet goes nowhere: the fall goes again a little later
+        for (final long wait : new long[]{0, 250, 600}) {
+            talkScroll.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    talkScroll.fullScroll(View.FOCUS_DOWN);
+                }
+            }, wait);
+        }
     }
 
     /**

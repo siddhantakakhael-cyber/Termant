@@ -123,6 +123,7 @@ public class MainActivity extends Activity
     private SettingsView settingsPanel;
     /** The two faces of the app: the chat, and the voice. The terminal and the settings open from the chat. */
     private LinearLayout segment;
+    private LinearLayout segmentWrap;
     private TextView segChat, segVoice;
 
     /** The tabs above the panels: chat, contacts, calls. */
@@ -632,6 +633,7 @@ public class MainActivity extends Activity
         wrap.setGravity(Gravity.CENTER_HORIZONTAL);
         wrap.setPadding(dp(10), dp(4), dp(10), 0);
         wrap.setVisibility(View.GONE);
+        segmentWrap = wrap;
 
         segment = new LinearLayout(this);
         segment.setGravity(Gravity.CENTER_VERTICAL);
@@ -1296,8 +1298,8 @@ public class MainActivity extends Activity
         voicePanel.attach(service.chat);
         settingsPanel.attach(service.rules);
         prewarmCallMic(); // the call asks for the mic before the first call, not during it
-        if (segment != null) {
-            segment.setVisibility(View.VISIBLE);
+        if (segmentWrap != null) {
+            segmentWrap.setVisibility(View.VISIBLE);
             styleSegment(true);
         }
         if (service.terminalShown) showTerminal();

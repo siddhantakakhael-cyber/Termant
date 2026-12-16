@@ -1019,9 +1019,32 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         }
         seenChat = chat;
         seenCount = chat.messages().size();
-        scroll.post(new Runnable() {
+        toBottom();
+    }
+
+    /**
+     * The reader starts at the newest line, so the list falls to its end. The
+     * next frame is not the answer: when the chat comes back from a restart the
+     * window is still settling (the first layout, the keyboard, the panel's
+     * rise), and a fall into a view that is not measured yet goes nowhere — so
+     * the fall goes again a little later, when the sizes are sure.
+     */
+    private void toBottom() {
+        for (final long wait : new long[]{0, 250, 600}) {
+            scroll.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    scroll.fullScroll(View.FOCUS_DOWN);
+                }
+            }, wait);
+        }
+        // and once more at the next layout itself: that is the moment the
+        // sizes are known, whatever the frame takes
+        final android.view.ViewTreeObserver vto = scroll.getViewTreeObserver();
+        vto.addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
             @Override
-            public void run() {
+            public void onGlobalLayout() {
+                vto.removeOnGlobalLayoutListener(this);
                 scroll.fullScroll(View.FOCUS_DOWN);
             }
         });
