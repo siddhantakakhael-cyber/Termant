@@ -105,9 +105,14 @@ public final class ScreenService extends AccessibilityService {
      */
     String settle(long capMs) {
         long from = android.os.SystemClock.uptimeMillis();
+        long motionBefore = lastMotion;
         long until = from + capMs;
         while (android.os.SystemClock.uptimeMillis() < until) {
-            if (android.os.SystemClock.uptimeMillis() - lastMotion >= 300)
+            // The screen may still show what was there before the action: the
+            // action's own change has not started yet. Only a motion newer than
+            // this call is the action's; if none comes, the cap is the answer.
+            long ref = lastMotion > motionBefore ? lastMotion : from;
+            if (android.os.SystemClock.uptimeMillis() - ref >= 300)
                 return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
             try {
                 Thread.sleep(80);
@@ -115,7 +120,9 @@ public final class ScreenService extends AccessibilityService {
                 return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
             }
         }
-        return "still moving after " + capMs + " ms";
+        return lastMotion > motionBefore
+                ? "still moving after " + capMs + " ms"
+                : "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
     }
 
     @Override
@@ -479,9 +486,18 @@ public final class ScreenService extends AccessibilityService {
         if (x < 0 || y < 0 || x >= size.x || y >= size.y) {
             throw new PhoneBridge.Refused("That point is outside the screen (" + size.x + "x" + size.y + ").");
         }
+        int before = screenHash();
         Path p = new Path();
         p.moveTo(x, y);
         if (!gesture(p, 60)) throw new PhoneBridge.Refused("The tap did not go through. Look again with: phone screen");
+        // A busy system (a picture being read, an app coming up) can lose an event
+        // it has accepted. The screen says whether it noticed; a tap that made no
+        // change goes once more.
+        settle(400);
+        if (screenHash() == before) {
+            if (!gesture(p, 60)) throw new PhoneBridge.Refused("The tap did not go through. Look again with: phone screen");
+            settle(400);
+        }
         return "Tapped " + what + " at " + x + "," + y + ".";
     }
 
@@ -634,6 +650,16 @@ public final class ScreenService extends AccessibilityService {
                         + " here. Tap the box first, or use the app's own " + name + ".");
             }
             throw new PhoneBridge.Refused("The phone did not accept '" + name + "'.");
+        }
+        // back, home, recents and notifications must change the screen; if a busy
+        // system lost the press it accepted, the screen says so, and it goes again.
+        if (name.equals("back") || name.equals("home") || name.equals("recents") || name.equals("notifications")) {
+            int before = screenHash();
+            settle(400);
+            if (screenHash() == before) {
+                performGlobalAction(action);
+                settle(400);
+            }
         }
         return "Pressed " + name + ".";
     }
