@@ -128,7 +128,7 @@
     <string name="settings_voice">Voice</string>
     <string name="voice_title">Voice</string>
     <string name="voice_gemini">Gemini</string>
-    <string name="voice_note">The line's own Gemini voice reads the replies aloud.</string>
+    <string name="voice_note">The line\'s own Gemini voice reads the replies aloud.</string>
     <string name="voice_state_idle">Tap to talk — it keeps listening</string>
     <string name="voice_speaking">Speaking… tap to stop</string>
     <string name="speed_title">Speaking speed</string>
