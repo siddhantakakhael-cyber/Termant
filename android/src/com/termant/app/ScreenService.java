@@ -89,10 +89,11 @@ public final class ScreenService extends AccessibilityService {
         // nothing is watched or recorded; only the moment is noted, so an action
         // can tell a screen that is still moving from one that has arrived
         int t = event.getEventType();
+        // state and content changes (any API), plus the window-list change
+        // (0x400000, API 29 and up; earlier phones simply never send it)
         if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-                || t == AccessibilityEvent.TYPE_WINDOW_STATE_COLLAPSED
-                || t == AccessibilityEvent.TYPE_WINDOW_STATE_EXPANDED) {
+                || t == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             lastMotion = android.os.SystemClock.uptimeMillis();
         }
     }

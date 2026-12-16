@@ -1760,7 +1760,7 @@ public class MainActivity extends Activity
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
                 // the ask was only a pause; the ear the user left open opens now
                 voiceWanted = true;
-                openEar();
+                openEar(true);
             } else {
                 voiceWanted = false;
                 Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
