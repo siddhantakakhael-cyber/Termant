@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Termant</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="dark box-body">
+<!-- The little pill in the corner of the screen, only while a task runs. -->
+<div id="box" hidden>
+  <div id="box-head">
+    <span id="box-who">Termant</span>
+    <span id="box-what"></span>
+    <span id="box-time"></span>
+  </div>
+  <div id="box-line"></div>
+</div>
+<div id="box-idle" hidden></div>
+<script src="strings.js"></script>
+<script src="app-box.js"></script>
+</body>
+</html>

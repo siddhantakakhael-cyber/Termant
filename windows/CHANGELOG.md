@@ -1,5 +1,42 @@
 # Termant for Windows
 
+## 0.22.0
+- **Skydive.** A second live session, and this one sees the screen. Press
+  **Ctrl+Alt+S** (or the button in the window's side bar) and a small bar
+  comes up at the bottom of the screen: the voice opens, you talk in your own
+  language, and Termant acts on this PC while you are still speaking. While
+  it runs, a picture of the whole desktop goes up on the same realtime stream
+  as the microphone — a JPEG cut to about 768 points on its long side, one a
+  second while nothing changes, and a fresh one right after every action, with
+  a ring drawn where the mouse pointer is. It clicks, types, scrolls and runs
+  commands through the same `pc` kit the chat uses, and it can do several
+  steps in one go with the new `pc act "click 400 300" "type hi" "key enter"`
+  (fast, no screen read). It can point at things with a ring and a label or a
+  short line over everything on the screen (a click-through window that never
+  takes the focus). The setup asks the server to slide the context window so
+  a long session does not fill it, and the session resumes itself when the
+  server closes the connection or it drops, so it does not stop at ten
+  minutes. The newest realtime models are tried first (`gemini-3.8-live`,
+  `gemini-4-live`, then the 2.5 models Skydive needs). The same free Gemini
+  key as the voice call; Settings → Skydive.
+- **The `pc` command answers at once while the app runs.** A new PowerShell
+  used to be started for every `pc` call (half a second or more each, and the
+  Windows calls compiled again); now the app keeps one PowerShell open
+  (`termant-pc.ps1 --serve`) and every `pc` call — from the chat, the agent,
+  a terminal or Skydive — is handed to it through the bridge and answers in
+  milliseconds, one at a time and in order. Commands that do not touch the
+  mouse or keyboard run in a kept shell inside the live session. If the app
+  is not running, `pc` still works the old way (a fresh PowerShell).
+- **The little robot and the quick chat bubble are gone.** The corner robot,
+  the quick bubble (Ctrl+Alt+Q), the pages behind them and their settings
+  have been removed; the voice call now opens only in the chat window, as a
+  full sheet over the chat with the same look as the rest of the app (dark or
+  light), a type-as-well-as-talk box, and the mark and status lights. The
+  card in the corner is a small pill now, and it is there only while a task
+  runs — nothing sits on the screen between tasks.
+- **A new Skydive icon** (a cloud with a play mark) was added to the icon set
+  for both the Windows app and Android.
+
 ## 0.21.1
 - The web chat (the chat of this PC in a browser on a phone) now tells the
   truth when something is wrong, instead of saying nothing. The password

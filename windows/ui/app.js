@@ -412,8 +412,15 @@
     clear($('attach')).appendChild(icon('plus'));
     const shot = $('screenshot');
     shot.setAttribute('aria-label', t('screenshot'));
+    shot.title = t('screenshot');
     clear(shot).appendChild(icon('eye'));
     shot.onclick = takeScreenshot;
+    const sky = $('skydive-start');
+    if (sky) {
+      sky.title = t('sky_on');
+      sky.setAttribute('aria-label', t('sky_on'));
+      clear(sky).appendChild(icon('skydive'));
+    }
     showAttached();
   }
 
@@ -797,9 +804,14 @@
       }));
     page.appendChild(el('div', { class: 'hint' }, t('webchat_hint')));
 
-    page.appendChild(el('h2', null, t('s_robot')));
+    page.appendChild(el('h2', null, t('s_skydive')));
+    page.appendChild(el('div', { class: 'card', id: 'skydive-card' },
+      toggle('skydive', t('s_skydive_on'), t('s_skydive_on_sub'), 'skydive'),
+      row('skydive', t('sky_tag'), t('sky_hint'), null, () => openSkydive())));
+    page.appendChild(el('div', { class: 'hint' }, t('sky_key_note')));
+
+    page.appendChild(el('h2', null, t('s_auto_life')));
     page.appendChild(el('div', { class: 'card' },
-      toggle('sparkle', t('robot_on'), t('robot_on_sub'), 'robot'),
       row('folder', t('watch_folder'), t('watch_folder_sub'), s.watchFolder || '', async () => {
         const dir = await call('pick:folder');
         if (dir) set({ watchFolder: dir });
@@ -809,7 +821,6 @@
         const m = v.trim().match(/^(0?[1-9]|1[0-2]|2[0-3])[:.]?([0-5]\d)$/);
         if (m) set({ briefTime: m[1].padStart(2, '0') + ':' + m[2] });
       })));
-    page.appendChild(el('div', { class: 'hint' }, t('robot_hint')));
 
     const known = (S.data && S.data.learned) || { today: [], skills: [] };
     page.appendChild(el('h2', null, t('s_learned')));
@@ -904,6 +915,97 @@
       row('info', t('s_about'), t('about_text', S.version), null, null));
     page.scrollTop = top;
   }
+
+// ------------------------------------------------------------ the live call and Skydive
+// One Gemini Live session, in two places: the call sheet over the chat, and
+// the Skydive bar over the desktop (its own window: the marks it puts on the
+// screen and the pictures it sends are the main side's work). Both pages
+// share the microphone and the voice through liveglue.js.
+let callTimer = null;
+function callState(line, orb) {
+  $('call-state').textContent = line;
+  const o = $('call-orb');
+  o.className = 'call-orb' + (orb ? ' ' + orb : '');
+  document.body.dataset.call = orb || 'idle';
+}
+function callHide() {
+  if (callTimer) { clearTimeout(callTimer); callTimer = null; }
+  $('call').hidden = true;
+  $('call-user').textContent = '';
+  $('call-termant').textContent = '';
+  $('call-work').textContent = '';
+  callGlue.end();
+  document.body.dataset.call = 'off';
+}
+const callGlue = window.LiveGlue({
+  onState(state) {
+    if (state.startsWith('trying:')) callState(t('call_connect') + ' ' + state.slice(7), '');
+    else if (state.startsWith('fail:')) callState(state.slice(5), '');
+    else if (state === 'live' || state === 'listening') callState(t('call_listen'), 'talk');
+    else if (state === 'speaking') callState(t('call_speak'), 'talk');
+    else if (state === 'working') callState(t('call_work'), 'work');
+    else if (state === 'connecting') callState(t('call_connect'), '');
+  },
+  onUser(text) { $('call-user').textContent = text; },
+  onTermant(text) {
+    const now = $('call-termant').textContent;
+    $('call-termant').textContent = now && !now.endsWith(text) ? now + ' ' + text : text;
+  },
+  onWork(command) { $('call-work').textContent = '> ' + command; },
+  onOutput(line) { $('call-work').textContent = line; },
+  onMic() { $('call-work').textContent = ''; },
+  onMicFail() { $('call-work').textContent = t('call_mic_fail'); },
+  onDone(reason) {
+    if (reason === 'no-key') callState(t('call_nokey'), '');
+    else if (String(reason).startsWith('quota')) callState(t('call_quota', reason.split(' ')[1] || '24h'), '');
+    else if (String(reason).startsWith('error:')) callState(reason.slice(6), '');
+    else callState(t('call_ended'), '');
+    callTimer = setTimeout(callHide, 3800);
+  },
+});
+function callOpen() {
+  if (callTimer) { clearTimeout(callTimer); callTimer = null; }
+  $('call').hidden = false;
+  $('call-end').textContent = t('call_end');
+  $('call-close').title = t('call_close');
+  $('call-close').setAttribute('aria-label', t('call_close'));
+  const tag = document.getElementById('call-tag-text');
+  if (tag) tag.textContent = t('call_title');
+  clear($('call-close')).appendChild(icon('close'));
+  $('call-input').placeholder = t('call_talk');
+  $('call-user').textContent = '';
+  $('call-termant').textContent = '';
+  $('call-work').textContent = '';
+  callState(t('call_connect'), '');
+  callGlue.open(false);
+}
+function callEnd() {
+  if ($('call').hidden) return;
+  sfx.play('close');
+  callGlue.stop();
+  callHide();
+  callState(t('call_ended'), '');
+}
+$('call-end').addEventListener('click', callEnd);
+$('call-close').addEventListener('click', callEnd);
+$('call-type').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('call-input').value.trim();
+  if (!text) return;
+  $('call-input').value = '';
+  callGlue.say(text);
+  $('call-user').textContent = text;
+});
+api.on('live:open', () => callOpen());
+function openSkydive() {
+  callGlue.stop();
+  callHide();
+  sfx.play('sky');
+  window.termant.skydiveOpen();
+}
+$('go-skydive').addEventListener('click', openSkydive);
+$('go-call').addEventListener('click', callOpen);
+$('skydive-start').addEventListener('click', openSkydive);
 
   // ---------------------------------------------------------------- alarms that ring, questions from the agent
 
@@ -1055,6 +1157,17 @@
     renderSide();
     renderChat();
     renderTabs();
+    const face = (id, name, word, textId) => {
+      const node = $(id);
+      if (!node) return;
+      const svg = node.querySelector('svg');
+      if (svg) svg.replaceWith(icon(name));
+      const label = $(textId);
+      if (label) label.textContent = word;
+      node.title = word;
+    };
+    face('go-skydive', 'skydive', t('sky_on'), 'go-skydive-text');
+    face('go-call', 'call', t('call_title'), 'go-call-text');
     for (const b of document.querySelectorAll('#menu, .menu-button')) {
       b.title = t('menu');
       b.setAttribute('aria-label', t('menu'));
@@ -1069,6 +1182,7 @@
     applyLook();
     renderAll();
     show('chat');
+    for (const node of document.querySelectorAll('#call .call-top svg.icon')) node.replaceWith(icon('call'));
 
     $('new-chat').addEventListener('click', async () => { applyChat(await call('chat:new')); show('chat'); });
     $('model-chip').addEventListener('click', pickModel);
@@ -1099,7 +1213,7 @@
     window.addEventListener('resize', fitActive);
 
     api.on('chat', (update) => { applyChat(update); });
-    // The corner robot was tapped: the chat is in front, the cursor waits in the box.
+    // The chat was brought to the front: the cursor waits in the box.
     api.on('chat-focus', () => {
       if (view === 'chat') { const el = $('input'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
     });
@@ -1120,131 +1234,6 @@
       renderAll();
       toast(t('s_folder'), folder);
     });
-    // ------------------------------------------------------------ the live call
-    // The user talks, Termant talks back; the words below are the transcriptions.
-    let callOn = false, callAudio = null, callTimer = null;
-    function callState(line, orb) {
-      if (!$('call').hidden) {
-        $('call-state').textContent = line;
-        const o = $('call-orb');
-        o.className = 'call-orb' + (orb ? ' ' + orb : '');
-      }
-    }
-    function callAudioStop() {
-      if (!callAudio) return;
-      try { callAudio.proc.disconnect(); } catch (e) { /* already gone */ }
-      try { callAudio.inStream.getTracks().forEach((tr) => tr.stop()); } catch (e) { /* already gone */ }
-      try { callAudio.inCtx.close(); } catch (e) { /* already gone */ }
-      try { callAudio.outCtx.close(); } catch (e) { /* already gone */ }
-      callAudio = null;
-    }
-    function callHide() {
-      if (callTimer) { clearTimeout(callTimer); callTimer = null; }
-      $('call').hidden = true;
-      $('call-user').textContent = '';
-      $('call-termant').textContent = '';
-      $('call-work').textContent = '';
-      callOn = false;
-      callAudioStop();
-    }
-    function callOpen() {
-      if (callOn) return;
-      callOn = true;
-      $('call').hidden = false;
-      $('call-end').textContent = t('call_end');
-      $('call-user').textContent = '';
-      $('call-termant').textContent = '';
-      $('call-work').textContent = '';
-      callState(t('call_connect'), null);
-      // the main side starts at once: a missing key or a spent quota is told at once
-      window.termant.liveStart();
-      // The microphone: the whole call is audio (there is no mic on a headless PC)
-      const askMic = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
-        ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
-        : Promise.reject(new Error('no microphone'));
-      askMic
-        .then((stream) => {
-          const inCtx = new AudioContext({ sampleRate: 16000 });
-          const outCtx = new AudioContext({ sampleRate: 24000 });
-          let nextEnd = 0;
-          const play = (b64) => {
-            try {
-              const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-              const n = bytes.length >> 1;
-              const f = new Float32Array(n);
-              const view = new DataView(bytes.buffer);
-              for (let i = 0; i < n; i++) f[i] = view.getInt16(i * 2, true) / 0x8000;
-              const buf = outCtx.createBuffer(1, n, 24000);
-              buf.copyToChannel(f, 0);
-              const node = outCtx.createBufferSource();
-              node.buffer = buf;
-              node.connect(outCtx.destination);
-              if (nextEnd < outCtx.currentTime) nextEnd = outCtx.currentTime;
-              node.start(nextEnd);
-              nextEnd += buf.duration;
-            } catch (e) { /* one lost chunk is a blip, not a wall */ }
-          };
-          const inStream = stream;
-          const src = inCtx.createMediaStreamSource(stream);
-          const proc = inCtx.createScriptProcessor(1280, 1, 1); // 80 ms of 16 kHz
-          const mute = inCtx.createGain();
-          mute.gain.value = 0;
-          proc.connect(mute);
-          mute.connect(inCtx.destination);
-          proc.onaudioprocess = (e) => {
-            if (!callOn) return;
-            const f = e.inputBuffer.getChannelData(0);
-            const i16 = new Int16Array(f.length);
-            for (let i = 0; i < f.length; i++) {
-              const v = Math.max(-1, Math.min(1, f[i]));
-              i16[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
-            }
-            const bytes = new Uint8Array(i16.buffer);
-            let bin = '';
-            for (let i = 0; i < bytes.length; i += 8192)
-              bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-            window.termant.liveAudio(btoa(bin));
-          };
-          src.connect(proc);
-          callAudio = { inCtx, outCtx, inStream, proc, play };
-        })
-        .catch(() => {
-          // the call still runs: Termant can be heard, only the user is not
-          $('call-work').textContent = t('call_mic_fail');
-        });
-    }
-    function callEnd() {
-      if (!callOn) return;
-      sfx.play('close');
-      window.termant.liveStop();
-      callHide();
-    }
-    $('call-end').addEventListener('click', callEnd);
-    api.on('live:open', callOpen);
-    api.on('live:state', (state) => {
-      if (String(state).startsWith('trying:')) callState(t('call_connect') + ' ' + state.slice(7), null);
-      else if (String(state).startsWith('fail:')) callState(state.slice(5), null);
-      else if (state === 'live' || state === 'listening') callState(t('call_listen'), 'talk');
-      else if (state === 'speaking') callState(t('call_speak'), 'talk');
-      else if (state === 'working') callState(t('call_work'), 'work');
-      else if (state === 'connecting') callState(t('call_connect'), null);
-    });
-    api.on('live:user', (text) => { if (text) $('call-user').textContent = text; });
-    api.on('live:termant', (text) => {
-      if (!text) return;
-      const now = $('call-termant').textContent;
-      $('call-termant').textContent = now && !now.endsWith(text) ? now + ' ' + text : text;
-    });
-    api.on('live:working', (command) => { $('call-work').textContent = '> ' + command; });
-    api.on('live:audio', (b64) => { if (callAudio) callAudio.play(b64); });
-    api.on('live:done', (reason) => {
-      if (reason === 'no-key') callState(t('call_nokey'), null);
-      else if (String(reason).startsWith('quota')) callState(t('call_quota', reason.split(' ')[1] || '24h'), null);
-      else if (String(reason).startsWith('error:')) callState(reason.slice(6), null);
-      else callState(t('call_ended'), null);
-      callTimer = setTimeout(callHide, 3800);
-    });
-
     api.on('install', (p) => { for (const f of installListeners) f(p); });
     api.on('installed', () => { S.agentInstalled = true; });
     api.on('shells', (list) => { S.shells = list; });

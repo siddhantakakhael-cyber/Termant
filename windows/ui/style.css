@@ -176,27 +176,108 @@ button.item:hover { background: var(--high); }
 
 #layer:empty { display: none; }
 
-/* ---------------------------------------------------------------- the live call */
-#call { position: fixed; inset: 0; background: rgba(8, 10, 13, .97); z-index: 60;
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 18px; color: #e8edf3; font-family: 'Segoe UI', system-ui, sans-serif; }
-.call-orb { width: 130px; height: 130px; border-radius: 50%;
-            background: radial-gradient(circle at 38% 32%, #ff9a6b, #e0562a 58%, #8c2c12);
-            box-shadow: 0 0 60px 12px rgba(224, 86, 42, .35); animation: orb 2.6s ease-in-out infinite; }
-.call-orb.talk { animation: orb .9s ease-in-out infinite; box-shadow: 0 0 80px 22px rgba(224, 86, 42, .55); }
-.call-orb.work { animation: orb .5s ease-in-out infinite; background: radial-gradient(circle at 38% 32%, #ffd08a, #e08a2a 58%, #8c5412); }
-@keyframes orb { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
-.call-state { font-size: 15px; color: #8fa1b3; min-height: 20px; text-align: center; padding: 0 24px; }
-.call-lines { display: flex; flex-direction: column; gap: 8px; max-width: 560px; width: 90%; }
-.call-line { font-size: 15px; line-height: 1.45; min-height: 20px; text-align: center;
-             color: #e8edf3; white-space: pre-wrap; word-break: break-word; }
-.call-line.it { color: #ffb28a; }
-.call-work { font-size: 12px; color: #6d8299; font-family: Consolas, monospace; min-height: 16px;
-             max-width: 560px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.call-end { margin-top: 26px; width: 74px; height: 74px; border-radius: 50%; border: none; cursor: pointer;
-            background: #c0392b; color: #fff; font-size: 13px; font-family: inherit;
-            box-shadow: 0 6px 22px rgba(192, 57, 43, .5); }
+/* ---------------------------------------------------------------- the side's live buttons */
+#side-live { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 4px; border-top: 1px solid var(--outline); }
+#side-live .wide { justify-content: flex-start; gap: 10px; padding: 9px 12px; font-size: 14px; }
+#side-live .wide svg.icon { width: 18px; height: 18px; }
+#side-live .wide kbd { margin-left: auto; font: 11px "Cascadia Mono", Consolas, monospace; color: var(--muted); background: var(--bg); border: 1px solid var(--outline); border-radius: 6px; padding: 1px 5px; }
+#side-live .wide.sky { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 85%, white 6%), var(--accent)); color: var(--on-accent); box-shadow: 0 0 18px var(--glow); }
+#side-live .wide.sky kbd { color: var(--on-accent); background: rgba(0, 0, 0, .18); border-color: transparent; opacity: .8; }
+#skydive-start { color: var(--accent); }
+#skydive-start:hover { background: var(--glow); }
+
+/* ---------------------------------------------------------------- the live call sheet */
+#call { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center;
+  gap: 16px; padding: 18px 22px 26px; color: var(--text);
+  background:
+    radial-gradient(900px 480px at 80% -10%, rgba(255, 122, 69, .14), transparent 60%),
+    radial-gradient(700px 420px at 10% 110%, rgba(103, 232, 249, .10), transparent 55%),
+    color-mix(in srgb, var(--bg) 96%, black); }
+#call[hidden] { display: none; }
+.call-top { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+.call-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.call-tag svg.icon { width: 16px; height: 16px; color: var(--accent); }
+.call-core { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; min-height: 0; }
+.call-ring { position: relative; display: grid; place-items: center; width: 190px; height: 190px; }
+.call-ring::before, .call-ring::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); animation: ringwave 3.2s ease-out infinite; }
+.call-ring::after { animation-delay: 1.6s; }
+@keyframes ringwave { from { transform: scale(.72); opacity: .8; } to { transform: scale(1.12); opacity: 0; } }
+.call-orb { width: 126px; height: 126px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #ffb28a, #ef6a35 55%, #96300f);
+  box-shadow: 0 0 70px 14px rgba(224, 86, 42, .38), inset 0 -10px 26px rgba(0, 0, 0, .28);
+  animation: orb 2.8s ease-in-out infinite; transition: box-shadow .25s; }
+.call-orb.talk { animation: orb .95s ease-in-out infinite; box-shadow: 0 0 90px 26px rgba(224, 86, 42, .55), inset 0 -10px 26px rgba(0, 0, 0, .28); }
+.call-orb.work { animation: orb .5s ease-in-out infinite; background: radial-gradient(circle at 38% 32%, #ffe0a6, #eba336 55%, #92560f); box-shadow: 0 0 90px 26px rgba(235, 163, 54, .5); }
+@keyframes orb { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.075); } }
+.call-state { font-size: 16px; color: var(--muted); min-height: 22px; text-align: center; padding: 0 24px; letter-spacing: .01em; }
+.call-lines { display: flex; flex-direction: column; gap: 8px; width: min(620px, 92%); }
+.call-line { font-size: 15px; line-height: 1.5; min-height: 22px; text-align: center; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+.call-line.it { color: color-mix(in srgb, var(--accent) 72%, var(--text)); }
+.call-work { font-size: 12px; color: var(--muted); font-family: "Cascadia Mono", Consolas, monospace; min-height: 16px;
+  max-width: min(620px, 92%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-foot { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+#call-type { width: min(460px, 90%); }
+#call-type .field { text-align: center; border-radius: 16px; background: color-mix(in srgb, var(--surface) 90%, transparent); }
+.call-end { width: 68px; height: 68px; border-radius: 50%; border: none; cursor: pointer; background: #c0392b; color: #fff;
+  font-size: 13px; font-family: inherit; font-weight: 600; box-shadow: 0 8px 26px rgba(192, 57, 43, .5); transition: transform .1s, background .15s; }
 .call-end:hover { background: #d64535; }
+.call-end:active { transform: scale(.95); }
+
+/* ---------------------------------------------------------------- the progress pill (ui/box.html) */
+body.box-body { margin: 0; background: transparent; overflow: hidden; }
+#box { position: relative; margin: 8px; padding: 10px 14px 11px; border-radius: 14px;
+  background: linear-gradient(160deg, var(--surface), var(--bg)); border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .5), 0 0 22px var(--glow); display: flex; flex-direction: column; gap: 4px; }
+#box-head { display: flex; align-items: baseline; gap: 8px; }
+#box-who { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+#box-what { font-size: 13px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#box-time { font-size: 12px; color: var(--cool); font-family: "Cascadia Mono", Consolas, monospace; font-variant-numeric: tabular-nums; flex: none; }
+#box-line { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 16px; }
+#box-line:empty { display: none; }
+
+/* ---------------------------------------------------------------- the stage's marks (ui/stage.html) */
+body.stage-body { margin: 0; background: transparent; overflow: hidden; }
+#stage { position: fixed; inset: 0; pointer-events: none; transition: opacity .4s; }
+#stage.fade { opacity: 0; }
+.mark-ring { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
+  border: 3px solid #ff7a45; box-shadow: 0 0 0 4px rgba(255, 122, 69, .22), 0 0 26px rgba(255, 122, 69, .55);
+  transform: scale(1.9); opacity: 0; transition: transform .32s cubic-bezier(.2, 1.5, .4, 1), opacity .25s; }
+.mark-ring.on { transform: scale(1); opacity: 1; }
+.mark-label { position: absolute; left: 54px; top: 4px; white-space: nowrap; font: 600 13px/1.35 "Segoe UI", system-ui, sans-serif;
+  color: #fff; background: rgba(20, 12, 8, .9); border: 1px solid rgba(255, 122, 69, .45); border-radius: 9px; padding: 4px 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+.mark-say { position: absolute; left: 50%; top: 26px; transform: translateX(-50%); white-space: nowrap;
+  font: 600 14px/1.4 "Segoe UI", system-ui, sans-serif; color: #fff; background: rgba(20, 12, 8, .92);
+  border: 1px solid rgba(255, 122, 69, .45); border-radius: 12px; padding: 7px 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+
+/* ---------------------------------------------------------------- the Skydive bar (ui/skydive.html) */
+body.sky-body { margin: 0; background: transparent; overflow: hidden; }
+#sky { position: relative; margin: 8px; border-radius: 18px; background: linear-gradient(165deg, var(--surface), var(--bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); box-shadow: 0 14px 40px rgba(0, 0, 0, .55), 0 0 30px var(--glow);
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
+#sky-head { display: flex; align-items: center; gap: 8px; -webkit-app-region: drag; }
+.sky-orb { width: 14px; height: 14px; border-radius: 50%; flex: none; background: radial-gradient(circle at 36% 32%, #ffb28a, #ef6a35 60%, #96300f); box-shadow: 0 0 12px rgba(255, 122, 69, .7); animation: orb 2.4s ease-in-out infinite; }
+.sky-orb.talk { animation: orb .9s ease-in-out infinite; box-shadow: 0 0 16px rgba(255, 122, 69, .95); }
+.sky-orb.work { background: radial-gradient(circle at 36% 32%, #ffe0a6, #eba336 60%, #92560f); animation: orb .5s ease-in-out infinite; }
+.sky-name { font-weight: 700; font-size: 14px; letter-spacing: .01em; }
+.sky-state { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sky-head .icon-button { width: 30px; height: 30px; -webkit-app-region: no-drag; }
+#sky-body { display: flex; gap: 10px; align-items: stretch; }
+#sky-look { position: relative; width: 148px; height: 92px; flex: none; border-radius: 10px; overflow: hidden; background: var(--high); border: 1px solid var(--outline); }
+#sky-shot { width: 100%; height: 100%; object-fit: cover; object-position: center; opacity: .95; }
+#sky-shot:not([src]) { visibility: hidden; }
+.sky-live { position: absolute; left: 6px; top: 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; color: #fff; background: rgba(192, 57, 43, .85); border-radius: 6px; padding: 1px 6px; }
+.sky-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; animation: pulse 1.2s infinite; }
+#sky-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; justify-content: center; }
+.sky-line { font-size: 13px; line-height: 1.35; min-height: 17px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sky-line.it { color: color-mix(in srgb, var(--accent) 75%, var(--text)); }
+.sky-work { font: 11px/1.3 "Cascadia Mono", Consolas, monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 14px; }
+#sky-type { display: flex; gap: 6px; align-items: center; }
+#sky-input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--outline); border-radius: 12px; padding: 6px 10px; outline: none; font-size: 13px; }
+#sky-input:focus { border-color: var(--accent); }
+#sky-send { width: 32px; height: 32px; }
+
 #layer { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 10; }
 .dialog { position: relative; background: var(--dialog); border: 1px solid var(--outline); border-radius: 22px; width: 100%; max-width: 460px; max-height: 86vh; display: flex; flex-direction: column; padding: 22px; gap: 12px; box-shadow: 0 20px 60px rgba(0, 0, 0, .4); }
 .dialog::before { content: ""; position: absolute; top: -1px; left: 22px; right: 22px; height: 2px; border-radius: 2px;

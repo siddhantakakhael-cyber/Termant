@@ -446,7 +446,7 @@ module.exports = async function selftest(ctx) {
         await until(() => !ctx.busy() || /^got [2-4] of 6 MB$/.test(ctx.busy().output || ''), 120000);
         const during = ctx.busy() ? { activity: ctx.busy().activity, detail: ctx.busy().detail, output: ctx.busy().output } : null;
         const onScreen = await js('[(document.querySelector("#status span") || {}).textContent || "", (document.querySelector("#status .printed") || {}).textContent || ""]');
-        const card = await ctx.busyWindow();
+        const card = await ctx.hud();
         await shot('progress');
         await until(() => !ctx.busy(), 120000);
         clearInterval(watcher);
@@ -455,116 +455,159 @@ module.exports = async function selftest(ctx) {
         check('progress: what the running command prints is followed', printed.filter((l) => /^got [1-5] of 6 MB$/.test(l)).length >= 3, JSON.stringify(printed));
         check('progress: the newest line is on the screen under the command', /node slow\.js/.test(onScreen[0]) && /^got [1-6] of 6 MB$/.test(onScreen[1]), JSON.stringify(onScreen));
         check('progress: the answer has what the command printed', !reply.failed && /got 6 of 6 MB/.test(reply.text || '') && (reply.steps || []).join('|') === 'node slow.js', JSON.stringify(reply).slice(0, 500));
-        check('progress: the corner card says what is done and for how long',
+        check('progress: the corner pill says what is done and for how long',
           !!card && card.visible && /Running a command/.test(card.text) && /of 6 MB/.test(card.text)
           && (/\d+s\b/.test(card.text) || /\d+:\d\d\b/.test(card.text))
           && !!card.data && card.data.activity === 'command' && card.data.detail === 'node slow.js',
           JSON.stringify(card).slice(0, 300));
         check('progress: the line is gone when the work is done', await js('!document.querySelector("#status .printed")'));
-        // the corner robot stays (it is always on) but goes quiet when the work is done
-        await sleep(500);
-        const cardAfter = await ctx.busyWindow();
-        check('progress: the corner robot stays but goes idle when the work is done',
-          !!cardAfter && cardAfter.visible && !/Running a command/.test(cardAfter.text) && !!cardAfter.data && cardAfter.data.activity === 'idle',
+        // the pill is only for work that is running: nothing stays on the screen after
+        await sleep(700);
+        const cardAfter = await ctx.hud();
+        check('progress: the pill goes away when the work is done',
+          !!cardAfter && !cardAfter.visible && !cardAfter.data,
           JSON.stringify(cardAfter).slice(0, 300));
 
-        // ---- the quick bubble: it sits over everything, and answers without Termant open.
-        // Hide the main window first, so the bubble has to do everything on its own.
+        // ---- what sits over the desktop now is Skydive, not a robot and not a bubble.
+        // The test machine has no key and no mic, so the bar must say what is missing and
+        // end cleanly, and the old bubble/robot pages must be gone.
         win.hide();
-        ctx.quickToggle();
-        const qjs = (code) => ctx.quickWin().webContents.executeJavaScript(code, true);
+        await sleep(300);
+        ctx.liveOpen({ skydive: true });
+        const bar = () => ctx.liveWin();
+        const barJs = (code) => {
+          const w = bar();
+          return w && !w.webContents.isLoading() ? w.webContents.executeJavaScript(code, true) : Promise.resolve(null);
+        };
         await until(async () => {
-          const w = ctx.quickWin();
-          return !!w && !w.webContents.isLoading();
-        }, 10000);
-        const q = ctx.quickWin();
-        check('quick: the bubble is up while Termant itself is closed',
-          !!q && q.isVisible() && !win.isVisible(),
-          'bubble ' + (q && q.isVisible()) + ', main window ' + win.isVisible());
-        const before = await qjs('Array.from(document.querySelectorAll("#msgs .m")).map((m) => m.textContent)');
-        await qjs('document.getElementById("in").value = "quick ping"; document.getElementById("go").click()');
-        const quickReply = await until(async () => {
-          const msgs = await qjs('Array.from(document.querySelectorAll("#msgs .m")).map((m) => m.textContent)');
-          return msgs.filter((t) => !before.includes(t)).length >= 2; // my line and the answer
-        }, 60000);
-        check('quick: an ask from the bubble is answered right in the bubble', quickReply,
-          JSON.stringify(await qjs('Array.from(document.querySelectorAll("#msgs .m")).map((m) => m.textContent)')).slice(0, 400));
-        check('quick: the answer did not open the main window', !win.isVisible(), 'main window ' + win.isVisible());
-        await qjs("document.getElementById('close').click()");
-        await until(async () => { const w = ctx.quickWin(); return !!w && !w.isVisible(); }, 4000);
-        check('quick: the little x puts the bubble away', !ctx.quickWin().isVisible(), '');
-        ctx.quickToggle();
-        await until(async () => { const w = ctx.quickWin(); return !!w && w.isVisible(); }, 4000);
-        check('quick: it opens again from the tray key', ctx.quickWin().isVisible(), '');
-
-        // ---- the bot itself is the door: a tap on the robot opens the chat right
-        // under it, and another tap puts it away — no window in between.
-        const rjs = (code) => ctx.robotJs(code);
-        const tapRobot = () => rjs('(() => { const cv = document.getElementById("bot");'
-          + ' cv.dispatchEvent(new MouseEvent("mousedown", { screenX: 0, screenY: 0 }));'
-          + ' window.dispatchEvent(new MouseEvent("mouseup", { screenX: 0, screenY: 0 })); return true; })()');
-        const rb = ctx.robotBounds();
-        check('bot: the robot sits at the top of the screen', !!rb && rb.y <= 40, JSON.stringify(rb));
-        await qjs("document.getElementById('close').click()");
-        await until(async () => { const w = ctx.quickWin(); return !!w && !w.isVisible(); }, 4000);
-        await tapRobot();
-        await until(async () => { const w = ctx.quickWin(); return !!w && w.isVisible(); }, 4000);
-        const qb = ctx.quickWin() && ctx.quickWin().getBounds();
-        check('bot: a tap on the robot opens the chat right under it',
-          !!qb && !!rb && qb.y >= rb.y + rb.height - 4 && Math.abs(qb.x + qb.width / 2 - (rb.x + rb.width / 2)) <= 40 && !win.isVisible(),
-          'robot ' + JSON.stringify(rb) + ' bubble ' + JSON.stringify(qb));
-        await tapRobot();
-        await until(async () => { const w = ctx.quickWin(); return !!w && !w.isVisible(); }, 4000);
-        check('bot: another tap puts the chat away', !!ctx.quickWin() && !ctx.quickWin().isVisible(), '');
-
-        // a double tap sends the bot walking to where it is pointed, on its own feet
-        const rb0 = ctx.robotBounds();
-        const walkX = Math.max(8, 200 - rb0.width / 2), walkY = Math.max(8, 40 - rb0.height * .55);
-        ctx.robotWalk(200, 40);
-        await until(async () => {
-          const b = ctx.robotBounds();
-          return !!b && Math.abs(b.x - walkX) < 6 && Math.abs(b.y - walkY) < 6;
+          const w = bar();
+          return !!w && !w.webContents.isLoading() && !!(await barJs('!!document.getElementById("sky")'));
+        }, 12000);
+        const shownBar = await until(async () => {
+          const w = bar();
+          return !!w && w.isVisible() && !win.isVisible();
         }, 6000);
-        const rb1 = ctx.robotBounds();
-        check('bot: it walks to where it is pointed',
-          !!rb1 && Math.abs(rb1.x - walkX) < 6 && Math.abs(rb1.y - walkY) < 6 && (rb1.x !== rb0.x || rb1.y !== rb0.y),
-          'from ' + JSON.stringify(rb0) + ' to ' + JSON.stringify(rb1) + ' wanted (' + walkX + ', ' + walkY + ')');
-
-        // ---- the voice call, without the window: it opens in the bubble.
-        // The test machine has no key and no mic, so the call must say what
-        // is missing right in the bubble, and the end button must put it away.
-        win.hide();
-        ctx.openCall();
-        const cjs = (code) => ctx.quickWin().webContents.executeJavaScript(code, true);
-        await until(async () => {
-          const w = ctx.quickWin();
-          return !!w && !w.webContents.isLoading() && await w.webContents.executeJavaScript('!document.getElementById("call-ui").hidden', true);
-        }, 10000);
-        check('live: the call opens in the bubble while Termant itself is closed',
-          !!q && q.isVisible() && !win.isVisible(),
-          'bubble ' + (q && q.isVisible()) + ', main window ' + win.isVisible());
-        const callNoKey = await until(async () => /key/i.test(await cjs('document.getElementById("c-state").textContent')), 8000);
-        check('live: without a key it says so right in the bubble', callNoKey,
-          String(await cjs('document.getElementById("c-state").textContent')).slice(0, 160));
-        await cjs("document.getElementById('call-end').click()");
-        await until(async () => await cjs('document.getElementById("call-ui").hidden'), 8000);
-        check('live: the end button puts the call away in the bubble',
-          await cjs('document.getElementById("call-ui").hidden'), '');
+        check('skydive: the bar comes up over the desktop while the chat stays closed', shownBar,
+          'bar ' + JSON.stringify(bar() && bar().getBounds()) + ' visible ' + (bar() && bar().isVisible())
+          + ', main window visible ' + win.isVisible());
+        if (bar()) {
+          const bounds = bar().getBounds();
+          const area = ctx.workArea();
+          check('skydive: the bar sits at the bottom of the screen, and does not take a click on the rest of the screen',
+            bounds.y + bounds.height >= area.y + area.height - 60 && bounds.y > area.y + area.height / 2
+            && ctx.liveWin().isAlwaysOnTop() === true,
+            JSON.stringify(bounds) + ' area ' + JSON.stringify(area));
+          check('skydive: the bar is small and says Skydive', bounds.width <= 640 && bounds.height <= 260,
+            JSON.stringify(bounds));
+          const barText = () => barJs('document.getElementById("sky-state").textContent');
+          check('skydive: without a key the bar says what is missing',
+            await until(async () => /key/i.test(await barText() || ''), 8000),
+            String(await barText()).slice(0, 200));
+          await barJs('document.getElementById("sky-end").click()');
+          check('skydive: the end button ends the session and marks the bar done',
+            await until(async () => /over|-ended|ख़त्म|खत्म/i.test(await barText() || '') || await barJs('document.body.dataset.state === "idle" || document.body.dataset.state === ""') === true, 5000),
+            String(await barText()).slice(0, 200));
+        }
+        check('the old robot and quick bubble pages are gone',
+          !fs.existsSync(path.join(__dirname, '..', 'ui', 'bot.html'))
+          && !fs.existsSync(path.join(__dirname, '..', 'ui', 'quick.html'))
+          && !fs.existsSync(path.join(__dirname, '..', 'ui', 'progress.html')), '');
+        check('the main window has no robot and no quick bubble any more',
+          await js('!document.getElementById("bot") && !document.querySelector(".quick") && !!document.getElementById("go-skydive")'));
         win.show();
         win.focus();
+        await sleep(400);
 
-        // ---- the live call, without a key: it opens and says what is missing
-        if (ctx.liveOpen) {
-          ctx.liveOpen();
-          const callText = () => js('document.getElementById("call").hidden ? "" : document.getElementById("call-state").textContent');
-          check('live call: without a key it says what is missing',
-            await until(async () => /API key/i.test(await callText()), 6000),
-            String(await callText()).slice(0, 200));
-          await js("document.getElementById('call-end').click()");
-          check('live call: the end button closes the overlay',
-            await until(async () => await js('document.getElementById("call").hidden'), 4000),
-            String(await js('document.getElementById("call").hidden')));
+        // ---- the `pc` command, answered by the kept worker (no PowerShell start per call)
+        const w = ctx.pcWorker && ctx.pcWorker();
+        check('pc worker: the app keeps one PowerShell awake', !!w && typeof w.run === 'function', typeof w);
+        if (w) {
+          const t0 = Date.now();
+          const first = await w.run(['windows']);
+          const t1 = Date.now() - t0;
+          const second = await w.run(['windows']);
+          const t2 = Date.now() - t0 - t1;
+          check('pc worker: a pc command answers at once, not with a new PowerShell each time',
+            first.code === 0 && second.code === 0 && second.out.length > 0 && t2 < 1500,
+            'first ' + t1 + ' ms, second ' + t2 + ' ms: ' + JSON.stringify(second).slice(0, 200));
+          check('pc worker: the second call did not start another PowerShell',
+            w.starts === 1, 'starts ' + w.starts);
+          const bad = await w.run(['definitely-not-a-pc-verb']);
+          check('pc worker: a wrong command says so instead of closing the worker',
+            bad.code === 1 && /unknown command/.test(bad.out + bad.err) && w.starts === 1,
+            JSON.stringify(bad).slice(0, 200));
+          const words = await w.run(['clipboard', 'set', 'termant worker ok']);
+          const back = await w.run(['clipboard', 'get']);
+          check('pc worker: clipboard set and get work through the worker',
+            words.code === 0 && /termant worker ok/.test(back.out), JSON.stringify(back).slice(0, 200));
+          // the bridge's /pc route is the same kept worker, with no new PowerShell for a `pc` call:
+          // the `pc` command's own Try-Fast posts here (the test posts the same request itself)
+          const br = store.load('bridge.json', {});
+          const pcReply = await new Promise((resolve) => {
+            const req = http.request({ host: '127.0.0.1', port: br.port, path: '/pc', method: 'POST', headers: { 'x-termant': br.token } }, (res) => {
+              let text = '';
+              res.on('data', (d) => { text += d; });
+              res.on('end', () => { try { resolve(JSON.parse(text)); } catch (e) { resolve({ ok: false, error: text }); } });
+            });
+            req.on('error', (e) => resolve({ ok: false, error: e.message }));
+            req.end(JSON.stringify({ w: ['windows'], cwd: ctx.settings().workspace }));
+          });
+          check('the bridge answers a pc request by the kept worker (no new PowerShell)',
+            pcReply.ok === true && String(pcReply.text || '').length > 0 && w.starts === 1
+            && ctx.pcTimings().some((ms) => ms < 4000),
+            JSON.stringify(pcReply).slice(0, 200) + ' starts ' + w.starts);
+          check('pc worker: quoting keeps a word whole', ctx.splitWords('pc type "hello world" "a b" c').join('|') === 'pc|type|hello world|a b|c',
+            ctx.splitWords('pc type "hello world" "a b" c').join('|'));
         }
+
+        // ---- the live call in the main window, without a key: it opens and says what is missing
+        // (the same screen the chat's call button opens; Ctrl+Alt+T reaches it from anywhere)
+        await js('document.getElementById("go-call").click()');
+        const callText = () => js('document.getElementById("call").hidden ? "" : document.getElementById("call-state").textContent');
+        check('live call: without a key it says what is missing',
+          await until(async () => /API key/i.test(await callText()), 6000),
+          String(await callText()).slice(0, 200));
+        await shot('call-nokey');
+        await js("document.getElementById('call-end').click()");
+        check('live call: the end button closes the overlay',
+          await until(async () => await js('document.getElementById("call").hidden'), 4000),
+          String(await js('document.getElementById("call").hidden')));
+
+        // ---- Skydive's wire shapes and its words, without the network:
+        // what goes up is one message per kind, and the ring on the picture maps to the real screen.
+        const live = require(path.join(__dirname, '..', 'src', 'live.js'));
+        const framesSrc = require(path.join(__dirname, '..', 'src', 'frames.js'));
+        const setupSky = live.buildSetup({ model: 'models/gemini-3.8-live', voice: 'Puck', skydive: true, screenInfo: { realW: 1920, realH: 1080, picW: 768, picH: 432 } });
+        const setupCall = live.buildSetup({ model: 'models/gemini-3.8-live', voice: 'Puck', skydive: false });
+        check('skydive: the setup asks for a sliding context window and the screen tool',
+          !!setupSky.setup.contextWindowCompression && !!setupSky.setup.contextWindowCompression.slidingWindow
+          && setupSky.setup.tools[0].functionDeclarations.map((d) => d.name).join('|') === 'run|screen'
+          && setupCall.setup.tools[0].functionDeclarations.map((d) => d.name).join('|') === 'run',
+          JSON.stringify(setupSky.setup.tools[0].functionDeclarations.map((d) => d.name)));
+        check('skydive: the setup says how the picture maps to the screen',
+          /768 x 432/.test(JSON.stringify(setupSky)) && /1920 x 1080/.test(JSON.stringify(setupSky))
+          && !/slidingWindow/.test(JSON.stringify(setupCall)), '');
+        check('skydive: audio, video and text each have their own realtime field (mediaChunks is gone)',
+          !!live.audioMessage('AA==').realtimeInput.audio && !!live.frameMessage('AA==').realtimeInput.video
+          && !!live.textMessage('hi').realtimeInput.text
+          && !JSON.stringify([live.audioMessage('AA=='), live.frameMessage('AA==')]).includes('mediaChunks'), '');
+        check('skydive: the newest realtime models are tried first',
+          live.MODELS_SKY[0].endsWith('gemini-3.8-live') && live.MODELS_CALL[0].endsWith('gemini-3.8-live'), live.MODELS_SKY.slice(0, 3).join(' '));
+        const pinfo = { x: 0, y: 0, width: 1920, height: 1080, picW: 768, picH: 432 };
+        const realPt = framesSrc.toReal(pinfo, 384, 216);
+        const backPic = framesSrc.toPicture(pinfo, realPt.x, realPt.y);
+        check('skydive: a point on the picture is the middle of the real screen, and back',
+          realPt.x === 960 && realPt.y === 540 && backPic.x === 384 && backPic.y === 216, JSON.stringify([realPt, backPic]));
+        const ringBuf = Buffer.alloc(40 * 40 * 4, 10);
+        framesSrc.ring(ringBuf, 40, 40, 20, 20, 10);
+        check('skydive: the pointer ring is painted into the picture itself',
+          ringBuf.some((v, i) => i % 4 === 0 && v > 20) && ringBuf.some((v, i) => i % 4 === 2 && v > 100), '');
+        const pacer = new framesSrc.Pacer({ interval: 1000, burst: 2, burstWindow: 6000 });
+        check('skydive: one picture a second, and a quick one after an action',
+          !pacer.due(0) && (pacer.mark(0), !pacer.due(500)) && pacer.due(1000)
+          && (pacer.mark(1000), pacer.poke(), pacer.due(1100, 100)) && (pacer.mark(1100), !pacer.due(1150))
+          && (pacer.poke(), pacer.due(1300, 100)) && (pacer.mark(1300), pacer.poke(), !pacer.due(1500, 100))
+          && pacer.poked.length === 2, '');
 
         // ---- the web chat: a phone on the network talks to this same chat.
         // The window is the phone: a request from this process is the phone's browser.

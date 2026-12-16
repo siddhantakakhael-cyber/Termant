@@ -81,10 +81,8 @@ window.sfx = (function () {
     success: () => { tone(523, 523, 0, 0.09, 'triangle', 0.05); tone(784, 784, 0.09, 0.12, 'triangle', 0.05); },
     // something went wrong
     error: () => tone(200, 90, 0, 0.2, 'sine', 0.06),
-    // the little robot sets off
-    walk: () => { tone(520, 520, 0, 0.05, 'sine', 0.04); tone(700, 700, 0.07, 0.05, 'sine', 0.04); },
-    // …and comes down
-    land: () => tone(230, 150, 0, 0.12, 'sine', 0.05),
+    // Skydive starts: a small lift
+    sky: () => { tone(660, 880, 0, 0.09, 'sine', 0.045); tone(990, 1180, 0.08, 0.1, 'sine', 0.04); },
   };
 
   return {

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Termant Skydive</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="sky-body dark">
+<!-- The Skydive bar: a small always-on-top panel while Skydive watches the screen and works the PC. -->
+<div id="sky">
+  <header id="sky-head">
+    <span class="sky-orb" id="sky-orb"></span>
+    <span class="sky-name">Skydive</span>
+    <span class="sky-state" id="sky-state"></span>
+    <button type="button" class="icon-button" id="sky-end" aria-label="End"></button>
+  </header>
+  <div id="sky-body">
+    <div id="sky-look">
+      <img id="sky-shot" alt="">
+      <span class="sky-live" id="sky-live"></span>
+    </div>
+    <div id="sky-words">
+      <div class="sky-line" id="sky-user"></div>
+      <div class="sky-line it" id="sky-termant"></div>
+      <div class="sky-work" id="sky-work"></div>
+    </div>
+  </div>
+  <form id="sky-type">
+    <input id="sky-input" type="text" autocomplete="off" spellcheck="false">
+    <button type="submit" class="icon-button accent" id="sky-send"></button>
+  </form>
+</div>
+<script src="sfx.js"></script>
+<script src="icons.js"></script>
+<script src="strings.js"></script>
+<script src="liveglue.js"></script>
+<script src="app-skydive.js"></script>
+</body>
+</html>

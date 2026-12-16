@@ -1,7 +1,7 @@
 // Termant for Windows: the main process. It owns the window, the chats, the
 // agent, the terminals, the alarms and rules, and the small local server
 // through which the `pc` command reaches the app.
-const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, dialog, shell, nativeImage, screen, clipboard, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, dialog, shell, nativeImage, screen, clipboard, globalShortcut, desktopCapturer } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -12,6 +12,8 @@ const { Store } = require('./src/store');
 const { Agent, PROVIDERS } = require('./src/agent');
 const { Schedule, span, clock } = require('./src/schedule');
 const { LiveCall } = require('./src/live');
+const { PcWorker } = require('./src/pcworker');
+const { FrameFeed, grab, screenInfo } = require('./src/frames');
 const fast = require('./src/fast');
 const { Worker } = require('worker_threads');
 
@@ -48,7 +50,7 @@ let store, settings, agent, schedule, win, tray, quitting = false;
 let chats = [], current = null;
 // the tasks running now: one per chat, a chat's own task never waits for another chat's
 const running = new Map();
-let busy = null; // the newest of them, for the robot and the quick chat: { chat, activity, detail, output, startedAt }
+let busy = null; // the newest task running now (the board and the selftest read it): { chat, activity, detail, output, startedAt }
 
 /** The task the robot should watch: the newest one running. */
 function newestRun() {
@@ -120,8 +122,8 @@ function defaults() {
     webOn: true,
     webPassword: '',
     callVoice: 'Puck',
-    robot: true,
-    robotPos: null,
+    skydive: true,
+    skydiveFps: 1,
     watchFolder: '',
     briefTime: '',
     fast: 'auto',
@@ -208,27 +210,26 @@ function start() {
   startBridge();
   createWindow();
   createTray();
-  paintProgress(); // the bot comes out from the very first moment, not only when it has work
-  // the voice call: one key opens it from anywhere, and closes it when it runs.
-  // It opens in the window when the window is in front, in the bubble otherwise.
+  // Skydive: one key starts it from anywhere (Ctrl+Alt+T keeps the plain voice call).
+  // Both work whether or not the window is open.
   globalShortcut.register('CommandOrControl+Alt+T', () => {
     if (live) live.stop();
-    else openCall();
+    else openCallInMain();
   });
-  // the quick bubble: one key opens a little chat over any window, and closes
-  // it again. It works while Termant itself is closed, because it is its own
-  // window and the app stays in the tray.
-  globalShortcut.register('CommandOrControl+Alt+Q', () => quickToggle());
+  globalShortcut.register('CommandOrControl+Alt+S', () => {
+    if (live) live.stop();
+    else openSkydive();
+  });
+  if (SELFTEST && process.env.TERMANT_SELFTEST_SKYDIVE === '1') warmPc();
   schedule.start();
   setInterval(() => { log('main: alive'); }, 10000); // my own heartbeat, for the test's log
   setInterval(careTick, 20000);
   setInterval(clipTick, 5000); // five seconds is plenty for memory
   setInterval(briefTick, 30000);
-  setInterval(quickPush, 1500);
   startWatcher();
   if (SELFTEST) {
     fs.mkdirSync(SELFTEST, { recursive: true });
-    for (const f of ['main.js', 'preload.js', 'ui/index.html', 'ui/app.js', 'ui/bot.html', 'ui/quick.html', 'ui/sfx.js', 'src/live.js', 'test/selftest.js'])
+    for (const f of ['main.js', 'preload.js', 'ui/index.html', 'ui/app.js', 'ui/liveglue.js', 'ui/sfx.js', 'ui/box.html', 'ui/app-box.js', 'ui/stage.html', 'ui/app-stage.js', 'ui/skydive.html', 'ui/app-skydive.js', 'src/live.js', 'src/frames.js', 'src/pcworker.js', 'test/selftest.js'])
       log('selftest: ' + f + (fs.existsSync(path.join(__dirname, f)) ? ' is there' : ' is MISSING'));
     win.webContents.once('did-finish-load', () => {
       log('selftest: starting');
@@ -236,13 +237,14 @@ function start() {
           app, win, dir: SELFTEST, log, pcDir, agent, schedule, store, shellEnv,
           settings: () => settings, chats: () => chats, logs: () => logLines, busy: () => busy, current: () => current,
           tasks: () => chatState().tasks,
-          web: () => webchat && webchat.status(), rendererError: () => rendererError, busyWindow: () => busyWindow(),
-          liveOpen: () => { if (win && !win.isDestroyed()) openCall(); },
-          quickToggle: () => quickToggle(), quickWin: () => quickWin, openCall: () => openCall(),
-          robotJs: (code) => (progressWin && !progressWin.isDestroyed())
-            ? progressWin.webContents.executeJavaScript(code, true) : Promise.resolve(null),
-          robotBounds: () => (progressWin && !progressWin.isDestroyed()) ? progressWin.getBounds() : null,
-          robotWalk: (x, y) => walkTo(x, y),
+          web: () => webchat && webchat.status(), rendererError: () => rendererError,
+          hud: () => hudState(),
+          liveOpen: (o) => { if (o && o.skydive) openSkydive(); else openCallInMain(); },
+          callOpen: () => openCallInMain(),
+          liveWin: () => liveWindow(),
+          pcTimings: () => pcTimings.slice(),
+          pcWorker: () => makePcWorker(), splitWords,
+          workArea: () => screen.getPrimaryDisplay().workArea,
         });
     });
   }
@@ -258,288 +260,360 @@ function background() {
 /** The last error the window's page printed; the selftest reads it into its result. */
 let rendererError = '';
 
-// ---------------------------------------------------------------- the corner card
+// ---------------------------------------------------------------- the progress pill
+// A slim card in the corner of the screen while a task is running: what it is
+// doing, the newest line it printed, and for how long. It is there only while
+// the work runs — nothing sits on the screen the rest of the time.
+let boxWin = null, hudData = null, hudReady = false, hudSent = '';
 
-let progressWin = null, progressData = null, progressReady = false;
-
-/** The bot at the top of the screen: while the PC works it sits there and waves; a tap opens the chat right under it. */
-function progressWindow() {
-  if (progressWin) return progressWin;
-  progressWin = new BrowserWindow({
-    width: 150, height: 164, show: false, frame: false, resizable: false, transparent: true,
+function boxWindow() {
+  if (boxWin) return boxWin;
+  boxWin = new BrowserWindow({
+    width: 380, height: 76, show: false, frame: false, resizable: false, transparent: true,
     alwaysOnTop: true, skipTaskbar: true, focusable: false, hasShadow: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') },
   });
-  progressWin.loadFile(path.join(__dirname, 'ui', 'bot.html'));
-  progressWin.webContents.on('did-finish-load', () => { progressReady = true; paintProgress(); });
-  progressWin.on('closed', () => { progressWin = null; progressReady = false; progressData = null; });
-  return progressWin;
+  boxWin.setAlwaysOnTop(true, 'screen-saver');
+  boxWin.loadFile(path.join(__dirname, 'ui', 'box.html'));
+  boxWin.webContents.on('did-finish-load', () => { hudReady = true; hudSent = ''; paintProgress(); });
+  boxWin.on('closed', () => { boxWin = null; hudReady = false; hudData = null; hudSent = ''; });
+  return boxWin;
 }
 
-/** The robot is always in its corner when it is on; while the work runs it says what and how long. */
+function hudPlace(win) {
+  const area = screen.getPrimaryDisplay().workArea;
+  const b = win.getBounds();
+  win.setPosition(area.x + area.width - b.width - 12, area.y + 12);
+}
+
+/** While the PC works the pill says what and how long; the rest of the time it is out of the way. */
 function paintProgress() {
-  if (!settings.robot) {
-    if (progressWin && !progressWin.isDestroyed()) progressWin.hide();
+  const show = (current ? visibleRun(current) : null) || busy;
+  if (!show) {
+    hudData = null;
+    hudSent = '';
+    if (boxWin && !boxWin.isDestroyed() && boxWin.isVisible()) boxWin.hide();
     return;
   }
-  const win = progressWindow();
-  if (robotWalking) return; // the walk owns the window until it lands
-  if (settings.robotPos) win.setPosition(settings.robotPos.x, settings.robotPos.y);
-  else {
-    // the bot keeps the top middle of the screen: the one place that is never covered
-    const area = screen.getPrimaryDisplay().workArea;
-    win.setPosition(Math.round(area.x + (area.width - win.getBounds().width) / 2), area.y + 8);
+  const data = { activity: show.activity, detail: show.detail || '', output: show.output || '',
+    startedAt: show.startedAt || 0, lang: settings.lang };
+  hudData = data;
+  const win = boxWindow();
+  if (!win.isVisible()) {
+    hudPlace(win);
+    win.showInactive();
   }
-  if (!win.isVisible()) win.showInactive();
-  // the robot watches the chat that is in front; with two tasks running, the newest is the backup
-  const show = visibleRun(current) || busy;
-  const data = { activity: show ? show.activity : 'idle', detail: show ? show.detail : '',
-    output: show ? (show.output || '') : '', startedAt: show ? show.startedAt : 0, lang: settings.lang };
-  const changed = !progressData
-    || progressData.activity !== data.activity || progressData.detail !== data.detail
-    || progressData.output !== data.output || progressData.lang !== data.lang;
-  progressData = data;
-  if (changed && progressReady) progressWin.webContents.executeJavaScript('progressUpdate(' + JSON.stringify(data) + ')').catch(() => {});
-}
-
-/** A feeling the robot shows for a little while: happy when the work is done, sad when it fails. */
-function robotState(state) {
-  if (!progressReady || !progressWin || progressWin.isDestroyed()) return;
-  progressWin.webContents.executeJavaScript('robotState(' + JSON.stringify(state) + ')').catch(() => {});
-}
-
-ipcMain.on('robot-move', (event, delta) => {
-  if (progressWin && !progressWin.isDestroyed() && delta) {
-    const b = progressWin.getBounds();
-    progressWin.setPosition(b.x + (delta.dx | 0), b.y + (delta.dy | 0));
+  const json = JSON.stringify(data);
+  if (hudReady && json !== hudSent) {
+    hudSent = json;
+    win.webContents.executeJavaScript('progressUpdate(' + json + ')').catch(() => {});
   }
-});
-ipcMain.on('robot-dragend', (event, pos) => {
-  if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) saveSettings({ robotPos: pos });
-});
-let robotWalking = false;
-/** The robot goes where the pointer is: it hops there on its own, and the walk is
- *  a step at a time, so the window glides instead of teleporting. */
-function walkTo(cx, cy) {
-  if (robotWalking) return;
-  const w = progressWindow();
-  if (!w.isVisible()) return;
-  const area = screen.getPrimaryDisplay().workArea;
-  const from = w.getBounds();
-  const to = {
-    x: Math.min(Math.max(area.x + 8, Math.round(cx - from.width / 2)), area.x + area.width - from.width - 8),
-    y: Math.min(Math.max(area.y + 8, Math.round(cy - from.height * .55)), area.y + area.height - from.height - 8),
-  };
-  if (to.x === from.x && to.y === from.y) return;
-  robotWalking = true;
-  const dir = to.x > from.x ? 1 : -1;
-  robotState({ state: 'walk', dir });
-  const dist = Math.hypot(to.x - from.x, to.y - from.y);
-  const dur = Math.min(1400, Math.max(500, dist * 2.2));
-  const t0 = Date.now();
-  const ease = (u) => (u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
-  const timer = setInterval(() => {
-    const u = Math.min(1, (Date.now() - t0) / dur), k = ease(u);
-    w.setPosition(Math.round(from.x + (to.x - from.x) * k), Math.round(from.y + (to.y - from.y) * k));
-    if (u >= 1) {
-      clearInterval(timer);
-      robotWalking = false;
-      robotState('land');
-      saveSettings({ robotPos: to });
-    }
-  }, 16);
 }
-ipcMain.on('robot-walk', () => {
-  const c = screen.getCursorScreenPoint();
-  walkTo(c.x, c.y);
-});
-ipcMain.on('robot-menu', () => {
-  if (!progressWin || progressWin.isDestroyed()) return;
-  Menu.buildFromTemplate([
-    { label: 'Open chat', click: showWindow },
-    { label: 'Quick chat', click: quickToggle },
-    { label: 'Voice call', click: () => { if (live) live.stop(); else openCall(); } },
-    { label: 'Walk to the pointer', click: () => { const c = screen.getCursorScreenPoint(); walkTo(c.x, c.y); } },
-    { label: 'Hide the robot', click: () => { saveSettings({ robot: false }); paintProgress(); refreshTrayMenu(); } },
-  ]).popup({ window: progressWin });
-});
 
-// ---------------------------------------------------------------- the quick chat bubble
-let quickWin = null;
-/** A small window that drops down from the robot: the last lines of the chat, a box to send, a mic to speak. */
-function quickWindow() {
-  if (quickWin) return quickWin;
-  quickWin = new BrowserWindow({
-    width: 320, height: 440, show: false, frame: false, resizable: false, transparent: true,
-    alwaysOnTop: true, skipTaskbar: true, hasShadow: false,
+/** What the selftest reads off the pill. */
+async function hudState() {
+  if (!boxWin || boxWin.isDestroyed()) return { visible: false, text: '', data: hudData || null };
+  let text = '';
+  try { text = await boxWin.webContents.executeJavaScript('document.body.innerText'); } catch (e) { /* not ready */ }
+  return { visible: boxWin.isVisible(), text, data: hudData || null };
+}
+
+// ---------------------------------------------------------------- Skydive's stage
+// The marks over everything on the screen while Skydive works: a ring where it
+// points with a word beside it, or a short line of status. The window never
+// takes a click (click-through) and never takes the focus.
+let stageWin = null, stageReady = false, stageClearTimer = null;
+
+function stageWindow() {
+  if (stageWin) return stageWin;
+  const area = screen.getPrimaryDisplay().bounds;
+  stageWin = new BrowserWindow({
+    x: area.x, y: area.y, width: area.width, height: area.height,
+    show: false, frame: false, resizable: false, movable: false, transparent: true,
+    alwaysOnTop: true, skipTaskbar: true, focusable: false, hasShadow: false, enableLargerThanScreen: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') },
   });
-  quickWin.loadFile(path.join(__dirname, 'ui', 'quick.html'));
-  quickWin.on('closed', () => { quickWin = null; if (live) live.stop(); });
-  return quickWin;
+  stageWin.setIgnoreMouseEvents(true, { forward: false });
+  stageWin.setAlwaysOnTop(true, 'screen-saver');
+  stageWin.setFocusable(false);
+  stageWin.loadFile(path.join(__dirname, 'ui', 'stage.html'));
+  stageWin.webContents.on('did-finish-load', () => { stageReady = true; });
+  stageWin.on('closed', () => { stageWin = null; stageReady = false; });
+  return stageWin;
 }
-let quickReads = 0;
-function quickPush() {
-  quickReads++;
-  if (quickReads <= 3) log('tick: quick (' + quickReads + ')');
-  if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) return;
-  try {
-    const here = visibleRun(current);
-    const chat = current || { messages: [] };
-    const tail = chat.messages.slice(-8).map((m, i, arr) => ({
-      user: !!m.user,
-      text: String(m.text || '').slice(0, 240),
-      done: !!m.user || i < arr.length - 1 || !here,
-    }));
-    const data = {
-      messages: tail,
-      busy: !!here,
-      activity: here ? here.activity : 'idle',
-      lang: settings.lang || 'en',
-      sound: settings.sound !== false,
-    };
-    quickWin.webContents.executeJavaScript('update(' + JSON.stringify(data) + ')').catch(() => {});
-  } catch (e) {
-    log('quick push: ' + (e && e.message || e));
-  }
-}
-let quickShown = false; // what the bubble wants to be, so a fast double-press settles down
-/** Dip the bubble away, and only hide the window after the dip has run. */
-function quickHide() {
-  quickShown = false;
-  robotState('idle');
-  if (!quickWin || quickWin.isDestroyed()) return;
-  quickWin.webContents.executeJavaScript('quickAnim(false)').catch(() => {});
-  setTimeout(() => { if (!quickShown && quickWin && !quickWin.isDestroyed() && quickWin.isVisible()) quickWin.hide(); }, 180);
-}
-function quickToggle() {
-  const w = quickWindow();
-  if (quickShown) { quickHide(); return; }
-  quickShown = true;
-  // the chat drops down from the bot: under it, in the middle, like a panel from the sky.
-  // when the bot is hidden, the panel comes from where it would sit: the top middle.
-  const area = screen.getPrimaryDisplay().workArea;
-  const robot = (progressWin && !progressWin.isDestroyed() && progressWin.isVisible())
-    ? progressWin.getBounds() : null;
-  let x, y;
-  if (robot) {
-    x = robot.x + robot.width / 2 - w.getBounds().width / 2;
-    y = robot.y + robot.height + 6;
-  } else {
-    x = area.x + (area.width - w.getBounds().width) / 2;
-    y = area.y + 10;
-  }
-  x = Math.min(Math.max(area.x + 8, x), area.x + area.width - w.getBounds().width - 8);
-  y = Math.min(y, area.y + area.height - w.getBounds().height - 8);
-  w.setPosition(Math.round(x), Math.round(y));
-  quickPush();
-  w.showInactive();
-  w.focus();
-  if (robot) robotState('ready'); // the bot looks down at its own panel
-  // pop the panel open (the window is transparent, so the pop is what shows)
-  const pop = () => {
-    if (quickWin && !quickWin.isDestroyed() && quickShown) quickWin.webContents.executeJavaScript('quickAnim(true)').catch(() => {});
-  };
-  if (w.webContents.isLoading()) w.webContents.once('did-finish-load', pop);
-  else pop();
-}
-ipcMain.on('quick:send', (event, text) => { sendMessage(text, false); quickPush(); });
-ipcMain.on('quick:toggle', () => quickToggle());
-ipcMain.on('quick:close', () => quickHide());
-ipcMain.on('quick:full', () => showWindow());
-// the phone button in the bubble: the call opens right there, in the bubble
-ipcMain.on('quick:call', () => {
-  if (live) { live.stop(); return; }
-  liveTarget = 'quick';
-  if (quickWin && !quickWin.isDestroyed() && !quickWin.webContents.isLoading()) quickWin.webContents.send('live:open', true);
-  startLiveCall();
-});
 
-// ---------------------------------------------------------------- the live call
+/** Show a mark from the model. mark: { say } or { x, y (picture pixels), label } */
+function stageMark(mark) {
+  if (!mark || !live || !live.skydive) return;
+  const d = screen.getPrimaryDisplay();
+  const win = stageWindow();
+  if (!win.isVisible()) { win.setBounds(d.bounds); win.showInactive(); }
+  if (stageClearTimer) { clearTimeout(stageClearTimer); stageClearTimer = null; }
+  // a point of the picture becomes a point of the window (which is in DIPs)
+  const info = liveInfo || { width: 0, height: 0, picW: 0, picH: 0 };
+  const payload = { say: mark.say || '', dur: 3200 };
+  if (Number.isFinite(mark.x) && Number.isFinite(mark.y) && info.picW) {
+    payload.x = Math.round((mark.x * d.size.width) / info.picW);
+    payload.y = Math.round((mark.y * d.size.height) / info.picH);
+    payload.label = mark.label || '';
+    payload.dur = 2600;
+  }
+  if (stageReady) win.webContents.executeJavaScript('stageMark(' + JSON.stringify(payload) + ')').catch(() => {});
+  stageClearTimer = setTimeout(() => {
+    stageClearTimer = null;
+    if (stageWin && !stageWin.isDestroyed()) {
+      stageWin.webContents.executeJavaScript('stageClear()').catch(() => {});
+      stageWin.hide();
+    }
+  }, payload.dur + 300);
+}
+
+function stageHide() {
+  if (stageClearTimer) { clearTimeout(stageClearTimer); stageClearTimer = null; }
+  if (stageWin && !stageWin.isDestroyed()) stageWin.hide();
+}
+
+// ---------------------------------------------------------------- the `pc` worker
+// The kept PowerShell (src/pcworker.js): the bridge hands it every `pc` call, so
+// a command from the chat, the agent or Skydive answers in milliseconds instead
+// of starting PowerShell again each time.
+let pcWorker = null;
+const pcTimings = []; // the last calls: how many milliseconds each took
+function makePcWorker() {
+  if (!pcWorker && WINDOWS) {
+    pcWorker = new PcWorker({ script: path.join(pcDir, 'termant-pc.ps1'), log, cwd: () => settings.workspace || os.homedir() });
+  }
+  return pcWorker;
+}
+/** Starts the kept PowerShell now, so that the first pc call does not wait for it. */
+function warmPc() {
+  const w = makePcWorker();
+  if (w) {
+    w.start().then(() => log('pc worker: awake'), (e) => log('pc worker: ' + ((e && e.message) || e)));
+  }
+  return w;
+}
+
+/** "pc click 400 300" cut the way a shell cuts a line: the quotes hold a word whole. */
+function splitWords(line) {
+  const out = [];
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let m;
+  while ((m = re.exec(String(line || '')))) out.push(m[1] != null ? m[1] : m[2] != null ? m[2] : m[3]);
+  return out;
+}
+
+/** One pc command on the kept PowerShell. Resolves { code, out, err }. */
+async function runPcWords(words, cwd) {
+  const w = makePcWorker();
+  if (!w) return { code: 1, out: '', err: 'the pc command works on Windows only' };
+  const t0 = Date.now();
+  const r = await w.run(words, null, cwd || settings.workspace || os.homedir());
+  pcTimings.push(Date.now() - t0);
+  if (pcTimings.length > 50) pcTimings.shift();
+  return r;
+}
+
+// ---------------------------------------------------------------- the live session (the voice call and Skydive)
+// One Gemini Live session at a time. The plain voice call lives in the main
+// window's call screen; Skydive lives in its own small bar over the desktop,
+// because its whole point is that you go on working in other windows while it
+// watches the screen and acts.
 let live = null;
 // The newest things that happened on the PC (a file in the watched folder, a
 // notification, a brief): the phone's page shows them when it next looks.
 let notices = [];
-/** What the call says out loud and to the screen, from the main side. */
-// Where the words and the voice of the call are being shown and heard:
-// in the main window, or in the quick bubble when the window is closed.
-let liveTarget = 'main';
+let liveTarget = 'main'; // where the words and the sound are: 'main' (the call screen) or 'skydive' (the bar)
+let liveWin = null;      // the Skydive bar
+let feed = null;         // Skydive's eyes: pictures of the screen
+let liveInfo = null;     // the size of the screen pictures
+let barTimer = null;
+
 function liveSend(channel, value) {
-  if (liveTarget === 'quick' && quickWin && !quickWin.isDestroyed()) quickWin.webContents.send(channel, value);
+  if (liveTarget === 'skydive' && liveWin && !liveWin.isDestroyed()) liveWin.webContents.send(channel, value);
   else send(channel, value);
 }
-function liveTalk(state) { liveSend('live:state', state); }
-function startLiveCall() {
+
+/** The Skydive bar lingers a few seconds after a short session, then goes away. */
+function scheduleBarHide() {
+  const w = liveWin;
+  if (barTimer) clearTimeout(barTimer);
+  barTimer = setTimeout(() => { barTimer = null; if (!live && w && !w.isDestroyed()) w.hide(); }, 4500);
+}
+
+function liveTalk(state) {
+  liveSend('live:state', state);
+  // the walking of the screen starts once the setup is really done (the flag is set
+  // in the same breath as this word is said, so wait a turn)
+  const session = live;
+  if (state === 'live' && session && session.skydive) {
+    setTimeout(() => { if (live === session && session.setupDone) startFeed(); }, 0);
+  }
+}
+
+/** The mouse pointer in real screen pixels (Skydive rings it on the picture). */
+function cursorPhysical() {
+  const d = screen.getPrimaryDisplay();
+  const p = screen.getCursorScreenPoint();
+  const s = d.scaleFactor || 1;
+  return { x: Math.round((p.x - d.bounds.x) * s), y: Math.round((p.y - d.bounds.y) * s) };
+}
+
+function startFeed() {
+  if (feed || !live || !live.skydive) return;
+  if (settings.skydive === false) {
+    // the switch in Settings: Skydive hears and speaks, but the screen stays private
+    log('skydive: the screen is off in Settings');
+    liveSend('live:working', 'the screen is off in Settings');
+    return;
+  }
+  feed = new FrameFeed({
+    grab: () => grab({
+      screen, desktopCapturer, nativeImage: nativeImage || require('electron').nativeImage,
+      cursor: cursorPhysical,
+    }, { longest: 768 }),
+    send: (frame) => {
+      if (!live || !live.setupDone) return false;
+      liveInfo = frame.info;
+      const ok = live.pushFrame(frame.jpeg.toString('base64'));
+      if (ok) {
+        // the bar shows the newest look at the screen (its own copy, scaled down by CSS)
+        liveSend('live:frame', 'data:image/jpeg;base64,' + frame.jpeg.toString('base64'));
+      }
+      return ok;
+    },
+    log,
+  });
+  feed.start();
+  log('skydive: looking at the screen');
+}
+
+function stopFeed() {
+  if (feed) { feed.stop(); feed = null; }
+}
+
+/** The Skydive bar (or the window where a call is showing). */
+function liveWindow() {
+  return liveWin;
+}
+
+function skydiveBar() {
+  if (liveWin) return liveWin;
+  const w = new BrowserWindow({
+    width: 520, height: 188, show: false, frame: false, resizable: false, transparent: true, hasShadow: false,
+    alwaysOnTop: true, skipTaskbar: true, minimizable: false, maximizable: false, fullscreenable: false,
+    title: 'Termant Skydive',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  liveWin = w;
+  w.setAlwaysOnTop(true, 'screen-saver');
+  w.loadFile(path.join(__dirname, 'ui', 'skydive.html'));
+  const place = () => {
+    if (!w || w.isDestroyed()) return;
+    const area = screen.getPrimaryDisplay().workArea;
+    const b = w.getBounds();
+    w.setPosition(Math.round(area.x + (area.width - b.width) / 2), Math.round(area.y + area.height - b.height - 16));
+  };
+  w.once('ready-to-show', place);
+  w.on('closed', () => { if (liveWin === w) liveWin = null; if (live) live.stop(); });
+  return w;
+}
+
+function startLiveCall(opts) {
   if (live) return;
+  opts = opts || {};
+  const skydive = !!opts.skydive;
+  liveTarget = skydive ? 'skydive' : 'main';
   const key = voice.geminiKey();
   if (!key) {
     liveSend('live:done', 'no-key');
+    if (liveTarget === 'skydive') scheduleBarHide();
+    liveTarget = 'main';
     return;
   }
   if (Date.now() < (settings.liveBlockedUntil || 0)) {
     const hours = Math.max(1, Math.ceil((settings.liveBlockedUntil - Date.now()) / 3600000));
     liveSend('live:done', 'quota ' + hours + 'h');
+    if (liveTarget === 'skydive') scheduleBarHide();
+    liveTarget = 'main';
     return;
   }
+  const d = screen.getPrimaryDisplay();
+  const info = screenInfo(d, 768);
+  liveInfo = info;
+  if (skydive) warmPc();
   live = new LiveCall({
     key,
     voice: settings.callVoice || 'Puck',
     workspace: settings.workspace,
     persona: personaText(settings.persona || ''),
+    context: 'The user is ' + (settings.userName || 'the user') + ' on a Windows PC.',
+    skydive,
+    // the picture's geometry: the model maps picture points to real screen points
+    screenInfo: { realW: info.width, realH: info.height, picW: info.picW, picH: info.picH },
+    pcRunner: skydive ? async (command) => {
+      const words = splitWords(command);
+      words.shift(); // the word `pc` itself
+      const r = await runPcWords(words);
+      if (feed) feed.poke();
+      if (r.code === 0) return r.out || '(done)';
+      return 'Error: ' + (r.err || r.out || 'the command failed');
+    } : null,
     onState: liveTalk,
     onUserLine: (text) => liveSend('live:user', text),
     onTermantLine: (text) => liveSend('live:termant', text),
     onWorking: (command) => liveSend('live:working', command),
+    onOutput: (line) => liveSend('live:output', line),
+    onMark: (mark) => { stageMark(mark); liveSend('live:mark', mark); },
     onAudio: (b64) => liveSend('live:audio', b64),
     onDone: (reason) => {
-      const wasLive = live;
+      const where = liveTarget;
       live = null;
-      liveTarget = 'main'; // the call is over; the next open chooses its own window
+      stopFeed();
+      stageHide();
       if (reason === 'quota') {
         settings.liveBlockedUntil = Date.now() + 24 * 3600 * 1000;
         store.save('settings.json', settings);
       }
       liveSend('live:done', reason);
-      if (wasLive) robotState((running.size > 0 || busy) ? 'working' : 'idle');
+      if (where === 'skydive') scheduleBarHide();
+      liveTarget = 'main';
     },
   });
   live.start();
 }
-/**
- * Open a voice call where the user is: in the window when it is in front,
- * in the quick bubble otherwise — the app does not need to open for a call,
- * the way a phone's call does not open the phone's apps.
- */
-function openCall() {
-  if (live) return;
-  if (win && !win.isDestroyed() && win.isVisible()) {
-    liveTarget = 'main';
-    showWindow();
-    send('live:open', true);
-    startLiveCall();
-    return;
-  }
-  liveTarget = 'quick';
-  if (!quickShown) quickToggle();
-  const w = quickWin;
-  const wake = () => { if (w && !w.isDestroyed()) w.webContents.send('live:open', true); };
-  if (w && w.webContents.isLoading()) w.webContents.once('did-finish-load', wake);
-  else wake();
-  // the bubble's call screen answers with liveStart, the same door the window uses
-}
-ipcMain.on('live:start', () => startLiveCall());
-ipcMain.on('live:audio', (event, b64) => { if (live) live.pushAudio(b64); });
-ipcMain.on('live:stop', () => { if (live) live.stop(); });
-/** The call is opened from the chat side: the robot says so, the main side starts it. */
-ipcMain.on('live:open', () => { send('live:open', true); startLiveCall(); });
 
-/** What the selftest reads off the card. */
-async function busyWindow() {
-  if (!progressWin || progressWin.isDestroyed()) return null;
-  let text = '';
-  try { text = await progressWin.webContents.executeJavaScript('document.body.innerText'); } catch (e) { /* not ready */ }
-  return { visible: progressWin.isVisible(), text, data: progressData || null };
+/** Skydive: the bar comes up over the desktop, takes the microphone and starts. */
+function openSkydive() {
+  // the key toggles: a second press ends it; the other kind of session is put aside
+  if (live && live.skydive) { live.stop(); return; }
+  if (live) live.stop();
+  const w = skydiveBar();
+  const area = screen.getPrimaryDisplay().workArea;
+  const b = w.getBounds();
+  w.setPosition(Math.round(area.x + (area.width - b.width) / 2), Math.round(area.y + area.height - b.height - 16));
+  const wake = () => { if (w && !w.isDestroyed()) w.webContents.send('live:open', { skydive: true }); };
+  if (w.webContents.isLoading()) w.webContents.once('did-finish-load', wake);
+  else wake();
+  w.showInactive();
 }
+
+/** The voice call: the call screen in the main window. The page opens the microphone, then asks to start. */
+function openCallInMain() {
+  // the key toggles: a second press ends it; Skydive is put aside for the call
+  if (live && !live.skydive) { live.stop(); return; }
+  if (live) live.stop();
+  liveTarget = 'main';
+  showWindow();
+  send('live:open', { skydive: false });
+}
+
+ipcMain.on('live:start', (event, skydive) => startLiveCall({ skydive: !!skydive }));
+ipcMain.on('live:audio', (event, b64) => { if (live) live.pushAudio(b64); });
+ipcMain.on('live:text', (event, text) => { if (live) live.pushText(text); });
+ipcMain.on('live:stop', () => { if (live) live.stop(); });
+ipcMain.on('skydive:open', () => openSkydive());
+ipcMain.on('call:open', () => openCallInMain());
 
 function createWindow() {
   win = new BrowserWindow({
@@ -576,11 +650,6 @@ function createWindow() {
   win.webContents.on('render-process-gone', (event, details) => { log('window: the page process is gone (' + details.reason + ')'); });
 }
 
-ipcMain.on('bot-click', () => {
-  // the bot is the door: its chat drops down right under it, no window in between
-  quickToggle();
-});
-
 function showWindow() {
   if (!win || win.isDestroyed()) return createWindow();
   if (win.isMinimized()) win.restore();
@@ -599,15 +668,12 @@ function createTray() {
     log('no tray: ' + e.message);
   }
 }
-/** The tray menu is rebuilt when the robot changes, so it always says the right word. */
 function refreshTrayMenu() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Termant', click: showWindow },
-    { label: 'Quick chat', accelerator: 'Ctrl+Alt+Q', click: quickToggle },
-    { label: 'Voice call', accelerator: 'Ctrl+Alt+T', click: () => { if (live) live.stop(); else openCall(); } },
-    { label: settings.robot ? 'Hide the robot' : 'Show the robot',
-      click: () => { saveSettings({ robot: !settings.robot }); paintProgress(); refreshTrayMenu(); } },
+    { label: 'Skydive', accelerator: 'Ctrl+Alt+S', click: () => { if (live) live.stop(); else openSkydive(); } },
+    { label: 'Voice call', accelerator: 'Ctrl+Alt+T', click: () => { if (live) live.stop(); else openCallInMain(); } },
     { type: 'separator' },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } },
   ]));
@@ -617,6 +683,8 @@ app.on('before-quit', () => {
   quitting = true;
   globalShortcut.unregisterAll();
   if (live) live.stop();
+  stopFeed();
+  if (pcWorker) pcWorker.stop();
   if (webchat) webchat.stop();
   if (schedule) schedule.stop();
   for (const t of terminals.values()) {
@@ -956,8 +1024,6 @@ async function sendMessage(text, own, files, from) {
   paintProgress();
   // a task that finished while the user was in another chat is told off
   if (run && current && current.id !== chat.id) notify('Termant', (reply.failed ? 'Task did not finish: ' : 'Task done: ') + (chat.title || 'chat').slice(0, 60));
-  // if another task is still running — in this chat or another's — the robot keeps working
-  if (running.size === 0 && !busy) robotState(reply.failed || !reply.text ? 'error' : 'happy');
   return true;
 }
 
@@ -1130,7 +1196,6 @@ function ring(label, late) {
   log('ring: ' + label);
   notify(label, 'Termant');
   send('ring', ringing);
-  robotState('ring');
   if (win && !win.isDestroyed()) {
     showWindow();
     win.flashFrame(true);
@@ -1140,7 +1205,6 @@ function ring(label, late) {
 function stopRing() {
   ringing = null;
   send('ring', null);
-  robotState((running.size > 0 || busy) ? 'working' : 'idle');
   if (win && !win.isDestroyed()) win.flashFrame(false);
 }
 
@@ -1186,6 +1250,15 @@ function startBridge() {
         return reply(400, { ok: false, error: 'bad request' });
       }
       try {
+        if (request.url === '/pc') {
+          // a `pc` command from the terminal of a chat: the kept PowerShell answers it
+          const words = Array.isArray(body.w) ? body.w.map(String) : [];
+          if (!words.length) return reply(200, { ok: false, error: 'pc: no command given' });
+          const r = await runPcWords(words, typeof body.cwd === 'string' && body.cwd ? body.cwd : undefined);
+          if (feed) feed.poke();
+          if (r.code === 0) return reply(200, { ok: true, text: r.out });
+          return reply(200, { ok: false, error: r.err || r.out || 'pc: the command failed' });
+        }
         reply(200, { ok: true, text: await command(request.url, body) });
       } catch (e) {
         reply(200, { ok: false, error: String(e.message || e) });

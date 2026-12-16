@@ -14,6 +14,10 @@
     <button id="new-chat" class="wide primary"></button>
     <div id="chat-list-title" class="label"></div>
     <div id="chat-list"></div>
+    <div id="side-live">
+      <button id="go-skydive" class="wide sky"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"></svg><span id="go-skydive-text"></span><kbd>Ctrl+Alt+S</kbd></button>
+      <button id="go-call" class="wide quiet"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"></svg><span id="go-call-text"></span><kbd>Ctrl+Alt+T</kbd></button>
+    </div>
     <nav id="nav"></nav>
   </aside>
   <main>
@@ -34,6 +38,7 @@
         <button type="button" id="screenshot" class="icon-button"></button>
         <textarea id="input" rows="1"></textarea>
         <button type="button" id="mic" class="icon-button"></button>
+        <button type="button" id="skydive-start" class="icon-button" aria-label=""></button>
         <button type="submit" id="send" class="icon-button accent"></button>
       </form>
     </section>
@@ -55,15 +60,27 @@
     </section>
   </main>
 </div>
+<!-- The voice call: a full-window sheet over the chat. -->
 <div id="call" hidden>
-  <div class="call-orb" id="call-orb"></div>
-  <div class="call-state" id="call-state"></div>
+  <header class="call-top">
+    <span class="call-tag"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"></svg><span id="call-tag-text">Live call</span></span>
+    <button type="button" class="icon-button" id="call-close" aria-label=""></button>
+  </header>
+  <div class="call-core">
+    <div class="call-ring"><div class="call-orb" id="call-orb"></div></div>
+    <div class="call-state" id="call-state"></div>
+  </div>
   <div class="call-lines">
     <div class="call-line" id="call-user"></div>
     <div class="call-line it" id="call-termant"></div>
   </div>
   <div class="call-work" id="call-work"></div>
-  <button type="button" id="call-end" class="call-end"></button>
+  <div class="call-foot">
+    <form id="call-type">
+      <input id="call-input" class="field" type="text" autocomplete="off" spellcheck="false">
+    </form>
+    <button type="button" id="call-end" class="call-end"></button>
+  </div>
 </div>
 <div id="layer"></div>
 <div id="toasts"></div>
@@ -72,6 +89,7 @@
 <script src="sfx.js"></script>
 <script src="icons.js"></script>
 <script src="strings.js"></script>
+<script src="liveglue.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

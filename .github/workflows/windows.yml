@@ -49,6 +49,9 @@ jobs:
           cmd /c "node windows\test\parallel-test.js > ci-out\parallel-test.log 2>&1"
           if ($LASTEXITCODE -ne 0) { "TESTS_FAILED=two tasks at once" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
           Get-Content ci-out\parallel-test.log | Select-Object -Last 5
+          cmd /c "node windows\test\live-test.js > ci-out\live-test.log 2>&1"
+          if ($LASTEXITCODE -ne 0) { "TESTS_FAILED=Skydive and the voice call" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
+          Get-Content ci-out\live-test.log | Select-Object -Last 5
           powershell -NoProfile -ExecutionPolicy Bypass -File windows\test\pc-test.ps1 ci-out\pc
           if ($LASTEXITCODE -ne 0) { "TESTS_FAILED=pc command" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
           exit 0

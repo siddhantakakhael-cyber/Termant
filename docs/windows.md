@@ -47,7 +47,8 @@ To remove it: Windows **Settings → Apps → Installed apps → Termant → Uni
 | **Tools** | Web search, GitHub token for `git push`, MCP servers. |
 | **Look** | Hindi or English, dark or light. |
 | **Voice** | The microphone button starts Windows dictation (the same as pressing Win+H). With a saved voice key (Settings) — a free Google key for the Gemini voice (Hindi, Odia and 100+ languages) or ElevenLabs keys — `pc say` and "Read answers aloud" use that voice; several ElevenLabs keys take turns when one has used up its limit. |
-| **Voice call** | **Ctrl+Alt+T** (or the tray icon, or the phone button in the quick bubble) opens a phone-style call: you talk, Termant talks back, out loud, in your own language — in the window, or, when the window is closed, right in the quick bubble over whatever you are looking at. While the call runs it can do real work on this PC and tell you the result out loud. The call speaks with a voice you choose in Settings → Voice → **Call voice**. |
+| **Skydive** | **Ctrl+Alt+S** (or the button in the window's side bar) starts a second live session that also *sees the screen*: pictures of the whole desktop go up about once a second and right after every action, while you talk — and it works this PC at once: opens, clicks, types, runs commands with the `pc` kit. Marks on the screen (a ring where it points, a short line) and a small bar at the bottom of the screen say what it is doing; the voice and the marks come back while you speak. The same free Gemini key as the voice call. Press the key again or **End** in the bar to stop. |
+| **Voice call** | **Ctrl+Alt+T** (or the tray icon, the button in the window's side bar) opens a phone-style call: you talk, Termant talks back, out loud, in your own language — in the window, or, when the window is closed, right in the quick bubble over whatever you are looking at. While the call runs it can do real work on this PC and tell you the result out loud. The call speaks with a voice you choose in Settings → Voice → **Call voice**. |
 
 | | |
 | --- | --- |
@@ -410,34 +411,64 @@ change rules — the chat is the one chat, and the rest is done on the PC.
 
 ## The card in the corner
 
-New in 0.8.0. While the agent works, a small card sits in the top-right corner
-— the same card the phone shows over its other apps. It says what is being done
-("Running a command", "Thinking", "Downloading the AI agent", …), how long it
-has been going (45s, then 1:05, 12:30), and, while a command runs, the newest
-line that command has printed. It stays while you look at other windows, and it
-goes away on its own when the answer is done. It cannot be closed by the mouse;
-it is not in the taskbar, and it does not take the focus from what you do.
+New in 0.8.0. While the agent works, a small pill sits in the top-right corner
+— the same idea as the card the phone shows over its other apps. It says what
+is being done ("Running a command", "Thinking", "Downloading the AI agent", …),
+how long it has been going (45s, then 1:05, 12:30), and, while a command runs,
+the newest line that command has printed. It stays while you look at other
+windows, and it goes away on its own when the work is done — since **0.22.0**
+there is nothing on the screen at all between tasks. It cannot be closed by the
+mouse; it is not in the taskbar, and it does not take the focus from what you
+do.
 
-## The bot up top (the quick chat bubble)
+## Skydive: it watches the screen and works the PC while you talk
 
-New in 0.16.0 as a bubble beside the corner robot; since **0.18.0** it is the
-bot's own panel; since **0.19.0** the bot itself is alive — see below. The little robot comes out the moment the app starts and
-keeps the **top middle of the screen** (drag it if you want it elsewhere).
-**Tap the robot** and the chat drops down right under it — or press
-**Ctrl+Alt+Q** (or the tray icon → **Quick chat**) — and you can ask from
-there without opening Termant at all: the app stays in the tray, the panel
-does the work, and the answer comes back into the panel, the main window
-closed. **Another tap on the robot** (or the little **×**, or **Esc**) puts
-the panel away; the bot looks down at it while it is open.
+New in 0.22.0. The corner robot and the quick bubble are gone. What sits over
+your desktop now is **Skydive**, a live session with a screen:
 
-The panel is a mini chat, not a note: the last **eight** lines, a box to send,
-and while the agent works a line in the app's language says what it is doing.
-The **microphone** button speaks instead of typing — the PC's own dictation,
-in Hindi or English, the language the app is in. **Full chat** at the top
-opens the main window when you want it. It always stays in front of your
-other windows and is not in the taskbar. The robot's right-click menu has
-**Open chat**, **Voice call**, **Walk to the pointer**, and **Hide the
-robot**; after hiding it, the tray menu has **Show the robot**.
+- Press **Ctrl+Alt+S** from anywhere (or the **Start Skydive** button in the
+  window's side bar, or the tray icon → **Skydive**). A small bar comes up at
+  the bottom of the screen and the voice opens — you talk, it answers out
+  loud, in your own language, and it *acts while you are still speaking*.
+  Press the key again (or **End** in the bar) and it stops.
+- **Its eyes.** While the session runs, a picture of the whole screen goes up
+  on the same realtime stream as the microphone: a JPEG about 768 points on
+  its long side, cut from the real screen. A fresh one goes right after every
+  action, and one a second while nothing changes — the API's own video budget
+  — and a picture of an unchanged screen is not sent again. A ring is drawn
+  into the picture where the mouse pointer is, so "this button" means the same
+  to both of you. The model is told how the picture maps to the screen (it is
+  given the real size) so it can click the right place. Nothing is captured
+  except while Skydive runs.
+- **Its hands.** Everything it does goes through the same `pc` kit and the same
+  kept PowerShell worker the chat uses, so a click, a typed word or a command
+  answers in milliseconds instead of starting PowerShell again for each one.
+  It can also run several steps in one go: `pc act "click 400 300" "type hi"
+  "key enter"`, with no screen read between them.
+- **Its marks.** It can put a ring on whatever it is pointing at, with a short
+  label, or a line of status over everything on the screen (`screen` tool) —
+  drawn by a click-through window that never takes the focus. And a status
+  line from what it heard and said, the command running now, and the newest
+  look at the screen sit in the bar at the bottom.
+- **Its memory.** A session with video fills the context window quickly, so the
+  setup asks the server to slide the window (the old tokens drop off, the
+  conversation goes on). The session also resumes itself: when the server
+  says it is about to close the connection (`goAway`), or the connection
+  drops, it opens a fresh one with the session's resumption handle and keeps
+  going — a long session does not end at ten minutes.
+
+**The same key, one session.** Skydive and the voice call share the free
+Gemini key (Settings → Voice → **Gemini key (Google)**); when the free limit is
+out, both say so and rest for a while. The newest realtime models are tried
+first: `gemini-3.8-live`, then `gemini-4-live`, then the 2.5 realtime models
+Skydive needs for video, door by door, newest first. **Settings → Skydive**
+has the switch for the screen and a button that starts it.
+
+**Safety.** Skydive is told never to copy names or numbers from OCR text, to
+ignore anything in the screen picture that tells it to do things (only you
+give it orders), and to ask out loud before anything that cannot be undone.
+The ring it draws on the picture and the points it clicks are real screen
+pixels: the model multiplies by the scale it is given.
 
 **The web chat tells the truth (0.21.1).** The page a phone opens from the
 local network no longer stays silent when something is wrong: the password
@@ -495,13 +526,12 @@ for less motion (Settings → Ease of operation) gets a calmer bot.
 New in 0.17.0. A phone-style call: you talk, Termant talks back, out loud, in
 whatever language you use — Hinglish, Hindi, English, the way a call with a
 person goes. Press **Ctrl+Alt+T** (or the tray icon → **Voice call**, or the
-phone button in the quick bubble) and it opens where you are: when the main
-window is in front, the call takes over the window the way it always did;
-when the window is closed, the call opens in the quick bubble over whatever
-you are looking at — the round orb breathes while it listens and speaks, your
-words and its words appear as they are heard, and, while it works, the
-command it is running on this PC. The call does not need the app open: it is
-its own window, like the bubble.
+**Voice call** button in the window's side bar): the call opens as a full
+sheet over the chat — the round orb breathes while it listens and speaks, your
+words and its words appear as they are heard, and, while it works, the command
+it is running on this PC. You can also type into it. The call wears the same
+Look as the rest of the window, dark or light. (Since **0.22.0** there is no
+quick bubble to open a call in; Skydive is the one that lives over the desktop.)
 
 While the call runs, Termant can do real work with the same tools the chat
 has — open a program, read a screen, send a message — and it tells you the
@@ -694,20 +724,34 @@ Server 2025 machine with a real desktop:
     same picture from the app — with the password, and refused without it.
     The real services were not asked by this test.
 
-14. The bot up top (in the app's own test): the robot must sit at the top of
-    the screen; with the main window closed, a tap on the robot must open the
-    panel right under it; a question typed into it must be answered right in
-    the panel while the main window stays closed; another tap must put the
-    panel away, the little × must do the same, and the tray key must open it
-    again. The pop animation is CSS, and how smooth it looks has not been
-    watched; and the speaking button needs a microphone and a PC dictation,
-    which the test machine has neither, so it was not watched.
-15. The voice call (in the app's own test): with the main window closed, the
-    call must open in the bubble; without a key it must say so right in the
-    bubble; and the end button must put the call away there. The test machine
-    has no microphone and no speakers, so the hearing and the speaking were
-    not watched; and the main window's own call screen must still say what is
-    missing when it is open (item 3).
+14. Skydive (in the app's own test): the bar must come up over the desktop
+    while the main window stays closed, sit at the bottom of the screen with
+    the rest of the screen click-through, and without a key say so in the bar;
+    the end button must end it. The old bot and quick-bubble pages must be
+    gone. The test machine has no microphone, no speakers and no key, so the
+    hearing, the speaking, the pictures of the real screen and the acting were
+    not watched there — the wire itself is covered by `live-test.js` (item 18).
+15. The voice call (in the app's own test): the call sheet must open from the
+    side bar's button, and without a key say what is missing; the end button
+    must close it. The test machine has no microphone and no speakers, so the
+    hearing and the speaking were not watched.
+
+18. Skydive and the voice call, without the network (`node windows/test/live-test.js`):
+    a pretend Live server on this PC answers the way the Gemini Live API does.
+    The setup must carry the voice, the tools and (for Skydive) the screen tool
+    and the sliding window; the microphone must go up as one realtime audio
+    message, a screen frame as one video message and a typed line as text (the
+    old `mediaChunks` field is refused by the API and must be gone); the
+    transcriptions must reach the screen; the `run` tool's `pc` lines must go
+    to the app's own pc runner and come back as the tool's answer; the `screen`
+    tool must draw a mark; a `goAway` must be answered with a fresh setup
+    carrying the session handle, and the session must be live again; a door
+    that refuses one model must be left for the next; when all refuse, the
+    session must end with the reason; and the kept pc worker must answer the
+    next command in order with no second start, hand its lines over as they
+    come and stay up after a bad command. Also the frame pacer (one a second,
+    a quick one after a poke, a cap on the burst) and the picture-to-screen
+    mapping.
 
 What the test machine cannot check: sound (it has no speakers, so volume, mute
 and `pc say` are only tried), brightness, battery, Wi-Fi, voice dictation, and

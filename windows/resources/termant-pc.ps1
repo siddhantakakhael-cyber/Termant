@@ -4,10 +4,19 @@
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 
-$cmd = if ($args.Count -gt 0) { [string]$args[0] } else { 'help' }
-$rest = @(); if ($args.Count -gt 1) { $rest = @($args[1..($args.Count - 1)] | ForEach-Object { [string]$_ }) }
+# Kept worker mode: the app starts one PowerShell with --serve and it takes one
+# command per line (a JSON array of its words), so every call answers at once
+# instead of starting PowerShell and compiling the Windows calls again.
+$script:Serving = ($args.Count -ge 1 -and [string]$args[0] -eq '--serve')
 function Words { return ($rest -join ' ') }
-function Fail($message) { [Console]::Error.WriteLine($message); exit 1 }
+function Fail($message) {
+  if ($script:Serving) { throw (New-Object System.Exception $message) }
+  [Console]::Error.WriteLine($message); exit 1
+}
+function Fail-Code($code) {
+  if ($script:Serving) { throw (New-Object System.Exception '') }
+  exit $code
+}
 function Need($n, $usage) { if ($rest.Count -lt $n) { Fail "Usage: pc $usage" } }
 
 # ---------------------------------------------------------------- Windows calls
@@ -146,13 +155,28 @@ function Type-Text([string]$text) {
 }
 function Click-At([int]$x, [int]$y, [string]$how) {
   Native
-  [void][TermantWin]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 60
+  [void][TermantWin]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 30
   if ($how -eq 'right') { [TermantWin]::mouse_event(0x08, 0, 0, 0, [UIntPtr]::Zero); [TermantWin]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero) }
   else {
     $times = if ($how -eq 'double') { 2 } elseif ($how -eq 'triple') { 3 } else { 1 }
-    for ($i = 0; $i -lt $times; $i++) { [TermantWin]::mouse_event(0x02, 0, 0, 0, [UIntPtr]::Zero); [TermantWin]::mouse_event(0x04, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 70 }
+    for ($i = 0; $i -lt $times; $i++) {
+      [TermantWin]::mouse_event(0x02, 0, 0, 0, [UIntPtr]::Zero); [TermantWin]::mouse_event(0x04, 0, 0, 0, [UIntPtr]::Zero)
+      if ($i -lt $times - 1) { Start-Sleep -Milliseconds 70 }
+    }
   }
   Write-Output "Clicked $x,$y"
+}
+function Drag-From([int]$x1, [int]$y1, [int]$x2, [int]$y2) {
+  Native
+  [void][TermantWin]::SetCursorPos($x1, $y1); Start-Sleep -Milliseconds 60
+  [TermantWin]::mouse_event(0x02, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60
+  for ($i = 1; $i -le 12; $i++) {
+    [void][TermantWin]::SetCursorPos($x1 + [int](($x2 - $x1) * $i / 12), $y1 + [int](($y2 - $y1) * $i / 12))
+    [TermantWin]::mouse_event(0x01, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 12
+  }
+  Start-Sleep -Milliseconds 60
+  [TermantWin]::mouse_event(0x04, 0, 0, 0, [UIntPtr]::Zero)
 }
 function Scroll-By([int]$lines) {
   Native
@@ -1029,7 +1053,7 @@ It does not remove a logo or writing you can see on a picture, and not a waterma
 pixels, the sound or the choice of words (SynthID and alike).
 '@
   if ($what -eq 'help' -or $what -eq '--help') { Write-Output $usage; return }
-  if (@('check', 'clean', 'clipboard', 'setup') -notcontains $what) { [Console]::Error.WriteLine($usage); exit 1 }
+  if (@('check', 'clean', 'clipboard', 'setup') -notcontains $what) { Fail $usage }
   try { $python = Marks-Python } catch { Fail "pc marks: $($_.Exception.Message)" }
   if ($what -eq 'setup') {
     Write-Output "Ready. Python $($python.version) ($($python.whose)): $($python.exe)"
@@ -1103,6 +1127,10 @@ pixels, the sound or the choice of words (SynthID and alike).
   }
 }
 
+# Everything the `pc` command does, in one place: the one-shot run calls it once,
+# the kept worker calls it for every line it is given.
+function Invoke-Pc([string]$cmd, [string[]]$rest) {
+if ($null -eq $rest) { $rest = @() }
 switch ($cmd) {
   # ---------------------------------------------------------------- programs and windows
   'open' {
@@ -1194,6 +1222,74 @@ switch ($cmd) {
     $picture = ($rest.Count -gt 0 -and $rest[0] -eq 'ocr')
     $whole = ($rest.Count -gt 1 -and $rest[1] -eq 'full')
     Screen-Read -picture:$picture -whole:$whole
+  }
+  'act' {
+    # Several steps in one go, as fast as the PC takes them, with no screen read at the end.
+    # For Skydive: the model sees the screen live, so it only needs to know that it worked.
+    Need 1 'act "<step>" "<step>" ...    steps: click x y [right|double|triple] | type text | key combo ... | scroll lines | move x y | drag x1 y1 x2 y2 | focus title | sleep ms | open <thing> | clipboard set <text> | clipboard get'
+    $told = @()
+    foreach ($step in $rest) {
+      $toks = @($step -split '\s+' | Where-Object { $_ })
+      if ($toks.Count -eq 0) { Fail 'pc act: an empty step (steps: click, type, key, scroll, move, drag, focus, sleep, open, clipboard)' }
+      switch ($toks[0]) {
+        'click' {
+          if ($toks.Count -lt 3) { Fail 'pc act: a click needs a point: click x y [right|double]' }
+          $how = if ($toks.Count -gt 3) { $toks[3] } else { 'left' }
+          Click-At ([int]$toks[1]) ([int]$toks[2]) $how | Out-Null
+          $told += "click $($toks[1]),$($toks[2])"
+        }
+        'move' {
+          if ($toks.Count -lt 3) { Fail 'pc act: a move needs a point: move x y' }
+          Native; [void][TermantWin]::SetCursorPos([int]$toks[1], [int]$toks[2])
+          $told += "move $($toks[1]),$($toks[2])"
+        }
+        'type' {
+          if ($toks.Count -lt 2) { Fail 'pc act: a type needs the text: type <text>' }
+          $text = $toks[1..($toks.Count - 1)] -join ' '
+          Type-Text $text | Out-Null
+          $told += "type `"$text`""
+        }
+        'key' {
+          if ($toks.Count -lt 2) { Fail 'pc act: a key needs the key: key <combo> ...' }
+          foreach ($k in $toks[1..($toks.Count - 1)]) { Press $k; Start-Sleep -Milliseconds 25 }
+          $told += ('key ' + ($toks[1..($toks.Count - 1)] -join ' '))
+        }
+        'scroll' {
+          if ($toks.Count -lt 2) { Fail 'pc act: a scroll needs the lines: scroll <lines>' }
+          Scroll-By ([int]$toks[1]) | Out-Null
+          $told += "scroll $($toks[1])"
+        }
+        'drag' {
+          if ($toks.Count -lt 5) { Fail 'pc act: a drag needs two points: drag x1 y1 x2 y2' }
+          Drag-From ([int]$toks[1]) ([int]$toks[2]) ([int]$toks[3]) ([int]$toks[4])
+          $told += "drag $($toks[1]),$($toks[2]) to $($toks[3]),$($toks[4])"
+        }
+        'focus' {
+          $title = $toks[1..($toks.Count - 1)] -join ' '
+          $p = Find-Window $title; Focus $p
+          $told += "focus $title"
+        }
+        'sleep' {
+          if ($toks.Count -lt 2) { Fail 'pc act: sleep needs milliseconds: sleep 500' }
+          Start-Sleep -Milliseconds ([int]$toks[1])
+          $told += "sleep $($toks[1])"
+        }
+        'open' {
+          $what = $toks[1..($toks.Count - 1)] -join ' '
+          Start-Process -FilePath $what | Out-Null
+          $told += "open $what"
+        }
+        'clipboard' {
+          if ($toks.Count -lt 2) { Fail 'pc act: clipboard set <text> | clipboard get' }
+          if ($toks[1] -eq 'set') { Set-Clipboard -Value ($toks[2..($toks.Count - 1)] -join ' '); $told += 'clipboard set' }
+          else { $told += ('clipboard get = `"' + (Get-Clipboard -Raw) + '`"') }
+        }
+        default { Fail "pc act: the step '$($toks[0])' is not known (click, type, key, scroll, move, drag, focus, sleep, open, clipboard)" }
+      }
+      # a key pressed while a menu is still opening is lost: a short breath between steps
+      Start-Sleep -Milliseconds 90
+    }
+    Write-Output ("Done: " + ($told -join ', '))
   }
   'seq' {
     # Several steps in one go, for the steps that do not depend on what the window says:
@@ -1535,7 +1631,8 @@ switch ($cmd) {
   }
 
   default {
-    if ($cmd -ne 'help') { [Console]::Error.WriteLine("pc: unknown command '$cmd'") }
+    $wantsHelp = ($cmd -eq 'help' -or $cmd -eq '--help' -or $cmd -eq '-h' -or $cmd -eq '?')
+    if (-not $wantsHelp) { Fail "pc: unknown command '$cmd'. See: pc help" }
     Write-Output @'
 pc: control this PC
 
@@ -1551,6 +1648,7 @@ Keyboard, mouse, screen
   pc screen         what the window in front shows, with the point to click for each thing
   pc screen ocr     the same, and always reads a picture of the window too (pc screen ocr full: the whole screen)
   pc seq "click 640 380" "type hi" "key enter"   several steps in one go (click, type, key, scroll, focus); the window is read once, after them all
+  pc act "click 640 380" "type hi" "key enter"   the same steps, as fast as the PC takes them, with no screen read (click, type, key, scroll, move, drag, focus, sleep, open, clipboard)
   pc look <file>    what is in a photo and where: the scene, each thing with its place, the writing
   pc look           the same for the window in front as a picture (pc look full: the whole screen)
   pc screenshot [file.png]
@@ -1597,6 +1695,63 @@ Marks of AI tools in text and files (your own content; needs Python, fetched onc
   pc marks clean <file> [new file]             a cleaned copy; the original stays
   pc marks clipboard          cleans the text in the clipboard      pc marks setup      pc marks help
 '@
-    if ($cmd -ne 'help') { exit 1 }
   }
 }
+}
+
+if ($script:Serving) {
+  # One request per line: {"w":["click","400","300"],"cwd":"C:\\work"}.
+  # Everything (output, errors, the end mark) comes out on one stream, in order.
+  try { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
+  [Console]::Out.WriteLine('__TERMANT_PC_READY__'); [Console]::Out.Flush()
+  while ($true) {
+    $line = [Console]::In.ReadLine()
+    if ($line -eq $null) { break }
+    $line = $line.Trim()
+    if (-not $line) { continue }
+    $words = @(); $go = ''
+    try { $req = $line | ConvertFrom-Json; $words = @($req.w | ForEach-Object { [string]$_ }); $go = [string]$req.cwd } catch { $words = @() }
+    $code = 0
+    if ($words.Count -eq 0) {
+      $code = 1
+      [Console]::Out.WriteLine('__TERMANT_PC_ERR__ pc: the request could not be read')
+    } else {
+      if ($go) { try { Set-Location -LiteralPath $go -ErrorAction Stop } catch {} }
+      try { Invoke-Pc $words[0] @($words | Select-Object -Skip 1) | ForEach-Object { [Console]::Out.WriteLine([string]$_) } }
+      catch { $code = 1; $m = $_.Exception.Message; if (-not $m) { $m = 'pc: the command failed' }; [Console]::Out.WriteLine('__TERMANT_PC_ERR__ ' + ($m -replace "[\r\n]+", ' ')) }
+    }
+    [Console]::Out.WriteLine("__TERMANT_PC_DONE__ $code")
+    [Console]::Out.Flush()
+  }
+  return
+}
+
+# The app, when it runs, keeps a PowerShell that is always awake (--serve above):
+# a command sent to it answers in milliseconds, while a new PowerShell takes
+# half a second to start. Everything but help goes that way when the app is up.
+function Try-Fast([string[]]$argv) {
+  if ($argv.Count -eq 0) { return $null }
+  $first = $argv[0].ToLower()
+  if ($first -eq 'help' -or $first -eq '--help' -or $first -eq '-h' -or $first -eq '?') { return $null }
+  $file = Join-Path (Data-Dir) 'bridge.json'
+  if (-not (Test-Path -LiteralPath $file)) { return $null }
+  try { $b = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json } catch { return $null }
+  if (-not $b.port -or -not $b.token) { return $null }
+  $body = @{ w = @($argv | ForEach-Object { [string]$_ }); cwd = (Get-Location).ProviderPath }
+  $bytes = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Compress -Depth 5))
+  try {
+    $r = Invoke-RestMethod -Uri "http://127.0.0.1:$($b.port)/pc" -Method Post -Body $bytes `
+      -ContentType 'application/json; charset=utf-8' -Headers @{ 'X-Termant' = $b.token } -TimeoutSec 400
+  } catch { return $null }
+  if ($null -eq $r -or -not ($r.PSObject.Properties.Name -contains 'ok')) { return $null }
+  if ($r.ok) { if ($r.text) { [Console]::Out.WriteLine([string]$r.text) }; return 0 }
+  $err = [string]$r.error
+  if ($err) { [Console]::Error.WriteLine($err) }
+  return 1
+}
+
+$cmd = if ($args.Count -gt 0) { [string]$args[0] } else { 'help' }
+$rest = @(); if ($args.Count -gt 1) { $rest = @($args[1..($args.Count - 1)] | ForEach-Object { [string]$_ }) }
+$fast = Try-Fast @($args | ForEach-Object { [string]$_ })
+if ($null -ne $fast) { exit $fast }
+Invoke-Pc $cmd $rest
