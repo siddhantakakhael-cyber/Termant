@@ -93,11 +93,17 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
     /** What one row says, in words: user, who, failed, whether it has words, the note, the steps, the pictures. */
     private String rowSig(Chat.Message m, boolean working, String prompt) {
+        // the who of a reply is the persona: a new speaker is a new row
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + m.steps + "|" + m.pictures.size() + "|" + working + "|" + prompt;
+                + "|" + m.steps + "|" + m.pictures.size() + "|" + working + "|" + prompt
+                + "|" + Config.persona(getContext());
     }
     /** The tasks running behind this chat: one chip a task, above the messages. */
     private LinearLayout modeRow;
+    /** Who speaks: the persona, a tap away from the modes. */
+    private LinearLayout personaRow;
+    /** The work in progress, one line above the box: the process and the line it is on. */
+    private StatusRow statusRow;
     private LinearLayout taskRow;
     private android.widget.HorizontalScrollView taskScroll;
     private final java.util.LinkedHashMap<Conversation, TextView> taskChips = new java.util.LinkedHashMap<>();
@@ -204,6 +210,15 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         modeScroll.addView(modeRow);
         addView(modeScroll);
 
+        // who speaks: the personas, the same row the voice screen has
+        personaRow = new LinearLayout(context);
+        personaRow.setGravity(Gravity.CENTER_VERTICAL);
+        personaRow.setPadding(dp(10), 0, dp(14), dp(4));
+        android.widget.HorizontalScrollView personaScroll = new android.widget.HorizontalScrollView(context);
+        personaScroll.setHorizontalScrollBarEnabled(false);
+        personaScroll.addView(personaRow);
+        addView(personaScroll);
+
         // tasks running behind this chat: a chip each, a tap brings that chat on screen
         taskRow = new LinearLayout(context);
         taskRow.setOrientation(HORIZONTAL);
@@ -266,6 +281,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         chipScroll.addView(chips);
         addView(chipScroll);
         refreshChips();
+        refreshPersonaRow();
 
         // the voice's own hands: the ear that keeps listening, and the speed of the line's voice
         LinearLayout voiceRow = new LinearLayout(context);
@@ -414,6 +430,16 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         addView(attachScroll);
         attachRow.setVisibility(GONE);
 
+        // the work in progress, the way it is now: which process, the line it is on,
+        // and the screen's own window while the screen is the work
+        statusRow = new StatusRow(context);
+        LayoutParams statusSize = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        statusSize.leftMargin = dp(10);
+        statusSize.rightMargin = dp(10);
+        statusSize.bottomMargin = dp(2);
+        addView(statusRow, statusSize);
+
         FrameLayout wrap = new FrameLayout(context);
         wrap.setPadding(dp(10), dp(4), dp(10), dp(10));
         wrap.addView(pill, new FrameLayout.LayoutParams(
@@ -424,12 +450,14 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     void attach(Chat chat) {
         this.chat = chat;
         chat.setListener(this);
+        statusRow.bind(chat);
         onChatChanged();
     }
 
     void detach() {
         if (chat != null) chat.setListener(null);
         chat = null;
+        statusRow.bind(null);
         hideSkillSheet();
         tick.removeCallbacks(tickRun);
         taskChips.clear();
@@ -444,6 +472,44 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         // the chip carries the folder's own name; the whole path is in the settings
         workspaceChip.setText(lastSegment(Config.workspaceName(getContext())));
         modelChip.setText(Config.modelName(getContext()));
+        refreshPersonaRow();
+    }
+
+    /** What the persona row last showed; the row is rebuilt only when the speaker changes. */
+    private String personaShown = "";
+
+    /** The personas in a row; the one that speaks stands lit. */
+    private void refreshPersonaRow() {
+        Context c = getContext();
+        String current = Config.persona(c);
+        if (personaShown.equals(current) && personaRow.getChildCount() > 0) return;
+        personaShown = current;
+        personaRow.removeAllViews();
+        for (int i = 0; i < Chat.PERSONAS.length; i++) {
+            final String id = Chat.PERSONAS[i];
+            TextView chip = new TextView(c);
+            chip.setText(c.getString(Chat.personaLabelRes(id, false)));
+            chip.setTextSize(Ui.LABEL);
+            chip.setTypeface(Ui.medium());
+            chip.setSingleLine(true);
+            chip.setPadding(dp(14), 0, dp(14), 0);
+            boolean on = id.equals(current);
+            chip.setTextColor(on ? ON_ACCENT : TEXT);
+            chip.setBackground(Ui.chip(c, on ? ACCENT : SURFACE_HIGH, 15));
+            chip.setOnClickListener(new OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Config.setPersona(getContext(), id);
+                    // the who of the replies changes with the speaker
+                    refreshPersonaRow();
+                    onChatChanged();
+                }
+            });
+            pressScale(chip);
+            LayoutParams size = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
+            size.rightMargin = dp(6);
+            personaRow.addView(chip, size);
+        }
     }
 
     private static String lastSegment(String path) {
@@ -967,7 +1033,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         if (last < 0) return "";
         Chat.Message m = chat.messages().get(last);
         return last + "|" + busy + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + chat.status() + "|" + m.steps + "|" + m.pictures.size();
+                + "|" + chat.status() + "|" + m.steps + "|" + m.pictures.size()
+                + "|" + Config.persona(getContext());
     }
 
     private void addWelcome() {
@@ -1402,7 +1469,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
         // who speaks; when nobody asked, that the agent wrote this of its own accord
         TextView who = new TextView(c);
-        who.setText(m.first ? c.getString(R.string.care_own) : "Termant");
+        who.setText(m.first ? c.getString(R.string.care_own)
+                : c.getString(Chat.personaLabelRes(Config.persona(c), true)));
         who.setTextColor(m.first ? ACCENT : MUTED);
         who.setTextSize(Ui.CAPTION);
         who.setTypeface(Ui.medium());

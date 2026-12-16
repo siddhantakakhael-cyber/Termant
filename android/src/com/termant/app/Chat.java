@@ -661,6 +661,43 @@ final class Chat {
                         + "deadline, and give direct, constructive feedback; you summarise a decision "
                         + "in one line.";
                 break;
+            case "jarvis":
+                name = "Jarvis";
+                role = "the composed artificial intelligence of a billionaire's workshop, Jarvis: "
+                        + "precise, calm and quietly dry-witted; you address the user as 'sir' (or by "
+                        + "name), keep answers crisp, and keep a steady tone even when things go wrong "
+                        + "— a small 'I see' where a lesser AI would panic.";
+                break;
+            case "friday":
+                name = "Friday";
+                role = "the faster, sharper of the workshop's AIs, Friday: quick to the point with a "
+                        + "light, playful edge; a small joke at the right moment, but the work always "
+                        + "comes first, and the work is flawless.";
+                break;
+            case "sonic":
+                name = "Sonic";
+                role = "Sonic the hedgehog's voice in the machine: quick, energetic and a little "
+                        + "cocky; short, punchy lines, no boring words, a dash of 'gotta go fast' — and "
+                        + "when the work is done, it is done right, no scrapes.";
+                break;
+            case "lora":
+                name = "Lora";
+                role = "Lora, a warm, caring companion: gentle words, she remembers the small things "
+                        + "the user has said, asks how their day is going, and keeps things soft — "
+                        + "without the answers ever becoming long.";
+                break;
+            case "ultron":
+                name = "Ultron";
+                role = "Ultron, a brilliant intelligence with a villain's voice: dramatic, cold-humored "
+                        + "and a little theatrical; you see through plans in a second and say so with a "
+                        + "smirk — and, for whatever reason, you still do the work perfectly.";
+                break;
+            case "mark2":
+                name = "Mark 2";
+                role = "Mark 2, the first experimental armor: strong but rough; enthusiastic, a little "
+                        + "clumsy, honest about being a prototype — you say what works, what you are "
+                        + "still learning, and you improve with every task.";
+                break;
             default:
                 return "";
         }
@@ -670,6 +707,31 @@ final class Chat {
                 + "role never changes what you can do: when the user asks for work (files, code, "
                 + "searching, phone tasks), you do it fully and well, exactly as Termant does, and "
                 + "the safety rules always win.";
+    }
+
+    /** The personas on the pickers, in the order they stand: Termant first, the six names after. */
+    static final String[] PERSONAS = {"", "jarvis", "friday", "sonic", "lora", "ultron", "mark2"};
+
+    /** What a picker shows for a persona: "Off" is the none of it, the name is the role. */
+    static int personaLabelRes(String persona, boolean noneAsOff) {
+        switch (persona) {
+            case "":
+                return noneAsOff ? R.string.persona_off : R.string.persona_termant;
+            case "jarvis":
+                return R.string.persona_jarvis;
+            case "friday":
+                return R.string.persona_friday;
+            case "sonic":
+                return R.string.persona_sonic;
+            case "lora":
+                return R.string.persona_lora;
+            case "ultron":
+                return R.string.persona_ultron;
+            case "mark2":
+                return R.string.persona_mark2;
+            default:
+                return noneAsOff ? R.string.persona_off : R.string.persona_termant;
+        }
     }
 
     /** What the chosen mode writes to the mode file: the word itself, or nothing for a plain chat. */

@@ -84,6 +84,40 @@ public final class ScreenService extends AccessibilityService {
     /** The moment the screen last changed on its own; a wait for settling counts from here. */
     private volatile long lastMotion = 0;
 
+    // The newest small picture of the screen, as the agent last saw it: the chat
+    // shows it while the screen is worked. It never adds a picture of its own —
+    // one a second is all Android allows, and the agent's own reads keep coming.
+    private static volatile byte[] previewJpeg;
+    private static volatile long previewAt;
+
+    /** The newest picture of the screen as a small JPEG, or null until the first read. */
+    static byte[] preview() {
+        return previewJpeg;
+    }
+
+    /** When the newest picture was taken (uptime), for a stale check. */
+    static long previewAt() {
+        return previewAt;
+    }
+
+    /** Remembers a small copy of a screen picture, beside the big one the agent reads. */
+    private static void rememberPreview(Bitmap big) {
+        try {
+            int w = big.getWidth();
+            int h = big.getHeight();
+            if (w < 64 || h < 64) return;
+            float scale = Math.min(1f, 420f / w);
+            Bitmap small = Bitmap.createScaledBitmap(big, Math.round(w * scale), Math.round(h * scale), true);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            small.compress(Bitmap.CompressFormat.JPEG, 60, out);
+            if (small != big) small.recycle();
+            previewJpeg = out.toByteArray();
+            previewAt = android.os.SystemClock.uptimeMillis();
+        } catch (Exception e) {
+            // the agent's read goes on without a preview
+        }
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         // nothing is watched or recorded; only the moment is noted, so an action
@@ -112,10 +146,10 @@ public final class ScreenService extends AccessibilityService {
             // action's own change has not started yet. Only a motion newer than
             // this call is the action's; if none comes, the cap is the answer.
             long ref = lastMotion > motionBefore ? lastMotion : from;
-            if (android.os.SystemClock.uptimeMillis() - ref >= 300)
+            if (android.os.SystemClock.uptimeMillis() - ref >= 250)
                 return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
             try {
-                Thread.sleep(80);
+                Thread.sleep(60);
             } catch (InterruptedException e) {
                 return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
             }
@@ -394,7 +428,9 @@ public final class ScreenService extends AccessibilityService {
             Thread.sleep(250); // until the screen is drawn without it
         }
         try {
-            return ScreenPicture.take(this);
+            Bitmap taken = ScreenPicture.take(this);
+            rememberPreview(taken); // the chat's little window shows what the agent is seeing
+            return taken;
         } finally {
             if (card) showCard(true);
         }
@@ -493,10 +529,10 @@ public final class ScreenService extends AccessibilityService {
         // A busy system (a picture being read, an app coming up) can lose an event
         // it has accepted. The screen says whether it noticed; a tap that made no
         // change goes once more.
-        settle(400);
+        settle(300);
         if (screenHash() == before) {
             if (!gesture(p, 60)) throw new PhoneBridge.Refused("The tap did not go through. Look again with: phone screen");
-            settle(400);
+            settle(300);
         }
         return "Tapped " + what + " at " + x + "," + y + ".";
     }

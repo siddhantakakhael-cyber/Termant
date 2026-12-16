@@ -1156,18 +1156,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
     /** The persona's name as the settings row shows it. */
     private static String personaName(Context c, String persona) {
-        switch (persona) {
-            case "gf":
-                return c.getString(R.string.persona_gf);
-            case "employee":
-                return c.getString(R.string.persona_employee);
-            case "secretary":
-                return c.getString(R.string.persona_secretary);
-            case "manager":
-                return c.getString(R.string.persona_manager);
-            default:
-                return c.getString(R.string.persona_off);
-        }
+        return c.getString(Chat.personaLabelRes(persona, true));
     }
 
     private void row(String title, String value, String note, OnClickListener click) {

@@ -110,6 +110,13 @@
     <string name="persona_employee">Employee</string>
     <string name="persona_secretary">Secretary</string>
     <string name="persona_manager">Manager</string>
+    <string name="persona_jarvis">Jarvis</string>
+    <string name="persona_friday">Friday</string>
+    <string name="persona_sonic">Sonic</string>
+    <string name="persona_lora">Lora</string>
+    <string name="persona_ultron">Ultron</string>
+    <string name="persona_mark2">Mark 2</string>
+    <string name="persona_termant">Termant</string>
     <string name="tab_chat">Chit</string>
     <string name="tab_contacts">Contact</string>
     <string name="tab_calls">Call</string>
@@ -136,6 +143,9 @@
     <string name="voice_note">Jawab padh ke sunane wali awaaz — line ki apni Gemini awaaz.</string>
     <string name="voice_state_idle">Bolne ke liye dabaiye — wo sunta rahega</string>
     <string name="voice_speaking">Bol raha hoon… rokne ke liye dabaiye</string>
+    <string name="voice_screen_note">Boliye, aur jawab bhi bol kar aayega. Har word chat mein rehta hai.</string>
+    <string name="voice_tap_speak">Dabaiye, phir boliye</string>
+    <string name="voice_screen_speaking">Bol raha hoon…</string>
     <string name="speed_title">Bolne ki tez</string>
     <string name="speed_note">Awaaz kitni tez bolegi; tap karne par aglee tez par, 0.8 se 1.5 tak.</string>
     <string name="speak_title">Jawab padh ke sunao</string>
