@@ -450,6 +450,22 @@ final class PhoneBridge {
                 ScreenService screen = screen();
                 return screen.key(args.size() > 1 ? args.get(1) : "") + after(screen, 900);
             }
+            case "find": {
+                // Straight to the item with these words, without reading the whole screen first.
+                ScreenService screen = screen();
+                String want = rest(args, 1).trim();
+                if (want.isEmpty()) throw new Refused("usage: phone find WORDS");
+                android.view.accessibility.AccessibilityNodeInfo node = screen.findNode(want);
+                if (node == null) {
+                    return "Nothing on the screen says \"" + want + "\". Look with: phone screen";
+                }
+                android.graphics.Rect r = new android.graphics.Rect();
+                node.getBoundsInScreen(r);
+                CharSequence said = node.getText() != null ? node.getText() : node.getContentDescription();
+                String words = said == null ? "" : said.toString().trim();
+                return "Found \"" + (words.length() > 80 ? words.substring(0, 79) + "…" : words) + "\" at "
+                        + r.centerX() + "," + r.centerY() + " (tap it with: phone tap " + r.centerX() + " " + r.centerY() + ")";
+            }
             case "seq": {
                 // Several screen steps in one go, for the steps that do not depend on
                 // what the screen says: the screen is read once, after them all.
@@ -474,8 +490,9 @@ final class PhoneBridge {
                     else throw new Refused("phone seq: the step '" + toks[0]
                             + "' is not known (tap, type, swipe, key)");
                     // Let the step settle before the next one: a back pressed while the
-                    // notification shade is still opening would close nothing.
-                    Thread.sleep(700);
+                    // notification shade is still opening would close nothing. The screen
+                    // itself says when it has stopped moving.
+                    screen.settle(700);
                 }
                 return "In one go: " + told + after(screen, 900);
             }
@@ -981,8 +998,8 @@ final class PhoneBridge {
 
     /** What the screen shows once an action has had time to take effect, so the agent need not ask. */
     private static String after(ScreenService screen, long ms) throws InterruptedException {
-        Thread.sleep(ms);
-        return "\nThe screen now:\n" + screen.describe(80);
+        // the screen says when it is done moving; the delay is only the longest it may take
+        return "\nThe screen now (" + screen.settle(ms) + "):\n" + screen.describe(80);
     }
 
     private String open(final String url) throws Exception {

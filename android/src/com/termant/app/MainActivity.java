@@ -298,6 +298,11 @@ public class MainActivity extends Activity
             public void onLocalModel() {
                 localModelDialog();
             }
+
+            @Override
+            public void onCleanUbuntu() {
+                cleanUbuntu();
+            }
         });
         // The install and the model report on a worker thread; the settings row follows them
         lastLocalState = LocalModel.state(this);
@@ -1434,6 +1439,51 @@ public class MainActivity extends Activity
             });
         }
         b.setNegativeButton(R.string.cancel, null).show();
+    }
+
+    private boolean ubuntuCleaning;
+
+    /** The one-tap cleaner: apt's shelf, its index and the finished jobs' scratch, one go. */
+    private void cleanUbuntu() {
+        if (ubuntuCleaning) return;
+        ubuntuCleaning = true;
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.clean_title)
+                .setMessage(R.string.clean_working)
+                .setCancelable(false)
+                .show();
+        new Thread("ubuntu-clean") {
+            @Override
+            public void run() {
+                final String freed;
+                try {
+                    long kb = Ubuntu.cleanUbuntu(MainActivity.this);
+                    freed = kb >= 1024 * 1024
+                            ? String.format(java.util.Locale.ROOT, "%.1f GB", kb / 1024.0 / 1024.0)
+                            : (kb / 1024) + " MB";
+                } catch (Exception e) {
+                    freed = null;
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        ubuntuCleaning = false;
+                        try {
+                            dialog.dismiss();
+                        } catch (Exception e) {
+                            // the dialog is gone with the activity; the clean is done
+                        }
+                        if (freed != null) {
+                            settingsPanel.setCleanResult(freed);
+                            Toast.makeText(MainActivity.this, getString(R.string.clean_freed, freed),
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(MainActivity.this, R.string.clean_failed, Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
+            }
+        }.start();
     }
 
     private void confirmLocalRemove() {

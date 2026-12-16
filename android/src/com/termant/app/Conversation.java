@@ -183,10 +183,15 @@ final class Conversation {
         // on): the online free allowances run out — at night most of all — and the phone's
         // own model does not. Its server is then started only when the line reaches it.
         if (models.indexOf(Config.LOCAL_MODEL_ID) >= 0) {
+            int at = models.indexOf(Config.LOCAL_MODEL_ID);
             doing(Chat.ACT_WAIT, Lang.of(context).getString(R.string.local_starting));
-            if (!LocalModel.ensureServer(context)) {
+            // When another model stands behind it in the line, the message is not held
+            // up to 150 seconds for the local model to wake: a few seconds tell whether
+            // it will answer, and the rest of the line takes the message meanwhile.
+            if (!LocalModel.ensureServer(context, at + 1 < models.size() ? 4000 : 150000)
+                    && at + 1 < models.size()) {
                 models.remove(Config.LOCAL_MODEL_ID);
-                android.util.Log.i("Termant", "local model: the server is not up, the other models take over");
+                android.util.Log.i("Termant", "local model: not up within 4 s, the other models take over");
             }
         } else if (LocalModel.isReady(context) && Config.autoSwitch(context)) {
             models.add(Config.LOCAL_MODEL_ID);
@@ -268,10 +273,27 @@ final class Conversation {
                 boolean moved = false;
                 for (int attempt = 0; ; ) {
                     final String model = models.get(attempt);
-                    // The last-resort model starts only when the line reaches it; when it
-                    // cannot be up, the turn ends here with the same words as a model that
-                    // gave no answer
+                    // The last-resort model starts only when the line reaches it. When it
+                    // cannot be up and another model stands behind it, that model takes
+                    // the message; only when it is the last word in the line does the
+                    // turn end with the same words as a model that gave no answer.
                     if (model.equals(Config.LOCAL_MODEL_ID) && !LocalModel.ensureServer(context)) {
+                        if (attempt + 1 < models.size()) {
+                            final String to = models.get(attempt + 1);
+                            android.util.Log.i("Termant", "local model: not up when its turn came, switching to " + to);
+                            host.main().post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (id != run) return;
+                                    reply.note = Lang.of(context).getString(R.string.chat_switched, shortName(to),
+                                            shortName(model));
+                                    host.changed();
+                                }
+                            });
+                            attempt = attempt + 1;
+                            moved = true;
+                            continue;
+                        }
                         android.util.Log.i("Termant", "local model: the server is not up when its turn came, the turn ends");
                         publish(id, reply, Chat.MARKER, 1, Lang.of(context).getString(R.string.chat_all_failed), false);
                         return;

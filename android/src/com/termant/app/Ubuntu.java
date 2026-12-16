@@ -6,13 +6,17 @@ import android.content.pm.PackageManager;
 import android.os.Environment;
 import android.system.Os;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /** Where the Ubuntu system lives and how to start programs inside it with PRoot. */
 final class Ubuntu {
@@ -70,7 +74,7 @@ final class Ubuntu {
     static void prepareHost(Context c) throws Exception {
         File lib = new File(c.getFilesDir(), "lib");
         lib.mkdirs();
-        new File(c.getFilesDir(), "tmp").mkdirs();
+        tmpDir(c).mkdirs();
         File link = new File(lib, "libtalloc.so.2");
         String target = new File(nativeDir(c), "libtalloc.so").getPath();
         try {
@@ -82,6 +86,11 @@ final class Ubuntu {
         Os.symlink(target, link.getPath());
     }
 
+    /** PRoot's own scratch: on the cache, where the file system is quickest to throw away. */
+    static File tmpDir(Context c) {
+        return new File(c.getCacheDir(), "proot-tmp");
+    }
+
     /** Environment of the PRoot process itself (not of the programs inside Ubuntu). */
     static String[] hostEnvironment(Context c) {
         List<String> env = new ArrayList<>();
@@ -89,7 +98,7 @@ final class Ubuntu {
         env.add("PROOT_LOADER=" + new File(dir, "libproot-loader.so").getPath());
         File loader32 = new File(dir, "libproot-loader32.so");
         if (loader32.exists()) env.add("PROOT_LOADER_32=" + loader32.getPath());
-        env.add("PROOT_TMP_DIR=" + new File(c.getFilesDir(), "tmp").getPath());
+        env.add("PROOT_TMP_DIR=" + tmpDir(c).getPath());
         env.add("LD_LIBRARY_PATH=" + new File(c.getFilesDir(), "lib").getPath() + ":" + dir.getPath());
         env.add("HOME=" + c.getFilesDir().getPath());
         env.add("PATH=/system/bin");
@@ -218,11 +227,56 @@ final class Ubuntu {
             {"git-credential", "usr/local/lib/termant/git-credential", "x"},
     };
 
+    /** The mark that says which version of the app has already put the files in place. */
+    private static File refreshedMark(Context c) {
+        return new File(c.getFilesDir(), "guest-refreshed");
+    }
+
     /**
-     * Copies Termant's helper files into Ubuntu. Done on every start so that
-     * app updates reach systems that are already installed.
+     * Copies Termant's helper files into Ubuntu. The mark remembers which version
+     * of the app has done it, so a start takes a second's copy only the first
+     * time after an update — and a repair row can force the copy any time.
      */
     static void refreshFiles(Context c) throws IOException {
+        if (!needsRefresh(c)) return;
+        copyGuestFiles(c);
+        markRefreshed(c);
+    }
+
+    /** The repair row: the files go in again whatever the mark says. */
+    static void forceRefreshFiles(Context c) throws IOException {
+        copyGuestFiles(c);
+        markRefreshed(c);
+    }
+
+    private static boolean needsRefresh(Context c) {
+        File mark = refreshedMark(c);
+        if (!mark.isFile()) return true;
+        try {
+            java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(mark.getPath()));
+            try {
+                String line = in.readLine();
+                if (line == null) return true;
+                long version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
+                return !line.equals("guest " + version);
+            } finally {
+                in.close();
+            }
+        } catch (Exception e) {
+            return true; // the mark is unreadable: the copy is the safe way
+        }
+    }
+
+    private static void markRefreshed(Context c) {
+        try {
+            long version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
+            Installer.write(refreshedMark(c), "guest " + version + "\n");
+        } catch (Exception e) {
+            // without the mark the files are copied again next start: the slow, safe way
+        }
+    }
+
+    private static void copyGuestFiles(Context c) throws IOException {
         File root = rootfs(c);
         byte[] buf = new byte[8192];
         for (String[] entry : GUEST_FILES) {
@@ -241,5 +295,66 @@ final class Ubuntu {
                 throw new IOException("chmod " + target + ": " + e.getMessage());
             }
         }
+    }
+
+    /**
+     * The one-tap cleaner: the packages apt keeps on its shelf, the shelf's index,
+     * the scratch of finished jobs, and PRoot's own workroom go away; the space
+     * comes back. Returns what came back, in kilobytes.
+     */
+    static long cleanUbuntu(Context c) throws Exception {
+        long hostKb = 0;
+        File scratch = tmpDir(c);
+        if (scratch.isDirectory()) {
+            hostKb = sizeKb(scratch);
+            deleteAll(scratch);
+            scratch.mkdirs();
+        }
+        String script = "b=$(df -k / | awk 'NR==2{print $4}')\n"
+                + "apt-get clean >/dev/null 2>&1\n"
+                + "rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb 2>/dev/null\n"
+                + "find /tmp -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null\n"
+                + "f=$(df -k / | awk 'NR==2{print $4}')\n"
+                + "echo FREED_KB=$((f-b))";
+        ProcessBuilder pb = new ProcessBuilder(command(c, "/bin/bash", "-c", script));
+        Map<String, String> env = pb.environment();
+        env.clear();
+        for (String e : hostEnvironment(c)) {
+            int i = e.indexOf('=');
+            env.put(e.substring(0, i), e.substring(i + 1));
+        }
+        pb.redirectErrorStream(true);
+        Process p = pb.start();
+        p.getOutputStream().close();
+        long freedKb = -1;
+        BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+        String line;
+        while ((line = in.readLine()) != null) {
+            if (line.startsWith("FREED_KB=")) {
+                try {
+                    freedKb = Long.parseLong(line.substring(9).trim());
+                } catch (NumberFormatException e) {
+                    freedKb = 0;
+                }
+            }
+        }
+        if (p.waitFor() != 0) freedKb = 0; // the shelf may have been empty already
+        return hostKb + Math.max(0, freedKb);
+    }
+
+    private static long sizeKb(File f) {
+        if (f == null) return 0;
+        if (f.isFile()) return (f.length() + 1023) / 1024;
+        long sum = 0;
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) sum += sizeKb(k);
+        return sum;
+    }
+
+    private static void deleteAll(File f) {
+        if (f == null) return;
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) deleteAll(k);
+        f.delete();
     }
 }

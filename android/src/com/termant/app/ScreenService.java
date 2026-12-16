@@ -81,9 +81,40 @@ public final class ScreenService extends AccessibilityService {
         super.onDestroy();
     }
 
+    /** The moment the screen last changed on its own; a wait for settling counts from here. */
+    private volatile long lastMotion = 0;
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        // nothing is watched or recorded; the screen is read only when asked
+        // nothing is watched or recorded; only the moment is noted, so an action
+        // can tell a screen that is still moving from one that has arrived
+        int t = event.getEventType();
+        if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                || t == AccessibilityEvent.TYPE_WINDOW_STATE_COLLAPSED
+                || t == AccessibilityEvent.TYPE_WINDOW_STATE_EXPANDED) {
+            lastMotion = android.os.SystemClock.uptimeMillis();
+        }
+    }
+
+    /**
+     * Waits until the screen stops changing, for at most {@code capMs}. A fixed
+     * delay either guesses the screen wrong or waits past it; a moving screen
+     * says so itself.
+     */
+    String settle(long capMs) {
+        long from = android.os.SystemClock.uptimeMillis();
+        long until = from + capMs;
+        while (android.os.SystemClock.uptimeMillis() < until) {
+            if (android.os.SystemClock.uptimeMillis() - lastMotion >= 300)
+                return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
+            try {
+                Thread.sleep(80);
+            } catch (InterruptedException e) {
+                return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
+            }
+        }
+        return "still moving after " + capMs + " ms";
     }
 
     @Override
@@ -195,10 +226,83 @@ public final class ScreenService extends AccessibilityService {
     /** How far a description goes: only what the app tells; or also a picture when that is next to nothing; or always both. */
     static final int LOOK = 0, PICTURE_IF_NEEDED = 1, PICTURE = 2;
 
+    /** This screen is not to be read: its app is on the do-not-read list, or a secret field is in front. */
+    boolean isScreenBlocked() {
+        AccessibilityNodeInfo root = front();
+        if (root == null) return false;
+        CharSequence pkg = root.getPackageName();
+        if (pkg != null && Config.screenBlocked(getApplication()).contains(pkg.toString())) return true;
+        return hasSecretHint(root);
+    }
+
+    /** A box whose hint says it holds a secret: a password, PIN, passcode or OTP. */
+    private static boolean hasSecretHint(AccessibilityNodeInfo n) {
+        if (n == null) return false;
+        CharSequence hint = n.getHintText();
+        if (hint != null) {
+            String h = str(hint).toLowerCase(Locale.ROOT);
+            if (h.contains("password") || h.contains("passcode")) return true;
+            // pin and otp only as whole words: "Search Pinterest" is not a secret
+            for (String word : h.split("[^a-z]+")) {
+                if (word.equals("pin") || word.equals("otp")) return true;
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++)
+            if (hasSecretHint(n.getChild(i))) return true;
+        return false;
+    }
+
+    // The state of the last look, so a screen that has not moved is not read twice.
+    private int lastLookHash = -1;
+    private long lastLookMs = 0;
+
+    /** The words of the screen as a number: the same number means the same screen. */
+    int screenHash() {
+        AccessibilityNodeInfo root = root();
+        if (root == null) return 0;
+        StringBuilder out = new StringBuilder();
+        hashWalk(root, out, 0);
+        return out.toString().hashCode();
+    }
+
+    private static void hashWalk(AccessibilityNodeInfo n, StringBuilder out, int depth) {
+        if (n == null || depth > 50) return;
+        CharSequence t = n.getText();
+        if (t != null && t.length() > 0) out.append(t).append('|');
+        CharSequence d = n.getContentDescription();
+        if (d != null && d.length() > 0) out.append(d).append('|');
+        for (int i = 0; i < n.getChildCount(); i++) hashWalk(n.getChild(i), out, depth + 1);
+    }
+
+    /** The first item that has these words (case does not matter), or null. */
+    AccessibilityNodeInfo findNode(String text) {
+        if (text == null || text.trim().isEmpty()) return null;
+        AccessibilityNodeInfo root = root();
+        return findNode(root, text.trim().toLowerCase(Locale.ROOT), 0);
+    }
+
+    private static AccessibilityNodeInfo findNode(AccessibilityNodeInfo n, String want, int depth) {
+        if (n == null || depth > 50) return null;
+        String t = str(n.getText()).toLowerCase(Locale.ROOT);
+        String d = str(n.getContentDescription()).toLowerCase(Locale.ROOT);
+        if (!t.isEmpty() && (t.equals(want) || t.contains(want))) return n;
+        if (!d.isEmpty() && (d.equals(want) || d.contains(want))) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo hit = findNode(n.getChild(i), want, depth + 1);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
     synchronized String describe(int limit, int how) {
+        if (isScreenBlocked()) {
+            return "This screen is not for Termant to read: the app is on the do-not-read list, or a secret field is in front. Ask the user to switch away from it.";
+        }
         AccessibilityNodeInfo root = root();
         items.clear();
         labels.clear();
+        int h = screenHash();
+        boolean same = h != 0 && h == lastLookHash && android.os.SystemClock.uptimeMillis() - lastLookMs < 20000;
         if (root == null) {
             return "Nothing can be read from the screen right now (it may be off, locked, or showing something protected).";
         }
@@ -210,9 +314,13 @@ public final class ScreenService extends AccessibilityService {
         walk(root, out, limit, 0);
         int told = items.size();
         if (told >= limit) out.append("(more items not listed; swipe to see further)\n");
-        if (how == PICTURE || (how == PICTURE_IF_NEEDED && told < 3 && Build.VERSION.SDK_INT >= 30)) seen(out);
-        else if (told < 3 && Build.VERSION.SDK_INT >= 30) out.append("(the app tells next to nothing; phone screen ocr reads a picture of it)\n");
+        if (how == PICTURE || (how == PICTURE_IF_NEEDED && told < 3 && Build.VERSION.SDK_INT >= 30)) {
+            if (same) out.append("(the screen has not changed since the last look, so the picture is skipped)\n");
+            else seen(out);
+        } else if (told < 3 && Build.VERSION.SDK_INT >= 30) out.append("(the app tells next to nothing; phone screen ocr reads a picture of it)\n");
         if (items.isEmpty()) out.append("(nothing readable here; try: phone swipe up, or phone key back)\n");
+        lastLookHash = h;
+        lastLookMs = android.os.SystemClock.uptimeMillis();
         return out.toString();
     }
 
@@ -255,6 +363,7 @@ public final class ScreenService extends AccessibilityService {
 
     /** What Mirage sees in a picture of the screen: the scene, the things and where they are, the writing. */
     String look() throws Exception {
+        if (isScreenBlocked()) throw new PhoneBridge.Refused("This screen is on the do-not-read list, or a secret field is in front.");
         Bitmap picture = picture();
         try {
             long[] ms = new long[1];

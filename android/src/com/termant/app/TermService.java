@@ -133,6 +133,7 @@ public class TermService extends Service implements TerminalSessionClient {
         // wait 20 seconds for its server. The watch stays with the service,
         // so a ring finds the phone whether the app is in front or behind.
         prewarmGvoice();
+        prewarmAgent();
         gvoiceWatch();
         wake = new Wake(this, new Wake.Sink() {
             @Override
@@ -238,6 +239,27 @@ public class TermService extends Service implements TerminalSessionClient {
     void onUbuntuReady() {
         if (bridge != null) bridge.publish();
         prewarmGvoice(); // Ubuntu may have just arrived: the line waits no longer
+        prewarmAgent(); // and the kept server with it
+    }
+
+    /**
+     * The kept OpenCode server, warm before the first message: an answer that
+     * starts soon after the app does must not pay for the server's start. The
+     * local model never takes this server, so it is not warmed for it.
+     */
+    private void prewarmAgent() {
+        new Thread("agent-prewarm") {
+            @Override
+            public void run() {
+                if (!Ubuntu.isInstalled(TermService.this)) return;
+                if (Config.activeModel(TermService.this).startsWith("local/")) return;
+                try {
+                    if (chat != null) chat.keepServer();
+                } catch (Exception e) {
+                    // then the first message pays for the start, as before
+                }
+            }
+        }.start();
     }
 
     /** The gvoice server inside Ubuntu, on a worker: the first call must not wait for it. */

@@ -750,6 +750,7 @@ final class Chat {
                 int eq = e.indexOf('=');
                 env.put(e.substring(0, eq), e.substring(eq + 1));
             }
+            env.put("TERMANT_SERVER_IDLE", String.valueOf(Config.serverIdleMin(context)));
             pb.redirectErrorStream(true);
             keeper = pb.start();
             keeper.getOutputStream().close();

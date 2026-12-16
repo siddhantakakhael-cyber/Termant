@@ -617,6 +617,7 @@ phone screen ocr             the same, and what is read from a picture of the sc
 phone tap N                  tap item N of the last list
 phone tap "Some words"       tap the item with these words
 phone tap X Y                tap a point
+phone find "Some words"      where the item with these words is, without reading the whole screen
 phone type "text"            type into the box that has the cursor (tap it first)
 phone key enter              also: back, home, recents, notifications, copy, paste
 phone swipe up               show what is further below (down, left, right)
@@ -626,6 +627,9 @@ phone seq "tap 3" "type hi" "key enter"
 
 - Every action answers with the new screen, so read that before the next
   step; do not guess what happened. Item numbers change after every action.
+- The banks and the password apps are on a do-not-read list, and a screen
+  with a password box in front is refused: when the screen says so, ask the
+  user to do that part themselves. Do not try another way around it.
 
 **Work the screen the fast way.** A look at the screen costs time, so spend
 fewer looks:

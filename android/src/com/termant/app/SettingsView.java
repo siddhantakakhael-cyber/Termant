@@ -24,6 +24,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +55,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         /** The model that runs on the phone itself: download it, go on with it, or take it away. */
         void onLocalModel();
 
+        /** The one-tap cleaner: apt's shelf and the scratch of finished jobs. */
+        void onCleanUbuntu();
+
         /** Opens Android's Accessibility settings, where Screen control is turned on. */
         void onOpenScreenSettings();
 
@@ -74,6 +78,14 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     private final float density;
     private final LinearLayout content;
     private Rules rules;
+
+    /** What the last one-tap cleaning took back, until the settings close and come back. */
+    private String cleanResult = null;
+
+    void setCleanResult(String what) {
+        cleanResult = what;
+        if (isShown()) refresh();
+    }
 
     SettingsView(Context context, Host host) {
         super(context);
@@ -211,6 +223,16 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         refresh();
                     }
                 });
+        // How long the agent's engine waits for the next message before it goes to sleep.
+        final int idle = Config.serverIdleMin(c);
+        row(c.getString(R.string.idle_title), idle + " " + c.getString(R.string.idle_unit),
+                c.getString(R.string.idle_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setServerIdleMin(c, nextIdle(idle));
+                        refresh();
+                    }
+                });
         row(c.getString(R.string.arena_title), "\u2197", c.getString(R.string.arena_note), new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -259,6 +281,25 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         host.onLocalModel();
                     }
                 });
+        // How much of the earlier chat the phone's model keeps in front of it.
+        final int ctx = Config.localCtx(c);
+        row(c.getString(R.string.ctx_title), String.valueOf(ctx),
+                c.getString(R.string.ctx_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setLocalCtx(c, nextCtx(ctx));
+                        refresh();
+                    }
+                });
+        // The one-tap cleaner: what apt and the finished jobs left behind.
+        row(c.getString(R.string.clean_title),
+                cleanResult == null ? c.getString(R.string.clean_new) : cleanResult,
+                c.getString(R.string.clean_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onCleanUbuntu();
+                    }
+                });
 
         heading(R.string.settings_tools, R.string.settings_tools_note);
         final Map<String, String> keys = Config.keys(c);
@@ -302,6 +343,17 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         askScreenControl(screenOn);
                     }
                 });
+        if (screenOn) {
+            // The apps whose screens the agent must never read, by package name.
+            row(c.getString(R.string.screen_blocked_title),
+                    String.valueOf(Config.screenBlocked(c).size()),
+                    c.getString(R.string.screen_blocked_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            editScreenBlocked();
+                        }
+                    });
+        }
 
         // The card over other apps: Screen control brings it along; without, Android has to allow it.
         final boolean overApps = Overlay.allowed(c);
@@ -571,6 +623,66 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
     private static String mask(String key) {
         return "\u2022\u2022\u2022\u2022 " + (key.length() > 8 ? key.substring(key.length() - 4) : "");
+    }
+
+    /** The next stand-by length, tapped around the circle: 5, 10, 15, 30, 60, 120 minutes. */
+    private static int nextIdle(int m) {
+        int[] options = {5, 10, 15, 30, 60, 120};
+        for (int o : options)
+            if (m <= o) return o == 120 ? 5 : o;
+        return 5;
+    }
+
+    /** The next context size, tapped around the presets, from the small and quick to the long. */
+    private static int nextCtx(int v) {
+        int[] presets = Config.LOCAL_CTX;
+        for (int k : presets)
+            if (v <= k) return k == presets[presets.length - 1] ? presets[0] : k;
+        return presets[0];
+    }
+
+    /** The apps whose screens the agent must never read: one package name per line. */
+    private void editScreenBlocked() {
+        final Context c = getContext();
+        final EditText box = new EditText(c);
+        box.setHint(R.string.screen_blocked_hint);
+        box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        StringBuilder all = new StringBuilder();
+        for (String p : Config.screenBlocked(c))
+            all.append(all.length() > 0 ? "\n" : "").append(p);
+        box.setText(all);
+        box.setHorizontallyScrolling(false);
+        FrameLayout wrap = new FrameLayout(c);
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        wrap.addView(box);
+        AlertDialog.Builder b = new AlertDialog.Builder(c)
+                .setTitle(R.string.screen_blocked_title)
+                .setView(wrap)
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.screen_blocked_reset, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        // The list the app came with: the banks and the password keepers.
+                        StringBuilder d = new StringBuilder();
+                        for (String p : Config.DEFAULT_SCREEN_BLOCKED)
+                            d.append(d.length() > 0 ? "\n" : "").append(p);
+                        box.setText(d);
+                    }
+                })
+                .setPositiveButton(R.string.save, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        List<String> out = new ArrayList<String>();
+                        for (String line : box.getText().toString().split("\n")) {
+                            String p = line.trim();
+                            if (!p.isEmpty() && !out.contains(p)) out.add(p);
+                        }
+                        Config.setScreenBlocked(c, out);
+                        refresh();
+                    }
+                });
+        b.show();
     }
 
     private void editKey(final String[] provider, boolean exists) {

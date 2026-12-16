@@ -24,6 +24,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -85,6 +86,16 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     private Chat seenChat;
     private int seenCount;
     private String shape = "";
+    /** One word per row of the last build: the same word means the row is kept, not rebuilt. */
+    private final java.util.List<String> rowSigs = new java.util.ArrayList<>();
+    /** The words of each row (its text, or its bubble): the row that is being written keeps it. */
+    private final java.util.List<TextView> rowTexts = new java.util.ArrayList<>();
+
+    /** What one row says, in words: user, who, failed, whether it has words, the note, the steps, the pictures. */
+    private String rowSig(Chat.Message m, boolean working, String prompt) {
+        return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
+                + "|" + m.steps + "|" + m.pictures.size() + "|" + working + "|" + prompt;
+    }
     /** The tasks running behind this chat: one chip a task, above the messages. */
     private LinearLayout modeRow;
     private LinearLayout taskRow;
@@ -893,17 +904,39 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         shape = now;
         writing = null;
 
-        list.removeAllViews();
         if (chat.messages().isEmpty()) {
+            list.removeAllViews();
+            rowSigs.clear();
+            rowTexts.clear();
             addWelcome();
             return;
         }
+        // The rows whose words have not changed are kept, not rebuilt: a new step
+        // or a new message costs one row, not the whole list.
+        final List<String> prevSigs = new ArrayList<String>(rowSigs);
+        final List<TextView> prevTexts = new ArrayList<TextView>(rowTexts);
+        final List<View> prevViews = new ArrayList<View>();
+        for (int i = 0; i < list.getChildCount(); i++) prevViews.add(list.getChildAt(i));
+        list.removeAllViews();
+        rowSigs.clear();
+        rowTexts.clear();
         for (int i = 0; i <= last; i++) {
             Chat.Message m = chat.messages().get(i);
-            if (m.user) addMine(m);
-            else addReply(m, busy && i == last,
-                    i > 0 && chat.messages().get(i - 1).user ? chat.messages().get(i - 1).text : "");
+            boolean working = busy && i == last;
+            String prompt = i > 0 && chat.messages().get(i - 1).user ? chat.messages().get(i - 1).text : "";
+            String sig = rowSig(m, working, prompt);
+            if (i < prevSigs.size() && sig.equals(prevSigs.get(i)) && i < prevViews.size()) {
+                list.addView(prevViews.get(i), new LayoutParams((LayoutParams) prevViews.get(i).getLayoutParams()));
+                rowSigs.add(sig);
+                rowTexts.add(i < prevTexts.size() ? prevTexts.get(i) : null);
+            } else if (m.user) {
+                addMine(m);
+            } else {
+                addReply(m, working, prompt);
+            }
         }
+        // The reply being written keeps its text box, so the next words land in place.
+        if (busy && !chat.messages().get(last).user) writing = last < rowTexts.size() ? rowTexts.get(last) : null;
         // a row that arrived since the last render comes in: a big rise, a fade,
         // an overshoot, staggered
         int arrived = chat.messages().size() - seenCount;
@@ -1356,6 +1389,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         size.topMargin = dp(18);
         size.leftMargin = dp(48);
         list.addView(bubble, size);
+        rowSigs.add(rowSig(m, false, ""));
+        rowTexts.add(bubble);
     }
 
     /** An answer: no bubble, the words stand on the page under the name of who wrote them. */
@@ -1397,8 +1432,9 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             didSize.bottomMargin = m.text.isEmpty() && !working ? 0 : dp(10);
             bubble.addView(did, didSize);
         }
+        TextView text = null;
         if (!m.text.isEmpty()) {
-            TextView text = new TextView(c);
+            text = new TextView(c);
             text.setText(format(m.text));
             text.setTextColor(m.failed ? ERROR : TEXT);
             text.setTextSize(Ui.BODY);
@@ -1490,6 +1526,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         size.topMargin = dp(18);
         size.rightMargin = dp(8);
         list.addView(bubble, size);
+        rowSigs.add(rowSig(m, working, prompt));
+        rowTexts.add(text);
         refreshVoiceRow();
     }
 

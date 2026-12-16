@@ -169,6 +169,78 @@ final class Config {
         prefs(c).edit().putBoolean("speak_replies", on).apply();
     }
 
+    // ------------------------------------------------------------ screen control's limits
+
+    /**
+     * The apps screen control shall not read or touch: the money and the keys
+     * stay the user's own. Banks, payment apps and password managers, by name.
+     */
+    static final String[] DEFAULT_SCREEN_BLOCKED = {
+            "com.sbi.mobile",
+            "com.hdfcbank.hdfcbank",
+            "com.icicibank",
+            "com.axisbank.mobile",
+            "com.kotak.kotakmobile",
+            "com.one97.paytm",
+            "com.google.android.apps.nbu.paisa",
+            "com.phonepe",
+            "com.amazon.ikaa.android",
+            "com.agilebits.onepassword6",
+            "com.dashlane",
+            "com.x8bit.bitwarden",
+    };
+
+    /**
+     * What screen control is refused: one package per line. An empty list means
+     * nothing is refused; the phone's list is remembered only once it is changed.
+     */
+    static List<String> screenBlocked(Context c) {
+        String all = prefs(c).getString("screen_blocked", null);
+        if (all == null) return new ArrayList<>(Arrays.asList(DEFAULT_SCREEN_BLOCKED));
+        List<String> out = new ArrayList<>();
+        for (String one : all.split("\n")) if (!one.trim().isEmpty()) out.add(one.trim());
+        return out;
+    }
+
+    static void setScreenBlocked(Context c, List<String> packages) {
+        StringBuilder b = new StringBuilder();
+        for (String p : packages) {
+            p = p.trim();
+            if (!p.isEmpty() && b.indexOf(p) < 0) b.append(b.length() > 0 ? "\n" : "").append(p);
+        }
+        prefs(c).edit().putString("screen_blocked", b.toString()).apply();
+    }
+
+    // ------------------------------------------------------------ the local model's appetite
+
+    /** The context windows the local model can be asked for, from the small and quick to the long. */
+    static final int[] LOCAL_CTX = {2048, 4096, 8192, 16384};
+
+    /** How much room the local model's answers get; the bigger it is, the slower it starts and the more it eats. */
+    static int localCtx(Context c) {
+        int v = prefs(c).getInt("local_ctx", 16384);
+        for (int k : LOCAL_CTX) if (v == k) return v;
+        return 16384;
+    }
+
+    static void setLocalCtx(Context c, int v) {
+        for (int k : LOCAL_CTX) if (v == k) prefs(c).edit().putInt("local_ctx", v).apply();
+    }
+
+    /** How many minutes the kept OpenCode server waits for the next message before it goes away (1 to 120). */
+    static int serverIdleMin(Context c) {
+        int m = prefs(c).getInt("server_idle", 15);
+        if (m < 1) return 1;
+        if (m > 120) return 120;
+        return m;
+    }
+
+    static void setServerIdleMin(Context c, int m) {
+        if (m < 1) m = 1;
+        if (m > 120) m = 120;
+        prefs(c).edit().putInt("server_idle", m).apply();
+    }
+
     // ------------------------------------------------------------ the chat mode
 
     /**
