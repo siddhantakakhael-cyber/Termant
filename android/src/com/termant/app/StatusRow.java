@@ -69,13 +69,13 @@ final class StatusRow extends LinearLayout {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(Theme.text());
         title.setSingleLine(true);
-        title.setEllipsize(TextView.TruncateAt.END);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         detail = new TextView(context);
         detail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         detail.setTypeface(Typeface.MONOSPACE);
         detail.setTextColor(Theme.muted());
         detail.setSingleLine(true);
-        detail.setEllipsize(TextView.TruncateAt.END);
+        detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
         words.addView(title);
         words.addView(detail);
         LayoutParams wordsSize = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);

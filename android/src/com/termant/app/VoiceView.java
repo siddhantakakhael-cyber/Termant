@@ -147,7 +147,7 @@ final class VoiceView extends LinearLayout {
         mic = new ImageView(context);
         mic.setBackground(micBack);
         mic.setContentDescription(context.getString(R.string.voice_tap_speak));
-        mic.setImageDrawable(Ui.icon(mic, R.drawable.ic_mic, Theme.muted()));
+        mic.setImageDrawable(Ui.icon(context, R.drawable.ic_mic, Theme.muted()));
         mic.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -276,7 +276,7 @@ final class VoiceView extends LinearLayout {
         }
         GradientDrawable backDraw = (GradientDrawable) mic.getBackground();
         backDraw.setColor(back);
-        mic.setImageDrawable(Ui.icon(mic, R.drawable.ic_mic, icon));
+        mic.setImageDrawable(Ui.icon(getContext(), R.drawable.ic_mic, icon));
         micLabel.setText(words);
     }
 
