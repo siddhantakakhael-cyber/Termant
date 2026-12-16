@@ -149,8 +149,9 @@ final class Fast {
                     bad.close();
                 }
             }
-            if (code == 429) throw new IOException("quota (429)");
-            throw new IOException("fast: " + code + (err.isEmpty() ? "" : " " + err));
+            if (code == 429) throw new IOException(MODEL + " quota used up (429)");
+            throw new IOException(MODEL + " answered HTTP " + code
+                    + (err.isEmpty() ? "" : ": " + err.substring(0, Math.min(err.length(), 200))));
         }
         Ndjson stream = new Ndjson();
         BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
@@ -163,7 +164,8 @@ final class Fast {
             in.close();
             conn.disconnect();
         }
-        return stream.text().trim().length() > 0;
+        if (stream.text().trim().isEmpty()) throw new IOException(MODEL + " sent no words");
+        return true;
     }
 
     /** The turns the model may take along: whole, in order, at most 12. */

@@ -308,7 +308,19 @@ final class Config {
         // With a key saved, OpenCode's own choice could be a model that costs
         // money; "Automatic" must stay free, so name the free default.
         if (first.isEmpty() && hasModelKey(c)) first = KNOWN_FREE[0];
-        return order(first, autoSwitch(c), chosenBackups(c), cachedModels(c), freeLimitUntil(c) > 0);
+        List<String> known = cachedModels(c);
+        List<String> gone = forgottenModels(c);
+        known.removeAll(gone);
+        List<String> backups = chosenBackups(c);
+        if (backups.isEmpty() && hasModelKey(c)) {
+            // "Automatic" with saved keys: the free models go first, free while they
+            // last; the models behind the user's own keys stand behind them, and when
+            // the free allowance is used up the order below moves them to the front.
+            List<String> own = new ArrayList<>();
+            for (String m : known) if (!isFree(m)) own.add(m);
+            backups = own;
+        }
+        return order(first, autoSwitch(c), backups, known, freeLimitUntil(c) > 0, gone);
     }
 
     /**
@@ -319,6 +331,11 @@ final class Config {
      */
     static List<String> order(String first, boolean autoSwitch, List<String> chosen, List<String> known,
             boolean freeUsedUp) {
+        return order(first, autoSwitch, chosen, known, freeUsedUp, new ArrayList<String>());
+    }
+
+    static List<String> order(String first, boolean autoSwitch, List<String> chosen, List<String> known,
+            boolean freeUsedUp, List<String> gone) {
         List<String> all = new ArrayList<>();
         all.add(first);
         if (!autoSwitch) return all;
@@ -326,7 +343,10 @@ final class Config {
         if (backups.isEmpty()) {
             List<String> free = new ArrayList<>();
             for (String m : known) if (isFree(m)) free.add(m);
-            if (free.isEmpty()) free.addAll(Arrays.asList(KNOWN_FREE));
+            if (free.isEmpty()) {
+                // the seed list: what has proven dead stays out of it
+                for (String m : KNOWN_FREE) if (!gone.contains(m)) free.add(m);
+            }
             // "Automatic" most likely means this one already, so it goes last
             if (first.isEmpty() && free.remove("opencode/big-pickle")) free.add("opencode/big-pickle");
             backups = mixed(free);
@@ -398,6 +418,15 @@ final class Config {
         return until;
     }
 
+    /** When the free allowance is used up: take the message to the user's own keys (on), or wait it out (off). */
+    static boolean keysOnFreeLimit(Context c) {
+        return prefs(c).getBoolean("keys_on_free_limit", true);
+    }
+
+    static void setKeysOnFreeLimit(Context c, boolean on) {
+        prefs(c).edit().putBoolean("keys_on_free_limit", on).apply();
+    }
+
     static List<String> cachedModels(Context c) {
         String all = prefs(c).getString("models", "");
         return all.isEmpty() ? new ArrayList<String>() : new ArrayList<>(Arrays.asList(all.split("\n")));
@@ -406,7 +435,25 @@ final class Config {
     static void setCachedModels(Context c, List<String> models) {
         StringBuilder b = new StringBuilder();
         for (String m : models) b.append(b.length() > 0 ? "\n" : "").append(m);
-        prefs(c).edit().putString("models", b.toString()).apply();
+        // a fresh list is a fresh world: what was forgotten may be back
+        prefs(c).edit().putString("models", b.toString()).remove("forgotten_models").apply();
+    }
+
+    /** Models that said "not found" when tried: kept out of the line until a fresh list is fetched. */
+    static List<String> forgottenModels(Context c) {
+        String all = prefs(c).getString("forgotten_models", "");
+        return all.isEmpty() ? new ArrayList<String>() : new ArrayList<>(Arrays.asList(all.split("\n")));
+    }
+
+    /** One less model in the line: it does not exist under this name. */
+    static void forgetModel(Context c, String model) {
+        if (model.isEmpty() || model.equals(LOCAL_MODEL_ID)) return;
+        List<String> gone = forgottenModels(c);
+        if (gone.contains(model)) return;
+        gone.add(model);
+        StringBuilder b = new StringBuilder();
+        for (String m : gone) b.append(b.length() > 0 ? "\n" : "").append(m);
+        prefs(c).edit().putString("forgotten_models", b.toString()).apply();
     }
 
     /** The chat whose message OpenCode handled last; only that one can be resumed with "--continue". */
@@ -482,11 +529,28 @@ final class Config {
         return setKeys(c, one);
     }
 
+    /**
+     * A pasted key, the way it is saved: trimmed, without the quotes a paste
+     * may bring with it, and without the line breaks and other white space a
+     * key never has. What is left must still pass the test in setKeys, or the
+     * save is refused.
+     */
+    static String cleanKey(String value) {
+        if (value == null) return "";
+        String out = value.trim();
+        while (out.length() >= 2 && (out.startsWith("\"") && out.endsWith("\"")
+                || out.startsWith("'") && out.endsWith("'"))) {
+            out = out.substring(1, out.length() - 1).trim();
+        }
+        out = out.replaceAll("[\\s\\x00-\\x1f\\x7f]", "");
+        return out;
+    }
+
     /** Saves several values at once; an empty value removes that name. */
     static boolean setKeys(Context c, Map<String, String> changes) throws IOException {
         Map<String, String> keys = keys(c);
         for (Map.Entry<String, String> change : changes.entrySet()) {
-            String value = change.getValue().trim();
+            String value = cleanKey(change.getValue());
             if (!value.matches("[\\x21-\\x7e]*") || value.contains("'")) return false;
             if (value.isEmpty()) keys.remove(change.getKey());
             else keys.put(change.getKey(), value);
@@ -505,6 +569,33 @@ final class Config {
         // a key changes which models exist
         prefs(c).edit().remove("models").apply();
         return true;
+    }
+
+    /**
+     * Where a key proves itself, for the Test button: the address, and how the
+     * key goes with it — "bearer" (Authorization header), "anthropic" (its own
+     * headers) or "query" (the ?key= the Gemini line takes).
+     */
+    static String[] keyCheck(String env) {
+        switch (env) {
+            case "ANTHROPIC_API_KEY":
+                return new String[]{"https://api.anthropic.com/v1/models", "anthropic"};
+            case "GOOGLE_GENERATIVE_AI_API_KEY":
+                return new String[]{"https://generativelanguage.googleapis.com/v1beta/models", "query"};
+            case "OPENROUTER_API_KEY":
+                return new String[]{"https://openrouter.ai/api/v1/key", "bearer"};
+            case "GROQ_API_KEY":
+                return new String[]{"https://api.groq.com/openai/v1/models", "bearer"};
+            case "DEEPSEEK_API_KEY":
+                return new String[]{"https://api.deepseek.com/models", "bearer"};
+            case "CEREBRAS_API_KEY":
+                return new String[]{"https://api.cerebras.ai/v1/models", "bearer"};
+            case "MISTRAL_API_KEY":
+                return new String[]{"https://api.mistral.ai/v1/models", "bearer"};
+            case "OPENAI_API_KEY":
+            default:
+                return new String[]{"https://api.openai.com/v1/models", "bearer"};
+        }
     }
 
     // ------------------------------------------------------------ GitHub

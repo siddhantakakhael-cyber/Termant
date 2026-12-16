@@ -377,12 +377,26 @@ final class Conversation {
                         android.util.Log.i("Termant", "free limit: OpenCode refused '" + model + "', its free models wait until "
                                 + new java.util.Date(until));
                     }
+                    // A model that is simply gone (retired, renamed, or not there under this
+                    // name) is out of the phone's list until a fresh fetch says otherwise.
+                    if (!freeLimit && !model.equals(Config.LOCAL_MODEL_ID) && modelUnavailable(raw, failure)) {
+                        Config.forgetModel(context, model);
+                        android.util.Log.i("Termant", "model '" + model + "' is gone, taken out of the line");
+                    }
                     int next = attempt + 1;
-                    if (freeLimit) while (next < models.size() && Config.onFreeAllowance(models.get(next))) next++;
+                    if (freeLimit) {
+                        if (Config.keysOnFreeLimit(context)) {
+                            // the user's own keys come next, even when the selector says "Automatic"
+                            while (next < models.size() && Config.onFreeAllowance(models.get(next))) next++;
+                        } else {
+                            // the keys stay untouched: the free allowance comes back on its own
+                            next = models.size();
+                        }
+                    }
                     final List<String> done = stepsOf(parse(body(raw)));
                     final boolean worked = !done.isEmpty();
                     final boolean midway = worked && limitHit(raw, exit, failure);
-                    if (next < models.size() && (midway || (!worked && modelGaveUp(raw, exit)))) {
+                    if (next < models.size() && (midway || (!worked && modelGaveUp(raw, exit, failure)))) {
                         final String to = models.get(next);
                         if (midway) {
                             // The work so far is in the OpenCode session: the next model carries on there.
@@ -1000,8 +1014,10 @@ final class Conversation {
      */
     static boolean limitHit(String raw, int exit, String failure) {
         if (exit == 0) return false;
+        // A content filter or a dead connection is not a limit another model gets past;
+        // an invalid request is usually a model the service no longer has.
         if (failure != null && failure.startsWith("provider.") && !failure.equals("provider.content-filter")
-                && !failure.equals("provider.transport") && !failure.equals("provider.invalid-request")) {
+                && !failure.equals("provider.transport")) {
             return true;
         }
         String error = lastError(raw);
@@ -1046,13 +1062,29 @@ final class Conversation {
             "(?i)rate.?limit|quota|\\b429\\b|too many requests|usage limit|spend limit|limit (reached|exceeded)|switch models|"
                     + "insufficient|out of credits|overloaded|unavailable|not found|unauthorized|invalid api key");
 
+    /** The model itself is gone: retired, renamed, or not there under this name. That model is out of the line. */
+    private static final Pattern UNAVAILABLE = Pattern.compile(
+            "(?i)model (is )?not (found|available)|no such model|unknown model|model[^\\n]{0,40}does not exist|"
+                    + "model_(unavailable|not_found|retired|deprecated)|model (has been )?(retired|deprecated)|invalid model");
+
+    /** Whether the words say the model itself is the problem, not its allowance. */
+    static boolean modelUnavailable(String raw, String failure) {
+        String error = lastError(raw);
+        if (error != null && UNAVAILABLE.matcher(error).find()) return true;
+        if ("provider.invalid-request".equals(failure)) {
+            String output = Chat.ANSI.matcher(raw).replaceAll("");
+            return UNAVAILABLE.matcher(output).find();
+        }
+        return false;
+    }
+
     /**
      * Whether this model failed in a way another model could fix: it ended
      * with an error or said nothing, typically because its free limit is used
      * up. Never true once the agent has run a command, because trying again
      * would do that work twice.
      */
-    static boolean modelGaveUp(String raw, int exit) {
+    static boolean modelGaveUp(String raw, int exit, String failure) {
         String output = Chat.ANSI.matcher(raw).replaceAll("");
         int start = output.indexOf(Chat.MARKER);
         if (start < 0) return false; // the agent itself could not be set up
@@ -1061,8 +1093,13 @@ final class Conversation {
         Parsed parsed = parse(said);
         if (!parsed.steps.isEmpty()) return false;
         if (exit != 0 || parsed.text.isEmpty()) return true;
+        if (UNAVAILABLE.matcher(said).find()) return true; // the model is gone, whatever it wrapped it in
         return said.length() < 800 && said.toLowerCase(java.util.Locale.US).contains("error")
                 && LIMIT.matcher(said).find();
+    }
+
+    static boolean modelGaveUp(String raw, int exit) {
+        return modelGaveUp(raw, exit, null);
     }
 
     // ------------------------------------------------------------ the indicator

@@ -212,6 +212,15 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                             host.onPickBackups();
                         }
                     });
+            row(c.getString(R.string.keys_free_title),
+                    c.getString(Config.keysOnFreeLimit(c) ? R.string.on : R.string.off),
+                    c.getString(R.string.keys_free_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            Config.setKeysOnFreeLimit(c, !Config.keysOnFreeLimit(c));
+                            refresh();
+                        }
+                    });
         }
         final String fastMode = Config.fast(c);
         row(c.getString(R.string.fast_title),
@@ -374,6 +383,12 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         @Override
                         public void onClick(View v) {
                             editKey(provider, key != null);
+                        }
+                    },
+                    new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            testKey(provider);
                         }
                     });
         }
@@ -886,15 +901,103 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             }
             Config.writeOpencodeConfig(c); // a search key changes which search service is used
             if (!value.isEmpty()) Toast.makeText(c, R.string.key_saved, Toast.LENGTH_LONG).show();
-            // A model key brings new models: fetch the list now, so that auto-switch can move to them.
+            // A model key brings new models: fetch the list now, so that auto-switch can move
+            // to them — and the kept server, which was started with the old keys, goes and
+            // comes back with what was saved now, without a Force Stop.
             boolean modelKey = false;
             for (String[] provider : Config.PROVIDERS) modelKey |= provider[1].equals(name);
-            TermService service = TermService.get();
-            if (modelKey && !value.isEmpty() && service != null && service.chat != null) service.chat.refreshModels();
+            final TermService service = TermService.get();
+            if (modelKey && service != null && service.chat != null) {
+                new Thread("keys-changed") {
+                    @Override
+                    public void run() {
+                        service.chat.dropServer();
+                        service.chat.keepServer();
+                        if (!value.isEmpty()) service.chat.refreshModels();
+                    }
+                }.start();
+            }
         } catch (Exception e) {
             Toast.makeText(c, String.valueOf(e.getMessage()), Toast.LENGTH_LONG).show();
         }
         refresh();
+    }
+
+    /**
+     * Ask the service whether the key works: one light GET, no PRoot, no cost.
+     * The answer says what it says — a wrong key, an unaccepted policy, a spent
+     * quota, or a service that cannot be reached.
+     */
+    private void testKey(final String[] provider) {
+        final Context c = getContext();
+        final String key = Config.keys(c).get(provider[1]);
+        if (key == null || key.isEmpty()) {
+            Toast.makeText(c, R.string.key_test_none, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String[] check = Config.keyCheck(provider[1]);
+        final AlertDialog wait = new AlertDialog.Builder(c)
+                .setTitle(R.string.key_test_title)
+                .setMessage(R.string.key_test_working)
+                .setCancelable(false)
+                .show();
+        new Thread("key-test") {
+            @Override
+            public void run() {
+                final int code;
+                final String detail;
+                try {
+                    java.net.HttpURLConnection con = (java.net.HttpURLConnection)
+                            new java.net.URL(check[1].equals("query") ? check[0] + "?key=" + key : check[0]).openConnection();
+                    con.setRequestMethod("GET");
+                    con.setConnectTimeout(15000);
+                    con.setReadTimeout(25000);
+                    if (check[1].equals("anthropic")) {
+                        con.setRequestProperty("x-api-key", key);
+                        con.setRequestProperty("anthropic-version", "2023-06-01");
+                    } else if (check[1].equals("bearer")) {
+                        con.setRequestProperty("Authorization", "Bearer " + key);
+                    }
+                    code = con.getResponseCode();
+                    detail = "";
+                    if (code >= 400 && con.getErrorStream() != null) {
+                        java.io.InputStream bad = con.getErrorStream();
+                        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[256];
+                        int n;
+                        while ((n = bad.read(buf)) > 0) all.write(buf, 0, n);
+                        detail = new String(all.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                        if (detail.length() > 200) detail = detail.substring(0, 199) + "…";
+                    }
+                } catch (Exception e) {
+                    code = -1;
+                    detail = e.getMessage() == null ? e.toString() : e.getMessage();
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            wait.dismiss();
+                        } catch (Exception e) {
+                            // the dialog is gone with the settings
+                        }
+                        String say;
+                        if (code == -1) say = getString(R.string.key_test_net, provider[0], detail);
+                        else if (code == 200) say = getString(R.string.key_test_ok, provider[0]);
+                        else if (code == 401) say = getString(R.string.key_test_401, provider[0]);
+                        else if (code == 403) say = "OPENROUTER_API_KEY".equals(provider[1])
+                                ? getString(R.string.key_test_403_or) : getString(R.string.key_test_403, provider[0]);
+                        else if (code == 402) say = getString(R.string.key_test_402, provider[0]);
+                        else if (code == 429) say = getString(R.string.key_test_429);
+                        else say = getString(R.string.key_test_other, code, provider[0], detail);
+                        new AlertDialog.Builder(c).setTitle(R.string.key_test_title)
+                                .setMessage(say)
+                                .setPositiveButton(R.string.close, null)
+                                .show();
+                    }
+                });
+            }
+        }.start();
     }
 
     private void addMcpServer(final String existingName, final String existingCommand) {
@@ -1057,6 +1160,11 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     }
 
     private void row(String title, String value, String note, OnClickListener click) {
+        row(title, value, note, click, null);
+    }
+
+    /** The same, with a small button of its own on the row (a key's Test, say). */
+    private void row(String title, String value, String note, OnClickListener click, OnClickListener extra) {
         Context c = getContext();
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(VERTICAL);
@@ -1099,6 +1207,21 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 v.setTextColor(MUTED);
             }
             line.addView(v, size);
+        }
+        if (extra != null) {
+            TextView b = new TextView(c);
+            b.setText(R.string.key_test_btn);
+            b.setTextColor(ACCENT);
+            b.setTextSize(Ui.SMALL);
+            b.setTypeface(Ui.medium());
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(10), dp(5), dp(10), dp(5));
+            b.setBackground(Ui.rounded(c, SURFACE_HIGH, 10));
+            b.setOnClickListener(extra);
+            LayoutParams bSize = new LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            bSize.leftMargin = dp(8);
+            line.addView(b, bSize);
         }
         if (!on && !off) {
             LayoutParams markSize = new LayoutParams(dp(16), dp(16));
