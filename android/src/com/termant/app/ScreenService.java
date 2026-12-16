@@ -315,7 +315,9 @@ public final class ScreenService extends AccessibilityService {
         walk(root, out, limit, 0);
         int told = items.size();
         if (told >= limit) out.append("(more items not listed; swipe to see further)\n");
-        if (how == PICTURE || (how == PICTURE_IF_NEEDED && told < 3 && Build.VERSION.SDK_INT >= 30)) {
+        if (how == PICTURE) {
+            seen(out); // the picture was asked for by name: an unchanged screen is not an answer to it
+        } else if (how == PICTURE_IF_NEEDED && told < 3 && Build.VERSION.SDK_INT >= 30) {
             if (same) out.append("(the screen has not changed since the last look, so the picture is skipped)\n");
             else seen(out);
         } else if (told < 3 && Build.VERSION.SDK_INT >= 30) out.append("(the app tells next to nothing; phone screen ocr reads a picture of it)\n");
