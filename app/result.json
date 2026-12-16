@@ -1,0 +1,151 @@
+{
+ "pass": false,
+ "failed": 18,
+ "softFailed": 0,
+ "results": [
+  {
+   "name": "window loads",
+   "ok": true,
+   "soft": false,
+   "detail": ""
+  },
+  {
+   "name": "first-start notice is shown",
+   "ok": true,
+   "soft": false,
+   "detail": ""
+  },
+  {
+   "name": "notice is remembered",
+   "ok": true,
+   "soft": false,
+   "detail": ""
+  },
+  {
+   "name": "bridge file exists",
+   "ok": true,
+   "soft": false,
+   "detail": ""
+  },
+  {
+   "name": "pc notify",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "pc note add reaches the agent's notes",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "pc note list",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "pc rule add every",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "pc rule add at",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "a wrong trigger is refused",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "pc rule add in",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "a rule runs its command, with pc on its PATH",
+   "ok": false,
+   "soft": false,
+   "detail": ""
+  },
+  {
+   "name": "a one-time rule removes itself",
+   "ok": false,
+   "soft": false,
+   "detail": "0"
+  },
+  {
+   "name": "pc rule list",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "an agent job is added",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "the job runs as a task",
+   "ok": false,
+   "soft": false,
+   "detail": "[]"
+  },
+  {
+   "name": "the board shows the running job",
+   "ok": false,
+   "soft": false,
+   "detail": ""
+  },
+  {
+   "name": "the agent job finishes and leaves the rules",
+   "ok": true,
+   "soft": false,
+   "detail": "[]"
+  },
+  {
+   "name": "pc alarm",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "a wrong alarm time is refused",
+   "ok": true,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "pc timer",
+   "ok": false,
+   "soft": false,
+   "detail": "{\"code\":1,\"out\":\"\",\"err\":\"spawn powershell.exe ENOENT\"}"
+  },
+  {
+   "name": "rules page lists the rule",
+   "ok": false,
+   "soft": false,
+   "detail": ""
+  },
+  {
+   "name": "the timer rings",
+   "ok": false,
+   "soft": false,
+   "detail": ""
+  },
+  {
+   "name": "the test ran to its end",
+   "ok": false,
+   "soft": false,
+   "detail": "Error: Script failed to execute, this normally means an error was thrown. Check the renderer console for the error. | the page said: Uncaught TypeError: Cannot read properties of null (reading 'click')"
+  }
+ ]
+}

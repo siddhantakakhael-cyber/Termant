@@ -1,0 +1,37 @@
+PASS the setup names the model and asks for audio only
+PASS Skydive gets the screen tool and a sliding window; a call does not
+PASS the realtime shapes are audio, video and text, and nothing else
+PASS the models are tried newest first
+PASS a picture point maps to the real screen and back
+PASS pictureSize keeps the long side under 768
+PASS screenInfo makes real pixels of DIPs
+PASS the pacer sends one a second while idle
+PASS the pacer sees a poke at once
+PASS the burst is capped
+PASS the ring is painted into the bitmap
+PASS the frame feed hands pictures to the session
+PASS an unchanged screen is not sent again
+PASS a session reaches live
+PASS the setup went up with the voice and the tools
+PASS the state said which door and model it was trying
+PASS the microphone goes up as realtime audio
+PASS a frame goes up as realtime video
+PASS a typed line goes up as realtime text
+PASS an empty typed line goes nowhere
+PASS what is heard and said is transcribed to the screen
+PASS the run tool went through the app's pc runner, not a shell
+PASS the tool's answer is the runner's words
+PASS the screen tool shows a mark and is answered
+PASS a goAway is answered with a fresh setup carrying the session handle
+PASS the session is live again after the resume
+PASS stopping ends the session once, as ended
+PASS a model that is not there is left for the next one on the same door
+PASS when every door refuses, the session ends with the reason
+PASS the reason of a refused setup is told
+PASS the worker runs a command and brings back what it printed
+PASS the worker hands the lines over as they come
+PASS a refused command comes back with code 1 and its words, and the worker stays up
+PASS commands wait their turn in order (the mouse never interleaves)
+PASS the next command does not wait for a slow one once it is done
+PASS a command can be run in another folder
+ALL PASS (36 checks)

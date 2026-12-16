@@ -1,0 +1,68 @@
+06:47:39 skills that came with the app: remove-ai-marks
+06:47:40 selftest: main.js is there
+06:47:40 selftest: preload.js is there
+06:47:40 selftest: ui/index.html is there
+06:47:40 selftest: ui/app.js is there
+06:47:40 selftest: ui/liveglue.js is there
+06:47:40 selftest: ui/sfx.js is there
+06:47:40 selftest: ui/box.html is there
+06:47:40 selftest: ui/app-box.js is there
+06:47:40 selftest: ui/stage.html is there
+06:47:40 selftest: ui/app-stage.js is there
+06:47:40 selftest: ui/skydive.html is there
+06:47:40 selftest: ui/app-skydive.js is there
+06:47:40 selftest: src/live.js is there
+06:47:40 selftest: src/frames.js is there
+06:47:40 selftest: src/pcworker.js is there
+06:47:40 selftest: test/selftest.js is there
+06:47:40 ready done
+06:47:40 bridge on port 61044
+06:47:40 web chat: https://10.1.0.113:3000/ (without the microphone: http://10.1.0.113:3001/)
+06:47:40 window: the dom is ready
+06:47:40 window: the page loaded
+06:47:40 selftest: starting
+06:47:40 selftest: sizing the window
+06:47:40 selftest: showing the window
+06:47:40 selftest: waiting for the page
+06:47:41 startup: checking the agent
+06:47:41 startup: the agent is not installed yet
+06:47:41 selftest: first look at the page
+06:47:41 PASS window loads
+06:47:41 PASS first-start notice is shown
+06:47:42 PASS notice is remembered
+06:47:42 PASS bridge file exists
+06:47:43 FAIL pc notify :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:47:43 FAIL pc note add reaches the agent's notes :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:47:44 FAIL pc note list :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:47:44 FAIL pc rule add every :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:47:44 FAIL pc rule add at :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:47:45 clipboard: ENOENT: no such file or directory, open 'C:\Users\runneradmin\Documents\Termant\.termant-clipboard.json'
+06:47:45 FAIL a wrong trigger is refused :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:47:45 FAIL pc rule add in :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:47:50 main: alive
+06:48:00 main: alive
+06:48:10 main: alive
+06:48:16 FAIL a rule runs its command, with pc on its PATH
+06:48:20 main: alive
+06:48:21 FAIL a one-time rule removes itself
+06:48:22 FAIL pc rule list :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:48:22 FAIL an agent job is added :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:48:30 main: alive
+06:48:40 main: alive
+06:48:50 main: alive
+06:48:52 FAIL the job runs as a task :: []
+06:49:00 main: alive
+06:49:10 main: alive
+06:49:20 main: alive
+06:49:22 FAIL the board shows the running job
+06:49:23 PASS the agent job finishes and leaves the rules :: []
+06:49:23 FAIL pc alarm :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:49:24 PASS a wrong alarm time is refused :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:49:24 FAIL pc timer :: {"code":1,"out":"","err":"spawn powershell.exe ENOENT"}
+06:49:25 FAIL rules page lists the rule
+06:49:30 main: alive
+06:49:37 FAIL the timer rings
+06:49:37 renderer: page error: Uncaught TypeError: Cannot read properties of null (reading 'click') at file:///C:/Users/runneradmin/AppData/Local/Programs/termant/resources/app.asar/ui/index.html:1:41
+06:49:37 renderer: Uncaught TypeError: Cannot read properties of null (reading 'click')
+06:49:37 FAIL the test ran to its end :: Error: Script failed to execute, this normally means an error was thrown. Check the renderer console for the error. | the page said: Uncaught TypeError: Cannot read properties of null (reading 'click')
+06:49:37 RESULT: FAIL (24 checks, 18 failed, 0 soft-failed)

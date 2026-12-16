@@ -1,0 +1,12 @@
+PASS two messages run at once
+PASS stopping one task kills only its own child
+PASS the other task keeps running
+PASS the stopped task is out of the map
+PASS stopping a finished task again changes nothing
+PASS the last stop leaves nothing running
+PASS stopping with nothing running is a no-op
+PASS a task alone takes the feed conversation
+PASS with two tasks, a feed conversation goes to neither
+PASS the first task keeps only its own work
+PASS a known conversation is never in doubt
+RESULT: PASS (11 checks, 0 failed)
