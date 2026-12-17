@@ -616,8 +616,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         {
             final int[] steps = {3, 5, 9, 15, 30};
             final int cur = (int) (Config.retryTimeoutMs(c) / 1000);
-            int idx = 0;
-            for (int i = 0; i < steps.length; i++) if (steps[i] <= cur) idx = i;
+            int found = 0;
+            for (int i = 0; i < steps.length; i++) if (steps[i] <= cur) found = i;
+            final int idx = found;
             row(c.getString(R.string.retry_timeout_title), cur + " s",
                     c.getString(R.string.retry_timeout_note), new OnClickListener() {
                         @Override
