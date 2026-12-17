@@ -1720,14 +1720,14 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
     continue
   fi
   # the chat's face is here: nothing stands over it
-  adb shell grep -q 'content-desc="Call Termant"' /sdcard/look-back.xml 2>/dev/null && break
+  adb shell "grep -q 'content-desc=\"Call Termant\"' /sdcard/look-back.xml" 2>/dev/null && break
   # the agent's question over the chat: the test does not answer it
-  if adb shell grep -q 'Termant asks' /sdcard/look-back.xml 2>/dev/null; then
+  if adb shell "grep -q 'Termant asks' /sdcard/look-back.xml" 2>/dev/null; then
     tap_on 'text="SKIP"'; sleep 2; continue
   fi
   # the terminal, the settings, or the voice stand over the chat: the bar's own back
   # comes home
-  if adb shell grep -q 'content-desc="Back to the chat"' /sdcard/look-back.xml 2>/dev/null; then
+  if adb shell "grep -q 'content-desc=\"Back to the chat\"' /sdcard/look-back.xml" 2>/dev/null; then
     tap_on 'content-desc="Back to the chat"'
     sleep 2
     continue
@@ -1743,7 +1743,7 @@ done
 # a worse name: fail here, with the screen still on the card
 adb shell rm -f /sdcard/look-back.xml
 adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
-adb shell grep -q 'content-desc="Call Termant"' /sdcard/look-back.xml 2>/dev/null || { shot 25-no-chat; finish "FAIL the chat's face did not come back before the look test"; }
+adb shell "grep -q 'content-desc=\"Call Termant\"' /sdcard/look-back.xml" 2>/dev/null || { shot 25-no-chat; finish "FAIL the chat's face did not come back before the look test"; }
 
 echo "Look: light theme, then Hindi"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the look test"
