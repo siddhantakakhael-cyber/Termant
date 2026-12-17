@@ -1633,14 +1633,27 @@ adb shell settings delete secure enabled_accessibility_services
 sleep 2
 
 # the screen step can leave the agent's question open over the chat (the test does not
-# answer it), and a dialog on the screen keeps the dump of the chat behind it away:
-# close the question, and come back to the chat before reading the look
-for _ in $(seq 1 4); do
+# answer it), the agent's own taps can leave a menu over the terminal, and the work can
+# end on the terminal or the settings instead of the chat: a dialog on the screen keeps
+# the dump of the chat behind it away, so close the question, take the back away what it
+# stands on, and come back to the chat before reading the look
+for _ in 1 2 3 4 5 6; do
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  # the chat's face is here: nothing stands over it
   adb shell grep -q 'content-desc="Call Termant"' /sdcard/ui.xml 2>/dev/null && break
-  adb shell grep -q 'Termant asks' /sdcard/ui.xml 2>/dev/null && tap_on 'text="SKIP"'
+  # the agent's question over the chat: the test does not answer it
+  if adb shell grep -q 'Termant asks' /sdcard/ui.xml 2>/dev/null; then
+    tap_on 'text="SKIP"'; sleep 2; continue
+  fi
+  # a menu or a dialog stands over the screen, or the terminal or the settings stand
+  # over the chat: one back takes it away
+  adb shell input keyevent 4
+  sleep 2
+  # if the back went to the home screen instead of the chat, the bar's own back comes home
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell grep -q 'content-desc="Back to the chat"' /sdcard/ui.xml 2>/dev/null && tap_on 'content-desc="Back to the chat"'
   adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-  sleep 4
+  sleep 3
 done
 
 echo "Look: light theme, then Hindi"
