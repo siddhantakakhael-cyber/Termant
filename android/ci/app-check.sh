@@ -88,4 +88,40 @@ G=$A/assets/guest/AGENTS.md
 check "a picture question asks about smol" grep -q "ask in one line whether to install it" $G
 check "the persona is checked before a reply" grep -q "check it before you reply" $G
 
+# The voice call: the line in Ubuntu, the call as its own activity, and the
+# ring the app answers by itself while it is in front.
+check "the call is its own activity" grep -q "class CallActivity" $A/src/com/termant/app/CallActivity.java
+check "the call activity is declared" grep -q '.CallActivity' $A/AndroidManifest.xml
+check "the call's WebView is never recreated mid-call" grep -A3 'CallActivity' $A/AndroidManifest.xml | grep -q "configChanges"
+check "the call's mic is granted in place" grep -q "RESOURCE_AUDIO_CAPTURE" $A/src/com/termant/app/CallActivity.java
+check "the call page stays inside the app" grep -q "127.0.0.1" $A/src/com/termant/app/CallActivity.java
+check "the call's end is the page's own close" grep -q "window.termant" gvoice/index.html
+check "the line runs in Ubuntu" grep -q "gvoice/server.py" $A/src/com/termant/app/Gvoice.java
+check "a ring finds the call by itself" grep -q "startWatching" $A/src/com/termant/app/TermService.java
+check "a miss books the retry, a decline does not" grep -q "def decline_call" gvoice/server.py
+check "the line is warmed before the first call" grep -q "prewarmGvoice" $A/src/com/termant/app/TermService.java
+check "the watch lives with the service" grep -q "gvoiceWatch" $A/src/com/termant/app/TermService.java
+check "a ring behind the app is the notification" grep -q "CALL_RING_ID" $A/src/com/termant/app/TermService.java
+check "the notification's button is the pickup" grep -q "callPendingIntent" $A/src/com/termant/app/TermService.java
+check "the mic is asked before the first call" grep -q "prewarmCallMic" $A/src/com/termant/app/MainActivity.java
+check "a re-ring of the same stamp says nothing twice" grep -q "lastRing" $A/src/com/termant/app/Gvoice.java
+check "the new free models are known" grep -q "muse-ember-1.1-free" $A/src/com/termant/app/Config.java
+check "the new free models are known (2)" grep -q "subq-savant-1.4-free" $A/src/com/termant/app/Config.java
+check "the new free models are known (3)" grep -q "flint-v1.1-free" $A/src/com/termant/app/Config.java
+check "the new free models are known (4)" grep -q "seaglass-alpha-free" $A/src/com/termant/app/Config.java
+check "every answer offers the arena its question" grep -q "compare_arena" $A/src/com/termant/app/ChatView.java
+check "the compare chip copies the question first" grep -q "setPrimaryClip" $A/src/com/termant/app/ChatView.java
+check "the compare chip is offered (English)" grep -q "compare_arena" $A/res/values/strings.xml
+check "the compare chip is offered (Hindi)" grep -q "compare_arena" $A/res/values-hi/strings.xml
+check "team mode: the three teammates come with Termant" grep -q "write friday" $A/assets/guest/team
+check "team mode: ultron is the different one" grep -q "write ultron" $A/assets/guest/team
+check "team mode: jarvis is the quick one" grep -q "write jarvis" $A/assets/guest/team
+check "team mode: the manual tells the main agent" grep -q "### Team mode" $A/assets/guest/AGENTS.md
+check "team mode: the ideas show the team" grep -q "Team: is chai a bad idea at night" $A/res/values/strings.xml
+check "team mode: the ideas show the team (Hindi)" grep -q "Team: raat ko chai peena theek hai" $A/res/values-hi/strings.xml
+# The default free model: the first the fallback tries, the leaderboard's efficient pick.
+check "the default free model is the efficient pick" sh -c "awk '/KNOWN_FREE = \{/{f=1; next} f && /opencode\//{print; exit}' $A/src/com/termant/app/Config.java | grep -q 'opencode/muse-ember-1.1-free'"
+check "the fast road is documented with its model" grep -q "gemini-2.5-flash" docs/android.md
+check "the fast road's setting is documented" grep -q "Fast answers" docs/android.md
+
 if [ "$failed" -eq 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL ($failed)"; exit 1; fi

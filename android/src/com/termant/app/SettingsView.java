@@ -24,6 +24,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +55,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         /** The model that runs on the phone itself: download it, go on with it, or take it away. */
         void onLocalModel();
 
+        /** The one-tap cleaner: apt's shelf and the scratch of finished jobs. */
+        void onCleanUbuntu();
+
         /** Opens Android's Accessibility settings, where Screen control is turned on. */
         void onOpenScreenSettings();
 
@@ -73,7 +77,19 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     private final Host host;
     private final float density;
     private final LinearLayout content;
+    private android.widget.ImageView backBtn;
+    private TextView barTitle;
+    /** The settings open on one of two pages: all of it, or the API and the models. */
+    private boolean apiPage;
     private Rules rules;
+
+    /** What the last one-tap cleaning took back, until the settings close and come back. */
+    private String cleanResult = null;
+
+    void setCleanResult(String what) {
+        cleanResult = what;
+        if (isShown()) refresh();
+    }
 
     SettingsView(Context context, Host host) {
         super(context);
@@ -85,22 +101,28 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         LinearLayout bar = new LinearLayout(context);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(6), dp(6), dp(8), dp(6));
-        android.widget.ImageView back = Ui.iconButton(context, R.drawable.ic_back,
+        backBtn = Ui.iconButton(context, R.drawable.ic_back,
                 context.getString(R.string.chat_back_description), TEXT, 40, 22);
-        back.setOnClickListener(new OnClickListener() {
+        backBtn.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                SettingsView.this.host.onCloseSettings();
+                if (apiPage) {
+                    apiPage = false;
+                    refresh();
+                    toTop();
+                } else {
+                    SettingsView.this.host.onCloseSettings();
+                }
             }
         });
-        bar.addView(back, new LayoutParams(dp(40), dp(40)));
-        TextView title = new TextView(context);
-        title.setText(R.string.settings);
-        title.setTextColor(TEXT);
-        title.setTextSize(Ui.TITLE);
-        title.setTypeface(Ui.medium());
-        title.setPadding(dp(8), 0, 0, 0);
-        bar.addView(title);
+        bar.addView(backBtn, new LayoutParams(dp(40), dp(40)));
+        barTitle = new TextView(context);
+        barTitle.setText(R.string.settings);
+        barTitle.setTextColor(TEXT);
+        barTitle.setTextSize(Ui.TITLE);
+        barTitle.setTypeface(Ui.medium());
+        barTitle.setPadding(dp(8), 0, 0, 0);
+        bar.addView(barTitle);
         addView(bar);
 
         content = new LinearLayout(context);
@@ -132,9 +154,20 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         scroll.scrollTo(0, 0);
     }
 
+    /** Settings always reopen on the main page, never on the API & Models screen. */
+    void resetPage() {
+        apiPage = false;
+    }
+
     void refresh() {
         final Context c = getContext();
         content.removeAllViews();
+        if (apiPage) {
+            barTitle.setText(R.string.api_models_title);
+            drawApiPage(c);
+            return;
+        }
+        barTitle.setText(R.string.settings);
 
         heading(R.string.settings_look, 0);
         final boolean hindi = Lang.HINDI.equals(Lang.current(c));
@@ -159,11 +192,14 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 });
 
         heading(R.string.settings_agent, 0);
-        row(c.getString(R.string.model_title), modelText(c), c.getString(R.string.settings_model_note),
+        // where the model, the keys, and the failover live: a screen of their own
+        row(c.getString(R.string.api_models_title), apiModelsValue(c), c.getString(R.string.api_models_note),
                 new OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        host.onPickModel();
+                        apiPage = true;
+                        refresh();
+                        toTop();
                     }
                 });
         row(c.getString(R.string.persona_title),
@@ -181,15 +217,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         host.onPickWorkspace();
                     }
                 });
-
-        row(c.getString(R.string.switch_title), c.getString(Config.autoSwitch(c) ? R.string.on : R.string.off),
-                c.getString(R.string.switch_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        Config.setAutoSwitch(c, !Config.autoSwitch(c));
-                        refresh();
-                    }
-                });
         if (Config.autoSwitch(c)) {
             int chosen = Config.chosenBackups(c).size();
             row(c.getString(R.string.backups_title),
@@ -200,6 +227,15 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                             host.onPickBackups();
                         }
                     });
+            row(c.getString(R.string.keys_free_title),
+                    c.getString(Config.keysOnFreeLimit(c) ? R.string.on : R.string.off),
+                    c.getString(R.string.keys_free_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            Config.setKeysOnFreeLimit(c, !Config.keysOnFreeLimit(c));
+                            refresh();
+                        }
+                    });
         }
         final String fastMode = Config.fast(c);
         row(c.getString(R.string.fast_title),
@@ -208,6 +244,16 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     @Override
                     public void onClick(View v) {
                         Config.setFast(c, fastMode.equals("auto") ? "on" : fastMode.equals("on") ? "off" : "auto");
+                        refresh();
+                    }
+                });
+        // How long the agent's engine waits for the next message before it goes to sleep.
+        final int idle = Config.serverIdleMin(c);
+        row(c.getString(R.string.idle_title), idle + " " + c.getString(R.string.idle_unit),
+                c.getString(R.string.idle_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setServerIdleMin(c, nextIdle(idle));
                         refresh();
                     }
                 });
@@ -227,12 +273,55 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     }
                 });
 
+        heading(R.string.settings_voice, 0);
+        // there is one voice: the line's own Gemini voice; the row says who speaks
+        row(c.getString(R.string.voice_title), c.getString(R.string.voice_gemini),
+                c.getString(R.string.voice_note), null);
+        final float rate = Config.ttsRate(c);
+        row(c.getString(R.string.speed_title), String.format(java.util.Locale.ROOT, "%.1fx", rate),
+                c.getString(R.string.speed_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        float next = rate + 0.1f;
+                        if (next > 1.5f) next = 0.8f;
+                        Config.setTtsRate(c, Math.round(next * 10) / 10f);
+                        refresh();
+                    }
+                });
+        row(c.getString(R.string.speak_title), c.getString(Config.speakReplies(c) ? R.string.on : R.string.off),
+                c.getString(R.string.speak_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setSpeakReplies(c, !Config.speakReplies(c));
+                        refresh();
+                    }
+                });
+
         heading(R.string.settings_local, R.string.settings_local_note);
         row(c.getString(R.string.local_title), localValue(c),
                 c.getString(R.string.local_note), new OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         host.onLocalModel();
+                    }
+                });
+        // How much of the earlier chat the phone's model keeps in front of it.
+        final int ctx = Config.localCtx(c);
+        row(c.getString(R.string.ctx_title), String.valueOf(ctx),
+                c.getString(R.string.ctx_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setLocalCtx(c, nextCtx(ctx));
+                        refresh();
+                    }
+                });
+        // The one-tap cleaner: what apt and the finished jobs left behind.
+        row(c.getString(R.string.clean_title),
+                cleanResult == null ? c.getString(R.string.clean_new) : cleanResult,
+                c.getString(R.string.clean_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onCleanUbuntu();
                     }
                 });
 
@@ -278,6 +367,17 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         askScreenControl(screenOn);
                     }
                 });
+        if (screenOn) {
+            // The apps whose screens the agent must never read, by package name.
+            row(c.getString(R.string.screen_blocked_title),
+                    String.valueOf(Config.screenBlocked(c).size()),
+                    c.getString(R.string.screen_blocked_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            editScreenBlocked();
+                        }
+                    });
+        }
 
         // The card over other apps: Screen control brings it along; without, Android has to allow it.
         final boolean overApps = Overlay.allowed(c);
@@ -290,17 +390,26 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     }
                 });
 
-        heading(R.string.settings_keys, R.string.settings_keys_note);
-        for (final String[] provider : Config.PROVIDERS) {
-            final String key = keys.get(provider[1]);
-            row(provider[0], key == null ? c.getString(R.string.key_not_set) : mask(key), null,
-                    new OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            editKey(provider, key != null);
-                        }
-                    });
-        }
+        // The pill in the status bar, over any app: what the agent is doing right now.
+        final boolean capsuleOn = Config.capsule(c);
+        row(c.getString(R.string.capsule_title), c.getString(capsuleOn ? R.string.on : R.string.off),
+                c.getString(R.string.capsule_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setCapsule(c, !capsuleOn);
+                        refresh();
+                    }
+                });
+        // A command that destroys things waits for the tap: Allow or Deny.
+        final boolean approvalsOn = Config.approvals(c);
+        row(c.getString(R.string.approvals_title), c.getString(approvalsOn ? R.string.on : R.string.off),
+                c.getString(R.string.approvals_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setApprovals(c, !approvalsOn);
+                        refresh();
+                    }
+                });
 
         heading(R.string.mcp_title, R.string.mcp_note);
         Map<String, String> servers = Config.mcpServers(c);
@@ -375,7 +484,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             List<Care.FollowUp> planned = care.planned();
             if (!planned.isEmpty()) label(R.string.care_planned);
             for (final Care.FollowUp f : planned) {
-                content.addView(learnedCard(f.topic, Care.when(f.when), c.getString(R.string.care_drop, f.id), new Runnable() {
+                content.addView(learnedCard(f.topic, Care.when(f.when), null, c.getString(R.string.care_drop, f.id), new Runnable() {
                     @Override
                     public void run() {
                         if (care.followUps.contains(f)) care.remove(f);
@@ -402,10 +511,14 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 });
         label(R.string.learn_notes);
         final List<String> notes = Learned.notes(c);
+        final List<String[]> entries = Learned.entries(c);
         if (notes.isEmpty()) label(R.string.learn_notes_none);
-        for (int i = 0; i < notes.size(); i++) {
+        for (int i = 0; i < entries.size(); i++) {
             final int at = i;
-            content.addView(learnedCard(notes.get(i), null, c.getString(R.string.learn_forget, i + 1), new Runnable() {
+            final String when = notedOn(entries.get(i)[0]);
+            content.addView(learnedCard(entries.get(i)[1], null,
+                    when == null ? null : c.getString(R.string.learn_when, when),
+                    c.getString(R.string.learn_forget, i + 1), new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -422,7 +535,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         List<String[]> tools = Learned.tools(c);
         if (tools.isEmpty()) label(R.string.learn_tools_none);
         for (final String[] tool : tools) {
-            content.addView(learnedCard(tool[1], tool[0], c.getString(R.string.learn_drop, tool[0]), new Runnable() {
+            content.addView(learnedCard(tool[1], tool[0], null, c.getString(R.string.learn_drop, tool[0]), new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -436,6 +549,118 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         }
     }
 
+    /** The sub-screen: which model answers, the keys behind it, and how the line falls over. */
+    private void drawApiPage(final Context c) {
+        // how the line is doing: a saved key means the paid API, else the free line
+        LinearLayout status = new LinearLayout(c);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(14), dp(10), dp(14), dp(10));
+        status.setBackground(rounded(SURFACE, 14));
+        View dot = new View(c);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        g.setColor(Config.hasModelKey(c) ? ACCENT : MUTED);
+        dot.setBackground(g);
+        status.addView(dot, new LayoutParams(dp(8), dp(8)));
+        TextView s = new TextView(c);
+        boolean paid = Config.hasModelKey(c);
+        s.setText(c.getString(paid ? R.string.api_status_paid : R.string.api_status_free,
+                Config.restarts(c)));
+        s.setTextColor(TEXT);
+        s.setTextSize(15);
+        s.setSingleLine(true);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        s.setPadding(dp(10), 0, 0, 0);
+        status.addView(s, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        content.addView(status, cardSize());
+
+        heading(R.string.settings_agent, 0);
+        row(c.getString(R.string.model_title), modelText(c), c.getString(R.string.settings_model_note),
+                new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onPickModel();
+                    }
+                });
+
+        heading(R.string.settings_keys, R.string.settings_keys_note);
+        final Map<String, String> keys = Config.keys(c);
+        for (final String[] provider : Config.PROVIDERS) {
+            final String key = keys.get(provider[1]);
+            row(provider[0], key == null ? c.getString(R.string.key_not_set) : mask(key), null,
+                    new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            editKey(provider, key != null);
+                        }
+                    },
+                    new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            testKey(provider);
+                        }
+                    });
+        }
+
+        heading(R.string.settings_fallback, R.string.settings_fallback_note);
+        row(c.getString(R.string.switch_title), c.getString(Config.autoSwitch(c) ? R.string.on : R.string.off),
+                c.getString(R.string.switch_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setAutoSwitch(c, !Config.autoSwitch(c));
+                        refresh();
+                        toTop();
+                    }
+                });
+        // How long one failing model may wait before the line moves to the next.
+        {
+            final int[] steps = {3, 5, 9, 15, 30};
+            final int cur = (int) (Config.retryTimeoutMs(c) / 1000);
+            int found = 0;
+            for (int i = 0; i < steps.length; i++) if (steps[i] <= cur) found = i;
+            final int idx = found;
+            row(c.getString(R.string.retry_timeout_title), cur + " s",
+                    c.getString(R.string.retry_timeout_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            int next = steps[(idx + 1) % steps.length];
+                            Config.setRetryTimeoutSeconds(c, next);
+                            refresh();
+                            toTop();
+                        }
+                    });
+        }
+        if (Config.autoSwitch(c)) {
+            int chosen = Config.chosenBackups(c).size();
+            row(c.getString(R.string.backups_title),
+                    chosen == 0 ? c.getString(R.string.backups_all_free) : String.valueOf(chosen),
+                    c.getString(R.string.backups_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            host.onPickBackups();
+                        }
+                    });
+            row(c.getString(R.string.keys_free_title),
+                    c.getString(Config.keysOnFreeLimit(c) ? R.string.on : R.string.off),
+                    c.getString(R.string.keys_free_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            Config.setKeysOnFreeLimit(c, !Config.keysOnFreeLimit(c));
+                            refresh();
+                            toTop();
+                        }
+                    });
+        }
+    }
+
+    /** What the API & Models row says on the main page: the model, and whether the failover is on. */
+    private String apiModelsValue(Context c) {
+        String base = modelText(c);
+        if (Config.autoSwitch(c)) base += " · " + getContext().getString(R.string.switch_on_short);
+        else base += " · " + getContext().getString(R.string.switch_off_short);
+        return base;
+    }
+
     /** A small line of text inside a section. */
     private void label(int text) {
         TextView t = new TextView(getContext());
@@ -446,8 +671,11 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         content.addView(t);
     }
 
-    /** One thing the agent learned: its text, the command name for a tool, and a button that removes it. */
-    private View learnedCard(String text, String command, String removeLabel, final Runnable remove) {
+    /**
+     * One thing the agent learned: its text, the command name for a tool, the day
+     * a note was kept, and a button that removes it.
+     */
+    private View learnedCard(String text, String command, String when, String removeLabel, final Runnable remove) {
         Context c = getContext();
         LinearLayout card = new LinearLayout(c);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -456,6 +684,13 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
         LinearLayout lines = new LinearLayout(c);
         lines.setOrientation(VERTICAL);
+        if (when != null) {
+            TextView day = new TextView(c);
+            day.setText(when);
+            day.setTextColor(MUTED);
+            day.setTextSize(12);
+            lines.addView(day);
+        }
         if (command != null) {
             TextView name = new TextView(c);
             name.setText(command);
@@ -480,6 +715,21 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         });
         card.addView(delete, new LayoutParams(dp(40), dp(40)));
         return card;
+    }
+
+    /** The day a note was kept, as the card shows it; null when the line is not a day. */
+    private static String notedOn(String day) {
+        if (day == null || day.isEmpty()) return null;
+        try {
+            String[] parts = day.split("-");
+            if (parts.length != 3) return null;
+            java.util.Calendar at = java.util.Calendar.getInstance();
+            at.clear();
+            at.set(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]) - 1, Integer.parseInt(parts[2]));
+            return new SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(at.getTime());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private void editCareTimes(final Care care) {
@@ -518,6 +768,66 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
     private static String mask(String key) {
         return "\u2022\u2022\u2022\u2022 " + (key.length() > 8 ? key.substring(key.length() - 4) : "");
+    }
+
+    /** The next stand-by length, tapped around the circle: 5, 10, 15, 30, 60, 120 minutes. */
+    private static int nextIdle(int m) {
+        int[] options = {5, 10, 15, 30, 60, 120};
+        for (int o : options)
+            if (m <= o) return o == 120 ? 5 : o;
+        return 5;
+    }
+
+    /** The next context size, tapped around the presets, from the small and quick to the long. */
+    private static int nextCtx(int v) {
+        int[] presets = Config.LOCAL_CTX;
+        for (int k : presets)
+            if (v <= k) return k == presets[presets.length - 1] ? presets[0] : k;
+        return presets[0];
+    }
+
+    /** The apps whose screens the agent must never read: one package name per line. */
+    private void editScreenBlocked() {
+        final Context c = getContext();
+        final EditText box = new EditText(c);
+        box.setHint(R.string.screen_blocked_hint);
+        box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        StringBuilder all = new StringBuilder();
+        for (String p : Config.screenBlocked(c))
+            all.append(all.length() > 0 ? "\n" : "").append(p);
+        box.setText(all);
+        box.setHorizontallyScrolling(false);
+        FrameLayout wrap = new FrameLayout(c);
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        wrap.addView(box);
+        AlertDialog.Builder b = new AlertDialog.Builder(c)
+                .setTitle(R.string.screen_blocked_title)
+                .setView(wrap)
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.screen_blocked_reset, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        // The list the app came with: the banks and the password keepers.
+                        StringBuilder d = new StringBuilder();
+                        for (String p : Config.DEFAULT_SCREEN_BLOCKED)
+                            d.append(d.length() > 0 ? "\n" : "").append(p);
+                        box.setText(d);
+                    }
+                })
+                .setPositiveButton(R.string.save, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        List<String> out = new ArrayList<String>();
+                        for (String line : box.getText().toString().split("\n")) {
+                            String p = line.trim();
+                            if (!p.isEmpty() && !out.contains(p)) out.add(p);
+                        }
+                        Config.setScreenBlocked(c, out);
+                        refresh();
+                    }
+                });
+        b.show();
     }
 
     private void editKey(final String[] provider, boolean exists) {
@@ -721,15 +1031,114 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             }
             Config.writeOpencodeConfig(c); // a search key changes which search service is used
             if (!value.isEmpty()) Toast.makeText(c, R.string.key_saved, Toast.LENGTH_LONG).show();
-            // A model key brings new models: fetch the list now, so that auto-switch can move to them.
+            // A model key brings new models: fetch the list now, so that auto-switch can move
+            // to them — and the kept server, which was started with the old keys, goes and
+            // comes back with what was saved now, without a Force Stop.
             boolean modelKey = false;
             for (String[] provider : Config.PROVIDERS) modelKey |= provider[1].equals(name);
-            TermService service = TermService.get();
-            if (modelKey && !value.isEmpty() && service != null && service.chat != null) service.chat.refreshModels();
+            final TermService service = TermService.get();
+            if (modelKey && service != null && service.chat != null) {
+                new Thread("keys-changed") {
+                    @Override
+                    public void run() {
+                        service.chat.dropServer();
+                        service.chat.keepServer();
+                        if (!value.isEmpty()) service.chat.refreshModels();
+                    }
+                }.start();
+            }
         } catch (Exception e) {
             Toast.makeText(c, String.valueOf(e.getMessage()), Toast.LENGTH_LONG).show();
         }
         refresh();
+    }
+
+    /**
+     * Ask the service whether the key works: one light GET, no PRoot, no cost.
+     * The answer says what it says — a wrong key, an unaccepted policy, a spent
+     * quota, or a service that cannot be reached.
+     */
+    private void testKey(final String[] provider) {
+        final Context c = getContext();
+        final String key = Config.keys(c).get(provider[1]);
+        if (key == null || key.isEmpty()) {
+            Toast.makeText(c, R.string.key_test_none, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String[] check = Config.keyCheck(provider[1]);
+        final AlertDialog wait = new AlertDialog.Builder(c)
+                .setTitle(R.string.key_test_title)
+                .setMessage(R.string.key_test_working)
+                .setCancelable(false)
+                .show();
+        new Thread("key-test") {
+            @Override
+            public void run() {
+                final String[] result = askKey(check, key);
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+                    @Override
+                    public void run() {
+                        final int code = Integer.parseInt(result[0]);
+                        final String detail = result[1];
+                        try {
+                            wait.dismiss();
+                        } catch (Exception e) {
+                            // the dialog is gone with the settings
+                        }
+                        String say;
+                        if (code == -1) say = c.getString(R.string.key_test_net, provider[0], detail);
+                        else if (code == 200) say = c.getString(R.string.key_test_ok, provider[0]);
+                        else if (code == 401) say = c.getString(R.string.key_test_401, provider[0]);
+                        else if (code == 403) say = "OPENROUTER_API_KEY".equals(provider[1])
+                                ? c.getString(R.string.key_test_403_or) : c.getString(R.string.key_test_403, provider[0]);
+                        else if (code == 402) say = c.getString(R.string.key_test_402, provider[0]);
+                        else if (code == 429) say = c.getString(R.string.key_test_429);
+                        else say = c.getString(R.string.key_test_other, code, provider[0], detail);
+                        try {
+                            new AlertDialog.Builder(c).setTitle(R.string.key_test_title)
+                                    .setMessage(say)
+                                    .setPositiveButton(R.string.close, null)
+                                    .show();
+                        } catch (Exception e) {
+                            // the settings went away while the answer was on its way
+                        }
+                    }
+                });
+            }
+        }.start();
+    }
+
+    /** The one light GET: what the service answered, and the words it used. {code, detail}. */
+    private static String[] askKey(String[] check, String key) {
+        int code = -1;
+        String detail = "";
+        try {
+            java.net.HttpURLConnection con = (java.net.HttpURLConnection)
+                    new java.net.URL(check[1].equals("query") ? check[0] + "?key=" + key : check[0]).openConnection();
+            con.setRequestMethod("GET");
+            con.setConnectTimeout(15000);
+            con.setReadTimeout(25000);
+            if (check[1].equals("anthropic")) {
+                con.setRequestProperty("x-api-key", key);
+                con.setRequestProperty("anthropic-version", "2023-06-01");
+            } else if (check[1].equals("bearer")) {
+                con.setRequestProperty("Authorization", "Bearer " + key);
+            }
+            code = con.getResponseCode();
+            if (code >= 400 && con.getErrorStream() != null) {
+                java.io.InputStream bad = con.getErrorStream();
+                java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[256];
+                int n;
+                while ((n = bad.read(buf)) > 0) all.write(buf, 0, n);
+                detail = new String(all.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                if (detail.length() > 200) detail = detail.substring(0, 199) + "…";
+            }
+        } catch (Exception e) {
+            code = -1;
+            detail = e.getMessage() == null ? e.toString() : e.getMessage();
+        }
+        return new String[]{String.valueOf(code), detail};
     }
 
     private void addMcpServer(final String existingName, final String existingCommand) {
@@ -831,6 +1240,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     private static int headingIcon(int title) {
         if (title == R.string.settings_look) return R.drawable.ic_theme;
         if (title == R.string.settings_agent) return R.drawable.ic_sparkle;
+        if (title == R.string.settings_voice) return R.drawable.ic_mic;
         if (title == R.string.settings_local) return R.drawable.ic_download;
         if (title == R.string.settings_tools) return R.drawable.ic_globe;
         if (title == R.string.settings_keys) return R.drawable.ic_key;
@@ -873,23 +1283,18 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
      * One setting: its name, what it is set to, and a line about it. "On" and
      * "Off" are shown as a small badge, everything else as words with an arrow.
      */
+
     /** The persona's name as the settings row shows it. */
     private static String personaName(Context c, String persona) {
-        switch (persona) {
-            case "gf":
-                return c.getString(R.string.persona_gf);
-            case "employee":
-                return c.getString(R.string.persona_employee);
-            case "secretary":
-                return c.getString(R.string.persona_secretary);
-            case "manager":
-                return c.getString(R.string.persona_manager);
-            default:
-                return c.getString(R.string.persona_off);
-        }
+        return c.getString(Chat.personaLabelRes(persona, true));
     }
 
     private void row(String title, String value, String note, OnClickListener click) {
+        row(title, value, note, click, null);
+    }
+
+    /** The same, with a small button of its own on the row (a key's Test, say). */
+    private void row(String title, String value, String note, OnClickListener click, OnClickListener extra) {
         Context c = getContext();
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(VERTICAL);
@@ -932,6 +1337,21 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 v.setTextColor(MUTED);
             }
             line.addView(v, size);
+        }
+        if (extra != null) {
+            TextView b = new TextView(c);
+            b.setText(R.string.key_test_btn);
+            b.setTextColor(ACCENT);
+            b.setTextSize(Ui.SMALL);
+            b.setTypeface(Ui.medium());
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(10), dp(5), dp(10), dp(5));
+            b.setBackground(Ui.rounded(c, SURFACE_HIGH, 10));
+            b.setOnClickListener(extra);
+            LayoutParams bSize = new LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            bSize.leftMargin = dp(8);
+            line.addView(b, bSize);
         }
         if (!on && !off) {
             LayoutParams markSize = new LayoutParams(dp(16), dp(16));

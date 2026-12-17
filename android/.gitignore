@@ -1,2 +1,4 @@
 out/
 *.apk
+# copied from gvoice/ at the repository root by build.sh
+assets/guest/gvoice/

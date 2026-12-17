@@ -56,6 +56,7 @@ public class MainActivity extends Activity
     private static final int REQUEST_VOICE = 2;
     private static final int REQUEST_SMS = 3;
     private static final int REQUEST_MIC = 4;
+    private static final int REQUEST_CALL_MIC = 7;
     private static final int REQUEST_ATTACH = 5;
     private static final int REQUEST_CONTACTS = 6;
     /** The biggest file the chat takes with a message. */
@@ -118,7 +119,17 @@ public class MainActivity extends Activity
 
     private View terminalPanel;
     private ChatView chatPanel;
+    private VoiceView voicePanel;
     private SettingsView settingsPanel;
+    /** The two faces of the app: the chat, and the voice. The terminal and the settings open from the chat. */
+    private LinearLayout segment;
+    private LinearLayout segmentWrap;
+    private TextView segChat, segVoice;
+
+    /** The tabs above the panels: chat, contacts, calls. */
+
+    /** The Call button asked for the mic permission; the answer may still start a call. */
+    private boolean callWanted;
     private Runnable localModelWatcher;
     private int lastLocalState;
     private static MainActivity visible;
@@ -131,6 +142,8 @@ public class MainActivity extends Activity
     /** Dictation: the listener, where its words go, and what was in the box before. */
     private Voice voice;
     private boolean voiceInChat;
+    private boolean voiceInVoicePanel;
+    private boolean voiceWanted; // the ear the user left open: it re-opens after every sentence and pause
     private String voiceBefore = "";
     private boolean ctrl, alt;
     private int fontSize, minFont, maxFont;
@@ -162,8 +175,15 @@ public class MainActivity extends Activity
         maxFont = (int) (40 * density);
         fontSize = Math.max(minFont, Math.min(maxFont, prefs.getInt("font", (int) (12 * density))));
 
-        FrameLayout rootView = new FrameLayout(this);
+        // the two faces stand under one toggle; the terminal and the settings
+        // open from the chat, the way the people and the calls once had tabs
+        LinearLayout rootView = new LinearLayout(this);
+        rootView.setOrientation(LinearLayout.VERTICAL);
         rootView.setFitsSystemWindows(true);
+        rootView.addView(buildSegment());
+        FrameLayout panels = new FrameLayout(this);
+        rootView.addView(panels, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         terminalPanel = buildTerminalPanel();
         setupPanel = buildSetupPanel();
         chatPanel = new ChatView(this, new ChatView.Host() {
@@ -173,10 +193,9 @@ public class MainActivity extends Activity
             }
 
             @Override
-            public void onVoice() {
-                startVoice();
+            public void onVoiceToggle() {
+                onVoiceToggle();
             }
-
 
             @Override
             public void onSettings() {
@@ -201,6 +220,11 @@ public class MainActivity extends Activity
             @Override
             public void onAttach() {
                 pickAttachment();
+            }
+
+            @Override
+            public void onCall() {
+                startCall();
             }
 
         });
@@ -287,6 +311,27 @@ public class MainActivity extends Activity
             public void onLocalModel() {
                 localModelDialog();
             }
+
+            @Override
+            public void onCleanUbuntu() {
+                cleanUbuntu();
+            }
+        });
+        voicePanel = new VoiceView(this, new VoiceView.Host() {
+            @Override
+            public void onSettings() {
+                showSettings();
+            }
+
+            @Override
+            public void onMic() {
+                onVoiceToggle();
+            }
+
+            @Override
+            public void onOpenChat() {
+                showChat();
+            }
         });
         // The install and the model report on a worker thread; the settings row follows them
         lastLocalState = LocalModel.state(this);
@@ -308,15 +353,21 @@ public class MainActivity extends Activity
             }
         };
         LocalModel.addListener(localModelWatcher);
+        // One face for the app: the chat, with the voice a tap away. The terminal and
+        // the settings open from the chat; the people and the calls once had tabs,
+        // and the tabs are gone now.
         settingsPanel.setVisibility(View.GONE);
-        rootView.addView(chatPanel, match());
-        rootView.addView(settingsPanel, match());
-        rootView.addView(terminalPanel, match());
-        rootView.addView(setupPanel, match());
+        panels.addView(chatPanel, match());
+        panels.addView(voicePanel, match());
+        panels.addView(settingsPanel, match());
+        panels.addView(terminalPanel, match());
+        panels.addView(setupPanel, match());
         chatPanel.setVisibility(View.GONE);
+        voicePanel.setVisibility(View.GONE);
         terminalPanel.setVisibility(View.GONE);
         setupPanel.setVisibility(View.GONE);
         setContentView(rootView);
+        showChat();
         applyKeepScreenOn();
 
         Intent intent = new Intent(this, TermService.class);
@@ -337,6 +388,11 @@ public class MainActivity extends Activity
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
         finishOpenChat();
+        // the screen slept with the ear open: it opens again
+        if (voiceWanted && Voice.available(this)
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            if (voice == null || !voice.isListening()) listen();
+        }
     }
 
     @Override
@@ -536,7 +592,7 @@ public class MainActivity extends Activity
      * untouched, so showing the same place twice is as quiet as it was.
      */
     private void swapPanel(final View in) {
-        for (View v : new View[]{setupPanel, chatPanel, terminalPanel, settingsPanel}) {
+        for (View v : new View[]{setupPanel, chatPanel, voicePanel, terminalPanel, settingsPanel}) {
             if (v == in || v.getVisibility() != View.VISIBLE) continue;
             if (v.getAlpha() < 1f) {
                 v.animate().cancel();
@@ -566,6 +622,62 @@ public class MainActivity extends Activity
         in.setVisibility(View.VISIBLE);
         in.animate().alpha(1f).translationY(0f).setDuration(220)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+
+    // ------------------------------------------------------------ the two faces
+
+    /** The toggle over the panels: the chat and the voice, one tap from each other. */
+    private View buildSegment() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setGravity(Gravity.CENTER_HORIZONTAL);
+        wrap.setPadding(dp(10), dp(4), dp(10), 0);
+        wrap.setVisibility(View.GONE);
+        segmentWrap = wrap;
+
+        segment = new LinearLayout(this);
+        segment.setGravity(Gravity.CENTER_VERTICAL);
+        segment.setBackground(Ui.card(this, 22));
+        segment.setPadding(dp(4), dp(4), dp(4), dp(4));
+        segChat = new TextView(this);
+        segChat.setText(R.string.tab_chat);
+        segChat.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showChat();
+            }
+        });
+        Ui.leading(segChat, R.drawable.ic_chat, muted(), 13, 5);
+        segVoice = new TextView(this);
+        segVoice.setText(R.string.voice_title);
+        segVoice.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showVoice();
+            }
+        });
+        Ui.leading(segVoice, R.drawable.ic_mic, muted(), 13, 5);
+        for (TextView b : new TextView[]{segChat, segVoice}) {
+            b.setTextSize(Ui.LABEL);
+            b.setTypeface(Ui.medium());
+            b.setSingleLine(true);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(8), dp(4), dp(8), dp(4));
+            b.setFocusable(true);
+        }
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        segment.addView(segChat, half);
+        segment.addView(segVoice, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        wrap.addView(segment, new LinearLayout.LayoutParams(dp(230), ViewGroup.LayoutParams.WRAP_CONTENT));
+        return wrap;
+    }
+
+    /** Which face is lit under the toggle. */
+    private void styleSegment(boolean chat) {
+        segChat.setBackground(pressable(chat ? accent() : 0x00000000, 18));
+        segChat.setTextColor(chat ? onAccent() : muted());
+        segVoice.setBackground(pressable(chat ? 0x00000000 : accent(), 18));
+        segVoice.setTextColor(chat ? muted() : onAccent());
     }
 
     // ------------------------------------------------------------ first-run setup
@@ -856,37 +968,67 @@ public class MainActivity extends Activity
     }
 
     /**
-     * The microphone button: listens inside the app and writes the words into
-     * the message box as they are spoken; a second tap ends it. Phones whose
-     * speech service cannot do that get the service's own window instead.
+     * The ear at the bottom of the chat: a tap opens it and it keeps listening —
+     * every finished sentence goes to the agent, every pause opens the ear again.
+     * A tap while it is open closes it.
+     */
+    private void onVoiceToggle() {
+        if (Speak.speaking()) {
+            // a tap while the voice speaks: the voice stops, and the ear opens — speak now
+            Speak.stop();
+            if (voice != null && voice.isListening()) return; // the ear is already open
+            openEar(true);
+            return;
+        }
+        if (voiceWanted || (voice != null && voice.isListening())) {
+            voiceWanted = false;
+            if (voice != null) voice.stop();
+            return;
+        }
+        openEar(true);
+    }
+
+    /**
+     * The ask bar's mic, on the terminal: one listening, and the words go into
+     * the box to be checked before they are sent.
      */
     private void startVoice() {
         if (voice != null && voice.isListening()) {
+            voiceWanted = false; // a tap on this mic closes the ear, whatever had opened it
             voice.stop();
             return;
         }
+        openEar(false);
+    }
+
+    private void openEar(boolean keepListening) {
         if (!Voice.available(this)) {
             voiceWindow();
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            // the ask is only a pause: the ear the user left open opens after the answer
+            voiceWanted = keepListening;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
             return;
         }
+        voiceWanted = keepListening;
         listen();
     }
 
     private void listen() {
         if (service != null) service.pauseWake(); // the wake word must not hear this speech
         voiceInChat = chatPanel.getVisibility() == View.VISIBLE;
-        voiceBefore = (voiceInChat ? chatPanel.draft() : askInput.getText().toString()).trim();
+        voiceInVoicePanel = voicePanel != null && voicePanel.getVisibility() == View.VISIBLE;
+        voiceBefore = voiceInChat || voiceInVoicePanel ? "" : askInput.getText().toString().trim();
         if (voice == null) {
             voice = new Voice(this, new Voice.Listener() {
                 @Override
                 public void onListening(boolean listening) {
                     if (!listening && service != null) service.resumeWake();
                     chatPanel.setListening(listening && voiceInChat);
-                    boolean here = listening && !voiceInChat;
+                    if (voicePanel != null) voicePanel.setListening(listening && voiceInVoicePanel);
+                    boolean here = listening && !voiceInChat && !voiceInVoicePanel;
                     askMic.setBackground(pressable(here ? accent() : 0x00000000, 20));
                     askMic.setImageDrawable(Ui.icon(MainActivity.this, R.drawable.ic_mic, here ? onAccent() : muted()));
                     askMic.setContentDescription(getString(here ? R.string.voice_stop : R.string.ask_voice));
@@ -895,18 +1037,57 @@ public class MainActivity extends Activity
 
                 @Override
                 public void onHeard(String text, boolean last) {
-                    heard(voiceBefore.isEmpty() ? text : voiceBefore + " " + text);
+                    if (!last) {
+                        // the words still coming: the box shows them as they come
+                        String words = voiceBefore.isEmpty() ? text : voiceBefore + " " + text;
+                        if (voiceInVoicePanel) voicePanel.setHeard(words);
+                        else heard(words);
+                        return;
+                    }
+                    if (voiceInChat) chatPanel.sendSpoken(text);
+                    else if (voiceInVoicePanel && service != null) {
+                        // the words go to the agent; the answer comes spoken
+                        voicePanel.setHeard("");
+                        service.chat.send(text);
+                    }
+                    else heard(voiceBefore.isEmpty() ? text : voiceBefore + " " + text);
+                    keepEarOpen();
                 }
 
                 @Override
                 public void onProblem(int message, String detail) {
                     android.util.Log.i("Termant", "voice: " + (message == 0 ? "using the speech window, " : "") + detail);
+                    if (message == R.string.voice_nothing) {
+                        // a pause, not a goodbye: the ear the user left open stays open
+                        keepEarOpen();
+                        return;
+                    }
+                    voiceWanted = false;
                     if (message == 0) voiceWindow();
                     else Toast.makeText(MainActivity.this, getString(message, detail), Toast.LENGTH_LONG).show();
                 }
             });
         }
         voice.start();
+    }
+
+    /**
+     * The ear the user left open: it opens again after a sentence or a pause,
+     * while the app is on the screen.
+     */
+    private void keepEarOpen() {
+        if (!voiceWanted || !onScreen) return;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (voiceWanted && onScreen && voice != null && !voice.isListening() && !isFinishing()) {
+                    voiceInChat = chatPanel.getVisibility() == View.VISIBLE;
+                    voiceInVoicePanel = voicePanel != null && voicePanel.getVisibility() == View.VISIBLE;
+                    voiceBefore = voiceInChat || voiceInVoicePanel ? "" : askInput.getText().toString().trim();
+                    voice.start();
+                }
+            }
+        });
     }
 
     /** The speech service's own window; its result arrives in onActivityResult. */
@@ -1114,7 +1295,13 @@ public class MainActivity extends Activity
         }
         service.onUbuntuReady();
         chatPanel.attach(service.chat);
+        voicePanel.attach(service.chat);
         settingsPanel.attach(service.rules);
+        prewarmCallMic(); // the call asks for the mic before the first call, not during it
+        if (segmentWrap != null) {
+            segmentWrap.setVisibility(View.VISIBLE);
+            styleSegment(true);
+        }
         if (service.terminalShown) showTerminal();
         else showChat();
         if (backToSettings) {
@@ -1124,14 +1311,34 @@ public class MainActivity extends Activity
     }
 
     private void showChat() {
+        leaveVoice();
         if (service != null) service.terminalShown = false;
         hideKeyboard();
         chatPanel.refreshChips();
+        styleSegment(true);
         swapPanel(chatPanel);
     }
 
-    private void showSettings() {
+    /** The voice face: the ear, the personas, and the talk as it happens. */
+    private void showVoice() {
         hideKeyboard();
+        styleSegment(false);
+        if (service != null) voicePanel.attach(service.chat);
+        swapPanel(voicePanel);
+    }
+
+    /** The ear belongs to the voice face: leaving it closes the ear. */
+    private void leaveVoice() {
+        if (voicePanel == null || voicePanel.getVisibility() != View.VISIBLE) return;
+        voiceInVoicePanel = false;
+        voiceWanted = false;
+        if (voice != null) voice.stop();
+    }
+
+    private void showSettings() {
+        leaveVoice();
+        hideKeyboard();
+        settingsPanel.resetPage();
         settingsPanel.refresh();
         settingsPanel.toTop();
         swapPanel(settingsPanel);
@@ -1192,16 +1399,11 @@ public class MainActivity extends Activity
                 .show();
     }
 
-    /** The chat persona: none, or one of the four roles. */
+    /** The chat persona: Termant as usual, or one of the named voices. */
     private void pickPersona() {
-        final String[] ids = {"", "gf", "employee", "secretary", "manager"};
-        final String[] names = {
-                getString(R.string.persona_off),
-                getString(R.string.persona_gf),
-                getString(R.string.persona_employee),
-                getString(R.string.persona_secretary),
-                getString(R.string.persona_manager),
-        };
+        final String[] ids = Chat.PERSONAS;
+        final String[] names = new String[ids.length];
+        for (int i = 0; i < ids.length; i++) names[i] = getString(Chat.personaLabelRes(ids[i], true));
         int current = 0;
         for (int i = 0; i < ids.length; i++)
             if (ids[i].equals(Config.persona(this))) current = i;
@@ -1213,6 +1415,9 @@ public class MainActivity extends Activity
                         dialog.dismiss();
                         Config.setPersona(MainActivity.this, ids[which]);
                         settingsPanel.refresh();
+                        // the who of the replies changes with the speaker
+                        chatPanel.refreshChips();
+                        chatPanel.onChatChanged();
                     }
                 })
                 .setNegativeButton(R.string.cancel, null)
@@ -1356,6 +1561,51 @@ public class MainActivity extends Activity
         b.setNegativeButton(R.string.cancel, null).show();
     }
 
+    private boolean ubuntuCleaning;
+
+    /** The one-tap cleaner: apt's shelf, its index and the finished jobs' scratch, one go. */
+    private void cleanUbuntu() {
+        if (ubuntuCleaning) return;
+        ubuntuCleaning = true;
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.clean_title)
+                .setMessage(R.string.clean_working)
+                .setCancelable(false)
+                .show();
+        new Thread("ubuntu-clean") {
+            @Override
+            public void run() {
+                final String[] freed = { null }; // one word, decided in the try, read on the screen
+                try {
+                    long kb = Ubuntu.cleanUbuntu(MainActivity.this);
+                    freed[0] = kb >= 1024 * 1024
+                            ? String.format(java.util.Locale.ROOT, "%.1f GB", kb / 1024.0 / 1024.0)
+                            : (kb / 1024) + " MB";
+                } catch (Exception e) {
+                    // the cleaner could not finish; the screen will say the clean failed
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        ubuntuCleaning = false;
+                        try {
+                            dialog.dismiss();
+                        } catch (Exception e) {
+                            // the dialog is gone with the activity; the clean is done
+                        }
+                        if (freed[0] != null) {
+                            settingsPanel.setCleanResult(freed[0]);
+                            Toast.makeText(MainActivity.this, getString(R.string.clean_freed, freed[0]),
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(MainActivity.this, R.string.clean_failed, Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
+            }
+        }.start();
+    }
+
     private void confirmLocalRemove() {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.local_remove)
@@ -1436,6 +1686,8 @@ public class MainActivity extends Activity
 
     private void showTerminal() {
         if (service == null) return;
+        leaveVoice();
+        styleSegment(true); // the terminal is the chat's own hands
         service.terminalShown = true;
         swapPanel(terminalPanel);
         if (service.sessions.isEmpty()) {
@@ -1628,15 +1880,78 @@ public class MainActivity extends Activity
         }
         if (request == REQUEST_MIC) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-                listen();
+                // the ask was only a pause; the ear the user left open opens now
+                voiceWanted = true;
+                openEar(true);
             } else {
+                voiceWanted = false;
                 Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        if (request == REQUEST_CALL_MIC) {
+            // the call's own ask: a granted mic starts the wanted call, and the
+            // pre-warm ask (callWanted false) starts nothing
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                if (callWanted) {
+                    callWanted = false;
+                    openCallScreen();
+                }
+            } else {
+                callWanted = false;
+                Toast.makeText(this, R.string.gvoice_mic_denied, Toast.LENGTH_LONG).show();
             }
             return;
         }
         if (request != REQUEST_STORAGE) return;
         boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
         Toast.makeText(this, ok ? R.string.storage_granted : R.string.storage_denied, Toast.LENGTH_LONG).show();
+    }
+
+    // ------------------------------------------------------------ the voice call
+
+    /** The Call button: the permission, then the server inside Ubuntu, then the call. */
+    private void startCall() {
+        if (!Ubuntu.isInstalled(this)) {
+            Toast.makeText(this, R.string.gvoice_no_ubuntu, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            callWanted = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_CALL_MIC);
+            return;
+        }
+        openCallScreen();
+    }
+
+    /** Brings the gvoice server up inside Ubuntu (on a worker) and goes to the call. */
+    private void openCallScreen() {
+        new Thread("gvoice-open") {
+            @Override
+            public void run() {
+                boolean ok = Gvoice.of(MainActivity.this).ensureRunning();
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (ok) CallActivity.open(MainActivity.this, Gvoice.of(MainActivity.this).callUrl());
+                        else Toast.makeText(MainActivity.this, R.string.gvoice_no_server, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }.start();
+    }
+
+    /**
+     * The call's mic, asked before the first call and only once: the answer
+     * does not start anything. The Call button asks again (and starts the
+     * call) if it is still missing when it is pressed.
+     */
+    private void prewarmCallMic() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return;
+        SharedPreferences p = getSharedPreferences("termant", MODE_PRIVATE);
+        if (p.getBoolean("call_mic_asked", false)) return;
+        p.edit().putBoolean("call_mic_asked", true).apply();
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_CALL_MIC);
     }
 
     private void confirmReinstall() {

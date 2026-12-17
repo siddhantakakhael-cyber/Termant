@@ -45,10 +45,14 @@ final class Config {
     static final String GITHUB_KEY = "GH_TOKEN", GITHUB_USER = "GITHUB_USER", GITHUB_EMAIL = "GITHUB_EMAIL";
     /** Path inside Ubuntu of the file that signs git and gh in with that token. */
     static final String GITHUB_FILE = "/usr/local/lib/termant/github.sh";
-    /** Free models to fall back on before the real list has been fetched. */
+    /** Free models to fall back on before the real list has been fetched.
+     *  First is the default free model: on the arena's leaderboard the efficient
+     *  pick (the best score for the price, among the free ones) is Muse Ember 1.1. */
     private static final String[] KNOWN_FREE = {
-            "opencode/big-pickle", "opencode/glm-5.3-flash-free",
-            "opencode/deepseek-v4.1-flash-free", "opencode/minimax-m3.1-flash-free",
+            "opencode/muse-ember-1.1-free", "opencode/big-pickle",
+            "opencode/glm-5.3-flash-free", "opencode/deepseek-v4.1-flash-free",
+            "opencode/minimax-m3.1-flash-free", "opencode/subq-savant-1.4-free",
+            "opencode/flint-v1.1-free", "opencode/seaglass-alpha-free",
     };
     /** Termant's own commands in Ubuntu (guest/kit); the agent may run them without asking. */
     static final String[] KIT_TOOLS = {"safe", "tidy", "study", "readfile", "me", "watch", "diary", "draw", "apilayer"};
@@ -134,6 +138,133 @@ final class Config {
         prefs(c).edit().putString("persona", name).apply();
     }
 
+    // ------------------------------------------------------------ the speaking voice
+
+    /**
+     * The voice that reads the replies aloud: the line's own Gemini voice.
+     * It changes nothing that is said, only the mouth that says it.
+     */
+    static String voice(Context c) {
+        return "gemini";
+    }
+
+    /** How fast the voice speaks: 0.8 to 1.5, the phone's own default is 1.0. */
+    static float ttsRate(Context c) {
+        float rate = prefs(c).getFloat("tts_rate", 1.0f);
+        if (rate < 0.8f) rate = 0.8f;
+        if (rate > 1.5f) rate = 1.5f;
+        return rate;
+    }
+
+    static void setTtsRate(Context c, float rate) {
+        prefs(c).edit().putFloat("tts_rate", rate).apply();
+    }
+
+    /** Whether every finished reply of the agent is read aloud, in the voice. */
+    static boolean speakReplies(Context c) {
+        return prefs(c).getBoolean("speak_replies", false);
+    }
+
+    static void setSpeakReplies(Context c, boolean on) {
+        prefs(c).edit().putBoolean("speak_replies", on).apply();
+    }
+
+    // ------------------------------------------------------------ screen control's limits
+
+    /**
+     * The apps screen control shall not read or touch: the money and the keys
+     * stay the user's own. Banks, payment apps and password managers, by name.
+     */
+    static final String[] DEFAULT_SCREEN_BLOCKED = {
+            "com.sbi.mobile",
+            "com.hdfcbank.hdfcbank",
+            "com.icicibank",
+            "com.axisbank.mobile",
+            "com.kotak.kotakmobile",
+            "com.one97.paytm",
+            "com.google.android.apps.nbu.paisa",
+            "com.phonepe",
+            "com.amazon.ikaa.android",
+            "com.agilebits.onepassword6",
+            "com.dashlane",
+            "com.x8bit.bitwarden",
+    };
+
+    /**
+     * What screen control is refused: one package per line. An empty list means
+     * nothing is refused; the phone's list is remembered only once it is changed.
+     */
+    static List<String> screenBlocked(Context c) {
+        String all = prefs(c).getString("screen_blocked", null);
+        if (all == null) return new ArrayList<>(Arrays.asList(DEFAULT_SCREEN_BLOCKED));
+        List<String> out = new ArrayList<>();
+        for (String one : all.split("\n")) if (!one.trim().isEmpty()) out.add(one.trim());
+        return out;
+    }
+
+    static void setScreenBlocked(Context c, List<String> packages) {
+        StringBuilder b = new StringBuilder();
+        for (String p : packages) {
+            p = p.trim();
+            if (!p.isEmpty() && b.indexOf(p) < 0) b.append(b.length() > 0 ? "\n" : "").append(p);
+        }
+        prefs(c).edit().putString("screen_blocked", b.toString()).apply();
+    }
+
+    // ------------------------------------------------------------ the local model's appetite
+
+    /** The context windows the local model can be asked for, from the small and quick to the long. */
+    static final int[] LOCAL_CTX = {2048, 4096, 8192, 16384};
+
+    /** How much room the local model's answers get; the bigger it is, the slower it starts and the more it eats. */
+    static int localCtx(Context c) {
+        int v = prefs(c).getInt("local_ctx", 16384);
+        for (int k : LOCAL_CTX) if (v == k) return v;
+        return 16384;
+    }
+
+    static void setLocalCtx(Context c, int v) {
+        for (int k : LOCAL_CTX) if (v == k) prefs(c).edit().putInt("local_ctx", v).apply();
+    }
+
+    /** How many minutes the kept OpenCode server waits for the next message before it goes away (1 to 120). */
+    static int serverIdleMin(Context c) {
+        int m = prefs(c).getInt("server_idle", 15);
+        if (m < 1) return 1;
+        if (m > 120) return 120;
+        return m;
+    }
+
+    static void setServerIdleMin(Context c, int m) {
+        if (m < 1) m = 1;
+        if (m > 120) m = 120;
+        prefs(c).edit().putInt("server_idle", m).apply();
+    }
+
+    // ------------------------------------------------------------ the chat mode
+
+    /**
+     * The mode the chat works in: "chat" (a plain chat), "builder" (make an app,
+     * a website, a game), "agent" (do a job on the phone) or "pipeline" (run a
+     * project, step by step). It changes how the work is shaped, never what the
+     * agent may do.
+     */
+    static String chatMode(Context c) {
+        String mode = prefs(c).getString("chat_mode", "chat");
+        switch (mode) {
+            case "builder":
+            case "agent":
+            case "pipeline":
+                return mode;
+            default:
+                return "chat";
+        }
+    }
+
+    static void setChatMode(Context c, String mode) {
+        prefs(c).edit().putString("chat_mode", mode).apply();
+    }
+
     // ------------------------------------------------------------ the live call
 
     // ------------------------------------------------------------ auto-switch
@@ -144,6 +275,47 @@ final class Config {
 
     static void setAutoSwitch(Context c, boolean on) {
         prefs(c).edit().putBoolean("auto_switch", on).apply();
+    }
+
+    /**
+     * How long one model may keep saying "retrying" before the line moves on
+     * to the next provider (or the turn ends with a word, not a raw error).
+     */
+    static long retryTimeoutMs(Context c) {
+        return Math.max(3, prefs(c).getInt("retry_timeout", 9)) * 1000L;
+    }
+
+    static void setRetryTimeoutSeconds(Context c, int seconds) {
+        prefs(c).edit().putInt("retry_timeout", Math.max(3, Math.min(60, seconds))).apply();
+    }
+
+    // ------------------------------------------------------------ the dynamic capsule
+
+    /** The little pill in the status bar, centred on the camera: on by default. */
+    static boolean capsule(Context c) {
+        return prefs(c).getBoolean("capsule", true);
+    }
+
+    static void setCapsule(Context c, boolean on) {
+        prefs(c).edit().putBoolean("capsule", on).apply();
+    }
+
+    /** Ask the user before the agent runs a command that destroys things. */
+    static boolean approvals(Context c) {
+        return prefs(c).getBoolean("approvals", true);
+    }
+
+    static void setApprovals(Context c, boolean on) {
+        prefs(c).edit().putBoolean("approvals", on).apply();
+    }
+
+    /** Times the kept server was started again after it had gone wrong. */
+    static int restarts(Context c) {
+        return prefs(c).getInt("restarts", 0);
+    }
+
+    static void setRestarts(Context c, int n) {
+        prefs(c).edit().putInt("restarts", n).apply();
     }
 
     /** Whether the agent waits for the words "hey Termant" in the background. */
@@ -177,7 +349,11 @@ final class Config {
         // With a key saved, OpenCode's own choice could be a model that costs
         // money; "Automatic" must stay free, so name the free default.
         if (first.isEmpty() && hasModelKey(c)) first = KNOWN_FREE[0];
-        return order(first, autoSwitch(c), chosenBackups(c), cachedModels(c), freeLimitUntil(c) > 0);
+        List<String> known = cachedModels(c);
+        List<String> gone = forgottenModels(c);
+        known.removeAll(gone);
+        return order(first, autoSwitch(c), chosenBackups(c), known, freeLimitUntil(c) > 0, gone,
+                hasModelKey(c));
     }
 
     /**
@@ -188,6 +364,11 @@ final class Config {
      */
     static List<String> order(String first, boolean autoSwitch, List<String> chosen, List<String> known,
             boolean freeUsedUp) {
+        return order(first, autoSwitch, chosen, known, freeUsedUp, new ArrayList<String>(), false);
+    }
+
+    static List<String> order(String first, boolean autoSwitch, List<String> chosen, List<String> known,
+            boolean freeUsedUp, List<String> gone, boolean keys) {
         List<String> all = new ArrayList<>();
         all.add(first);
         if (!autoSwitch) return all;
@@ -195,10 +376,19 @@ final class Config {
         if (backups.isEmpty()) {
             List<String> free = new ArrayList<>();
             for (String m : known) if (isFree(m)) free.add(m);
-            if (free.isEmpty()) free.addAll(Arrays.asList(KNOWN_FREE));
+            if (free.isEmpty()) {
+                // the seed list: what has proven dead stays out of it
+                for (String m : KNOWN_FREE) if (!gone.contains(m)) free.add(m);
+            }
             // "Automatic" most likely means this one already, so it goes last
             if (first.isEmpty() && free.remove("opencode/big-pickle")) free.add("opencode/big-pickle");
             backups = mixed(free);
+            if (keys) {
+                // "Automatic" with the user's own keys saved: the free models lead,
+                // free while they last; the models behind the keys follow, and when
+                // the free allowance is used up the line moves on to them.
+                for (String m : known) if (!isFree(m) && !backups.contains(m)) backups.add(m);
+            }
         }
         for (String m : backups) if (!all.contains(m)) all.add(m);
         if (freeUsedUp) {
@@ -267,6 +457,15 @@ final class Config {
         return until;
     }
 
+    /** When the free allowance is used up: take the message to the user's own keys (on), or wait it out (off). */
+    static boolean keysOnFreeLimit(Context c) {
+        return prefs(c).getBoolean("keys_on_free_limit", true);
+    }
+
+    static void setKeysOnFreeLimit(Context c, boolean on) {
+        prefs(c).edit().putBoolean("keys_on_free_limit", on).apply();
+    }
+
     static List<String> cachedModels(Context c) {
         String all = prefs(c).getString("models", "");
         return all.isEmpty() ? new ArrayList<String>() : new ArrayList<>(Arrays.asList(all.split("\n")));
@@ -275,7 +474,25 @@ final class Config {
     static void setCachedModels(Context c, List<String> models) {
         StringBuilder b = new StringBuilder();
         for (String m : models) b.append(b.length() > 0 ? "\n" : "").append(m);
-        prefs(c).edit().putString("models", b.toString()).apply();
+        // a fresh list is a fresh world: what was forgotten may be back
+        prefs(c).edit().putString("models", b.toString()).remove("forgotten_models").apply();
+    }
+
+    /** Models that said "not found" when tried: kept out of the line until a fresh list is fetched. */
+    static List<String> forgottenModels(Context c) {
+        String all = prefs(c).getString("forgotten_models", "");
+        return all.isEmpty() ? new ArrayList<String>() : new ArrayList<>(Arrays.asList(all.split("\n")));
+    }
+
+    /** One less model in the line: it does not exist under this name. */
+    static void forgetModel(Context c, String model) {
+        if (model.isEmpty() || model.equals(LOCAL_MODEL_ID)) return;
+        List<String> gone = forgottenModels(c);
+        if (gone.contains(model)) return;
+        gone.add(model);
+        StringBuilder b = new StringBuilder();
+        for (String m : gone) b.append(b.length() > 0 ? "\n" : "").append(m);
+        prefs(c).edit().putString("forgotten_models", b.toString()).apply();
     }
 
     /** The chat whose message OpenCode handled last; only that one can be resumed with "--continue". */
@@ -351,11 +568,28 @@ final class Config {
         return setKeys(c, one);
     }
 
+    /**
+     * A pasted key, the way it is saved: trimmed, without the quotes a paste
+     * may bring with it, and without the line breaks and other white space a
+     * key never has. What is left must still pass the test in setKeys, or the
+     * save is refused.
+     */
+    static String cleanKey(String value) {
+        if (value == null) return "";
+        String out = value.trim();
+        while (out.length() >= 2 && (out.startsWith("\"") && out.endsWith("\"")
+                || out.startsWith("'") && out.endsWith("'"))) {
+            out = out.substring(1, out.length() - 1).trim();
+        }
+        out = out.replaceAll("[\\s\\x00-\\x1f\\x7f]", "");
+        return out;
+    }
+
     /** Saves several values at once; an empty value removes that name. */
     static boolean setKeys(Context c, Map<String, String> changes) throws IOException {
         Map<String, String> keys = keys(c);
         for (Map.Entry<String, String> change : changes.entrySet()) {
-            String value = change.getValue().trim();
+            String value = cleanKey(change.getValue());
             if (!value.matches("[\\x21-\\x7e]*") || value.contains("'")) return false;
             if (value.isEmpty()) keys.remove(change.getKey());
             else keys.put(change.getKey(), value);
@@ -374,6 +608,33 @@ final class Config {
         // a key changes which models exist
         prefs(c).edit().remove("models").apply();
         return true;
+    }
+
+    /**
+     * Where a key proves itself, for the Test button: the address, and how the
+     * key goes with it — "bearer" (Authorization header), "anthropic" (its own
+     * headers) or "query" (the ?key= the Gemini line takes).
+     */
+    static String[] keyCheck(String env) {
+        switch (env) {
+            case "ANTHROPIC_API_KEY":
+                return new String[]{"https://api.anthropic.com/v1/models", "anthropic"};
+            case "GOOGLE_GENERATIVE_AI_API_KEY":
+                return new String[]{"https://generativelanguage.googleapis.com/v1beta/models", "query"};
+            case "OPENROUTER_API_KEY":
+                return new String[]{"https://openrouter.ai/api/v1/key", "bearer"};
+            case "GROQ_API_KEY":
+                return new String[]{"https://api.groq.com/openai/v1/models", "bearer"};
+            case "DEEPSEEK_API_KEY":
+                return new String[]{"https://api.deepseek.com/models", "bearer"};
+            case "CEREBRAS_API_KEY":
+                return new String[]{"https://api.cerebras.ai/v1/models", "bearer"};
+            case "MISTRAL_API_KEY":
+                return new String[]{"https://api.mistral.ai/v1/models", "bearer"};
+            case "OPENAI_API_KEY":
+            default:
+                return new String[]{"https://api.openai.com/v1/models", "bearer"};
+        }
     }
 
     // ------------------------------------------------------------ GitHub

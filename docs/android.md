@@ -740,34 +740,88 @@ and one of them is free:
 ## A call to Termant: voice to voice
 
 The little phone in the chat's typing line opens a **call** to Termant. Not a
-message that is read out: a call — you talk, Termant talks back out loud, in
-your language (Hindi, English, or the Hinglish you actually speak). While the
-call runs, a round light on the screen breathes: slow while it connects,
-quick while it listens and speaks. The two lines under it are the words, as
-each side is heard saying them. **End** puts the phone back; leaving the app
-does the same.
+message that is read out: a call — you talk, Termant answers out loud, in your
+language (Hindi, English, or the Hinglish you actually speak). The call is a
+screen of its own: while it runs, the screen is the call, and **back** (or the
+page's **End**) puts you back to exactly the panel the call was over. The words
+of both sides, as each side is heard saying them, stay on the screen, and the
+words of every call are kept in a transcript inside Ubuntu.
+
+The call's line is a small server inside the phone's own Ubuntu
+(`python3 /usr/local/lib/termant/gvoice/server.py 8765`, the files from the
+`gvoice/` folder of this repository). Termant starts it before the first call
+and keeps it warm while the phone is awake — a call, therefore, is a call, not
+a twenty-second wait. While it runs, the phone keeps a wake lock, so a call
+that is on its way in is not lost to sleep.
+
+### In the app
+
+- **Call** — the phone in the typing line, between the mic and the send —
+  opens the call; one tap on the screen that appears, and the first word is
+  the call's own "Hello". The microphone permission is asked once, before the
+  first call, not during it. Denied, the call still speaks — it just will not
+  hear you.
+- **A ring finds you by itself.** The app asks the line every 600 ms. A ring
+  while the app is in front takes the phone to the call screen (Pick up /
+  Decline) over whatever was on screen. A ring while the app is behind is a
+  **notification** — "Termant is calling" — and its button, **Pick up**, opens
+  the call. When the ringing ends, the notification goes with it.
+- **A miss rings again.** A call that is not picked up in its time (60 s by
+  default) is missed — and rings again **3 minutes** later. A call that is
+  **declined** by hand is not called again: that was a decision. It is the
+  same schedule the call can make for itself: "N minute baad call karo".
+- **It keeps a memory.** Before it speaks, the voice is given the fixed rules
+  (the first word is "Hello", Hinglish, short sentences, never "AI", end on
+  "bye"), the persona you keep for the chat (if any), a small memory built
+  from the chat and the earlier calls' transcripts (refreshed while the line
+  runs, every two minutes), and the newest lines of both.
+
+### In the browser, and from curl
+
+The line answers any browser that can reach the phone — the phone's own
+browser, or any machine on the same Wi-Fi, since the server binds the phone's
+address:
+
+- `http://<phone>:8765/?call=1` — one tap, the call
+- `http://<phone>:8765/?idle=1` — a tab that waits quietly; the moment a ring
+  comes, it rings and asks Pick up / Decline
+- `http://<phone>:8765/?ring=1&t=STAMP&miss=60` — the ring screen itself
+
+From a machine that can reach the phone, a ring is one line:
 
 ```
-[ phone ]   in the typing line, next to the mic: open the call
+curl 'http://<phone>:8765/ring?t=123&miss=60'
 ```
 
-- **It uses the free Gemini key**, the same one the voice uses (Settings →
-  API keys). The call speaks with the voice **Puck**. When Google's free
-  limit is out, the call says so and rests, the way `phone say` does.
-- **The call is a screen inside the app.** Talk to it and it talks back; the
-  words of both sides stay on the screen while you do.
-- **It needs the microphone**, the same permission "hey Termant" uses. If the
-  microphone does not open, the call says so — it will still speak, it will
-  just not hear you.
-- **It leaves a record.** When the call ends, the words of both sides are
-  written to `files/call.txt` in the app's storage, the way the chat leaves
-  its messages in `files/chat.json`.
+and the phone's app — or an `?idle=1` tab — rings. The whole line is plain
+JSON: `/ping`, `/config`, `/state` (what everyone polls every 600 ms), `/ring`,
+`/pickup`, `/declined`, `/missed`, `/schedule?minutes=N`, `/cancel`, `/back`
+and `/said`. `gvoice/README.md` has every route and the page's own traps (no
+SSE, one tap for sound, the throttle a background tab does to its timers).
 
-Tested in the emulator with a pretend Gemini Live service: without a key the
-call opened and said there was no key yet; with a key it dialed the pretend
-service, and the note and the word the service sent reached the screen and
-the record. No real key was used, and nobody listened: the emulator has no
-speaker.
+### The key, the mic, and the limits
+
+- **The key** is one line in `~/.config/termant/gemini.key` *inside Ubuntu*
+  (the line reads it with a 15-second cache). It is a **Gemini Live** key —
+  the call needs a live model; the line runs `gemini-3.8-live` by default,
+  and `GVOICE_MODEL` / `GVOICE_VOICE` (the voice is Puck) choose another.
+  When Google's free allowance is out, the call says so and rests.
+- **The mic** is one permission, asked before the first call. Inside the call
+  screen the page takes the microphone in place — no system dialog in the
+  middle of a call. The page may play sound after one tap: on the one-tap
+  screen that tap is the "Call" itself; a ring that arrives while the page is
+  silent shows a "tap for sound" chip.
+- **The line is the phone's.** While the app is awake, the server is warm.
+  Close the app for good and the line goes with it; the next start warms it
+  again before you notice. The transcript lives at
+  `/usr/local/lib/termant/gvoice/transcript.txt` inside Ubuntu — the memory is
+  built from it — and the chat keeps its own `chat.json` as always.
+
+Tested in the emulator: the line starts in Ubuntu, the call opens as its own
+screen, a ring missed by the server books the 3-minute retry, a declined call
+books nothing, and the ring behind the app is the notification whose button
+opens the call. No real key was used — the emulator has no speaker — and with
+a key the first word is the call's own "Hello".
 
 ## Faster answers
 
@@ -783,6 +837,25 @@ through the kept OpenCode (the others came after the test had stopped the app or
 setting). How many seconds this saves on a real phone has not been measured;
 on a Linux PC it was 1.5 to 1.7 seconds per message before and 0.2 after. The
 model's own thinking time is not changed.
+
+There is a faster road than the kept one. A plain question — short, and one
+that smells of no work — never starts Ubuntu or the agent at all: it goes
+straight to a small fast model, `gemini-2.5-flash`, and the words begin
+sooner. The first message after opening the app is the one that benefits
+most, because it pays for no download and no start. Anything that needs
+hands — a command, a file, the screen, the phone — always takes the agent's
+way, and if the fast road stumbles (the model is not reached, the answer
+comes back empty), the same question goes to the agent and is answered
+there. A fast answer is marked **fast answer** under it.
+
+The road needs the free Gemini key (the same one the free voice uses; it
+starts with `AIza`). Without it, every message takes the agent's way.
+
+Settings → **Fast answers** chooses how often the road is taken:
+**Smart (auto)**, the default, only for plain questions; **Always (no
+tools)**, for every short message even when it smells of work — the answer
+then cannot use a tool, so the job still waits for the agent; **Off**,
+never.
 
 ## Looking after you: the agent asks first
 
@@ -869,6 +942,51 @@ language. It only changes how it speaks and cares: what it can do does not
 change, and the safety rules of its guide always win over the role. The
 choice is written to `~/.config/opencode/persona` in Ubuntu with every
 message, so it can be changed or ended at any time.
+
+**Chat modes.** Under the chat's title bar are four tabs: **Chat**,
+**Builder**, **Agent** and **Pipeline**. The tab you touch is where the chat
+works until you touch another one, and each message writes the mode to
+`~/.config/opencode/mode` in Ubuntu, where the agent's guide says what each
+means: a plain chat as usual; the builder makes things as real files and ends
+by saying how to run the result; the agent does jobs on the phone itself; the
+pipeline splits a project into ordered steps and reports what is done and
+what is left. The mode changes how the work is shaped, never what the agent
+may do.
+
+**Contacts and Calls tabs.** Above the chat are three tabs: **Chat**,
+**Contacts** and **Calls**. The Contacts tab shows the phone's own people
+(asked once, through the phone's permission); a tap on a contact dials the
+number — at once where the phone allows it, through the dialer where it does
+not — and every such dial keeps a line in the app's own call log. The Calls
+tab holds that log — who, when, how long, and the first words of each call —
+above the one-tap **Call Termant** card, which opens the voice chat that
+keeps going: a live line, no microphone button, just talk.
+
+**The call's own hands.** On the call screen, a big swipe up picks the ring
+up and a swipe down declines it — or, mid-call, ends it; the end says so
+with a short tone, whether it comes from the page or from the back key.
+Going to another app mid-call shrinks the call into the phone's own small
+call window (picture-in-picture) instead of dropping the line; the window
+taps back into the full screen. And the call can do the phone's work: it may
+run the phone tools — send a text, open the dialer, a WhatsApp draft, Wi-Fi
+on or off, the volume, read the notifications, book a check-in — after
+confirming with you out loud, and it may hand a big job (build an app, write
+a site, a long task) to the main chat, where the agent has the terminal and
+the files. The call keeps its own story: every conversation is transcribed,
+every call is logged, and the next call is told who rang last and what was
+said, so it can remember.
+
+**Voice.** In Settings → Voice the phone picks a speaking voice — Emma
+(English), Swara, Anaya, Arav and Rohan (Hindi) — and how fast it speaks
+(0.8 to 1.5). The names ask the phone's own text-to-speech engine for its
+voices in that language, so a phone without one simply stays quiet and the
+settings say so. With **Read replies aloud** on, every answer that finishes
+is read in the voice you picked, once. A finished answer also has a **Listen**
+chip that reads it, or stops it if it is speaking. And the voice can be
+changed by saying it, out loud or typed: "muze Arav ki awaaz do" or
+"use the Emma voice" switches the voice at once (the phone says the new voice
+back in that voice), and "awaaz band karo" turns it off; such words are kept
+for the phone and never reach the model.
 
 Under the chat are two chips: the **workspace folder** the agent works in and
 the **model** that answers. The gear button opens Settings, where you can also

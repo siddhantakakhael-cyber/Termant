@@ -45,6 +45,10 @@ for abi in $ABIS; do
 done
 (cd "$OUT/apk" && find lib -type f | sort | xargs ls -l)
 
+echo "== gvoice (the in-app voice call; its source is gvoice/ at the repository root)"
+mkdir -p assets/guest/gvoice
+cp ../gvoice/server.py ../gvoice/index.html ../gvoice/build-memory.py ../gvoice/memory.txt assets/guest/gvoice/
+
 echo "== resources"
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 

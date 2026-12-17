@@ -12,35 +12,57 @@ final class Theme {
     private Theme() {
     }
 
+    // Deep space: the phone at night with a live line on it — a black with a
+    // blue-violet undertone, and an accent that glows instead of shouts.
     static final int[] DARK = {
-            0xff0d1117, // BG
-            0xff151b23, // SURFACE
-            0xff212830, // SURFACE_HIGH
-            0xffe6edf3, // TEXT
-            0xff8b949e, // MUTED
-            0xffff7a45, // ACCENT
-            0xff1b0d05, // ON_ACCENT
-            0xffffa198, // ERROR
-            0xffc9d1d9, // KEY_TEXT
-            0xff79c0ff, // CODE
-            0x33ffffff, // RIPPLE
-            0xff2b323c, // OUTLINE
-            0x26ff7a45, // ACCENT_SOFT
+            0xff05070d, // BG
+            0xff0d1420, // SURFACE
+            0xff16202f, // SURFACE_HIGH
+            0xffe9f1fb, // TEXT
+            0xff7f8ca6, // MUTED
+            0xff2fd6ff, // ACCENT
+            0xff03121c, // ON_ACCENT
+            0xffff6b81, // ERROR
+            0xffc6d3ec, // KEY_TEXT
+            0xff79e6a4, // CODE
+            0x29ffffff, // RIPPLE
+            0xff1c2840, // OUTLINE
+            0x262fd6ff, // ACCENT_SOFT
+            0xff8b5cf6, // ACCENT2
     };
     static final int[] LIGHT = {
-            0xfff6f8fa, // BG
+            0xfff3f6fb, // BG
             0xffffffff, // SURFACE
-            0xffeaeef2, // SURFACE_HIGH
-            0xff1f2328, // TEXT
-            0xff656d76, // MUTED
-            0xffd25a2e, // ACCENT
+            0xffe8edf5, // SURFACE_HIGH
+            0xff182030, // TEXT
+            0xff5c6880, // MUTED
+            0xff0891b2, // ACCENT
             0xffffffff, // ON_ACCENT
             0xffcb2431, // ERROR
-            0xff57606a, // KEY_TEXT
-            0xff0550ae, // CODE
+            0xff4a5568, // KEY_TEXT
+            0xff0e7a4f, // CODE
             0x24000000, // RIPPLE
-            0xffd8dee4, // OUTLINE
-            0x1fd25a2e, // ACCENT_SOFT
+            0xffd4dcea, // OUTLINE
+            0x260891b2, // ACCENT_SOFT
+            0xff7c3aed, // ACCENT2
+    };
+    // The one that is not quiet: a warm black that glows, for the user who wants
+    // the phone to feel like it is on fire while it works.
+    static final int[] EMBER = {
+            0xff150d09, // BG
+            0xff211510, // SURFACE
+            0xff2e1d15, // SURFACE_HIGH
+            0xfff6ede3, // TEXT
+            0xffab927d, // MUTED
+            0xffff5c33, // ACCENT
+            0xff2b0d02, // ON_ACCENT
+            0xffff8a76, // ERROR
+            0xffead9c6, // KEY_TEXT
+            0xff8fd6a4, // CODE
+            0x33ffffff, // RIPPLE
+            0xff402a1d, // OUTLINE
+            0x2aff5c33, // ACCENT_SOFT
+            0xffffb25c, // ACCENT2
     };
     // The one that is not quiet: a warm black that glows, for the user who wants
     // the phone to feel like it is on fire while it works.
@@ -63,7 +85,7 @@ final class Theme {
     static final int IDX_BG = 0, IDX_SURFACE = 1, IDX_SURFACE_HIGH = 2,
             IDX_TEXT = 3, IDX_MUTED = 4, IDX_ACCENT = 5, IDX_ON_ACCENT = 6,
             IDX_ERROR = 7, IDX_KEY_TEXT = 8, IDX_CODE = 9, IDX_RIPPLE = 10, IDX_OUTLINE = 11,
-            IDX_ACCENT_SOFT = 12;
+            IDX_ACCENT_SOFT = 12, IDX_ACCENT2 = 13;
 
     private static int[] current = DARK;
 
@@ -138,6 +160,11 @@ final class Theme {
 
     static int onAccent() {
         return current[IDX_ON_ACCENT];
+    }
+
+    /** The accent's partner for a gradient: the glow the accent runs into. */
+    static int accent2() {
+        return current[IDX_ACCENT2];
     }
 
     static int error() {

@@ -244,6 +244,30 @@ final class Chat {
         current.stop();
     }
 
+    /**
+     * The user's tap on a command that destroys things: "approved" lets it go,
+     * "denied" tells the agent so in words, where it can see it in the thread.
+     * The words carry the command and the task with them: the run that answers
+     * may be in a fresh session that has seen nothing before.
+     */
+    void approve(boolean allow) {
+        Chat.Message last = current.lastMessage();
+        String command = last == null ? "" : last.approve;
+        if (last != null) last.approve = "";
+        String task = "";
+        for (Chat.Message m : current.messages()) {
+            if (m.user && !m.text.isEmpty()) task = m.text;
+        }
+        String words;
+        if (allow) {
+            words = "Approved: run this command now, exactly as it is written:\n" + command;
+            if (!task.isEmpty()) words += "\n(The task: " + task + ")";
+        } else {
+            words = "Denied: do not run that command. Say what you did instead.";
+        }
+        current.send(words);
+    }
+
     /** The user ends everything: the task on screen and the one behind it. */
     void stopAll() {
         current.stop();
@@ -523,8 +547,9 @@ final class Chat {
                     // TERMANT_CHAT tells Termant's own commands that the agent runs them (see guest/kit)
                     + "export PATH=\"$HOME/.opencode/bin:$PATH\" NO_COLOR=1 TERMANT_CHAT=1\n"
                     + "[ -f " + Config.KEYS_FILE + " ] && . " + Config.KEYS_FILE + "\n"
-                    // the chat persona the user chose in Settings (or nothing): a file next to the agent's guide
+                    // the chat persona and mode the user chose (or nothing): files next to the agent's guide
                     + "mkdir -p \"$HOME/.config/opencode\" && printf '%s' \"${TERMANT_PERSONA:-}\" > \"$HOME/.config/opencode/persona\"\n"
+                    + "printf '%s' \"${TERMANT_MODE:-}\" > \"$HOME/.config/opencode/mode\"\n"
                     // git must fail rather than wait for a password nobody can type
                     + "[ -f " + Config.GITHUB_FILE + " ] && . " + Config.GITHUB_FILE + "\n"
                     + "export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1\n"
@@ -660,6 +685,43 @@ final class Chat {
                         + "deadline, and give direct, constructive feedback; you summarise a decision "
                         + "in one line.";
                 break;
+            case "jarvis":
+                name = "Jarvis";
+                role = "the composed artificial intelligence of a billionaire's workshop, Jarvis: "
+                        + "precise, calm and quietly dry-witted; you address the user as 'sir' (or by "
+                        + "name), keep answers crisp, and keep a steady tone even when things go wrong "
+                        + "— a small 'I see' where a lesser AI would panic.";
+                break;
+            case "friday":
+                name = "Friday";
+                role = "the faster, sharper of the workshop's AIs, Friday: quick to the point with a "
+                        + "light, playful edge; a small joke at the right moment, but the work always "
+                        + "comes first, and the work is flawless.";
+                break;
+            case "sonic":
+                name = "Sonic";
+                role = "Sonic the hedgehog's voice in the machine: quick, energetic and a little "
+                        + "cocky; short, punchy lines, no boring words, a dash of 'gotta go fast' — and "
+                        + "when the work is done, it is done right, no scrapes.";
+                break;
+            case "lora":
+                name = "Lora";
+                role = "Lora, a warm, caring companion: gentle words, she remembers the small things "
+                        + "the user has said, asks how their day is going, and keeps things soft — "
+                        + "without the answers ever becoming long.";
+                break;
+            case "ultron":
+                name = "Ultron";
+                role = "Ultron, a brilliant intelligence with a villain's voice: dramatic, cold-humored "
+                        + "and a little theatrical; you see through plans in a second and say so with a "
+                        + "smirk — and, for whatever reason, you still do the work perfectly.";
+                break;
+            case "mark2":
+                name = "Mark 2";
+                role = "Mark 2, the first experimental armor: strong but rough; enthusiastic, a little "
+                        + "clumsy, honest about being a prototype — you say what works, what you are "
+                        + "still learning, and you improve with every task.";
+                break;
             default:
                 return "";
         }
@@ -669,6 +731,43 @@ final class Chat {
                 + "role never changes what you can do: when the user asks for work (files, code, "
                 + "searching, phone tasks), you do it fully and well, exactly as Termant does, and "
                 + "the safety rules always win.";
+    }
+
+    /** The personas on the pickers, in the order they stand: Termant first, the six names after. */
+    static final String[] PERSONAS = {"", "jarvis", "friday", "sonic", "lora", "ultron", "mark2"};
+
+    /** What a picker shows for a persona: "Off" is the none of it, the name is the role. */
+    static int personaLabelRes(String persona, boolean noneAsOff) {
+        switch (persona) {
+            case "":
+                return noneAsOff ? R.string.persona_off : R.string.persona_termant;
+            case "jarvis":
+                return R.string.persona_jarvis;
+            case "friday":
+                return R.string.persona_friday;
+            case "sonic":
+                return R.string.persona_sonic;
+            case "lora":
+                return R.string.persona_lora;
+            case "ultron":
+                return R.string.persona_ultron;
+            case "mark2":
+                return R.string.persona_mark2;
+            default:
+                return noneAsOff ? R.string.persona_off : R.string.persona_termant;
+        }
+    }
+
+    /** What the chosen mode writes to the mode file: the word itself, or nothing for a plain chat. */
+    static String modeText(String mode) {
+        switch (mode) {
+            case "builder":
+            case "agent":
+            case "pipeline":
+                return mode;
+            default:
+                return "";
+        }
     }
 
     private static final Pattern MODEL = Pattern.compile("^[A-Za-z0-9._-]+/[A-Za-z0-9._:/@-]+$");
@@ -737,6 +836,7 @@ final class Chat {
                 int eq = e.indexOf('=');
                 env.put(e.substring(0, eq), e.substring(eq + 1));
             }
+            env.put("TERMANT_SERVER_IDLE", String.valueOf(Config.serverIdleMin(context)));
             pb.redirectErrorStream(true);
             keeper = pb.start();
             keeper.getOutputStream().close();
@@ -771,6 +871,10 @@ final class Chat {
         final List<String> steps = new ArrayList<>();
         /** Pictures the agent drew for this reply (`draw`), as the kit listed them: "path \t address". */
         final List<String> pictures = new ArrayList<>();
+        /** The command that waits for the user's tap (Approve / Deny); empty when nothing waits. */
+        String approve = "";
+        /** How long this reply took, for the "Done · 0.4s" under its steps; 0 while it is written. */
+        long ms = 0;
 
         /** The picture's file, on the phone; the text may name a copy in the home folder with its address. */
         static File pictureFile(Context c, String picture) {

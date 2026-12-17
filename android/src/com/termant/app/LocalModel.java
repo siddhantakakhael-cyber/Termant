@@ -5,6 +5,7 @@ import android.os.StatFs;
 
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.HttpURLConnection;
@@ -64,11 +65,13 @@ final class LocalModel {
             + "apt-get update -qq 2>/dev/null || true\n"
             + "for t in git cmake g++ make curl ca-certificates; do command -v \"$t\" >/dev/null 2>&1 || apt-get install -y -qq \"$t\"; done\n"
             + "echo TERMANT_LOCAL 2 0\n"
-            + "if [ ! -x " + SERVER + " ]; then\n"
+            + "FLAGS='-DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=on -DLLAMA_CURL=off'\n"
+            + "if [ ! -x " + SERVER + " ] || [ \"$(cat /opt/llama.cpp/build-flags 2>/dev/null)" + "\" != \"$FLAGS\" ]; then\n"
             + "  if [ ! -d /opt/llama.cpp/.git ]; then rm -rf /opt/llama.cpp; git clone --depth 1 https://github.com/ggml-org/llama.cpp /opt/llama.cpp; fi\n"
-            + "  cmake -B /opt/llama.cpp/build -S /opt/llama.cpp -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=off -DLLAMA_CURL=off >/dev/null\n"
+            + "  cmake -B /opt/llama.cpp/build -S /opt/llama.cpp $FLAGS >/dev/null\n"
             + "  cmake --build /opt/llama.cpp/build --config Release -j\"$(nproc)\" --target llama-server >/dev/null\n"
             + "  cmake --build /opt/llama.cpp/build --config Release -j\"$(nproc)\" --target llama-cli >/dev/null\n"
+            + "  echo \"$FLAGS\" > /opt/llama.cpp/build-flags\n"
             + "fi\n"
             + "echo TERMANT_LOCAL 3 0\n"
             + "mkdir -p /root/models\n"
@@ -241,6 +244,11 @@ final class LocalModel {
      * the settings row reads the state on the screen's thread.
      */
     static boolean ensureServer(Context c) {
+        return ensureServer(c, 150_000);
+    }
+
+    /** The same, waiting at most waitMs: a line with another model in it has no use for 150 seconds. */
+    static boolean ensureServer(Context c, long waitMs) {
         if (!isReady(c)) return false;
         if (healthy()) return true;
         synchronized (LocalModel.class) {
@@ -248,7 +256,7 @@ final class LocalModel {
                 if (!startServer(c)) return false;
             }
         }
-        long until = System.currentTimeMillis() + 150_000;
+        long until = System.currentTimeMillis() + waitMs;
         while (System.currentTimeMillis() < until) {
             if (healthy()) return true;
             synchronized (LocalModel.class) {
@@ -263,13 +271,49 @@ final class LocalModel {
         return false;
     }
 
+    /** The top-speed cores of this phone, for --threads: the slow ones only wait and cool. */
+    static int fastCores() {
+        try {
+            File cpu = new File("/sys/devices/system/cpu");
+            File[] cores = cpu.listFiles();
+            if (cores != null) {
+                long top = 0;
+                for (File core : cores) {
+                    long f = maxFreq(new File(core, "cpufreq/cpuinfo_max_freq"));
+                    if (f > top) top = f;
+                }
+                int n = 0;
+                for (File core : cores) {
+                    if (maxFreq(new File(core, "cpufreq/cpuinfo_max_freq")) == top) n++;
+                }
+                if (n > 0) return n;
+            }
+        } catch (Exception e) {
+            // the frequency tables are not here
+        }
+        int all = Runtime.getRuntime().availableProcessors();
+        return all > 0 ? Math.min(8, all) : 4;
+    }
+
+    private static long maxFreq(File f) {
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(f))) {
+            byte[] buf = new byte[32];
+            int n = in.read(buf);
+            return Long.parseLong(new String(buf, 0, n, java.nio.charset.StandardCharsets.US_ASCII).trim());
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     /** One server at most; called with the lock. */
     private static boolean startServer(Context c) {
         try {
             Ubuntu.prepareHost(c);
             ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(c,
                     SERVER, "-m", WEIGHTS, "--host", "127.0.0.1", "--port", String.valueOf(PORT),
-                    "--ctx-size", "16384", "--reasoning", "off", "--parallel", "1"));
+                    "--ctx-size", String.valueOf(Config.localCtx(c)),
+                    "--threads", String.valueOf(fastCores()),
+                    "--reasoning", "off", "--parallel", "1"));
             java.util.Map<String, String> env = pb.environment();
             env.clear();
             for (String e : Ubuntu.hostEnvironment(c)) {

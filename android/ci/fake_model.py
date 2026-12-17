@@ -46,6 +46,12 @@ def answer(body):
         return {"who": "researcher", "text": "RESEARCH REPORT: chai is tea."}
     if "POET-MARK" in system:
         return {"who": "poet", "wait": 1.5, "text": "POEM REPORT: garam chai, meethi baat."}
+    if "the friday of Termant" in system:
+        return {"who": "friday", "wait": 1.5, "text": "FRIDAY REPORT: chai at night can keep you awake; how sure: seen, not told."}
+    if "the ultron of Termant" in system:
+        return {"who": "ultron", "wait": 1.5, "text": "ULTRON REPORT: the real question is sleep, not chai; bold option: decoffed after 8."}
+    if "the jarvis of Termant" in system:
+        return {"who": "jarvis", "wait": 1.5, "text": "JARVIS REPORT: stop at 8. Boil after. Done."}
     if not tools:
         return {"who": "title", "text": "Helpers"}
     # A helper's report comes back in a user message: <subagent ...> in OpenCode up to 2.3,
@@ -69,12 +75,24 @@ def answer(body):
             sum(1 for p in parts if isinstance(p, dict) and p.get("type") == "file"))}
     if results:
         return {"who": "main", "text": "I started two helpers."}
-    if "subagent" in tools and any("TEAM" in u for u in users):
-        return {"who": "main", "calls": [
-            ("subagent", {"agent": "researcher", "description": "Find out about chai",
-                          "prompt": "What is chai? Run your one command, then report in one line."}),
-            ("subagent", {"agent": "poet", "description": "A poem about chai", "prompt": "Write one line about chai."}),
-        ]}
+    if "subagent" in tools:
+        teammode = re.search(r"^TEAMMODE (.+)$", asked, re.M)
+        if teammode:
+            task = teammode.group(1).strip()
+            return {"who": "main", "calls": [
+                ("subagent", {"agent": "friday", "description": "The careful one",
+                              "prompt": "The team's task: " + task}),
+                ("subagent", {"agent": "ultron", "description": "The different one",
+                              "prompt": "The team's task: " + task}),
+                ("subagent", {"agent": "jarvis", "description": "The quick one",
+                              "prompt": "The team's task: " + task}),
+            ]}
+        if any("TEAM" in u for u in users):
+            return {"who": "main", "calls": [
+                ("subagent", {"agent": "researcher", "description": "Find out about chai",
+                              "prompt": "What is chai? Run your one command, then report in one line."}),
+                ("subagent", {"agent": "poet", "description": "A poem about chai", "prompt": "Write one line about chai."}),
+            ]}
     return {"who": "main", "text": "plain answer"}
 
 

@@ -12,7 +12,7 @@
 #   team model [PROVIDER/MODEL | off]      a lighter model for Termant's own helpers
 dir="${TERMANT_TEAM_DIR:-$HOME/.config/opencode/agents}"
 diary="$HOME/.config/termant/learned/journal.tsv"
-OWN="researcher writer coder checker planner coach"
+OWN="researcher writer coder checker planner coach friday ultron jarvis"
 # a lighter model for the helpers that come with Termant (team model ...)
 helper_model_file="${TERMANT_KIT_DIR:+$TERMANT_KIT_DIR/data}"; helper_model_file="${helper_model_file:-$HOME/.config/termant}/helper-model"
 TAKEN="build plan general explore compaction summary title"
@@ -69,6 +69,12 @@ refresh() {
 'You are the planner of Termant'"'"'s team on this Android phone. Another agent gave you a big request. Do not do the work. Write the plan: numbered steps, for each step who does it (the main agent, researcher, writer, coder, checker, or a helper made here: `team` lists them) and what exactly they are given; mark the steps that can run at the same time; name the files each step writes so that no two write the same file; list what must be asked of the user before starting; end with how the result is checked. At most 12 steps, each one line. Change nothing.' "$light"
   write coach 'Looks back at a job that went badly (failed steps, a wrong first try, the user had to correct it) and writes down the lesson so that it does not happen again. Give it what was asked, what was tried and what went wrong.' \
 'You are the coach of Termant'"'"'s team on this Android phone. Another agent tells you about a job that went badly: what was asked, what it tried, what went wrong, and how it was solved in the end. Find the one or two lessons that would have saved the trouble. Keep each where it will be found next time: a way of doing a thing as a skill (write the steps to a file, then `learn skill NAME "what it is" FILE`; `learn skills` shows the ones there, improve one instead of making a second); a short rule as a note (`learn note "When ..., do ..."`). Do not keep what was only bad luck, and nothing with keys or passwords. Report in two lines what you kept.' "$light"
+  write friday 'The careful one: checks the facts and details, and says how sure each thing is.' \
+'You are the friday of Termant''"''s team on this Android phone. The main agent gave the team one task, and you are its careful one. Do your part thoroughly: check the facts and the details, look for what the others are likely to miss, and say how sure you are of each thing (what you found yourself, what was told to you, what you guessed). Report short: what you found, each with its source when there is one, and what you are not sure of. Do not change or make files.' "$light"
+  write ultron 'The different one: a second angle on the job, and one or two bold options with their risks.' \
+'You are the ultron of Termant''"''s team on this Android phone. The main agent gave the team one task, and you are its different one. Do not give the obvious answer: look at the task from a second angle, say what it assumes or is missing, and bring one or two bold options with the risk of each. Report short: your different read in two lines, then the options with their risks. Do not change or make files.' "$light"
+  write jarvis 'The quick one: the practical answer in the shortest words, and the first step to take.' \
+'You are the jarvis of Termant''"''s team on this Android phone. The main agent gave the team one task, and you are its quick one. Skip the background and the careful caveats: the practical answer in the shortest words, and the first step to take now. Report in three short lines at most. Do not change or make files.' "$light"
 }
 
 line() { # line NAME: "- name: what it is for [model m]"
@@ -80,7 +86,7 @@ line() { # line NAME: "- name: what it is for [model m]"
 case "$1" in
   ''|list)
     [ -f "$dir/researcher.md" ] || refresh
-    echo "Helpers that come with Termant: 6"
+    echo "Helpers that come with Termant: 9"
     for name in $OWN; do line "$name"; done
     names=$(mine)
     if [ -n "$names" ]; then

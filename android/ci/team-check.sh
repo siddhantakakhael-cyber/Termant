@@ -30,14 +30,18 @@ about='Writes one short line of verse on a given subject.'
 printf 'POET-MARK You write one short line of verse about the subject you are given.\n' > "$work/poet.md"
 
 run team
-check "six helpers come with Termant" has "Helpers that come with Termant: 6
+check "nine helpers come with Termant" has "Helpers that come with Termant: 9
 - researcher: Finds things out"
 check "the list names writer, coder, checker, planner and coach" [ "$(printf '%s\n' "$out" | grep -c '^- \(writer\|coder\|checker\|planner\|coach\): ')" -eq 5 ]
+check "the list names the team-mode three" [ "$(printf '%s\n' "$out" | grep -c '^- \(friday\|ultron\|jarvis\): ')" -eq 3 ]
 check "no helper made here yet" has "Helpers made here: none yet."
-check "each is a file OpenCode reads" [ "$(ls "$agents" | tr '\n' ' ')" = "checker.md coach.md coder.md planner.md researcher.md writer.md " ]
+check "each is a file OpenCode reads" [ "$(ls "$agents" | tr '\n' ' ')" = "checker.md coach.md coder.md friday.md jarvis.md planner.md researcher.md ultron.md writer.md " ]
 check "a helper file says it is a subagent" grep -qx 'mode: subagent' "$agents/checker.md"
-check "every helper is told to leave the screen alone" [ "$(grep -l 'Do not touch the screen' "$agents"/*.md | wc -l)" -eq 6 ]
-check "every helper is told not to send, pay or delete, and of the team notebook" [ "$(grep -l 'Never send a message, pay, post, or delete' "$agents"/*.md | xargs grep -l 'team notes' | wc -l)" -eq 6 ]
+check "every helper is told to leave the screen alone" [ "$(grep -l 'Do not touch the screen' "$agents"/*.md | wc -l)" -eq 9 ]
+check "every helper is told not to send, pay or delete, and of the team notebook" [ "$(grep -l 'Never send a message, pay, post, or delete' "$agents"/*.md | xargs grep -l 'team notes' | wc -l)" -eq 9 ]
+check "friday is the careful one" grep -q 'you are its careful one' "$agents/friday.md"
+check "ultron is the different one" grep -q 'you are its different one' "$agents/ultron.md"
+check "jarvis is the quick one" grep -q 'you are its quick one' "$agents/jarvis.md"
 run team add Poet "  Writes one short line
  of verse on a given subject. " "$work/poet.md"
 check "a helper is made" [ "$code" -eq 0 ]
@@ -112,7 +116,7 @@ else
   export NO_COLOR=1 OPENCODE_DISABLE_AUTOUPDATE=1
   mkdir -p "$work/job" && cd "$work/job" || exit 2
   run "$opencode" debug agents --standalone
-  check "OpenCode knows the helpers of Termant" [ "$(printf '%s\n' "$out" | grep -c '"id": "\(researcher\|writer\|coder\|checker\|planner\|coach\)"')" -eq 6 ]
+  check "OpenCode knows the helpers of Termant" [ "$(printf '%s\n' "$out" | grep -c '"id": "\(researcher\|writer\|coder\|checker\|planner\|coach\|friday\|ultron\|jarvis\)"')" -eq 9 ]
   check "OpenCode knows the helper made here" has '"id": "poet"'
   out=$(timeout 240 "$opencode" run --standalone --auto --model termanttest/fake "TEAM please" 2>&1 </dev/null | sed 's/\x1b\[[0-9;]*m//g'); code=$?
   printf '%s\n' "$out" > "$work/run.txt"

@@ -84,7 +84,9 @@ jobs:
           target: default
           disk-size: 6000M
           disable-animations: true
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -dns-server 8.8.8.8,1.1.1.1
+          # 4 GB of phone memory: Ubuntu in proot plus the test's chats and call
+          # screens outgrow the default, and a killed app takes the call server down
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -dns-server 8.8.8.8,1.1.1.1 -memory 4096
           script: bash -o pipefail -c "bash android/ci/emulator-test.sh ci-out 2>&1 | tee ci-out/test.log"
 
       # Build output is also pushed to a hidden ref so it can be read with git.
@@ -109,7 +111,7 @@ jobs:
             ci-out
 
       - name: Release
-        if: success() && (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[release]'))
+        if: success() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
