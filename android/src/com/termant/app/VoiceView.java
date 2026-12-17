@@ -1,22 +1,28 @@
 package com.termant.app;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * The voice screen: a big ear in the middle, the personas around it, and the
- * talk as it happens. The words come in through the phone's ear, the answer
- * is spoken back, and every word stays in the chat, where the work is seen
- * and done.
+ * The voice screen: the orb in the middle, the words under it as they come,
+ * and the two hands at the bottom — the ear, and the way the line ends.
+ * The answer comes spoken; every word also stays in the chat, where the work
+ * is seen and done.
  */
 final class VoiceView extends LinearLayout {
 
@@ -30,26 +36,24 @@ final class VoiceView extends LinearLayout {
         void onOpenChat();
     }
 
-    private static final int TRANSCRIPT = 8;
+    /** The orb's own colors: the light in the middle, the line at its edge. */
+    private static final int ORB_INNER = 0xFFC7CBFF, ORB_OUTER = 0xFF565CE0;
+    /** The light the orb gives off, at full and at rest. */
+    private static final int GLOW_FULL = 0x59565CE0, GLOW_REST = 0x26565CE0;
+
     private final Host host;
 
     private Chat chat;
-    private TextView personaName;
-    private LinearLayout personaRow;
-    private final android.widget.HorizontalScrollView personaScroll;
-    private ImageView mic;
-    private TextView micLabel;
+    private View orb;
+    private android.widget.FrameLayout halo;
+    private TextView orbLabel;
     private TextView heard;
-    private LinearLayout talk;
-    private final ScrollView talkScroll;
-    private StatusRow status;
     private final android.os.Handler poller = new android.os.Handler();
+    /** The pulse of the light while the ear is open. */
+    private android.animation.AnimatorSet pulse;
 
     /** The number of the last answer that has been spoken; a new chat starts at 0. */
     private int spokenCount;
-    /** What the talk looked like last time, so a row is only rebuilt when it changes. */
-    private String talkShape;
-    private TextView writing;
 
     private boolean listening;
 
@@ -68,87 +72,40 @@ final class VoiceView extends LinearLayout {
         setOrientation(VERTICAL);
         setBackgroundColor(Theme.bg());
 
-        // top bar: the name, and the way back to the chat and the settings
+        // top bar: the way back to the chat, and the name
         LinearLayout bar = new LinearLayout(context);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(6), dp(6), dp(10), dp(6));
-        TextView title = new TextView(context);
-        title.setText(R.string.voice_title);
-        title.setTextColor(Theme.text());
-        title.setTextSize(Ui.TITLE);
-        title.setTypeface(Ui.medium());
-        title.setSingleLine(true);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(dp(6), 0, 0, 0);
-        Ui.leading(title, R.drawable.ic_mic, Theme.accent(), 17, 7);
-        bar.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        ImageView toChat = Ui.iconButton(context, R.drawable.ic_chat,
-                context.getString(R.string.tab_chat), Theme.text(), 40, 21);
-        toChat.setOnClickListener(new OnClickListener() {
+        ImageView back = Ui.iconButton(context, R.drawable.ic_back,
+                context.getString(R.string.chat_back_description), Theme.text(), 40, 22);
+        back.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.onOpenChat();
             }
         });
-        pressScale(toChat);
-        bar.addView(toChat, new LayoutParams(dp(40), dp(40)));
-        ImageView gear = Ui.iconButton(context, R.drawable.ic_settings,
-                context.getString(R.string.settings), Theme.text(), 40, 21);
-        gear.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.onSettings();
-            }
-        });
-        pressScale(gear);
-        bar.addView(gear, new LayoutParams(dp(40), dp(40)));
+        pressScale(back);
+        bar.addView(back, new LayoutParams(dp(40), dp(40)));
+        TextView title = new TextView(context);
+        title.setText(R.string.app_name);
+        title.setTextColor(Theme.text());
+        title.setTextSize(Ui.TITLE);
+        title.setTypeface(Ui.medium());
+        title.setSingleLine(true);
+        title.setGravity(Gravity.CENTER);
+        bar.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        bar.addView(new View(context), new LayoutParams(dp(40), dp(40)));
         addView(bar);
 
-        // who speaks: the personas, one tap away from each other
-        personaName = new TextView(context);
-        personaName.setTextSize(Ui.CAPTION);
-        personaName.setTextColor(Theme.muted());
-        personaName.setPadding(dp(14), dp(8), 0, 0);
-        addView(personaName);
-        personaRow = new LinearLayout(context);
-        personaRow.setGravity(Gravity.CENTER_VERTICAL);
-        personaRow.setPadding(dp(12), dp(4), dp(12), dp(6));
-        personaScroll = new HorizontalScrollView(context);
-        personaScroll.setHorizontalScrollBarEnabled(false);
-        personaScroll.addView(personaRow);
-        addView(personaScroll);
-
-        TextView note = new TextView(context);
-        note.setText(R.string.voice_screen_note);
-        note.setTextColor(Theme.muted());
-        note.setTextSize(Ui.CAPTION);
-        note.setLineSpacing(dp(2), 1);
-        note.setPadding(dp(16), dp(2), dp(16), 0);
-        addView(note);
-
-        // the ear: a ring, a mark, a word; the words come under it as they are spoken
-        LinearLayout middle = new LinearLayout(context);
-        middle.setOrientation(VERTICAL);
-        middle.setGravity(Gravity.CENTER);
-        middle.setPadding(dp(16), dp(10), dp(16), dp(6));
-
-        android.widget.FrameLayout ringWrap = new android.widget.FrameLayout(context);
-        GradientDrawable ringBack = new GradientDrawable();
-        ringBack.setShape(GradientDrawable.OVAL);
-        ringBack.setColor(Theme.surfaceHigh());
-        ringBack.setStroke(dp(1) + 1, Theme.outline());
-        ImageView ring = new ImageView(context);
-        ring.setBackground(ringBack);
-        ringWrap.addView(ring, new android.widget.FrameLayout.LayoutParams(dp(128), dp(128)));
-
-        GradientDrawable micBack = new GradientDrawable();
-        micBack.setShape(GradientDrawable.OVAL);
-        micBack.setColor(Theme.surfaceHigh());
-        mic = new ImageView(context);
-        mic.setBackground(micBack);
-        mic.setContentDescription(context.getString(R.string.voice_tap_speak));
-        mic.setImageDrawable(Ui.icon(context, R.drawable.ic_mic, Theme.muted()));
-        mic.setOnClickListener(new OnClickListener() {
+        // the orb: a light in the middle of the screen; a tap opens the ear
+        android.widget.FrameLayout middle = new android.widget.FrameLayout(context);
+        halo = new android.widget.FrameLayout(context);
+        GradientDrawable haloWide = oval(context, GLOW_REST);
+        GradientDrawable haloMid = oval(context, GLOW_FULL);
+        orb = new View(context);
+        orb.setBackground(new OrbCore());
+        orb.setContentDescription(context.getString(R.string.voice_tap_speak));
+        orb.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (Speak.speaking()) {
@@ -159,49 +116,146 @@ final class VoiceView extends LinearLayout {
                 host.onMic();
             }
         });
-        pressScale(mic);
-        ringWrap.addView(mic, new android.widget.FrameLayout.LayoutParams(dp(104), dp(104), Gravity.CENTER));
-        middle.addView(ringWrap);
-
-        micLabel = new TextView(context);
-        micLabel.setTextSize(15);
-        micLabel.setTypeface(Ui.medium());
-        micLabel.setTextColor(Theme.text());
-        micLabel.setGravity(Gravity.CENTER);
-        micLabel.setPadding(0, dp(14), 0, 0);
-        middle.addView(micLabel);
-
-        heard = new TextView(context);
-        heard.setTextSize(Ui.BODY);
-        heard.setTextColor(Theme.muted());
-        heard.setLineSpacing(dp(3), 1);
-        heard.setGravity(Gravity.CENTER);
-        heard.setMaxLines(3);
-        heard.setPadding(0, dp(10), 0, 0);
-        heard.setVisibility(GONE);
-        middle.addView(heard);
+        pressScale(orb);
+        // the widest ring first, so the light falls in over the core
+        halo.addView(ring(context, 230, haloWide), new haloSize(dp(230), dp(230)));
+        halo.addView(ring(context, 190, haloMid), new haloSize(dp(190), dp(190)));
+        halo.addView(orb, new haloSize(dp(150), dp(150)));
+        middle.addView(halo, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         addView(middle, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        // the talk: the last words of the chat, the way they were spoken
-        talk = new LinearLayout(context);
-        talk.setOrientation(VERTICAL);
-        talk.setPadding(dp(14), dp(4), dp(14), dp(6));
-        talkScroll = new ScrollView(context);
-        talkScroll.setFillViewport(true);
-        talkScroll.addView(talk);
-        addView(talkScroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        // what the line is doing, and the words still coming
+        LinearLayout words = new LinearLayout(context);
+        words.setOrientation(VERTICAL);
+        words.setGravity(Gravity.CENTER_HORIZONTAL);
+        words.setPadding(dp(24), 0, dp(24), dp(8));
+        orbLabel = new TextView(context);
+        orbLabel.setTextSize(15);
+        orbLabel.setTypeface(Ui.medium());
+        orbLabel.setTextColor(Theme.muted());
+        orbLabel.setGravity(Gravity.CENTER);
+        words.addView(orbLabel);
+        heard = new TextView(context);
+        heard.setTextSize(19);
+        heard.setTextColor(Theme.text());
+        heard.setLineSpacing(dp(4), 1);
+        heard.setGravity(Gravity.CENTER);
+        heard.setMaxLines(4);
+        heard.setPadding(0, dp(14), 0, 0);
+        heard.setVisibility(GONE);
+        words.addView(heard);
+        addView(words);
 
-        // where the agent works: the same line the chat has, with the screen's window
-        status = new StatusRow(context);
-        LayoutParams statusSize = new LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        statusSize.leftMargin = dp(12);
-        statusSize.rightMargin = dp(12);
-        statusSize.bottomMargin = dp(8);
-        addView(status, statusSize);
+        // the line's two hands: the ear, and the way the call ends
+        LinearLayout hands = new LinearLayout(context);
+        hands.setOrientation(HORIZONTAL);
+        hands.setGravity(Gravity.CENTER);
+        hands.setPadding(dp(16), dp(10), dp(16), dp(18));
+        hands.addView(hand(context, R.drawable.ic_mic, context.getString(R.string.ask_voice),
+                Theme.surfaceHigh(), Theme.muted(), context.getString(R.string.voice_mute),
+                new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (Speak.speaking()) {
+                            Speak.stop();
+                            return;
+                        }
+                        host.onMic();
+                    }
+                }));
+        hands.addView(hand(context, R.drawable.ic_call, context.getString(R.string.voice_end_call),
+                Theme.error(), 0xFFFFFFFF, context.getString(R.string.voice_end_call),
+                new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onOpenChat();
+                    }
+                }));
+        addView(hands);
 
-        refreshPersonas();
-        refreshMic();
+        refreshOrb();
+    }
+
+    /** One round button with its word under it: the ear, the way the line ends. */
+    private View hand(Context context, int icon, String description, int back, int iconColor,
+                      String label, OnClickListener click) {
+        LinearLayout column = new LinearLayout(context);
+        column.setOrientation(VERTICAL);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        column.setPadding(dp(18), 0, dp(18), 0);
+        ImageView b = new ImageView(context);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(back);
+        b.setBackground(circle);
+        b.setContentDescription(description);
+        b.setImageDrawable(Ui.icon(context, icon, iconColor));
+        b.setOnClickListener(click);
+        pressScale(b);
+        column.addView(b, new LayoutParams(dp(64), dp(64)));
+        TextView word = new TextView(context);
+        word.setText(label);
+        word.setTextColor(Theme.muted());
+        word.setTextSize(Ui.CAPTION);
+        word.setGravity(Gravity.CENTER);
+        word.setPadding(0, dp(8), 0, 0);
+        column.addView(word);
+        return column;
+    }
+
+    /** One ring of the light around the orb. */
+    private View ring(Context context, int sizeDp, GradientDrawable fill) {
+        View v = new View(context);
+        v.setBackground(fill);
+        return v;
+    }
+
+    /** A center-placed size for the rings, so they stand one over the other. */
+    private android.widget.FrameLayout.LayoutParams haloSize(int w, int h) {
+        return new android.widget.FrameLayout.LayoutParams(w, h, Gravity.CENTER);
+    }
+
+    /** An oval of light, ready to be a ring. */
+    private GradientDrawable oval(Context context, int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        return g;
+    }
+
+    /**
+     * The core of the orb: the light in the middle falling into the line at
+     * its edge, the way the screen shows it.
+     */
+    private static final class OrbCore extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF oval = new RectF();
+
+        @Override
+        public void draw(Canvas canvas) {
+            oval.set(getBounds());
+            float r = Math.min(oval.width(), oval.height()) / 2f;
+            if (r <= 0) return;
+            if (paint.getShader() == null) {
+                paint.setShader(new RadialGradient(oval.centerX(), oval.centerY(), r,
+                        ORB_INNER, ORB_OUTER, Shader.TileMode.CLAMP));
+            }
+            canvas.drawOval(oval, paint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 
     /**
@@ -215,36 +269,32 @@ final class VoiceView extends LinearLayout {
             int answers = 0;
             for (Chat.Message m : chat.messages()) if (!m.user) answers++;
             spokenCount = answers;
-            talkShape = "";
-            writing = null;
         }
-        status.bind(chat);
         poller.removeCallbacks(poll);
         poller.post(poll);
     }
 
     void detach() {
         if (chat != null) {
-            status.bind(null);
             chat = null;
         }
         poller.removeCallbacks(poll);
-        talkShape = "";
-        writing = null;
+        setPulse(false);
         setHeard("");
     }
 
     // ------------------------------------------------------------ the ear
 
-    /** The phone's ear says when it opens and closes; the big button follows. */
+    /** The phone's ear says when it opens and closes; the light follows. */
     void setListening(boolean on) {
         if (listening == on) {
-            refreshMic();
+            refreshOrb();
             return;
         }
         listening = on;
         if (!on) setHeard("");
-        refreshMic();
+        setPulse(on);
+        refreshOrb();
     }
 
     /** The words still coming, while the ear is open; gone when it closes. */
@@ -253,167 +303,54 @@ final class VoiceView extends LinearLayout {
             heard.setVisibility(GONE);
         } else {
             heard.setVisibility(VISIBLE);
-            heard.setText(words);
+            heard.setText('\u201C' + words + '\u201D');
         }
     }
 
-    /** The button and its word: idle, open, or the line speaking. */
-    private void refreshMic() {
+    /** The light moves while the ear is open, and rests when it is not. */
+    private void setPulse(boolean on) {
+        if (pulse != null) {
+            pulse.cancel();
+            pulse = null;
+        }
+        if (!on) {
+            halo.setScaleX(1f);
+            halo.setScaleY(1f);
+            return;
+        }
+        android.animation.ObjectAnimator grow = android.animation.ObjectAnimator.ofFloat(
+                halo, "scaleX", 1f, 1.07f, 1f);
+        android.animation.ObjectAnimator growY = android.animation.ObjectAnimator.ofFloat(
+                halo, "scaleY", 1f, 1.07f, 1f);
+        pulse = new android.animation.AnimatorSet();
+        pulse.playTogether(grow, growY);
+        pulse.setDuration(1600);
+        pulse.setRepeatCount(android.animation.ObjectAnimator.INFINITE);
+        pulse.start();
+    }
+
+    /** The orb and its word: idle, open, or the line speaking. */
+    private void refreshOrb() {
         String words;
-        int back, icon;
         if (listening) {
             words = getContext().getString(R.string.voice_listening);
-            back = Theme.accent();
-            icon = Theme.onAccent();
+            orb.setContentDescription(getContext().getString(R.string.voice_stop));
         } else if (Speak.speaking()) {
             words = getContext().getString(R.string.voice_screen_speaking);
-            back = Theme.accentSoft();
-            icon = Theme.accent();
+            orb.setContentDescription(getContext().getString(R.string.voice_speaking));
         } else {
             words = getContext().getString(R.string.voice_tap_speak);
-            back = Theme.surfaceHigh();
-            icon = Theme.muted();
+            orb.setContentDescription(getContext().getString(R.string.voice_tap_speak));
         }
-        GradientDrawable backDraw = (GradientDrawable) mic.getBackground();
-        backDraw.setColor(back);
-        mic.setImageDrawable(Ui.icon(getContext(), R.drawable.ic_mic, icon));
-        micLabel.setText(words);
+        orbLabel.setText(words);
     }
 
-    // ------------------------------------------------------------ the personas
+    // ------------------------------------------------------------ the line
 
-    /** The personas in a row; the one that speaks stands lit. */
-    private void refreshPersonas() {
-        Context c = getContext();
-        String current = Config.persona(c);
-        personaName.setText(c.getString(Chat.personaLabelRes(current, true)));
-        personaRow.removeAllViews();
-        for (int i = 0; i < Chat.PERSONAS.length; i++) {
-            final String id = Chat.PERSONAS[i];
-            TextView chip = new TextView(c);
-            chip.setText(c.getString(Chat.personaLabelRes(id, false)));
-            chip.setTextSize(Ui.LABEL);
-            chip.setTypeface(Ui.medium());
-            chip.setSingleLine(true);
-            chip.setPadding(dp(14), 0, dp(14), 0);
-            boolean on = id.equals(current);
-            chip.setTextColor(on ? Theme.onAccent() : Theme.text());
-            chip.setBackground(Ui.chip(c, on ? Theme.accent() : Theme.surfaceHigh(), 15));
-            chip.setOnClickListener(new OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    Config.setPersona(getContext(), id);
-                    // the name in the talk changes with the speaker
-                    refreshPersonas();
-                    talkShape = "";
-                    update();
-                }
-            });
-            pressScale(chip);
-            LayoutParams size = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
-            size.rightMargin = dp(6);
-            personaRow.addView(chip, size);
-        }
-    }
-
-    // ------------------------------------------------------------ the talk
-
-    /** What the talk looks like, except the words of the last answer. */
-    private String shape() {
-        if (chat == null) return "";
-        java.util.List<Chat.Message> ms = chat.messages();
-        int last = ms.size() - 1;
-        if (last < 0) return "empty";
-        Chat.Message m = ms.get(last);
-        return last + "|" + chat.isBusy() + "|" + m.user + "|" + m.failed
-                + "|" + m.text.isEmpty() + "|" + Chat.personaLabelRes(Config.persona(getContext()), true);
-    }
-
-    /** The last words, as they were spoken; the answer that is coming in, word by word. */
     private void update() {
         if (chat == null || !isShown()) return;
-        boolean busy = chat.isBusy();
-        refreshMic(); // the line may have begun or ended speaking
-        java.util.List<Chat.Message> ms = chat.messages();
-        int last = ms.size() - 1;
+        refreshOrb(); // the line may have begun or ended speaking
         speakNewAnswers();
-        if (last < 0) {
-            if (!talkShape.equals("empty")) {
-                talk.removeAllViews();
-                talkShape = "empty";
-            }
-            return;
-        }
-        String now = shape();
-        if (busy && writing != null && now.equals(talkShape)) {
-            writing.setText(ms.get(last).text);
-            toBottom();
-            return;
-        }
-        talkShape = now;
-        writing = null;
-        int from = Math.max(0, last + 1 - TRANSCRIPT);
-        talk.removeAllViews();
-        for (int i = from; i <= last; i++) {
-            Chat.Message m = ms.get(i);
-            boolean working = busy && i == last;
-            if (m.user) {
-                TextView bubble = new TextView(getContext());
-                bubble.setText(m.text);
-                bubble.setTextColor(Theme.onAccent());
-                bubble.setTextSize(Ui.BODY);
-                bubble.setLineSpacing(dp(3), 1);
-                GradientDrawable back = new GradientDrawable();
-                back.setColor(Theme.accent());
-                back.setCornerRadius(dp(18));
-                bubble.setBackground(back);
-                bubble.setPadding(dp(14), dp(9), dp(14), dp(9));
-                LayoutParams size = new LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                size.gravity = Gravity.END;
-                size.leftMargin = dp(44);
-                size.topMargin = dp(8);
-                talk.addView(bubble, size);
-            } else if (!m.text.isEmpty() || working) {
-                LinearLayout who = new LinearLayout(getContext());
-                who.setOrientation(VERTICAL);
-                TextView name = new TextView(getContext());
-                name.setText(getContext().getString(Chat.personaLabelRes(Config.persona(getContext()), true)));
-                name.setTextColor(Theme.muted());
-                name.setTextSize(Ui.CAPTION);
-                name.setTypeface(Ui.medium());
-                name.setPadding(0, 0, 0, dp(4));
-                who.addView(name);
-                TextView text = new TextView(getContext());
-                text.setText(m.text);
-                text.setTextColor(m.failed ? Theme.error() : Theme.text());
-                text.setTextSize(Ui.BODY);
-                text.setLineSpacing(dp(3), 1);
-                text.setTextIsSelectable(true);
-                who.addView(text);
-                if (working) writing = text;
-                LayoutParams size = new LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                size.rightMargin = dp(40);
-                size.topMargin = dp(10);
-                talk.addView(who, size);
-            }
-        }
-        toBottom();
-    }
-
-    private void toBottom() {
-        // the window may still be settling when the talk comes in (the voice
-        // face opens over the chat), and a fall into a view that is not
-        // measured yet goes nowhere: the fall goes again a little later
-        for (final long wait : new long[]{0, 250, 600}) {
-            talkScroll.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    talkScroll.fullScroll(View.FOCUS_DOWN);
-                }
-            }, wait);
-        }
     }
 
     /**

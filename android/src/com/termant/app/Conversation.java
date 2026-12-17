@@ -53,6 +53,10 @@ final class Conversation {
         return messages;
     }
 
+    Chat.Message lastMessage() {
+        return messages.isEmpty() ? null : messages.get(messages.size() - 1);
+    }
+
     String workspace() {
         return workspace;
     }
@@ -135,7 +139,10 @@ final class Conversation {
         Chat.Message last = messages.get(messages.size() - 1);
         takePictures(last); // a picture drawn before the stop is still shown
         if (last.first && quiet) messages.remove(last); // a check-in that was cut off leaves nothing behind
-        else if (last.text.isEmpty()) last.text = Lang.of(context).getString(R.string.chat_stopped);
+        else {
+            last.approve = ""; // the command that waited is not run after all
+            if (last.text.isEmpty()) last.text = Lang.of(context).getString(R.string.chat_stopped);
+        }
         quiet = false;
         save();
         host.changed();
@@ -301,6 +308,7 @@ final class Conversation {
                     int exit = -1;
                     boolean stuck = false;
                     final StringBuilder out = new StringBuilder();
+                    final long beganMs = System.currentTimeMillis();
                     live = "";
                     trail(true);
                     doing(Chat.ACT_START, "");
@@ -340,35 +348,89 @@ final class Conversation {
                                 else p.destroy();
                             }
                         });
+                        Capsule.running();
                         Reader in = new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8);
                         char[] buf = new char[4096];
                         int n;
                         long shown = 0;
-                        // With another model to move to, do not sit through OpenCode's own retries.
+                        // With another model to move to, do not sit through OpenCode's own
+                        // retries: the retry timeout (the countdown the pill shows) is the
+                        // whole line's wait on one model before it gives the message over.
                         int patience = attempt + 1 < models.size() ? RETRIES_BEFORE_SWITCH : RETRIES_BEFORE_GIVING_UP;
+                        long waitSince = 0;
                         while ((n = in.read(buf)) > 0) {
                             out.append(buf, 0, n);
-                            if (!stuck && retries(out.toString()) >= patience) {
-                                stuck = true;
-                                p.destroy();
-                                if (solo) host.dropServer();
+                            int at = out.indexOf("TERMANT_APPROVE:");
+                            if (at >= 0 && Config.approvals(context) && reply.approve.isEmpty()) {
+                                // the agent stopped and asked: the command waits for the tap
+                                String command = out.substring(at + "TERMANT_APPROVE:".length()).trim();
+                                int end = command.indexOf('\n');
+                                if (end >= 0) command = command.substring(0, end).trim();
+                                if (!command.isEmpty()) {
+                                    reply.approve = command;
+                                    Capsule.approval(command);
+                                    stuck = true;
+                                    p.destroyForcibly();
+                                    if (solo) host.dropServer();
+                                    break;
+                                }
                             }
-                            long now = System.currentTimeMillis();
-                            if (now - shown > 150) { // do not redraw for every few bytes
-                                shown = now;
+                            if (!stuck && retries(out.toString()) > 0) {
+                                // the pill's countdown and this wait share one clock: since boot
+                                long now = android.os.SystemClock.elapsedRealtime();
+                                if (waitSince == 0) waitSince = now;
+                                long wait = Config.retryTimeoutMs(context);
+                                long deadline = waitSince + wait;
+                                // the pill counts down to the moment the line moves on
+                                Capsule.retrying(deadline);
+                                if (retries(out.toString()) >= patience) {
+                                    // the line moves on; with no model left it ends here,
+                                    // and the reply says so in words
+                                    stuck = true;
+                                    p.destroyForcibly();
+                                    if (solo) host.dropServer();
+                                    break;
+                                }
+                                // one "retrying" is OpenCode's own doing; wait out the timeout
+                                // in short pieces, waking at once on fresh words or a stop
+                                long left = deadline - android.os.SystemClock.elapsedRealtime();
+                                while (left > 0 && id == run && in.available() == 0) {
+                                    try {
+                                        Thread.sleep(Math.min(left, 200));
+                                    } catch (InterruptedException ie) {
+                                        break;
+                                    }
+                                    left = deadline - android.os.SystemClock.elapsedRealtime();
+                                }
+                                waitSince = 0;
+                            }
+                            long now2 = System.currentTimeMillis();
+                            if (now2 - shown > 150) { // do not redraw for every few bytes
+                                shown = now2;
                                 publish(id, reply, out.toString(), null, null, false);
                             }
                         }
                         exit = p.waitFor();
                         if (stuck) exit = STUCK;
+                        if (reply.approve.isEmpty()) Capsule.idle();
                     } catch (Exception e) {
-                        out.append('\n').append(e);
+                        // the run broke under us (the Ubuntu process died, the stream closed):
+                        // keep the stack for the log, show the user a line, not the class name
+                        android.util.Log.e("Termant", "the model run broke", e);
+                        out.append('\n').append(Lang.of(context).getString(R.string.chat_run_broke));
                     } finally {
                         stream.finish();
                     }
                     if (id != run) return; // stopped by the user
                     final String raw = out.toString();
                     final String failure = stream.failure;
+                    if (exit == STUCK && !reply.approve.isEmpty()) {
+                        // the agent asked before running a command that destroys things;
+                        // the reply carries the command until the user taps Allow or Deny
+                        reply.ms = System.currentTimeMillis() - beganMs;
+                        publish(id, reply, raw, 0, null, false);
+                        return;
+                    }
                     // OpenCode's free models share one allowance: when it is used up, none of them is worth trying.
                     final boolean freeLimit = exit != 0 && Config.onFreeAllowance(model) && isFreeLimit(raw, failure);
                     long until = 0;
@@ -443,7 +505,24 @@ final class Conversation {
                     } else if (moved && exit != 0) {
                         note = Lang.of(context).getString(R.string.chat_all_failed);
                     }
+                    reply.ms = System.currentTimeMillis() - beganMs;
                     publish(id, reply, raw, exit, note, freeLimit);
+                    if (exit == 0) {
+                        // the pill's word for a finished work: the reply's first line
+                        String t = raw;
+                        int m1 = t.indexOf(Chat.MARKER);
+                        if (m1 >= 0) t = t.substring(m1);
+                        t = Chat.ANSI.matcher(t).replaceAll("");
+                        String summary = "";
+                        for (String line : t.split("\n")) {
+                            if (!line.trim().isEmpty()) {
+                                summary = line.trim();
+                                break;
+                            }
+                        }
+                        if (summary.length() > 30) summary = summary.substring(0, 29) + "…";
+                        if (!summary.isEmpty()) Capsule.done(summary);
+                    }
                     return;
                 }
                 }
@@ -570,6 +649,9 @@ final class Conversation {
         status = "";
         int end = output.indexOf(Chat.SESSION_MARKER);
         if (end > start) output = output.substring(0, end);
+        // the line the agent prints to ask before a destructive command: the card
+        // shows the command, not the marker
+        output = output.replaceAll("(?m)^.*TERMANT_APPROVE:[^\n]*\n?", "");
         Parsed parsed = parse(output.substring(start + Chat.MARKER.length()));
         reply.steps.clear();
         reply.steps.addAll(carried);
@@ -1369,7 +1451,8 @@ final class Conversation {
             for (Chat.Message m : messages) {
                 list.put(new JSONObject().put("user", m.user).put("text", m.text).put("first", m.first)
                         .put("failed", m.failed).put("note", m.note).put("steps", new JSONArray(m.steps))
-                        .put("pictures", new JSONArray(m.pictures)));
+                        .put("pictures", new JSONArray(m.pictures)).put("approve", m.approve)
+                        .put("ms", m.ms));
             }
             String json = new JSONObject().put("id", id).put("title", titleOf(messages))
                     .put("updated", System.currentTimeMillis()).put("session", session)
@@ -1399,6 +1482,8 @@ final class Conversation {
                 for (int k = 0; steps != null && k < steps.length(); k++) m.steps.add(steps.getString(k));
                 JSONArray pictures = j.optJSONArray("pictures");
                 for (int k = 0; pictures != null && k < pictures.length(); k++) m.pictures.add(pictures.getString(k));
+                m.approve = j.optString("approve");
+                m.ms = j.optLong("ms");
                 // a reply that was cut off when the app was closed
                 if (m.first && m.text.isEmpty()) continue;
                 if (!m.user && m.text.isEmpty()) m.text = Lang.of(context).getString(R.string.chat_stopped);

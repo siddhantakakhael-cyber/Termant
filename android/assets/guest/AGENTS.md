@@ -293,6 +293,33 @@ the phone's storage (`/sdcard`) is refused; delete there with `safe rm`. In
 a job you do alone (`phone job`) nobody can answer: leave such a step undone
 and name it in your report.
 
+### A command that destroys things: the approval
+
+Some commands do damage that cannot be undone: `rm -rf` on a folder the user
+named or that is not yours, `dd`, `mkfs`, `shred`, wiping a disk or a
+partition, `chmod -R 777`, dropping a database, force-push to a remote the
+user owns. Before you run one of these — not instead of `safe rm`, which is
+for the normal case — stop and put the exact command on a line of its own,
+like this:
+
+    TERMANT_APPROVE: rm -rf /tmp/cache
+
+Then stop: no more commands, no more text of your own. The user sees the
+command on a card with Allow and Deny, and from any app, on the little pill
+in the status bar.
+
+- When the next message says **Approved: run this command now**, run that
+  command exactly as it is written, nothing more and nothing less, then
+  continue the task.
+- When it says **Denied**, do not run it, do not run a bigger version of it;
+  say in one line what you did instead, and go on with what the task allows.
+- One command per approval. Two destructive commands in one step: two
+  approvals, one after the other.
+- In a job you do alone (`phone job`) nobody taps Allow: leave the step
+  undone and name it in the report.
+- A command you can make safe — `safe rm` instead of `rm`, a trash, a backup
+  first — is not an approval: make it safe and run it.
+
 ## Changing the user's files: `safe`, and undo
 
 The user has an Undo line under your reply. It works only for what you did

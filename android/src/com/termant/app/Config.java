@@ -277,6 +277,47 @@ final class Config {
         prefs(c).edit().putBoolean("auto_switch", on).apply();
     }
 
+    /**
+     * How long one model may keep saying "retrying" before the line moves on
+     * to the next provider (or the turn ends with a word, not a raw error).
+     */
+    static long retryTimeoutMs(Context c) {
+        return Math.max(3, prefs(c).getInt("retry_timeout", 9)) * 1000L;
+    }
+
+    static void setRetryTimeoutSeconds(Context c, int seconds) {
+        prefs(c).edit().putInt("retry_timeout", Math.max(3, Math.min(60, seconds))).apply();
+    }
+
+    // ------------------------------------------------------------ the dynamic capsule
+
+    /** The little pill in the status bar, centred on the camera: on by default. */
+    static boolean capsule(Context c) {
+        return prefs(c).getBoolean("capsule", true);
+    }
+
+    static void setCapsule(Context c, boolean on) {
+        prefs(c).edit().putBoolean("capsule", on).apply();
+    }
+
+    /** Ask the user before the agent runs a command that destroys things. */
+    static boolean approvals(Context c) {
+        return prefs(c).getBoolean("approvals", true);
+    }
+
+    static void setApprovals(Context c, boolean on) {
+        prefs(c).edit().putBoolean("approvals", on).apply();
+    }
+
+    /** Times the kept server was started again after it had gone wrong. */
+    static int restarts(Context c) {
+        return prefs(c).getInt("restarts", 0);
+    }
+
+    static void setRestarts(Context c, int n) {
+        prefs(c).edit().putInt("restarts", n).apply();
+    }
+
     /** Whether the agent waits for the words "hey Termant" in the background. */
     static boolean wakeWord(Context c) {
         return prefs(c).getBoolean("wake_word", false);

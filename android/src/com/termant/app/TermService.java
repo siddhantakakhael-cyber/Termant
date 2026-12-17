@@ -372,6 +372,7 @@ public class TermService extends Service implements TerminalSessionClient {
         instance = null;
         Ask.close(Ask.pending());
         Overlay.hide();
+        Capsule.idle(); // the pill goes with the service
         killAll();
         setWakeLock(false);
         stopRinging();

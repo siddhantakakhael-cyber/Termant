@@ -77,6 +77,10 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     private final Host host;
     private final float density;
     private final LinearLayout content;
+    private android.widget.ImageView backBtn;
+    private TextView barTitle;
+    /** The settings open on one of two pages: all of it, or the API and the models. */
+    private boolean apiPage;
     private Rules rules;
 
     /** What the last one-tap cleaning took back, until the settings close and come back. */
@@ -97,22 +101,28 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         LinearLayout bar = new LinearLayout(context);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(6), dp(6), dp(8), dp(6));
-        android.widget.ImageView back = Ui.iconButton(context, R.drawable.ic_back,
+        backBtn = Ui.iconButton(context, R.drawable.ic_back,
                 context.getString(R.string.chat_back_description), TEXT, 40, 22);
-        back.setOnClickListener(new OnClickListener() {
+        backBtn.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                SettingsView.this.host.onCloseSettings();
+                if (apiPage) {
+                    apiPage = false;
+                    refresh();
+                    toTop();
+                } else {
+                    SettingsView.this.host.onCloseSettings();
+                }
             }
         });
-        bar.addView(back, new LayoutParams(dp(40), dp(40)));
-        TextView title = new TextView(context);
-        title.setText(R.string.settings);
-        title.setTextColor(TEXT);
-        title.setTextSize(Ui.TITLE);
-        title.setTypeface(Ui.medium());
-        title.setPadding(dp(8), 0, 0, 0);
-        bar.addView(title);
+        bar.addView(backBtn, new LayoutParams(dp(40), dp(40)));
+        barTitle = new TextView(context);
+        barTitle.setText(R.string.settings);
+        barTitle.setTextColor(TEXT);
+        barTitle.setTextSize(Ui.TITLE);
+        barTitle.setTypeface(Ui.medium());
+        barTitle.setPadding(dp(8), 0, 0, 0);
+        bar.addView(barTitle);
         addView(bar);
 
         content = new LinearLayout(context);
@@ -144,9 +154,20 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         scroll.scrollTo(0, 0);
     }
 
+    /** Settings always reopen on the main page, never on the API & Models screen. */
+    void resetPage() {
+        apiPage = false;
+    }
+
     void refresh() {
         final Context c = getContext();
         content.removeAllViews();
+        if (apiPage) {
+            barTitle.setText(R.string.api_models_title);
+            drawApiPage(c);
+            return;
+        }
+        barTitle.setText(R.string.settings);
 
         heading(R.string.settings_look, 0);
         final boolean hindi = Lang.HINDI.equals(Lang.current(c));
@@ -171,11 +192,14 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 });
 
         heading(R.string.settings_agent, 0);
-        row(c.getString(R.string.model_title), modelText(c), c.getString(R.string.settings_model_note),
+        // where the model, the keys, and the failover live: a screen of their own
+        row(c.getString(R.string.api_models_title), apiModelsValue(c), c.getString(R.string.api_models_note),
                 new OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        host.onPickModel();
+                        apiPage = true;
+                        refresh();
+                        toTop();
                     }
                 });
         row(c.getString(R.string.persona_title),
@@ -191,15 +215,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     @Override
                     public void onClick(View v) {
                         host.onPickWorkspace();
-                    }
-                });
-
-        row(c.getString(R.string.switch_title), c.getString(Config.autoSwitch(c) ? R.string.on : R.string.off),
-                c.getString(R.string.switch_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        Config.setAutoSwitch(c, !Config.autoSwitch(c));
-                        refresh();
                     }
                 });
         if (Config.autoSwitch(c)) {
@@ -375,23 +390,26 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     }
                 });
 
-        heading(R.string.settings_keys, R.string.settings_keys_note);
-        for (final String[] provider : Config.PROVIDERS) {
-            final String key = keys.get(provider[1]);
-            row(provider[0], key == null ? c.getString(R.string.key_not_set) : mask(key), null,
-                    new OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            editKey(provider, key != null);
-                        }
-                    },
-                    new OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            testKey(provider);
-                        }
-                    });
-        }
+        // The pill in the status bar, over any app: what the agent is doing right now.
+        final boolean capsuleOn = Config.capsule(c);
+        row(c.getString(R.string.capsule_title), c.getString(capsuleOn ? R.string.on : R.string.off),
+                c.getString(R.string.capsule_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setCapsule(c, !capsuleOn);
+                        refresh();
+                    }
+                });
+        // A command that destroys things waits for the tap: Allow or Deny.
+        final boolean approvalsOn = Config.approvals(c);
+        row(c.getString(R.string.approvals_title), c.getString(approvalsOn ? R.string.on : R.string.off),
+                c.getString(R.string.approvals_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setApprovals(c, !approvalsOn);
+                        refresh();
+                    }
+                });
 
         heading(R.string.mcp_title, R.string.mcp_note);
         Map<String, String> servers = Config.mcpServers(c);
@@ -529,6 +547,117 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 }
             }), cardSize());
         }
+    }
+
+    /** The sub-screen: which model answers, the keys behind it, and how the line falls over. */
+    private void drawApiPage(final Context c) {
+        // how the line is doing: a saved key means the paid API, else the free line
+        LinearLayout status = new LinearLayout(c);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(14), dp(10), dp(14), dp(10));
+        status.setBackground(rounded(SURFACE, 14));
+        View dot = new View(c);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        g.setColor(Config.hasModelKey(c) ? ACCENT : MUTED);
+        dot.setBackground(g);
+        status.addView(dot, new LayoutParams(dp(8), dp(8)));
+        TextView s = new TextView(c);
+        boolean paid = Config.hasModelKey(c);
+        s.setText(c.getString(paid ? R.string.api_status_paid : R.string.api_status_free,
+                Config.restarts(c)));
+        s.setTextColor(TEXT);
+        s.setTextSize(15);
+        s.setSingleLine(true);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        s.setPadding(dp(10), 0, 0, 0);
+        status.addView(s, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        content.addView(status, cardSize());
+
+        heading(R.string.settings_agent, 0);
+        row(c.getString(R.string.model_title), modelText(c), c.getString(R.string.settings_model_note),
+                new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onPickModel();
+                    }
+                });
+
+        heading(R.string.settings_keys, R.string.settings_keys_note);
+        final Map<String, String> keys = Config.keys(c);
+        for (final String[] provider : Config.PROVIDERS) {
+            final String key = keys.get(provider[1]);
+            row(provider[0], key == null ? c.getString(R.string.key_not_set) : mask(key), null,
+                    new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            editKey(provider, key != null);
+                        }
+                    },
+                    new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            testKey(provider);
+                        }
+                    });
+        }
+
+        heading(R.string.settings_fallback, R.string.settings_fallback_note);
+        row(c.getString(R.string.switch_title), c.getString(Config.autoSwitch(c) ? R.string.on : R.string.off),
+                c.getString(R.string.switch_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Config.setAutoSwitch(c, !Config.autoSwitch(c));
+                        refresh();
+                        toTop();
+                    }
+                });
+        // How long one failing model may wait before the line moves to the next.
+        {
+            final int[] steps = {3, 5, 9, 15, 30};
+            final int cur = (int) (Config.retryTimeoutMs(c) / 1000);
+            int idx = 0;
+            for (int i = 0; i < steps.length; i++) if (steps[i] <= cur) idx = i;
+            row(c.getString(R.string.retry_timeout_title), cur + " s",
+                    c.getString(R.string.retry_timeout_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            int next = steps[(idx + 1) % steps.length];
+                            Config.setRetryTimeoutSeconds(c, next);
+                            refresh();
+                            toTop();
+                        }
+                    });
+        }
+        if (Config.autoSwitch(c)) {
+            int chosen = Config.chosenBackups(c).size();
+            row(c.getString(R.string.backups_title),
+                    chosen == 0 ? c.getString(R.string.backups_all_free) : String.valueOf(chosen),
+                    c.getString(R.string.backups_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            host.onPickBackups();
+                        }
+                    });
+            row(c.getString(R.string.keys_free_title),
+                    c.getString(Config.keysOnFreeLimit(c) ? R.string.on : R.string.off),
+                    c.getString(R.string.keys_free_note), new OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            Config.setKeysOnFreeLimit(c, !Config.keysOnFreeLimit(c));
+                            refresh();
+                            toTop();
+                        }
+                    });
+        }
+    }
+
+    /** What the API & Models row says on the main page: the model, and whether the failover is on. */
+    private String apiModelsValue(Context c) {
+        String base = modelText(c);
+        if (Config.autoSwitch(c)) base += " · " + getContext().getString(R.string.switch_on_short);
+        else base += " · " + getContext().getString(R.string.switch_off_short);
+        return base;
     }
 
     /** A small line of text inside a section. */

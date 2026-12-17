@@ -67,10 +67,15 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     private final ScrollView scroll;
     private final EditText input;
     private final ImageView send;
+    /** The model and the folder, as the ☰ menu says them. */
     private final TextView workspaceChip, modelChip;
+    private TextView apiChip;
     private final ImageView voiceMic;
-    private final TextView voiceState, voiceRateLabel;
-    private final android.widget.SeekBar voiceRate;
+    /** The ear's own line: listening, or the line speaking. */
+    private final TextView voiceState;
+    /** Everything that used to fill the screen, now one tap deep. */
+    private LinearLayout menuPanel;
+    private boolean menuOpen;
     private boolean earOpen;
     private Chat chat;
     /** Files waiting to go with the next message, as paths inside Ubuntu. */
@@ -96,7 +101,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         // the who of a reply is the persona: a new speaker is a new row
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
                 + "|" + m.steps + "|" + m.pictures.size() + "|" + working + "|" + prompt
-                + "|" + Config.persona(getContext());
+                + "|" + Config.persona(getContext())
+                + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
     }
     /** The tasks running behind this chat: one chip a task, above the messages. */
     private LinearLayout modeRow;
@@ -130,21 +136,21 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         setOrientation(VERTICAL);
         setBackgroundColor(BG);
 
-        // top bar: earlier chats, the name, a new chat, settings, the terminal
+        // top bar: the menu, the name with the line's status, a new chat, the terminal
         LinearLayout bar = new LinearLayout(context);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(6), dp(6), dp(10), dp(6));
 
-        ImageView past = Ui.iconButton(context, R.drawable.ic_menu,
-                context.getString(R.string.history_title), TEXT, 40, 22);
-        past.setOnClickListener(new OnClickListener() {
+        ImageView menu = Ui.iconButton(context, R.drawable.ic_menu,
+                context.getString(R.string.menu_title), TEXT, 40, 22);
+        menu.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                showHistory();
+                toggleMenu();
             }
         });
-        pressScale(past);
-        bar.addView(past, new LayoutParams(dp(40), dp(40)));
+        pressScale(menu);
+        bar.addView(menu, new LayoutParams(dp(40), dp(40)));
 
         TextView title = new TextView(context);
         title.setText("Termant");
@@ -157,6 +163,26 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         Ui.leading(title, R.drawable.ic_sparkle, ACCENT, 17, 7);
         bar.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
+        // the line's status: a saved key means the paid API, otherwise the free allowance
+        apiChip = new TextView(context);
+        apiChip.setGravity(Gravity.CENTER);
+        apiChip.setTextSize(11);
+        apiChip.setTypeface(Ui.medium());
+        apiChip.setSingleLine(true);
+        apiChip.setPadding(dp(9), 0, dp(9), 0);
+        apiChip.setContentDescription(context.getString(R.string.api_status));
+        apiChip.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ChatView.this.host.onPickModel();
+            }
+        });
+        pressScale(apiChip);
+        LayoutParams apiSize = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(24));
+        apiSize.rightMargin = dp(2);
+        bar.addView(apiChip, apiSize);
+        refreshApiChip();
+
         ImageView fresh = Ui.iconButton(context, R.drawable.ic_compose,
                 context.getString(R.string.chat_new_description), TEXT, 40, 21);
         fresh.setOnClickListener(new OnClickListener() {
@@ -167,17 +193,6 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         });
         pressScale(fresh);
         bar.addView(fresh, new LayoutParams(dp(40), dp(40)));
-
-        ImageView gear = Ui.iconButton(context, R.drawable.ic_settings,
-                context.getString(R.string.settings), TEXT, 40, 21);
-        gear.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ChatView.this.host.onSettings();
-            }
-        });
-        pressScale(gear);
-        bar.addView(gear, new LayoutParams(dp(40), dp(40)));
 
         ImageView terminal = Ui.iconButton(context, R.drawable.ic_terminal,
                 context.getString(R.string.chat_terminal_description), TEXT, 36, 20);
@@ -195,29 +210,12 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         bar.addView(terminal, terminalSize);
         addView(bar);
 
-        // the mode the chat works in: a plain chat, the builder, the agent, the pipeline
-        modeRow = new LinearLayout(context);
-        modeRow.setGravity(Gravity.CENTER_VERTICAL);
-        modeRow.setPadding(dp(10), 0, dp(14), dp(4));
-        for (String mode : MODES) {
-            TextView chip = modeChip(mode);
-            LayoutParams size = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
-            size.rightMargin = dp(6);
-            modeRow.addView(chip, size);
-        }
-        android.widget.HorizontalScrollView modeScroll = new android.widget.HorizontalScrollView(context);
-        modeScroll.setHorizontalScrollBarEnabled(false);
-        modeScroll.addView(modeRow);
-        addView(modeScroll);
-
-        // who speaks: the personas, the same row the voice screen has
-        personaRow = new LinearLayout(context);
-        personaRow.setGravity(Gravity.CENTER_VERTICAL);
-        personaRow.setPadding(dp(10), 0, dp(14), dp(4));
-        android.widget.HorizontalScrollView personaScroll = new android.widget.HorizontalScrollView(context);
-        personaScroll.setHorizontalScrollBarEnabled(false);
-        personaScroll.addView(personaRow);
-        addView(personaScroll);
+        // the menu under the bar: everything that used to fill the screen —
+        // the earlier chats, the settings, the model, the folder, Arena,
+        // who speaks, and the mode the chat works in
+        menuPanel = buildMenu();
+        addView(menuPanel, new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // tasks running behind this chat: a chip each, a tap brings that chat on screen
         taskRow = new LinearLayout(context);
@@ -238,107 +236,16 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         scroll.addView(list);
         addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        // where the agent works and which model answers
-        LinearLayout chips = new LinearLayout(context);
-        chips.setPadding(dp(12), dp(2), dp(12), dp(4));
-        workspaceChip = chip(context.getString(R.string.workspace_title), R.drawable.ic_folder, R.drawable.ic_chevron_down);
-        workspaceChip.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ChatView.this.host.onPickWorkspace();
-            }
-        });
-        pressScale(workspaceChip);
-        chips.addView(workspaceChip, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
-        modelChip = chip(context.getString(R.string.model_title), R.drawable.ic_sparkle, R.drawable.ic_chevron_down);
-        modelChip.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ChatView.this.host.onPickModel();
-            }
-        });
-        LayoutParams modelSize = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
-        modelSize.leftMargin = dp(6);
-        pressScale(modelChip);
-        chips.addView(modelChip, modelSize);
-
-        // Arena.ai has no way for other apps to use its agent, so this opens its website.
-        // The icon alone: the chip row has no room for the word and must not run into the next chip.
-        TextView arena = chip(context.getString(R.string.arena_description), 0, R.drawable.ic_external);
-        arena.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ChatView.this.host.onOpenArena();
-            }
-        });
-        LayoutParams arenaSize = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
-        arenaSize.leftMargin = dp(6);
-        pressScale(arena);
-        chips.addView(arena, arenaSize);
-
-        android.widget.HorizontalScrollView chipScroll = new android.widget.HorizontalScrollView(context);
-        chipScroll.setHorizontalScrollBarEnabled(false);
-        chipScroll.addView(chips);
-        addView(chipScroll);
-        refreshChips();
-        refreshPersonaRow();
-
-        // the voice's own hands: the ear that keeps listening, and the speed of the line's voice
-        LinearLayout voiceRow = new LinearLayout(context);
-        voiceRow.setOrientation(HORIZONTAL);
-        voiceRow.setGravity(Gravity.CENTER_VERTICAL);
-        voiceRow.setPadding(dp(12), dp(2), dp(12), dp(4));
-        voiceMic = Ui.iconButton(context, R.drawable.ic_mic, context.getString(R.string.ask_voice), ACCENT, 42, 22);
-        voiceMic.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                // open the ear; close it; or, while the voice speaks, cut it off and open it
-                ChatView.this.host.onVoiceToggle();
-            }
-        });
-        pressScale(voiceMic);
-        voiceRow.addView(voiceMic, new LayoutParams(dp(42), dp(42)));
+        // the ear's own line: it says so only while it listens or the line speaks
         voiceState = new TextView(context);
         voiceState.setTextSize(Ui.CAPTION);
         voiceState.setTextColor(MUTED);
-        LinearLayout.LayoutParams stateSize = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        stateSize.leftMargin = dp(8);
-        voiceRow.addView(voiceState, stateSize);
-        voiceRate = new android.widget.SeekBar(context);
-        voiceRate.setMax(7); // 0.8x to 1.5x, a step of 0.1
-        voiceRate.setProgress(Math.max(0, Math.round((Config.ttsRate(context) - 0.8f) * 10)));
-        voiceRate.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(android.widget.SeekBar b, int progress, boolean fromUser) {
-                float rate = 0.8f + progress * 0.1f;
-                voiceRateLabel.setText(String.format(java.util.Locale.ROOT, "%.1fx", rate));
-                if (fromUser) {
-                    Config.setTtsRate(context, rate);
-                    Speak.setRate(rate);
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(android.widget.SeekBar b) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(android.widget.SeekBar b) {
-            }
-        });
-        LinearLayout.LayoutParams rateSize = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        rateSize.leftMargin = dp(10);
-        rateSize.rightMargin = dp(8);
-        voiceRow.addView(voiceRate, rateSize);
-        voiceRateLabel = new TextView(context);
-        voiceRateLabel.setTextSize(Ui.CAPTION);
-        voiceRateLabel.setTextColor(MUTED);
-        voiceRow.addView(voiceRateLabel, new LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        addView(voiceRow);
+        voiceState.setSingleLine(true);
+        voiceState.setPadding(dp(14), 0, dp(14), dp(2));
+        addView(voiceState);
+        voiceState.setVisibility(GONE);
         refreshVoiceRow();
-        // the voice says when it begins and ends; the row shows it
+        // the voice says when it begins and ends; the line shows it
         Speak.setChime(new Speak.Chime() {
             @Override
             public void voiceChanged(boolean speaking) {
@@ -396,6 +303,18 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         });
         pill.addView(input, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
+        // the ear: open it, and the words go into the box
+        voiceMic = Ui.iconButton(context, R.drawable.ic_mic, context.getString(R.string.ask_voice), MUTED, 42, 22);
+        voiceMic.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // open the ear; close it; or, while the voice speaks, cut it off and open it
+                ChatView.this.host.onVoiceToggle();
+            }
+        });
+        pressScale(voiceMic);
+        pill.addView(voiceMic, new LayoutParams(dp(42), dp(42)));
+
         ImageView call = Ui.iconButton(context, R.drawable.ic_call, context.getString(R.string.call_gvoice), MUTED, 42, 22);
         call.setOnClickListener(new OnClickListener() {
             @Override
@@ -451,6 +370,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         this.chat = chat;
         chat.setListener(this);
         statusRow.bind(chat);
+        closeMenu();
         onChatChanged();
     }
 
@@ -473,6 +393,30 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         workspaceChip.setText(lastSegment(Config.workspaceName(getContext())));
         modelChip.setText(Config.modelName(getContext()));
         refreshPersonaRow();
+        refreshApiChip();
+    }
+
+    /** The line's status, in the bar: a saved key is the paid API, else the free line. */
+    private void refreshApiChip() {
+        if (apiChip == null) return;
+        Context c = getContext();
+        boolean key = Config.hasModelKey(c);
+        int green = 0xFF2FA860;
+        int soft = key ? 0x222FA860 : 0x1F8A8A8A;
+        apiChip.setText(key ? c.getString(R.string.api_paid) : c.getString(R.string.api_free));
+        apiChip.setTextColor(key ? green : MUTED);
+        GradientDrawable back = new GradientDrawable();
+        back.setColor(soft);
+        back.setCornerRadius(dp(12));
+        apiChip.setBackground(back);
+        // a small dot, green when the paid API is on
+        int dot = key ? green : MUTED;
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(dot);
+        d.setSize(dp(7), dp(7));
+        apiChip.setCompoundDrawablesWithIntrinsicBounds(null, null, d, null);
+        apiChip.setCompoundDrawablePadding(dp(5));
     }
 
     /** What the persona row last showed; the row is rebuilt only when the speaker changes. */
@@ -529,6 +473,178 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         if (icon != 0) Ui.leading(v, icon, ACCENT, 13, 5);
         if (after != 0) Ui.trailing(v, after, MUTED, 12, 4);
         return v;
+    }
+
+    /**
+     * The menu under the bar: the earlier chats, the settings, the model and the
+     * folder, Arena, who speaks, and the mode the chat works in. A tap does the
+     * thing and closes the menu.
+     */
+    private LinearLayout buildMenu() {
+        final Context c = getContext();
+        LinearLayout panel = new LinearLayout(c);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(10), dp(2), dp(10), dp(10));
+        panel.setVisibility(GONE);
+
+        panel.addView(menuRow(c.getString(R.string.history_title),
+                c.getString(R.string.history_title), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        closeMenu();
+                        showHistory();
+                    }
+                }), menuSize(0));
+        panel.addView(menuRow(c.getString(R.string.settings),
+                c.getString(R.string.settings), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        closeMenu();
+                        host.onSettings();
+                    }
+                }), menuSize(6));
+        panel.addView(menuValueRow(c.getString(R.string.model_title),
+                c.getString(R.string.model_title), true,
+                new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        closeMenu();
+                        host.onPickModel();
+                    }
+                }), menuSize(6));
+        panel.addView(menuValueRow(c.getString(R.string.workspace_title),
+                c.getString(R.string.workspace_title), false,
+                new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        closeMenu();
+                        host.onPickWorkspace();
+                    }
+                }), menuSize(6));
+        panel.addView(menuRow(c.getString(R.string.arena_description),
+                c.getString(R.string.arena_description), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        closeMenu();
+                        host.onOpenArena();
+                    }
+                }), menuSize(6));
+
+        // who speaks: the personas, the lit one is the one that speaks
+        TextView whoLabel = menuLabel(c.getString(R.string.persona_title));
+        whoLabel.setPadding(dp(14), dp(10), dp(14), dp(4));
+        panel.addView(whoLabel, menuSize(6));
+        personaRow = new LinearLayout(c);
+        personaRow.setOrientation(HORIZONTAL);
+        android.widget.HorizontalScrollView personaScroll = new android.widget.HorizontalScrollView(c);
+        personaScroll.setHorizontalScrollBarEnabled(false);
+        personaScroll.setPadding(dp(8), 0, dp(8), 0);
+        personaScroll.addView(personaRow);
+        panel.addView(personaScroll, menuSize(0));
+
+        // the mode the chat works in: a plain chat, the builder, the agent, the pipeline
+        TextView modeLabel = menuLabel(c.getString(R.string.mode_row_title));
+        modeLabel.setPadding(dp(14), dp(10), dp(14), dp(4));
+        panel.addView(modeLabel, menuSize(6));
+        modeRow = new LinearLayout(c);
+        modeRow.setOrientation(HORIZONTAL);
+        for (String mode : MODES) {
+            TextView chip = modeChip(mode);
+            LayoutParams size = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
+            size.rightMargin = dp(6);
+            modeRow.addView(chip, size);
+        }
+        android.widget.HorizontalScrollView modeScroll = new android.widget.HorizontalScrollView(c);
+        modeScroll.setHorizontalScrollBarEnabled(false);
+        modeScroll.setPadding(dp(8), 0, dp(8), dp(2));
+        modeScroll.addView(modeRow);
+        panel.addView(modeScroll, menuSize(0));
+
+        refreshChips();
+        refreshPersonaRow();
+        return panel;
+    }
+
+    /** One line of the menu: a word, a tap. */
+    private View menuRow(String text, String description, OnClickListener click) {
+        TextView r = new TextView(getContext());
+        r.setText(text);
+        r.setTextColor(TEXT);
+        r.setTextSize(15);
+        r.setSingleLine(true);
+        r.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(14), dp(12), dp(14), dp(12));
+        r.setBackground(Ui.card(getContext(), 12));
+        r.setContentDescription(description);
+        r.setOnClickListener(click);
+        pressScale(r);
+        return r;
+    }
+
+    /** A menu line with a value at its end: the model, the folder. */
+    private View menuValueRow(String label, String description, boolean model, OnClickListener click) {
+        Context c = getContext();
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        row.setBackground(Ui.card(c, 12));
+        row.setContentDescription(description);
+        row.setOnClickListener(click);
+        pressScale(row);
+        TextView name = new TextView(c);
+        name.setText(label);
+        name.setTextColor(TEXT);
+        name.setTextSize(15);
+        name.setSingleLine(true);
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView value = new TextView(c);
+        value.setTextColor(MUTED);
+        value.setTextSize(Ui.LABEL);
+        value.setSingleLine(true);
+        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        value.setGravity(Gravity.CENTER_VERTICAL);
+        if (model) modelChip = value;
+        else workspaceChip = value;
+        row.addView(value, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    /** A full-width size for a line of the menu, with the gap above it. */
+    private LayoutParams menuSize(int topMarginDp) {
+        LayoutParams size = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        size.topMargin = dp(topMarginDp);
+        return size;
+    }
+
+    /** A small over-title in the menu, above a row of chips. */
+    private TextView menuLabel(String text) {
+        TextView l = new TextView(getContext());
+        l.setText(text);
+        l.setTextColor(MUTED);
+        l.setTextSize(Ui.LABEL);
+        l.setTypeface(Ui.medium());
+        return l;
+    }
+
+    /** The menu under the bar opens and closes on the tap of the bar's own hand. */
+    private void toggleMenu() {
+        menuOpen = !menuOpen;
+        menuPanel.setVisibility(menuOpen ? VISIBLE : GONE);
+        if (menuOpen) {
+            refreshChips();
+            refreshPersonaRow();
+            refreshModeRow();
+        }
+    }
+
+    private void closeMenu() {
+        menuOpen = false;
+        if (menuPanel != null) menuPanel.setVisibility(GONE);
     }
 
     private static final String[] MODES = {"chat", "builder", "agent", "pipeline"};
@@ -598,22 +714,19 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         refreshVoiceRow();
     }
 
-    /** The voice row's own state: is the line speaking, is the ear open, and how fast. */
+    /** The ear's own line: it says so while it listens or the line speaks, and stays quiet otherwise. */
     private void refreshVoiceRow() {
-        Context c = getContext();
         if (Speak.speaking()) {
             voiceState.setText(R.string.voice_speaking);
             voiceState.setTextColor(ACCENT);
+            voiceState.setVisibility(VISIBLE);
         } else if (earOpen) {
             voiceState.setText(R.string.voice_listening);
             voiceState.setTextColor(ACCENT);
+            voiceState.setVisibility(VISIBLE);
         } else {
-            voiceState.setText(R.string.voice_state_idle);
-            voiceState.setTextColor(MUTED);
+            voiceState.setVisibility(GONE);
         }
-        float rate = Config.ttsRate(c);
-        voiceRateLabel.setText(String.format(java.util.Locale.ROOT, "%.1fx", rate));
-        voiceRate.setProgress(Math.max(0, Math.round((rate - 0.8f) * 10)));
     }
 
     /** Puts dictated text in the box, so it can be corrected before sending. */
@@ -1057,7 +1170,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         Chat.Message m = chat.messages().get(last);
         return last + "|" + busy + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
                 + "|" + chat.status() + "|" + m.steps + "|" + m.pictures.size()
-                + "|" + Config.persona(getContext());
+                + "|" + Config.persona(getContext())
+                + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
     }
 
     private void addWelcome() {
@@ -1534,6 +1648,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             bubble.addView(text);
             if (working) writing = text;
         }
+        // a command that destroys things waits here for the tap: Deny or Allow
+        if (!m.approve.isEmpty() && !working) addApproval(bubble, m);
         // pictures the agent drew for this reply (`draw`)
         for (String picture : m.pictures) addPicture(bubble, picture, !m.text.isEmpty() || !m.steps.isEmpty());
         if (!m.note.isEmpty()) {
@@ -1556,6 +1672,18 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             }
             if (!m.text.isEmpty() || !m.steps.isEmpty() || !m.pictures.isEmpty()) note.setPadding(0, dp(8), 0, 0);
             bubble.addView(note);
+        }
+        // under the finished answer: how long it took
+        if (!working && m.ms > 0) {
+            TextView done = new TextView(c);
+            done.setText(c.getString(R.string.done_in, seconds(m.ms)));
+            done.setTextColor(MUTED);
+            done.setTextSize(Ui.CAPTION);
+            done.setTypeface(Ui.medium());
+            done.setGravity(Gravity.CENTER_VERTICAL);
+            done.setPadding(0, dp(10), 0, 0);
+            Ui.leading(done, R.drawable.ic_check, ACCENT, 13, 6);
+            bubble.addView(done);
         }
         if (working) {
             Working state = new Working(c, chat, density);
@@ -2091,6 +2219,90 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     }
 
     // ------------------------------------------------------------ helpers
+
+    /** 24000 ms as "24.0s", 400 as "0.4s" — the "Done · Ns" line. */
+    private String seconds(long ms) {
+        return String.format(java.util.Locale.ROOT, "%.1fs", ms / 1000f);
+    }
+
+    /**
+     * A command that destroys things, waiting for the tap: the exact command on
+     * its own, a question, and the two answers. Allow and Deny each say their
+     * word to the agent, which then does — or does not — run it.
+     */
+    private void addApproval(final LinearLayout parent, final Chat.Message m) {
+        final Context c = getContext();
+        final String command = m.approve;
+
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(VERTICAL);
+        card.setPadding(dp(12), dp(10), dp(12), dp(12));
+        card.setBackground(Ui.card(c, 14));
+
+        TextView question = new TextView(c);
+        question.setText(c.getString(R.string.approve_question));
+        question.setTextColor(TEXT);
+        question.setTextSize(14);
+        question.setTypeface(Ui.medium());
+        Ui.leading(question, R.drawable.ic_alert, 0xFFFFA02E, 14, 5);
+        card.addView(question);
+
+        TextView cmd = new TextView(c);
+        cmd.setText(command);
+        cmd.setTextColor(0xFFFFFFFF);
+        cmd.setTextSize(13);
+        cmd.setTypeface(Typeface.MONOSPACE);
+        cmd.setSingleLine(false);
+        cmd.setEllipsize(null);
+        cmd.setTextIsSelectable(true);
+        cmd.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable cmdBack = new GradientDrawable();
+        cmdBack.setColor(Theme.code() != 0 ? Theme.code() : 0xFF1C1C1E);
+        cmdBack.setCornerRadius(dp(8));
+        cmd.setBackground(cmdBack);
+        LayoutParams cmdSize = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cmdSize.topMargin = dp(8);
+        card.addView(cmd, cmdSize);
+
+        LinearLayout buttons = new LinearLayout(c);
+        buttons.setOrientation(HORIZONTAL);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView deny = button(c.getString(R.string.approve_deny), c.getString(R.string.approve_deny));
+        deny.setTextColor(TEXT);
+        deny.setBackground(pressable(SURFACE, 10));
+        LayoutParams denySize = new LayoutParams(0, dp(40), 1);
+        denySize.rightMargin = dp(8);
+        deny.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (chat != null) chat.approve(false);
+            }
+        });
+        pressScale(deny);
+        buttons.addView(deny, denySize);
+
+        TextView allow = button(c.getString(R.string.approve_allow), c.getString(R.string.approve_allow));
+        allow.setTextColor(ON_ACCENT);
+        allow.setBackground(pressable(ACCENT, 10));
+        LayoutParams allowSize = new LayoutParams(0, dp(40), 1);
+        allow.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (chat != null) chat.approve(true);
+            }
+        });
+        pressScale(allow);
+        buttons.addView(allow, allowSize);
+
+        LayoutParams buttonsSize = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        buttonsSize.topMargin = dp(10);
+        card.addView(buttons, buttonsSize);
+
+        LayoutParams cardSize = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardSize.topMargin = dp(10);
+        parent.addView(card, cardSize);
+    }
 
     private TextView button(String text, String description) {
         TextView v = new TextView(getContext());

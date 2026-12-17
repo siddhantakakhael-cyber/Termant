@@ -1338,6 +1338,7 @@ public class MainActivity extends Activity
     private void showSettings() {
         leaveVoice();
         hideKeyboard();
+        settingsPanel.resetPage();
         settingsPanel.refresh();
         settingsPanel.toTop();
         swapPanel(settingsPanel);

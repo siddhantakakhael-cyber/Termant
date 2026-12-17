@@ -258,11 +258,15 @@ run_as cat files/rootfs/root/.cache/termant/server.history > "$OUT/server-histor
 echo "the first chat messages went: $(tr '\n' ';' < "$OUT/server-history-3.txt")"
 
 echo "Model and workspace"
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+sleep 1
 tap_on 'content-desc="Model"' || finish "FAIL model chip not found"
 sleep 12
 shot 11-models
 tap_on 'text="opencode/big-pickle"' || finish "FAIL model list did not show big-pickle"
 sleep 2
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+sleep 1
 tap_on 'content-desc="Workspace folder"' || finish "FAIL workspace chip not found"
 sleep 2
 shot 12-workspaces
@@ -297,6 +301,8 @@ adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 3
 
 echo "Arena button"
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+sleep 1
 tap_on 'content-desc="Open Arena.ai in the browser"' || finish "FAIL Arena button not found"
 sleep 8
 shot 13b-arena
@@ -319,6 +325,8 @@ adb shell "grep -q 'content-desc=\"Speak\"' /sdcard/ui.xml" || { shot 20d-voice-
 shot 20-tabs
 
 echo "Settings"
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found"
 sleep 2
 shot 14-settings
@@ -352,6 +360,10 @@ scroll_to GitHub || finish "FAIL GitHub row not found in Settings"
 shot 14-settings-tools
 scroll_to 'Web search' || finish "FAIL Web search row not found in Settings"
 scroll_to 'Screen control' || finish "FAIL Screen control row not found in Settings"
+# the API and the models live on their own screen, one row under the look: back to the top
+for _ in 1 2 3 4 5 6 7 8; do adb shell input swipe 160 120 160 620 400; sleep 1; done
+tap_on 'content-desc="API &amp; Models"' || finish "FAIL the API and Models row is not in Settings"
+sleep 2
 scroll_to OpenRouter
 tap_on 'content-desc="OpenRouter"' || finish "FAIL API key row not found"
 sleep 2
@@ -364,14 +376,20 @@ shot 15-settings-keys
 adb shell input swipe 160 500 160 100 300; sleep 1
 shot 16-settings-rules
 run_as grep -q OPENROUTER_API_KEY files/rootfs/root/.config/termant/keys.env || finish "FAIL the API key was not saved"
+tap_on 'content-desc="Back to the chat"' || finish "FAIL Back arrow not found in the API screen"
+sleep 1
 tap_on 'content-desc="Back to the chat"' || finish "FAIL Back arrow not found in settings"
 sleep 2
-# the mode tabs on the chat: the builder goes on, the plain chat comes back
-tap_on 'content-desc="Chat mode: Builder"' || finish "FAIL the mode tabs are not on the chat"
+# the modes, one tap deep in the menu: the builder goes on, the plain chat comes back
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the modes"
+sleep 1
+tap_on 'content-desc="Chat mode: Builder"' || finish "FAIL the modes are not in the menu"
 sleep 1
 shot 15d-mode-builder
 run_as cat shared_prefs/termant.xml > "$OUT/prefs-mode.xml" 2>/dev/null
 grep -q '<string name="chat_mode">builder</string>' "$OUT/prefs-mode.xml" || finish "FAIL the mode was not kept"
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the chat mode"
+sleep 1
 tap_on 'content-desc="Chat mode: Chat"' || finish "FAIL back to the plain chat"
 sleep 1
 sleep 2
@@ -548,6 +566,8 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'Remember this secret' /sdcard/ui.xml" || finish "FAIL the earlier chat is not shown after New chat"
 ask 'Say%shi%sin%sone%sword' || finish "FAIL could not send in chat two"
 wait_for_reply 80 || finish "FAIL history: no reply in chat two"
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the history"
+sleep 1
 tap_on 'content-desc="Chat history"' || finish "FAIL history button not found"
 sleep 2
 shot 20-history
@@ -636,6 +656,8 @@ run_as cat files/rootfs/root/.config/termant/learned.md > "$OUT/learned.md"
 run_as cat "$NOTES" > "$OUT/learn-notes.txt"
 at=$(cut -f 2- "$OUT/learn-notes.txt" | grep -n papaya | head -n 1 | cut -d: -f1)
 [ -n "$at" ] || finish "FAIL learning: the first note is gone"
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for learning"
+sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL learning: Settings button not found"
 sleep 2
 found=
@@ -764,6 +786,8 @@ care_row() { # <text of the row>: scrolls Settings until it shows
 }
 tap_on 'content-desc="Start a new chat"'
 sleep 2
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for care"
+sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL care: Settings button not found"
 sleep 2
 care_row 'Ask me now' || { shot 21g-care-settings; finish "FAIL care: Settings does not show the check-ins"; }
@@ -791,6 +815,8 @@ wait_for_reply 80 || finish "FAIL care: no reply to the answer to a check-in"
 sleep 2
 shot 21i2-care-answered
 last_reply 'not m["failed"] and m["text"].strip()' || finish "FAIL care: the answer to a check-in got no proper reply"
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for care, the second time"
+sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL care: Settings button not found the second time"
 sleep 2
 care_row 'Ask me by itself' || finish "FAIL care: the switch is not in Settings"
@@ -1150,6 +1176,8 @@ sleep 2
 shot 25-mcp
 
 echo "Tools: GitHub token, web search, screen control"
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the tools test"
+sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the tools test"
 sleep 2
 scroll_to GitHub || finish "FAIL GitHub row not found"
@@ -1557,7 +1585,9 @@ grep -q '^ask-many-exit=1' "$OUT/result6.txt" || finish "FAIL phone ask accepted
 grep -q '^ask4-exit=0 answer=One$' "$OUT/result6.txt" || finish "FAIL the answer given inside Termant did not come back"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 3
-tap_on 'content-desc="Settings"' || { tap_on 'content-desc="Back to the chat"'; sleep 2; tap_on 'content-desc="Settings"'; }
+tap_on 'content-desc="Menu"'
+sleep 1
+tap_on 'content-desc="Settings"' || { tap_on 'content-desc="Back to the chat"'; sleep 2; tap_on 'content-desc="Menu"'; sleep 1; tap_on 'content-desc="Settings"'; }
 sleep 2
 scroll_to 'Screen control'
 shot 36-screen-control-on
@@ -1607,13 +1637,15 @@ sleep 2
 # close the question, and come back to the chat before reading the look
 for _ in $(seq 1 4); do
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb shell grep -q 'content-desc="Settings"' /sdcard/ui.xml 2>/dev/null && break
+  adb shell grep -q 'content-desc="Call Termant"' /sdcard/ui.xml 2>/dev/null && break
   adb shell grep -q 'Termant asks' /sdcard/ui.xml 2>/dev/null && tap_on 'text="SKIP"'
   adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
   sleep 4
 done
 
 echo "Look: light theme, then Hindi"
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the look test"
+sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the look test"
 sleep 2
 tap_on 'content-desc="Theme"' || finish "FAIL Theme row not found"
@@ -1632,6 +1664,8 @@ cat "$OUT/terminal-light.txt"
 [ "$(tail -n 1 "$OUT/terminal-light.txt")" = light ] || finish "FAIL the terminal stayed dark in the light theme"
 tap_on 'content-desc="Back to the chat"' || finish "FAIL Chat button not found in the light theme"
 sleep 2
+tap_on 'content-desc="Menu"' || finish "FAIL menu button not found in the light theme"
+sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found in the light theme"
 sleep 2
 tap_on 'content-desc="Language"' || finish "FAIL Language row not found"
@@ -1649,6 +1683,8 @@ adb shell "grep -q 'Nayi chat shuru karein' /sdcard/ui.xml" || finish "FAIL the 
 tap_on 'content-desc="Nayi chat shuru karein"'
 sleep 2
 shot 31-welcome-hindi
+tap_on 'content-desc="Menu"'
+sleep 1
 tap_on 'content-desc="Purani chats"' || tap_on 'content-desc="Chat history"'
 sleep 2
 shot 41-history-hindi

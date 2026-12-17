@@ -244,6 +244,30 @@ final class Chat {
         current.stop();
     }
 
+    /**
+     * The user's tap on a command that destroys things: "approved" lets it go,
+     * "denied" tells the agent so in words, where it can see it in the thread.
+     * The words carry the command and the task with them: the run that answers
+     * may be in a fresh session that has seen nothing before.
+     */
+    void approve(boolean allow) {
+        Chat.Message last = current.lastMessage();
+        String command = last == null ? "" : last.approve;
+        if (last != null) last.approve = "";
+        String task = "";
+        for (Chat.Message m : current.messages()) {
+            if (m.user && !m.text.isEmpty()) task = m.text;
+        }
+        String words;
+        if (allow) {
+            words = "Approved: run this command now, exactly as it is written:\n" + command;
+            if (!task.isEmpty()) words += "\n(The task: " + task + ")";
+        } else {
+            words = "Denied: do not run that command. Say what you did instead.";
+        }
+        current.send(words);
+    }
+
     /** The user ends everything: the task on screen and the one behind it. */
     void stopAll() {
         current.stop();
@@ -847,6 +871,10 @@ final class Chat {
         final List<String> steps = new ArrayList<>();
         /** Pictures the agent drew for this reply (`draw`), as the kit listed them: "path \t address". */
         final List<String> pictures = new ArrayList<>();
+        /** The command that waits for the user's tap (Approve / Deny); empty when nothing waits. */
+        String approve = "";
+        /** How long this reply took, for the "Done · 0.4s" under its steps; 0 while it is written. */
+        long ms = 0;
 
         /** The picture's file, on the phone; the text may name a copy in the home folder with its address. */
         static File pictureFile(Context c, String picture) {
