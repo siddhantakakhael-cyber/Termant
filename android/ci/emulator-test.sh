@@ -32,6 +32,9 @@ wait_for_end() { # <file in app data> <tries of 5 s>
 }
 type_line() { adb shell input text "$1"; adb shell input keyevent 66; }
 tap_on() { # <text that identifies the element in the UI dump>
+  # the card goes away before the read, so a read that fails is a miss, not a tap at
+  # the place of the screen that was there last time
+  adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   set -- $(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep "$1" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | tr '\n' ' ')
   [ $# -eq 4 ] || return 1
@@ -1641,28 +1644,48 @@ adb shell settings delete secure enabled_accessibility_services
 sleep 2
 
 # the screen step can leave the agent's question open over the chat (the test does not
-# answer it), the agent's own taps can leave a menu over the terminal, and the work can
-# end on the terminal or the settings instead of the chat: a dialog on the screen keeps
-# the dump of the chat behind it away, so close the question, take the back away what it
-# stands on, and come back to the chat before reading the look
-for _ in 1 2 3 4 5 6; do
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+# answer it), the work can end on the terminal with its menu or its keyboard on screen,
+# on the settings, or behind another app altogether: a dialog on the screen keeps the
+# dump of the chat behind it away, and a dump that fails to write leaves the last one on
+# the card, which the test would read as the screen. so each read goes to its own card
+# and a read that fails is not read; the question is closed; the bar's own back is tapped
+# when it stands on the screen, because a tap reaches the terminal's chat chip where the
+# back key does not (the terminal's keyboard takes the key away); and the back key takes
+# away what else stands over the screen, after the launcher brings Termant home
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  # the card goes away before the read, so a read that fails leaves nothing to read
+  adb shell rm -f /sdcard/look-back.xml
+  adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
+  if ! adb shell test -s /sdcard/look-back.xml 2>/dev/null; then
+    adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+    sleep 3
+    continue
+  fi
   # the chat's face is here: nothing stands over it
-  adb shell grep -q 'content-desc="Call Termant"' /sdcard/ui.xml 2>/dev/null && break
+  adb shell grep -q 'content-desc="Call Termant"' /sdcard/look-back.xml 2>/dev/null && break
   # the agent's question over the chat: the test does not answer it
-  if adb shell grep -q 'Termant asks' /sdcard/ui.xml 2>/dev/null; then
+  if adb shell grep -q 'Termant asks' /sdcard/look-back.xml 2>/dev/null; then
     tap_on 'text="SKIP"'; sleep 2; continue
   fi
-  # a menu or a dialog stands over the screen, or the terminal or the settings stand
-  # over the chat: one back takes it away
+  # the terminal, the settings, or the voice stand over the chat: the bar's own back
+  # comes home
+  if adb shell grep -q 'content-desc="Back to the chat"' /sdcard/look-back.xml 2>/dev/null; then
+    tap_on 'content-desc="Back to the chat"'
+    sleep 2
+    continue
+  fi
+  # a menu or a dialog stands over the screen, or another app stands over Termant:
+  # the back key takes it away, and the launcher brings Termant home
   adb shell input keyevent 4
   sleep 2
-  # if the back went to the home screen instead of the chat, the bar's own back comes home
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb shell grep -q 'content-desc="Back to the chat"' /sdcard/ui.xml 2>/dev/null && tap_on 'content-desc="Back to the chat"'
   adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
   sleep 3
 done
+# if ten tries do not bring the chat's face, the look test would fail a step later with
+# a worse name: fail here, with the screen still on the card
+adb shell rm -f /sdcard/look-back.xml
+adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
+adb shell grep -q 'content-desc="Call Termant"' /sdcard/look-back.xml 2>/dev/null || { shot 25-no-chat; finish "FAIL the chat's face did not come back before the look test"; }
 
 echo "Look: light theme, then Hindi"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the look test"
