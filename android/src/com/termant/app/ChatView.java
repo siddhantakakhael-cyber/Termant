@@ -445,8 +445,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
                 public void onClick(View v) {
                     Config.setPersona(getContext(), id);
                     // the who of the replies changes with the speaker
-                    refreshPersonaRow();
                     onChatChanged();
+                    closeMenu();
                 }
             });
             pressScale(chip);
@@ -675,7 +675,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             @Override
             public void onClick(View v) {
                 Config.setChatMode(c, mode);
-                refreshModeRow();
+                closeMenu();
             }
         });
         pressScale(chip);
