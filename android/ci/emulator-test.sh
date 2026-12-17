@@ -1675,17 +1675,27 @@ PY
   shot 40-screen-chat-done
 fi
 adb logcat -d -s Termant:I | grep 'activity:' > "$OUT/activity.txt"
-# the look test reads the screen with a tool that pauses services like ours; leave it off from here
+# the look test reads the screen with a tool that pauses services like ours; leave it off
+# from here. taking the control away by dropping the setting while the app is alive leaves
+# the reading pipe aimed at a service that is gone: it keeps failing for a minute or two
+# after, and a read that fails is a screen that is not read at all. stop the app first, so
+# there is no connection behind to fail on; drop the setting while the app is out; start
+# the app again, which stands on the chat's face with the control off
+adb shell am force-stop "$PKG"
 adb shell settings delete secure enabled_accessibility_services
-sleep 2
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+sleep 4
 # the reading tool and the app's screen control share one reading pipe, and taking the
 # control away can leave the pipe stopped for a while after it: the pipe's reading is
-# not over until it reads. wait for a read to work again before reading the screen,
-# because a read that fails is a screen that is not read at all
+# not over until it reads. a read that has nothing of this app in it is not a read at
+# all (the tool can write a card of the screen it could not reach), so it goes again
 for _ in $(seq 1 60); do
   adb shell rm -f /sdcard/look-back.xml
   adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
-  adb shell test -s /sdcard/look-back.xml 2>/dev/null && break
+  if adb shell "grep -q 'package=\"$PKG\"' /sdcard/look-back.xml" 2>/dev/null; then
+    adb pull /sdcard/look-back.xml "$OUT/look-back.xml" >/dev/null 2>&1
+    break
+  fi
   sleep 2
 done
 
@@ -1699,10 +1709,12 @@ done
 # back key does not (the terminal's keyboard takes the key away); and the back key takes
 # away what else stands over the screen, after the launcher brings Termant home
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  # the card goes away before the read, so a read that fails leaves nothing to read
+  # the card goes away before the read, so a read that fails leaves nothing to read;
+  # the last card the test saw is kept on the desk, to be looked at if it does not end well
   adb shell rm -f /sdcard/look-back.xml
   adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
-  if ! adb shell test -s /sdcard/look-back.xml 2>/dev/null; then
+  adb pull /sdcard/look-back.xml "$OUT/look-loop-last.xml" >/dev/null 2>&1
+  if ! adb shell "grep -q 'package=\"$PKG\"' /sdcard/look-back.xml" 2>/dev/null; then
     adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
     sleep 3
     continue
