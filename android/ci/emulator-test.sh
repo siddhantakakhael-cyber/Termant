@@ -1642,6 +1642,16 @@ adb logcat -d -s Termant:I | grep 'activity:' > "$OUT/activity.txt"
 # the look test reads the screen with a tool that pauses services like ours; leave it off from here
 adb shell settings delete secure enabled_accessibility_services
 sleep 2
+# the reading tool and the app's screen control share one reading pipe, and taking the
+# control away can leave the pipe stopped for a while after it: the pipe's reading is
+# not over until it reads. wait for a read to work again before reading the screen,
+# because a read that fails is a screen that is not read at all
+for _ in $(seq 1 60); do
+  adb shell rm -f /sdcard/look-back.xml
+  adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
+  adb shell test -s /sdcard/look-back.xml 2>/dev/null && break
+  sleep 2
+done
 
 # the screen step can leave the agent's question open over the chat (the test does not
 # answer it), the work can end on the terminal with its menu or its keyboard on screen,
@@ -1652,7 +1662,7 @@ sleep 2
 # when it stands on the screen, because a tap reaches the terminal's chat chip where the
 # back key does not (the terminal's keyboard takes the key away); and the back key takes
 # away what else stands over the screen, after the launcher brings Termant home
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
   # the card goes away before the read, so a read that fails leaves nothing to read
   adb shell rm -f /sdcard/look-back.xml
   adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
