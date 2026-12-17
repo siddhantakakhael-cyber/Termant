@@ -340,6 +340,10 @@ scroll_to() { # <content-desc of a Settings row>: scrolls down until it is on sc
 }
 # The voice: one voice, the line's own Gemini voice; the speed and the reading stay in the settings
 scroll_to 'Voice' || finish "FAIL the Voice row is not in Settings"
+# the row's card can be in the dump with only its top edge on screen: the dump keeps
+# the card and drops the words inside it, so one more small scroll puts the row's
+# words on screen before reading them
+adb shell input swipe 160 450 160 250 400; sleep 1
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'text=\"Gemini\"' /sdcard/ui.xml" || { shot 15b-voice; finish "FAIL the Voice row does not say Gemini"; }
 shot 15b-voice
@@ -353,6 +357,10 @@ shot 15c-voice
 # The model that runs on the phone itself: the settings offer its download
 # (the download itself is not run in the test: it is 2.7 GB).
 scroll_to 'Local model' || finish "FAIL the Local model row is not in Settings"
+# the row's card can be in the dump with only its top edge on screen: the dump keeps
+# the card and drops the words inside it, so one more small scroll puts the row's
+# words on screen before reading them
+adb shell input swipe 160 450 160 250 400; sleep 1
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'text=\"Download (2.7 GB)\"' /sdcard/ui.xml" || { shot 14b-local-model; finish "FAIL the local model row does not offer the download"; }
 shot 14b-local-model
