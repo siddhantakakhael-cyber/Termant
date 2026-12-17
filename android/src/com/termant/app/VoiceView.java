@@ -385,7 +385,10 @@ final class VoiceView extends LinearLayout {
                 getResources().getDisplayMetrics());
     }
 
-    /** A press, the way the chips in the chat press. */
+    /**
+     * A press, the way the chips in the chat press: the touch is only watched,
+     * never taken — a touch that is taken is a tap the button never feels.
+     */
     private static void pressScale(final View v) {
         v.setOnTouchListener(new View.OnTouchListener() {
             @Override
@@ -393,11 +396,12 @@ final class VoiceView extends LinearLayout {
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
                         view.animate().scaleX(0.94f).scaleY(0.94f).setDuration(80).start();
-                        return true;
+                        return false;
                     case android.view.MotionEvent.ACTION_UP:
                     case android.view.MotionEvent.ACTION_CANCEL:
+                    case android.view.MotionEvent.ACTION_OUTSIDE:
                         view.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
-                        return true;
+                        return false;
                 }
                 return false;
             }
