@@ -68,7 +68,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     private final EditText input;
     private final ImageView send;
     /** The model and the folder, as the ☰ menu says them. */
-    private final TextView workspaceChip, modelChip;
+    private TextView workspaceChip, modelChip;
     private TextView apiChip;
     private final ImageView voiceMic;
     /** The ear's own line: listening, or the line speaking. */

@@ -118,9 +118,9 @@ final class VoiceView extends LinearLayout {
         });
         pressScale(orb);
         // the widest ring first, so the light falls in over the core
-        halo.addView(ring(context, 230, haloWide), new haloSize(dp(230), dp(230)));
-        halo.addView(ring(context, 190, haloMid), new haloSize(dp(190), dp(190)));
-        halo.addView(orb, new haloSize(dp(150), dp(150)));
+        halo.addView(ring(context, 230, haloWide), haloSize(dp(230), dp(230)));
+        halo.addView(ring(context, 190, haloMid), haloSize(dp(190), dp(190)));
+        halo.addView(orb, haloSize(dp(150), dp(150)));
         middle.addView(halo, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         addView(middle, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -322,10 +322,12 @@ final class VoiceView extends LinearLayout {
                 halo, "scaleX", 1f, 1.07f, 1f);
         android.animation.ObjectAnimator growY = android.animation.ObjectAnimator.ofFloat(
                 halo, "scaleY", 1f, 1.07f, 1f);
+        grow.setDuration(1600);
+        growY.setDuration(1600);
+        grow.setRepeatCount(android.animation.ObjectAnimator.INFINITE);
+        growY.setRepeatCount(android.animation.ObjectAnimator.INFINITE);
         pulse = new android.animation.AnimatorSet();
         pulse.playTogether(grow, growY);
-        pulse.setDuration(1600);
-        pulse.setRepeatCount(android.animation.ObjectAnimator.INFINITE);
         pulse.start();
     }
 

@@ -228,17 +228,17 @@ final class Capsule {
             left = new LinearLayout(context);
             left.setOrientation(LinearLayout.HORIZONTAL);
             left.setGravity(Gravity.CENTER_VERTICAL);
-            left.setPadding(14 * px, 0, 0, 0);
+            left.setPadding((int) (14 * px), 0, 0, 0);
             pill.addView(left, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
             // the camera stands in the middle of the pill, above everything:
             // a fixed space it keeps to itself
-            pill.addView(new View(context), new LinearLayout.LayoutParams(30 * px, ViewGroup.LayoutParams.MATCH_PARENT));
+            pill.addView(new View(context), new LinearLayout.LayoutParams((int) (30 * px), ViewGroup.LayoutParams.MATCH_PARENT));
 
             right = new LinearLayout(context);
             right.setOrientation(LinearLayout.HORIZONTAL);
             right.setGravity(Gravity.CENTER_VERTICAL);
-            right.setPadding(0, 0, 14 * px, 0);
+            right.setPadding(0, 0, (int) (14 * px), 0);
             pill.addView(right, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
             windows.addView(pill, params);
@@ -281,7 +281,7 @@ final class Capsule {
                 d.setColor(ORANGE);
                 d.setCornerRadius(4 * px);
                 dot.setBackground(d);
-                left.addView(dot, new LinearLayout.LayoutParams(8 * px, 8 * px));
+                left.addView(dot, new LinearLayout.LayoutParams((int) (8 * px), (int) (8 * px)));
                 gap(left, 7);
                 add(left, label(words, WHITE, true), 0);
                 gap(right, 4);
@@ -308,13 +308,13 @@ final class Capsule {
         }
 
         private void add(LinearLayout row, View child, int dp) {
-            int width = dp > 0 ? dp * px : ViewGroup.LayoutParams.WRAP_CONTENT;
+            int width = dp > 0 ? (int) (dp * px) : ViewGroup.LayoutParams.WRAP_CONTENT;
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
             row.addView(child, size);
         }
 
         private void gap(LinearLayout row, int dp) {
-            row.addView(new View(context), new LinearLayout.LayoutParams(dp * px, ViewGroup.LayoutParams.MATCH_PARENT));
+            row.addView(new View(context), new LinearLayout.LayoutParams((int) (dp * px), ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
         private View icon(int drawable, int color) {
@@ -332,7 +332,7 @@ final class Capsule {
             t.setSingleLine(true);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setMaxWidth(96 * px); // the pill stays a pill, even for a long command
+            t.setMaxWidth((int) (96 * px)); // the pill stays a pill, even for a long command
             return t;
         }
 
@@ -372,7 +372,7 @@ final class Capsule {
             wrap.setBackground(back);
             ImageView b = new ImageView(context);
             b.setImageDrawable(Ui.icon(context, drawable, 0xFFFFFFFF));
-            b.setPadding(6 * px, 6 * px, 6 * px, 6 * px);
+            b.setPadding((int) (6 * px), (int) (6 * px), (int) (6 * px), (int) (6 * px));
             wrap.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             wrap.setContentDescription(description);
             if (click != null) wrap.setOnClickListener(click);

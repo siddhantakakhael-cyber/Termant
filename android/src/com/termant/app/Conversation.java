@@ -394,7 +394,7 @@ final class Conversation {
                                 // one "retrying" is OpenCode's own doing; wait out the timeout
                                 // in short pieces, waking at once on fresh words or a stop
                                 long left = deadline - android.os.SystemClock.elapsedRealtime();
-                                while (left > 0 && id == run && in.available() == 0) {
+                                while (left > 0 && id == run && !in.ready()) {
                                     try {
                                         Thread.sleep(Math.min(left, 200));
                                     } catch (InterruptedException ie) {
