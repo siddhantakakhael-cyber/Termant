@@ -334,7 +334,7 @@ final class Capsule {
             GradientDrawable back = new GradientDrawable();
             back.setColor(0xF207090C); // the night, almost solid: words must read over any app
             back.setCornerRadius(16 * px);
-            back.setStroke(Math.max(1, px(1)), (Theme.accent() & 0x00FFFFFF) | 0x59000000);
+            back.setStroke(Math.max(1, Math.round(px)), (Theme.accent() & 0x00FFFFFF) | 0x59000000); // 1 dp, like the card's
             full.setBackground(back);
             full.setElevation(10 * px);
             int pad = (int) (14 * px);
