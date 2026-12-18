@@ -21,6 +21,12 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Asked for only when the microphone button is first used, to write a message by speaking. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The call's WebView microphone needs the audio settings too: Chromium
+         cannot select the communication device without it, and getUserMedia
+         then fails with NotReadableError even though RECORD_AUDIO is granted
+         (the phone's own browser holds this permission, which is why the same
+         page works there). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- A contact's name, when the user asks to call or message "Maa", not a number. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- The card over other apps (what the agent is doing, its questions)

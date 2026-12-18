@@ -28,6 +28,9 @@ mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib"
 echo "== proot (from Termux packages)"
 python3 tools/fetch_proot.py "$OUT/apk/lib"
 
+echo "== vosk (offline speech: classes and native libraries from Maven Central)"
+python3 tools/fetch_vosk.py "$OUT"
+
 echo "== reader of pictures (Mirage; the Cactus engine from Hugging Face, linked with Zig)"
 tools/build_mirage.sh "$OUT/apk/lib" "$OUT/mirage"
 
@@ -39,7 +42,8 @@ echo "== terminal pty helper (NDK)"
   NDK_OUT="$OUT/obj" NDK_LIBS_OUT="$OUT/ndk-libs" >/dev/null
 for abi in $ABIS; do
   cp "$OUT/ndk-libs/$abi/libtermux.so" "$OUT/apk/lib/$abi/"
-  for f in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so libtermux.so libmirage.so; do
+  for f in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so libtermux.so libmirage.so \
+           libvosk.so libjnidispatch.so; do
     [ -f "$OUT/apk/lib/$abi/$f" ] || { echo "missing lib/$abi/$f"; exit 1; }
   done
 done
@@ -56,12 +60,13 @@ echo "== java"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" --manifest AndroidManifest.xml \
   --java "$OUT/gen" --extra-packages com.termux.view -A assets "$OUT/res.zip"
 javac -source 8 -target 8 -nowarn -Xlint:-options \
-  -bootclasspath "$ANDROID_JAR:$BT/core-lambda-stubs.jar" -d "$OUT/classes" \
+  -bootclasspath "$ANDROID_JAR:$BT/core-lambda-stubs.jar" \
+  -cp "$OUT/vosk/vosk.jar:$OUT/vosk/jna.jar" -d "$OUT/classes" \
   $(find src vendor/termux/java stubs "$OUT/gen" -name '*.java')
 
 echo "== dex"
 "$BT/d8" --release --min-api 24 --lib "$ANDROID_JAR" --output "$OUT/dex" \
-  $(find "$OUT/classes" -name '*.class')
+  $(find "$OUT/classes" -name '*.class') "$OUT/vosk/vosk.jar" "$OUT/vosk/jna.jar"
 cp "$OUT/dex/classes.dex" "$OUT/apk/"
 
 package() { # <name> [extra aapt2 link flags]

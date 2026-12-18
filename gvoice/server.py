@@ -60,7 +60,9 @@ TTS_MODEL = os.environ.get('GVOICE_TTS_MODEL', 'gemini-3.8-flash-lite-tts')
 # the page nor the token.
 TOOL_TOKEN = secrets.token_hex(8)
 # Which phone tools the call may run, by name (the `phone` command's own words).
-TOOL_NAMES = ('sms', 'call', 'wa', 'wifi', 'volume', 'notifications', 'care', 'job')
+# tap/swipe/type/key are the screen share's hands: the model taps what it sees.
+TOOL_NAMES = ('sms', 'call', 'wa', 'wifi', 'volume', 'notifications', 'care', 'job',
+              'tap', 'swipe', 'type', 'key')
 
 # Ek chhooti gayi call itne minute baad dobara bajti hai (app ke andar incoming ke liye).
 RETRY_AFTER_MISS_MIN = 3

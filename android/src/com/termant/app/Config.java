@@ -138,6 +138,17 @@ final class Config {
         prefs(c).edit().putString("persona", name).apply();
     }
 
+    // ------------------------------------------------------------ the user's name
+
+    /** What the agent may call the user; the capsule's full view shows it too. */
+    static String userName(Context c) {
+        return prefs(c).getString("user_name", "").trim();
+    }
+
+    static void setUserName(Context c, String name) {
+        prefs(c).edit().putString("user_name", name == null ? "" : name.trim()).apply();
+    }
+
     // ------------------------------------------------------------ the speaking voice
 
     /**
@@ -325,6 +336,15 @@ final class Config {
 
     static void setWakeWord(Context c, boolean on) {
         prefs(c).edit().putBoolean("wake_word", on).apply();
+    }
+
+    /** Whether the wake word and the ear may hear through Vosk when its model is here. */
+    static boolean offlineVoice(Context c) {
+        return prefs(c).getBoolean("offline_voice", true);
+    }
+
+    static void setOfflineVoice(Context c, boolean on) {
+        prefs(c).edit().putBoolean("offline_voice", on).apply();
     }
 
     static boolean isFree(String model) {

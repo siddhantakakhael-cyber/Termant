@@ -307,6 +307,11 @@
     <string name="voice_denied">Microphone ki ijazat nahi mili, isliye bolkar likhna kaam nahi karega.</string>
     <string name="voice_nothing">Samajh nahi aaya. Microphone dabakar dobara bolein.</string>
     <string name="voice_failed">Voice input ruk gaya (%1$s). Internet connection check karke dobara koshish karein.</string>
+    <string name="offline_title">ऑफ़लाइन स्पीच (Vosk)</string>
+    <string name="offline_note">Wake word aur ear phone ke andar ke Hindi model se sunte hain: koi network nahi, kuch bhi bahar nahi jaata. Model 42 MB ka hai aur ek baar download hota hai; yahan band karein to wapas phone ki apni speech service se sunenge.</string>
+    <string name="offline_not">डाउनलोड नहीं — टैप करके लाएँ</string>
+    <string name="offline_downloading">डाउनलोड हो रहा है</string>
+    <string name="offline_error">डाउनलोड विफल — फिर कोशिश करें</string>
     <string name="wake_title">"hey Termant" ke liye suno</string>
     <string name="wake_note">Phone chhue bina "hey Termant" bolo, phir apna kaam; Termant karke chit mein jawab dega. Microphone ki ijazat ek baar chahiye — pehle chit ka microphone button dabayein. Jab tak sunta hai, notification mein likha rehta hai; "hey Termant" sunte hi bolein kahunega.</string>
     <string name="wake_armed">Ab sun raha hoon — kaam bolein</string>
@@ -412,7 +417,12 @@
     <string name="ask_channel">Agent ke sawaal</string>
     <string name="ask_notification">Agent aapse kuch poochna chahta hai</string>
     <string name="capsule_title">Status bar capsule</string>
-    <string name="capsule_note">Status bar mein camera ke beech mein ek chhota pill batata hai ki agent kya kar raha hai — kisi bhi app se: retry ka countdown, chal raha kaam, aapke Allow ya Deny ka intezaar karna wala command, aur mukammal hua natija.</string>
+    <string name="capsule_note">Status bar mein camera ke beech mein ek chhota pill batata hai ki agent kya kar raha hai — kisi bhi app se: retry ka countdown, chal raha kaam (uska chhota shabd andar), aapke Allow ya Deny ka intezaar karna wala command, aur mukammal hua natija. Ek tap Termant kholta hai; teen tap poori view — abhi tak ka chat, Settings, persona aur aapka naam.</string>
+    <string name="user_name_title">Aapka naam</string>
+    <string name="user_name_note">Agent aapko kya bulaye. Capsule ki poori view me chat aur persona ke saath dikhta hai.</string>
+    <string name="full_you">Aap:</string>
+    <string name="full_chat">Chat</string>
+    <string name="full_empty">Abhi tak kuch nahi — chat yahin bharega.</string>
     <string name="approvals_title">Command approvals</string>
     <string name="approvals_note">Koi bhi aisa command jo cheezein khatam kare (rm -rf, dd, mkfs, disk wipe …) — pehle agent ruke aur pooche. Aap chat card par ya pill par Allow ya Deny dabate hain. Yeh band karne par woh bina pooche chalata hai.</string>
     <string name="overlay_title">Doosre apps ke upar dikhayein</string>

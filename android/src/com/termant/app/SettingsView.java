@@ -210,6 +210,15 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         host.onPickPersona();
                     }
                 });
+        row(c.getString(R.string.user_name_title),
+                Config.userName(c).isEmpty() ? "\u2014" : Config.userName(c),
+                c.getString(R.string.user_name_note),
+                new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        editUserName();
+                    }
+                });
         row(c.getString(R.string.workspace_title), Config.workspaceName(c),
                 c.getString(R.string.settings_workspace_note), new OnClickListener() {
                     @Override
@@ -269,6 +278,20 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     @Override
                     public void onClick(View v) {
                         host.onToggleWake();
+                        refresh();
+                    }
+                });
+        // Vosk: the model first, then the switch on it
+        row(c.getString(R.string.offline_title), offlineValue(c),
+                c.getString(R.string.offline_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        int now = VoskVoice.state(c);
+                        if (now == VoskVoice.READY) {
+                            Config.setOfflineVoice(c, !Config.offlineVoice(c));
+                        } else if (now == VoskVoice.NONE) {
+                            VoskVoice.download(c);
+                        }
                         refresh();
                     }
                 });
@@ -730,6 +753,30 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** The name the agent may call the user; the capsule's full view shows it too. */
+    private void editUserName() {
+        final Context c = getContext();
+        final EditText box = new EditText(c);
+        box.setSingleLine(true);
+        box.setText(Config.userName(c));
+        box.setSelection(box.length());
+        FrameLayout wrap = new FrameLayout(c);
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        wrap.addView(box);
+        new AlertDialog.Builder(c)
+                .setTitle(R.string.user_name_title)
+                .setView(wrap)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.save, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        Config.setUserName(c, box.getText().toString());
+                        refresh();
+                    }
+                })
+                .show();
     }
 
     private void editCareTimes(final Care care) {
@@ -1223,6 +1270,20 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     // ------------------------------------------------------------ pieces
 
     /** What the row says right now: not there, working (which step, how far), or in use. */
+    /** The offline speech row: the download's state, or the switch on the model. */
+    private String offlineValue(Context c) {
+        switch (VoskVoice.state(c)) {
+            case VoskVoice.DOWNLOADING:
+                return VoskVoice.progressText(c);
+            case VoskVoice.READY:
+                return c.getString(Config.offlineVoice(c) ? R.string.on : R.string.off);
+            default:
+                return VoskVoice.error() == null
+                        ? c.getString(R.string.offline_not)
+                        : c.getString(R.string.offline_error);
+        }
+    }
+
     private String localValue(Context c) {
         switch (LocalModel.state(c)) {
             case LocalModel.READY:

@@ -32,7 +32,8 @@ import java.util.concurrent.TimeUnit;
  *
  * Android keeps this off until the user turns it on by hand in Settings →
  * Accessibility. It does nothing by itself: it only acts when a
- * `phone screen|tap|type|swipe|key` command arrives. It refuses to type
+ * `phone screen|tap|type|swipe|key` command arrives, or when the call's
+ * Screen button asks for its live view of the screen. It refuses to type
  * into password boxes, and Android hides what is typed there.
  */
 public final class ScreenService extends AccessibilityService {
@@ -69,6 +70,7 @@ public final class ScreenService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(Intent intent) {
+        liveStop(); // the call's frame loop goes with the service
         instance = null;
         android.util.Log.i("Termant", "screen control: off");
         TermService.pokeSurfaces();
@@ -77,8 +79,144 @@ public final class ScreenService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        liveStop();
         instance = null;
         super.onDestroy();
+    }
+
+    // ------------------------------------------------------------ the call's live view
+
+    // The call's own window on the screen: the newest picture, kept here so
+    // the call page can pull it without waiting. Android allows one screenshot
+    // a second, so the loop asks a little slower than that, and only while the
+    // Screen button on the call screen is on.
+    private static volatile byte[] liveJpeg;
+    private static volatile long liveAt;   // uptime of the newest frame
+    private static volatile int liveFw, liveFh; // the frame's own size, as sent
+    private static volatile int liveSw, liveSh; // the screen's real size
+    private static volatile String liveErr = "";
+    private Thread liveThread;
+    private volatile boolean liveOn;
+
+    /** Starts the call's frame loop. The answer is JSON, for the call page. */
+    static String liveStart() {
+        final ScreenService s = instance;
+        if (s == null) {
+            return "{\"ok\":0,\"err\":\"Screen control off hai — Termant → Settings → Screen control on karo\"}";
+        }
+        if (Build.VERSION.SDK_INT < 30) {
+            return "{\"ok\":0,\"err\":\"screen share Android 11 ya usse naye par chalta hai\"}";
+        }
+        synchronized (s) {
+            if (!s.liveOn) {
+                s.liveOn = true;
+                liveErr = "";
+                s.liveThread = new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        s.liveLoop();
+                    }
+                }, "screen-live");
+                s.liveThread.start();
+            }
+        }
+        return "{\"ok\":1}";
+    }
+
+    /** The call no longer needs the screen: the loop stops, the frame goes. */
+    static void liveStop() {
+        ScreenService s = instance;
+        if (s != null) {
+            synchronized (s) {
+                s.liveOn = false;
+                if (s.liveThread != null) {
+                    try {
+                        s.liveThread.interrupt();
+                    } catch (Exception e) {
+                        // it was already still
+                    }
+                    s.liveThread = null;
+                }
+            }
+        }
+        liveJpeg = null;
+        liveAt = 0;
+        liveErr = "";
+    }
+
+    /**
+     * The newest frame as JSON: the picture (base64), its own size, and the
+     * screen's real size — the page maps the model's taps from one to the
+     * other. No frame yet says wait; a screen that forbids pictures says why.
+     */
+    static String liveFrame() {
+        if (instance == null) {
+            return "{\"ok\":0,\"gone\":1,\"err\":\"Screen control band ho gaya\"}";
+        }
+        byte[] jpeg = liveJpeg;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            if (jpeg == null) {
+                if (!liveErr.isEmpty()) {
+                    o.put("ok", 0);
+                    o.put("err", liveErr);
+                } else {
+                    o.put("ok", 1);
+                    o.put("wait", 1); // the first frame is still being taken
+                }
+                return o.toString();
+            }
+            o.put("ok", 1);
+            o.put("fw", liveFw);
+            o.put("fh", liveFh);
+            o.put("sw", liveSw);
+            o.put("sh", liveSh);
+            o.put("at", liveAt);
+            // the picture goes last: a reader that sees it sees the sizes before it
+            o.put("jpeg", android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP));
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"ok\":0,\"err\":\"screen ka frame nahi ban paya\"}";
+        }
+    }
+
+    /**
+     * Takes a picture about every 1.3 seconds while the call shares the
+     * screen and keeps only the newest. A screen that forbids pictures (a
+     * bank, a secret field) leaves the last frame be and says so; when the
+     * user leaves that screen the frames start again by themselves.
+     */
+    private void liveLoop() {
+        while (liveOn) {
+            try {
+                Bitmap big = ScreenPicture.take(this);
+                int sw = big.getWidth(), sh = big.getHeight();
+                float scale = Math.min(1f, 640f / sw); // one frame's tokens stay small
+                Bitmap frame = scale < 1f
+                        ? Bitmap.createScaledBitmap(big, Math.round(sw * scale), Math.round(sh * scale), true)
+                        : big;
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                frame.compress(Bitmap.CompressFormat.JPEG, 45, out);
+                int fw = frame.getWidth(), fh = frame.getHeight();
+                if (frame != big) frame.recycle();
+                big.recycle();
+                liveFw = fw;
+                liveFh = fh;
+                liveSw = sw;
+                liveSh = sh;
+                liveErr = "";
+                liveAt = android.os.SystemClock.uptimeMillis();
+                liveJpeg = out.toByteArray(); // newest, and last: a reader sees the sizes above
+            } catch (Exception e) {
+                String why = e.getMessage() == null ? e.toString() : e.getMessage();
+                liveErr = "screen ki tasveer nahi aa rahi: " + why;
+            }
+            try {
+                Thread.sleep(1300);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
     }
 
     /** The moment the screen last changed on its own; a wait for settling counts from here. */

@@ -131,6 +131,8 @@ public class MainActivity extends Activity
     /** The Call button asked for the mic permission; the answer may still start a call. */
     private boolean callWanted;
     private Runnable localModelWatcher;
+    /** The offline model's download says something: the settings row follows it. */
+    private Runnable voskWatcher;
     private int lastLocalState;
     private static MainActivity visible;
     private TerminalView terminal;
@@ -152,6 +154,20 @@ public class MainActivity extends Activity
 
     /** Set while the screens are rebuilt after a change of language or theme, to land in Settings again. */
     private static boolean backToSettings;
+
+    /** Set when the capsule's full view over other apps asks for Settings: land there once the screen is up. */
+    private static boolean openSettingsOnce;
+
+    /** Opens Termant on its Settings screen — the capsule asks for it from over other apps. */
+    static void openSettings(Context c) {
+        openSettingsOnce = true;
+        try {
+            c.startActivity(new Intent(c, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        } catch (Exception e) {
+            openSettingsOnce = false;
+        }
+    }
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -353,6 +369,19 @@ public class MainActivity extends Activity
             }
         };
         LocalModel.addListener(localModelWatcher);
+        // The Vosk model downloads on a worker thread; the settings row follows it
+        voskWatcher = new Runnable() {
+            @Override
+            public void run() {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (settingsPanel != null && settingsPanel.isShown()) settingsPanel.refresh();
+                    }
+                });
+            }
+        };
+        VoskVoice.addListener(voskWatcher);
         // One face for the app: the chat, with the voice a tap away. The terminal and
         // the settings open from the chat; the people and the calls once had tabs,
         // and the tabs are gone now.
@@ -388,6 +417,11 @@ public class MainActivity extends Activity
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
         finishOpenChat();
+        // the capsule asked for Settings while Termant was behind: land there
+        if (openSettingsOnce && service != null) {
+            openSettingsOnce = false;
+            showSettings();
+        }
         // the screen slept with the ear open: it opens again
         if (voiceWanted && Voice.available(this)
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -519,6 +553,7 @@ public class MainActivity extends Activity
         }
         if (voice != null) voice.destroy();
         if (localModelWatcher != null) LocalModel.removeListener(localModelWatcher);
+        if (voskWatcher != null) VoskVoice.removeListener(voskWatcher);
         LocalModel.shutdown();
         Installer.detach(this);
         chatPanel.detach();
@@ -1306,6 +1341,10 @@ public class MainActivity extends Activity
         else showChat();
         if (backToSettings) {
             backToSettings = false;
+            showSettings();
+        }
+        if (openSettingsOnce) {
+            openSettingsOnce = false;
             showSettings();
         }
     }

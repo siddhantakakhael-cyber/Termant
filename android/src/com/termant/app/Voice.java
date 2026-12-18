@@ -10,9 +10,10 @@ import android.speech.SpeechRecognizer;
 import java.util.ArrayList;
 
 /**
- * Dictation inside the app: listens through the phone's speech service and
- * hands over the words while they are spoken, without the service's own
- * pop-up window. Must be used from the main thread.
+ * Dictation inside the app: listens through whichever engine is on — Vosk on
+ * the phone itself when its Hindi model is downloaded, the phone's own
+ * speech service otherwise — and hands over the words while they are spoken,
+ * without the service's own pop-up window. Must be used from the main thread.
  */
 final class Voice implements RecognitionListener {
     interface Listener {
@@ -31,7 +32,7 @@ final class Voice implements RecognitionListener {
 
     private final Context context;
     private final Listener listener;
-    private SpeechRecognizer recognizer;
+    private Mic mic;
     private boolean listening, cancelled, stopping;
 
     Voice(Context context, Listener listener) {
@@ -39,8 +40,9 @@ final class Voice implements RecognitionListener {
         this.listener = listener;
     }
 
-    /** Whether this phone has a speech service at all. */
+    /** Whether some engine can hear here: the offline ear, or a speech service. */
     static boolean available(Context c) {
+        if (VoskVoice.usable(c)) return true;
         try {
             return SpeechRecognizer.isRecognitionAvailable(c);
         } catch (Exception e) {
@@ -67,13 +69,10 @@ final class Voice implements RecognitionListener {
     void start() {
         if (listening) return;
         try {
-            if (recognizer == null) {
-                recognizer = SpeechRecognizer.createSpeechRecognizer(context);
-                recognizer.setRecognitionListener(this);
-            }
+            if (mic == null) mic = Mic.create(context, 60_000);
             cancelled = false;
             stopping = false;
-            recognizer.startListening(request(context));
+            mic.listen(this);
             setListening(true);
         } catch (Exception e) {
             android.util.Log.e("Termant", "voice: cannot start", e);
@@ -84,14 +83,14 @@ final class Voice implements RecognitionListener {
 
     /** The user is done speaking: ask for the final words now. */
     void stop() {
-        if (!listening || recognizer == null) return;
+        if (!listening || mic == null) return;
         if (stopping) { // asked already and the service did not answer: give up on it
             cancel();
             return;
         }
         stopping = true;
         try {
-            recognizer.stopListening();
+            mic.finish();
         } catch (Exception e) {
             cancel();
         }
@@ -99,26 +98,26 @@ final class Voice implements RecognitionListener {
 
     /** Stops without a result, e.g. when the app leaves the screen. */
     void cancel() {
-        if (recognizer == null) return;
+        if (mic == null) return;
         cancelled = true;
         try {
-            recognizer.cancel();
+            mic.cancel();
         } catch (Exception e) {
-            // the service is already gone
+            // the engine is already gone
         }
         setListening(false);
     }
 
     void destroy() {
         cancel();
-        if (recognizer != null) {
+        if (mic != null) {
             try {
-                recognizer.destroy();
+                mic.destroy();
             } catch (Exception e) {
-                // the service is already gone
+                // the engine is already gone
             }
+            mic = null;
         }
-        recognizer = null;
     }
 
     private void setListening(boolean on) {
