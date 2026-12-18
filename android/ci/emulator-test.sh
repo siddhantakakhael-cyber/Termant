@@ -1190,14 +1190,10 @@ adb shell "run-as $PKG sh -c 'cat > shared_prefs/termant.xml'" < "$OUT/prefs-bef
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
 
-echo "Voice button: this emulator has no speech service, so only that nothing breaks"
-tap_on 'content-desc="Speak"' || finish "FAIL microphone button not found"
-sleep 3
-shot 24-voice
-adb logcat -d -s Termant:I | grep 'voice:' > "$OUT/voice.txt"
-adb shell pidof "$PKG" >/dev/null || finish "FAIL the app stopped when the microphone was tapped"
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-sleep 3
+echo "Voice is the Gemini Live call; voice control is separately opt-in in Settings"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'content-desc=\\\"Call Termant\\\"' /sdcard/ui.xml" || finish "FAIL Live Call is missing from the chat composer"
+adb shell pidof "$PKG" >/dev/null || finish "FAIL the app stopped while checking Live Call"
 
 echo "MCP: OpenCode starts a server added in Settings (reported, does not fail the test)"
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/mcp-ci.sh'" < android/ci/mcp-server.sh
