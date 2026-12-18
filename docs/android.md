@@ -126,9 +126,11 @@ words.
 
 - The microphone must be allowed once: tap the microphone button in the chat
   once, and the permission stays for the wake word too.
-- The words are heard by the phone's own speech service, the same one the
-  microphone button uses (Google's, on most phones). A phone without a speech
-  service says so in the notification and turns the setting off again.
+- The words are heard by whichever ear is on: the phone's own speech
+  service (Google's, on most phones), the same one the microphone button
+  uses — or Vosk on the phone itself once **Settings → Offline speech
+  (Vosk)** has its model (see below). A phone with neither says so in the
+  notification and turns the setting off again.
 - When you are dictating into the message box, the wake word is quiet, so it
   does not hear your own words.
 - Whether the service keeps working with the screen locked is up to the phone
@@ -136,6 +138,18 @@ words.
   service, so none of this is run in the tests: the tests can only see that
   the app builds with the setting and that it starts off. What really happens
   when you say the words has to be checked on a real phone.
+
+**Settings → Offline speech (Vosk)** downloads the Hindi model once —
+Alpha Cephei's own `vosk-model-small-hi-0.22` (42 MB, checked against its
+published SHA-256) — shows the percent while it comes, and then the wake
+word and the microphone button's dictation hear through it: recognition
+runs on the phone, no network, nothing said leaves the device. Hindi comes
+back written in Devanagari, and the wake word matches "hey Termant" either
+way it is written. The recognizer's native libraries are fetched from Maven
+Central while the APK is built (`android/tools/fetch_vosk.py`), so a build
+without network for Maven fails loudly rather than shipping a switch that
+does nothing. Turning the row off goes back to the phone's own speech
+service; the model stays until you uninstall the app.
 
 On an iPhone there is no Termant app; the same "hey Termant" voice works on
 the **web chat page** of the Windows app, opened in Safari on the same Wi-Fi
@@ -661,8 +675,9 @@ command goes on:
 - The first download of the agent itself (about 120 MB) says
   `Downloading the AI agent (OpenCode): 37%`.
 
-The card over other apps shows the same line. When the command has ended, the
-line goes away and the command stays in the list of steps as before.
+The capsule over other apps shows the same line (in the transparent strip
+under the pill). When the command has ended, the line goes away and the
+command stays in the list of steps as before.
 
 How it works: OpenCode writes what a command prints into a file while the
 command runs, and names that file in its event feed. The app reads the end of
@@ -761,6 +776,18 @@ that is on its way in is not lost to sleep.
   the call's own "Hello". The microphone permission is asked once, before the
   first call, not during it. Denied, the call still speaks — it just will not
   hear you.
+- **Screen share (the call's own eyes).** The **Screen** button on the call
+  screen shows Gemini the phone itself, Skydive-style: while it is on, a
+  frame of the screen goes to the model about every second (Android 11 or
+  newer, and **Screen control** must be on in Termant → Settings), and the
+  model can tap, swipe, type and press back/home on what it sees — the same
+  hands as the chat agent's `phone` commands, with the same refusals
+  (passwords are never typed). The model's taps arrive as coordinates on the
+  frame it saw and are mapped to the real screen. Leave the call screen
+  mid-share and it shrinks to the small window (picture-in-picture), so the
+  model sees the app you are actually using. Screen control off, or a screen
+  that forbids pictures (a bank, a secret field), says so on the call screen
+  instead of going quiet.
 - **A ring finds you by itself.** The app asks the line every 600 ms. A ring
   while the app is in front takes the phone to the call screen (Pick up /
   Decline) over whatever was on screen. A ring while the app is behind is a
@@ -808,7 +835,10 @@ SSE, one tap for sound, the throttle a background tab does to its timers).
   When Google's free allowance is out, the call says so and rests.
 - **The mic** is one permission, asked before the first call. Inside the call
   screen the page takes the microphone in place — no system dialog in the
-  middle of a call. The page may play sound after one tap: on the one-tap
+  middle of a call. While the call is up, the wake word keeps quiet so the
+  call's WebView has the microphone to itself; the page asks for the mic
+  again a few times if the phone reports it busy, and only then does the
+  call stay one-way. The page may play sound after one tap: on the one-tap
   screen that tap is the "Call" itself; a ring that arrives while the page is
   silent shows a "tap for sound" chip.
 - **The line is the phone's.** While the app is awake, the server is warm.
@@ -1090,9 +1120,13 @@ Read from a picture of the screen by Mirage (2 parts, 10.6 s). The places are ri
 ## Over other apps: what the agent is doing, and its questions
 
 When the agent is at work and Termant is not on the screen (the agent opened
-another app, or you went elsewhere), a small card at the top of the screen
-says what it is doing, the same words as in the chat, with a **■** button
-that stops it. A tap on the card brings Termant back.
+another app, or you went elsewhere), the **capsule** — the small pill in the
+status bar — says what it is doing, with the short words of the task inside
+it and a **■** button that stops it. Under the pill, transparent against
+whatever app is behind, the same words as in the chat stream by; a tap on
+them brings Termant back. **Three taps** on the pill open it fully: the chat
+so far, a **Chat** door and a **Settings** door, the persona, and your name
+(Settings → Your name). One tap on the pill brings Termant back.
 
 When the agent needs something from you to go on, it asks right there
 instead of stopping:

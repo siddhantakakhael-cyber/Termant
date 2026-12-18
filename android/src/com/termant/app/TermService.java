@@ -135,6 +135,8 @@ public class TermService extends Service implements TerminalSessionClient {
         prewarmGvoice();
         prewarmAgent();
         gvoiceWatch();
+        // the offline ear's model loads while the service starts, not at the first word
+        if (Config.offlineVoice(this)) VoskVoice.preload(this);
         wake = new Wake(this, new Wake.Sink() {
             @Override
             public void onCommand(String text) {

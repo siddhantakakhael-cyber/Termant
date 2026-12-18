@@ -1,10 +1,8 @@
 package com.termant.app;
 
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
+import android.content.Intent;
 import android.graphics.PixelFormat;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -21,16 +19,22 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.List;
+
 /**
  * The little pill that stands in the status bar, centred on the camera
  * punch-hole: it says, at a glance and from any app, what the agent is doing.
  *
  * - RETRYING: a model keeps failing; the seconds to the next provider tick
  *   down, and the square stops the turn outright;
- * - RUNNING: the terminal or the screen is worked on;
+ * - RUNNING: the terminal or the screen is worked on, with the short words
+ *   of the task inside the pill;
  * - APPROVAL: a command that destroys things waits for a tap: the cross
  *   denies it, the check lets it go;
  * - DONE: the work ended; the word of the result stands for a moment.
+ *
+ * Three taps on the pill open it fully: the chat so far, a way into
+ * Settings, the persona and the user's name. One tap brings Termant back.
  *
  * The pill belongs to the screen-control service when there is one (it needs
  * nothing more); without it, it asks Android's "display over other apps".
@@ -62,6 +66,7 @@ final class Capsule {
         public void run() {
             sync();
             if (state != IDLE || window != null) main.postDelayed(this, 300);
+            else watching = false; // nothing to watch; the next word starts it again
         }
     };
 
@@ -88,9 +93,9 @@ final class Capsule {
         say(IDLE, "", 0, 0);
     }
 
-    /** Terminal or screen work goes on. */
-    static void running() {
-        say(RUNNING, "", 0, 0);
+    /** Terminal or screen work goes on; "w" is the short word of the task. */
+    static void running(String w) {
+        say(RUNNING, w == null ? "" : w, 0, 0);
     }
 
     /** A model fails over and over; the line moves on when the seconds run out. */
@@ -140,6 +145,14 @@ final class Capsule {
 
     // ------------------------------------------------------------ the pill itself
 
+    /** Whether Android would let the pill be shown at all right now. */
+    private static boolean canShow() {
+        TermService service = TermService.get();
+        return service != null
+                && (ScreenService.get() != null || Overlay.allowed(service))
+                && Config.capsule(service);
+    }
+
     private static void sync() {
         if (state == DONE && SystemClock.elapsedRealtime() >= doneUntil) {
             state = IDLE;
@@ -148,20 +161,18 @@ final class Capsule {
             // the line has moved on behind the pill; what it saw last still stands
             state = RUNNING;
         }
+        boolean allowed = canShow();
+        // the full view is for reading, not for looking at over the app itself
+        if (window != null && window.expOpen && MainActivity.isOnScreen()) window.closeExpanded();
         if (state == IDLE) {
-            if (window != null) removeWindow();
+            // the full view may stay open on its own; the pill alone goes
+            if (window != null && (!window.expOpen || !allowed)) removeWindow();
+            else if (window != null) window.refreshExpanded();
             return;
         }
-        TermService service = TermService.get();
-        boolean allowed = service != null
-                && (ScreenService.get() != null || Overlay.allowed(service))
-                && Config.capsule(service);
-        // the big card off-screen already says it all: the pill steps aside,
-        // except for the one thing that must not wait (the approval)
-        if (Overlay.isShown() && state != APPROVAL) allowed = false;
         if (window != null && !allowed) removeWindow();
         if (allowed) {
-            if (window == null) tryAddWindow(service);
+            if (window == null) tryAddWindow(TermService.get());
             if (window != null) window.refresh();
         }
     }
@@ -183,12 +194,18 @@ final class Capsule {
 
     private static void removeWindow() {
         if (window == null) return;
-        try {
-            window.windows.removeView(window.pill);
-        } catch (Exception e) {
-            // the window went away with the service that owned it
-        }
+        window.destroy();
         window = null;
+    }
+
+    /** Opens Termant from the pill or its full view. */
+    private static void openApp(Context host) {
+        try {
+            host.startActivity(new Intent(host, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        } catch (Exception e) {
+            Log.e("Termant", "capsule: cannot open Termant", e);
+        }
     }
 
     /** The pill: black, as high as the status bar, centred over the camera. */
@@ -203,6 +220,20 @@ final class Capsule {
         int shown = -1;
         int shownSeconds = -1;
         String shownWords = "";
+        /** The full view (three taps): the chat, Settings, the persona, the name. */
+        LinearLayout full;
+        boolean expOpen;
+        private int taps;
+        private long lastTap;
+        private String shownChat = "\u0000";
+        /** One tap waits this long, in case two more come and make it three. */
+        private final Runnable openSoon = new Runnable() {
+            @Override
+            public void run() {
+                taps = 0;
+                openApp(context);
+            }
+        };
 
         CapsuleWindow(Context host, int type) {
             context = new android.view.ContextThemeWrapper(Lang.wrap(host), android.R.style.Theme_DeviceDefault);
@@ -210,8 +241,8 @@ final class Capsule {
             px = host.getResources().getDisplayMetrics().density;
             params = new WindowManager.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(36 * px), type,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    // touchable now: one tap brings Termant back, three open the pill fully
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                     PixelFormat.TRANSLUCENT);
             params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             params.y = 0;
@@ -242,10 +273,227 @@ final class Capsule {
             pill.addView(right, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
             windows.addView(pill, params);
+            // one tap: the app comes back; three taps: the pill opens fully
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    long now = SystemClock.uptimeMillis();
+                    if (now - lastTap > 700) taps = 0;
+                    lastTap = now;
+                    taps++;
+                    main.removeCallbacks(openSoon);
+                    if (taps >= 3) {
+                        taps = 0;
+                        toggleExpanded();
+                    } else {
+                        main.postDelayed(openSoon, 750);
+                    }
+                }
+            });
             Log.i("Termant", "capsule: shown");
         }
 
+        // ------------------------------------------------------------ the full view
+
+        /** Three taps: the half becomes whole — chat, Settings, persona, name. */
+        void toggleExpanded() {
+            if (expOpen) {
+                closeExpanded();
+                sync();
+            } else {
+                openExpanded();
+            }
+        }
+
+        void closeExpanded() {
+            if (!expOpen || full == null) return;
+            expOpen = false;
+            try {
+                windows.removeView(full);
+            } catch (Exception e) {
+                // it went away with the window that owned it
+            }
+            full = null;
+        }
+
+        /** The pill goes with the service; the full view goes with the pill. */
+        void destroy() {
+            closeExpanded();
+            try {
+                windows.removeView(pill);
+            } catch (Exception e) {
+                // the window went away with the service that owned it
+            }
+        }
+
+        private void openExpanded() {
+            if (expOpen) return;
+            expOpen = true;
+            full = new LinearLayout(context);
+            full.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable back = new GradientDrawable();
+            back.setColor(0xF207090C); // the night, almost solid: words must read over any app
+            back.setCornerRadius(16 * px);
+            back.setStroke(Math.max(1, px(1)), (Theme.accent() & 0x00FFFFFF) | 0x59000000);
+            full.setBackground(back);
+            full.setElevation(10 * px);
+            int pad = (int) (14 * px);
+            full.setPadding(pad, (int) (10 * px), pad, (int) (12 * px));
+
+            // head: the app's name, then who the agent is being and who it is for
+            LinearLayout head = new LinearLayout(context);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            TextView title = new TextView(context);
+            title.setText(context.getString(R.string.app_name));
+            title.setTextColor(0xFFFFFFFF);
+            title.setTextSize(14);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView who = new TextView(context);
+            who.setTextColor(Theme.muted());
+            who.setTextSize(12);
+            who.setSingleLine(true);
+            who.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            who.setMaxWidth((int) (150 * px));
+            head.addView(who, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            gap(head, 6);
+            android.widget.ImageView close = Ui.image(context, R.drawable.ic_close, Theme.muted());
+            close.setPadding((int) (8 * px), (int) (6 * px), (int) (8 * px), (int) (6 * px));
+            close.setContentDescription(context.getString(R.string.ask_close));
+            close.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    closeExpanded();
+                    sync();
+                }
+            });
+            head.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            full.addView(head, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            // the chat as it stands: the last words, each in one line
+            TextView chat = new TextView(context);
+            chat.setTextColor(Theme.text());
+            chat.setTextSize(13);
+            chat.setMaxLines(10);
+            chat.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            chat.setPadding(0, (int) (8 * px), 0, (int) (10 * px));
+            chat.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openApp(context); // all of it, and the box to answer, are in Termant
+                }
+            });
+            full.addView(chat, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            // the two doors: the chat's own screen, and the settings behind it
+            LinearLayout doors = new LinearLayout(context);
+            doors.setGravity(Gravity.CENTER_VERTICAL);
+            doors.addView(door(context.getString(R.string.full_chat), new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openApp(context);
+                }
+            }));
+            gap(doors, 8);
+            doors.addView(door(context.getString(R.string.settings), new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    closeExpanded();
+                    MainActivity.openSettings(context);
+                }
+            }));
+            full.addView(doors, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            WindowManager.LayoutParams exp = new WindowManager.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, params.type,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                    PixelFormat.TRANSLUCENT);
+            exp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            exp.y = Math.round(44 * px); // right under the pill, which stands 36 high
+            exp.setTitle("Termant capsule full");
+            int screen = context.getResources().getDisplayMetrics().widthPixels;
+            exp.width = Math.min(screen - Math.round(16 * px), Math.round(360 * px));
+            try {
+                windows.addView(full, exp);
+            } catch (Exception e) {
+                Log.e("Termant", "capsule: the full view cannot be shown", e);
+                expOpen = false;
+                full = null;
+                return;
+            }
+            refreshExpanded();
+            Log.i("Termant", "capsule: full view opened");
+        }
+
+        /** A small button in the full view's footer. */
+        private TextView door(String text, View.OnClickListener click) {
+            TextView b = new TextView(context);
+            b.setText(text);
+            b.setTextColor(Theme.accent());
+            b.setTextSize(13);
+            b.setGravity(Gravity.CENTER);
+            b.setMinHeight(Math.round(36 * px));
+            b.setPadding((int) (14 * px), (int) (6 * px), (int) (14 * px), (int) (6 * px));
+            GradientDrawable back = new GradientDrawable();
+            back.setColor(0x33FFFFFF);
+            back.setCornerRadius(12 * px);
+            b.setBackground(back);
+            b.setOnClickListener(click);
+            return b;
+        }
+
+        /** The words of the full view: the chat since it changed, who the agent is, who it is for. */
+        void refreshExpanded() {
+            if (!expOpen || full == null) return;
+            try {
+                TextView who = (TextView) ((LinearLayout) full.getChildAt(0)).getChildAt(1);
+                StringBuilder label = new StringBuilder();
+                TermService service = TermService.get();
+                if (service != null) {
+                    label.append(context.getString(Chat.personaLabelRes(Config.persona(context), true)));
+                    String name = Config.userName(context);
+                    if (!name.isEmpty()) label.append(" \u00b7 ").append(name);
+                }
+                who.setText(label.toString());
+
+                String chat = chatText();
+                if (!chat.equals(shownChat)) {
+                    shownChat = chat;
+                    TextView box = (TextView) full.getChildAt(1);
+                    box.setText(chat.isEmpty() ? context.getString(R.string.full_empty) : chat);
+                }
+            } catch (Exception e) {
+                // a shape it does not know: the next tick tries again
+            }
+        }
+
+        /** The chat's last words, each message on its own line. */
+        private String chatText() {
+            TermService service = TermService.get();
+            if (service == null || service.chat == null) return "";
+            List<Chat.Message> all = service.chat.messages();
+            StringBuilder out = new StringBuilder();
+            int from = Math.max(0, all.size() - 8);
+            for (int i = from; i < all.size(); i++) {
+                Chat.Message m = all.get(i);
+                String t = m.text == null ? "" : m.text.trim().replaceAll("\\s+", " ");
+                if (t.isEmpty()) continue;
+                if (t.length() > 140) t = t.substring(0, 139) + "\u2026";
+                if (out.length() > 0) out.append("\n\n");
+                // the label first, then ": " of the code's own — aapt trims a string's tail
+                out.append(m.user ? context.getString(R.string.full_you)
+                        : context.getString(R.string.app_name)).append(": ").append(t);
+            }
+            return out.toString();
+        }
+
         void refresh() {
+            if (expOpen) refreshExpanded(); // the chat below may have new words any moment
             int seconds = state == RETRYING
                     ? (int) Math.ceil(Math.max(0, retryUntil - SystemClock.elapsedRealtime()) / 1000f)
                     : -1;
@@ -255,15 +503,7 @@ final class Capsule {
             shownSeconds = seconds;
             left.removeAllViews();
             right.removeAllViews();
-            params.flags = (params.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-                    | (state == APPROVAL ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
-            try {
-                windows.updateViewLayout(pill, params);
-            } catch (Exception e) {
-                // gone meanwhile
-            }
             if (state == RETRYING) {
-                add(left, coin(), 20);
                 add(left, label(String.valueOf(seconds), WHITE, true), 0);
                 add(right, round(R.drawable.ic_stop, PURPLE, context.getString(R.string.chat_stop),
                         new View.OnClickListener() {
@@ -274,7 +514,10 @@ final class Capsule {
                         }), 26);
             } else if (state == RUNNING) {
                 add(left, icon(R.drawable.ic_terminal, WHITE), 16);
-                add(right, coin(), 20);
+                if (!words.isEmpty()) {
+                    gap(left, 7);
+                    add(left, label(words, WHITE, false, 150), 0);
+                }
             } else if (state == APPROVAL) {
                 View dot = new View(context);
                 GradientDrawable d = new GradientDrawable();
@@ -324,6 +567,10 @@ final class Capsule {
         }
 
         private TextView label(String text, int color, boolean bold) {
+            return label(text, color, bold, 96);
+        }
+
+        private TextView label(String text, int color, boolean bold, int maxDp) {
             TextView t = new TextView(context);
             t.setText(text);
             t.setTextColor(color);
@@ -332,34 +579,8 @@ final class Capsule {
             t.setSingleLine(true);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setMaxWidth((int) (96 * px)); // the pill stays a pill, even for a long command
+            t.setMaxWidth((int) (maxDp * px)); // the pill stays a pill, even for a long command
             return t;
-        }
-
-        /** A slowly turning arc: the work goes on, the retry counts. */
-        private View coin() {
-            final View arc = new View(context) {
-                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private final RectF box = new RectF();
-
-                {
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(1.8f * px);
-                    paint.setStrokeCap(Paint.Cap.ROUND);
-                    paint.setColor(PURPLE);
-                }
-
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    float w = getWidth(), h = getHeight();
-                    box.set(w / 2f - h / 2f + 2 * px, h / 2f - h / 2f + 2 * px,
-                            w / 2f + h / 2f - 2 * px, h / 2f + h / 2f - 2 * px);
-                    float a = (SystemClock.uptimeMillis() % 1200f) / 1200f * 360f;
-                    canvas.drawArc(box, a, 290f, false, paint);
-                    postInvalidateDelayed(60);
-                }
-            };
-            return arc;
         }
 
         /** A round button on the pill: the stop, the cross, the check. */

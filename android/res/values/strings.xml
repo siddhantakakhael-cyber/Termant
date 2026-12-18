@@ -318,6 +318,11 @@
     <string name="voice_denied">The microphone was not allowed, so voice input cannot listen.</string>
     <string name="voice_nothing">Did not catch that. Tap the microphone and try again.</string>
     <string name="voice_failed">Voice input stopped (%1$s). Check the internet connection and try again.</string>
+    <string name="offline_title">Offline speech (Vosk)</string>
+    <string name="offline_note">The wake word and the ear hear through a Hindi model on the phone itself: no network, nothing said leaves the device. The model is 42 MB and downloads once; switch it off here to hear through the phone\'s own speech service again.</string>
+    <string name="offline_not">Not downloaded — tap to get it</string>
+    <string name="offline_downloading">Downloading</string>
+    <string name="offline_error">Download failed — tap to try again</string>
     <string name="wake_title">Listen for "hey Termant"</string>
     <string name="wake_note">Say "hey Termant", then the task, without touching the phone; Termant does it and answers in the chat. The microphone must be allowed once — tap the microphone button in the chat first. While it waits, the notification says so; when it hears the words, it says to speak.</string>
     <string name="wake_armed">Now listening — say the task</string>
@@ -414,7 +419,12 @@
     <string name="ask_channel">Questions from the agent</string>
     <string name="ask_notification">The agent has a question for you</string>
     <string name="capsule_title">Status bar capsule</string>
-    <string name="capsule_note">A small pill in the status bar, centred on the camera, says what the agent is doing from any app: the retry countdown, the running work, a command waiting for your Allow or Deny, and the finished result.</string>
+    <string name="capsule_note">A small pill in the status bar, centred on the camera, says what the agent is doing from any app: the retry countdown, the running work with its short words, a command waiting for your Allow or Deny, and the finished result. One tap opens Termant; three taps open it fully — the chat so far, Settings, the persona and your name.</string>
+    <string name="user_name_title">Your name</string>
+    <string name="user_name_note">What the agent may call you. It shows on the capsule\'s full view, with the chat and the persona.</string>
+    <string name="full_you">You:</string>
+    <string name="full_chat">Chat</string>
+    <string name="full_empty">Nothing said yet — the chat fills in here.</string>
     <string name="approvals_title">Command approvals</string>
     <string name="approvals_note">Before a command that destroys things (rm -rf, dd, mkfs, wiping a disk …), the agent stops and asks. You tap Allow or Deny, on the chat card or on the pill. Turn this off to let it run without asking.</string>
     <string name="overlay_title">Show over other apps</string>

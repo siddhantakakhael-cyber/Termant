@@ -94,6 +94,28 @@ check "the call is its own activity" grep -q "class CallActivity" $A/src/com/ter
 check "the call activity is declared" grep -q '.CallActivity' $A/AndroidManifest.xml
 check "the call's WebView is never recreated mid-call" grep -A3 'CallActivity' $A/AndroidManifest.xml | grep -q "configChanges"
 check "the call's mic is granted in place" grep -q "RESOURCE_AUDIO_CAPTURE" $A/src/com/termant/app/CallActivity.java
+check "the call's WebView mic can open the audio settings" grep -q "MODIFY_AUDIO_SETTINGS" $A/AndroidManifest.xml
+check "the wake word is quiet while the call has the mic" grep -q "pauseWake" $A/src/com/termant/app/CallActivity.java
+check "the call page asks for the mic again if it is busy" grep -q "askMic" gvoice/index.html
+# The screen share: the model's own window on the phone (Skydive-style).
+check "the call can share the screen live" grep -q "screenOn" $A/src/com/termant/app/CallActivity.java
+check "the frames come from the screen service" grep -q "liveFrame" $A/src/com/termant/app/ScreenService.java
+check "the call page sends the frames to Gemini" grep -q "mimeType: 'image/jpeg'" gvoice/index.html
+check "the call may tap and type on the screen" grep -q "'tap', 'swipe', 'type', 'key'" gvoice/server.py
+# The capsule over other apps: the pill, its full view, and the mic the call asks for.
+check "the capsule's full view opens on three taps" grep -q "toggleExpanded" $A/src/com/termant/app/Capsule.java
+check "the capsule carries the short word of the task" grep -q "Capsule.running(shortTask)" $A/src/com/termant/app/Conversation.java
+check "the capsule can show the user's name" grep -q "user_name" $A/res/values/strings.xml
+check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Overlay.java
+check "the call asks Android for the mic it needs" grep -q "REQ_MIC" $A/src/com/termant/app/CallActivity.java
+check "the call page asks for the mic again when it is allowed" grep -q "micReady" gvoice/index.html
+# The offline ear: Vosk on the phone, Hindi model, libraries fetched at build time.
+check "the offline model comes with its checked digest" grep -q "7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48" $A/src/com/termant/app/VoskVoice.java
+check "the build fetches Vosk's native libraries" grep -q "libvosk.so" $A/tools/fetch_vosk.py
+check "the build dexes Vosk's classes" grep -q "vosk.jar" $A/build.sh
+check "the wake word can hear through Vosk" grep -q "Mic.create" $A/src/com/termant/app/Wake.java
+check "the dictation can hear through Vosk" grep -q "Mic.create" $A/src/com/termant/app/Voice.java
+check "the offline speech row exists" grep -q "offline_title" $A/res/values/strings.xml
 check "the call page stays inside the app" grep -q "127.0.0.1" $A/src/com/termant/app/CallActivity.java
 check "the call's end is the page's own close" grep -q "window.termant" gvoice/index.html
 check "the line runs in Ubuntu" grep -q "gvoice/server.py" $A/src/com/termant/app/Gvoice.java

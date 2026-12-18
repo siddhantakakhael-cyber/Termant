@@ -56,6 +56,13 @@ Call ab Chrome/app-switch ke bina **apne aap ke andar** hoti hai:
 - `?embed=1` mode me page `window.termant.busy('in-call'/'idle')` bata deta hai
   (app isse jaanta hai ki andar live call hai) aur `window.termant.close()` se
   screen band karta hai
+- **Screen button** (call screen par): model ko phone screen live jaati hai —
+  app har ~1.4s ek frame deta hai (`window.termant.screen()` bridge se) aur
+  page use `realtimeInput.video` se Gemini ko bhejta hai (1 fps); model ke
+  `screen_tap/screen_swipe/screen_type/screen_key` tools yahi se hokar asli
+  phone par chalte hain (`/tool` → `phone tap|swipe|type|key`). Screen
+  **control ON** hona chahiye (Android 11+); frame ke pixel screen ke pixel
+  par page khud map karta hai
 
 ### Known issues (andar ki call)
 

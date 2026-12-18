@@ -213,16 +213,20 @@ final class Overlay {
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         int bar = host.getResources().getIdentifier("status_bar_height", "dimen", "android");
-        params.y = (bar > 0 ? host.getResources().getDimensionPixelSize(bar) : px(24)) + px(6);
+        // under the pill, which stands 36dp at the very top: the card is the
+        // capsule's own lower half now, not a card of its own
+        int status = bar > 0 ? host.getResources().getDimensionPixelSize(bar) : px(24);
+        params.y = Math.max(status, px(36)) + px(6);
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
         params.setTitle("Termant");
 
         card = new Card(context);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable back = new GradientDrawable();
-        back.setColor(Theme.surface());
+        // transparent, so whatever is said hangs under the pill in the air
+        back.setColor(0xB807090C);
         back.setCornerRadius(px(18));
-        back.setStroke(Math.max(1, px(1)), Theme.accent());
+        back.setStroke(Math.max(1, px(1)), (Theme.accent() & 0x00FFFFFF) | 0x59000000);
         card.setBackground(back);
         card.setElevation(px(8));
         windows.addView(card, params);

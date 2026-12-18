@@ -348,7 +348,10 @@ final class Conversation {
                                 else p.destroy();
                             }
                         });
-                        Capsule.running();
+                        // the pill carries the short word of the task while it runs
+                        String shortTask = prompt == null ? "" : prompt.trim().split("\n", 2)[0].trim();
+                        if (shortTask.length() > 30) shortTask = shortTask.substring(0, 29) + "\u2026";
+                        Capsule.running(shortTask);
                         Reader in = new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8);
                         char[] buf = new char[4096];
                         int n;

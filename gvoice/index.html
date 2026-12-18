@@ -140,6 +140,7 @@ h1{
     <div id="tap" class="chip pulse" style="visibility:hidden">tap for sound</div>
     <div class="row">
       <button id="mute" class="btn">Mute</button>
+      <button id="scr" class="btn">Screen</button>
       <button id="end" class="btn bad">End</button>
     </div>
   </section>
@@ -181,6 +182,8 @@ if (!TAB) { TAB = Math.random().toString(36).slice(2, 10); sessionStorage.setIte
 var cfg = null;
 var ws = null;
 var mic = null, micCtx = null, outCtx = null, nextT = 0;
+var micTries = 0, micTimer = null;
+var SCREEN = false, scrTimer = null, scrLastAt = 0, lastFrame = null;
 var ringCtx = null, ringOscs = null, ringInt = null;
 var pollBusy = false, lastCall = null, herBuf = '', meBuf = '';
 var S = { screen: null, claimed: null, inCall: false, ended: false, muted: false,
@@ -336,9 +339,27 @@ function to16k(f, rate) {
   return out;
 }
 function startMic() {
+  // pehli koshish par hi mil jaye, nahi to mic busy ho sakti hai (wake word
+  // chhod raha ho, koi doosri app pakdi ho) — thodi der me phir koshish
+  if (micTimer) { clearTimeout(micTimer); micTimer = null; }
+  micTries = 0;
+  askMic();
+}
+/* Android ne mic permission abhi di hai (app ne call ke liye maangi): pehli
+   koshish permission ke bina fail hui thi — ab phir se maango. */
+function micReady() {
+  if (!mic && S.inCall && !S.ended) startMic();
+}
+function askMic() {
+  if (S.ended || !S.inCall || mic) return; // call khatam ho gaya ya mic mil chuka
   navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
   }).then(function (stream) {
+    if (mic) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+    if (S.ended || !S.inCall) { // itni der me call khatam ho gayi
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      return;
+    }
     mic = stream;
     micCtx = new AudioContext();
     var srcNode = micCtx.createMediaStreamSource(mic);
@@ -358,13 +379,80 @@ function startMic() {
     srcNode.connect(sp);
     if (micCtx.state === 'suspended') micCtx.resume();
   }).catch(function () {
-    $('status').textContent = 'mic nahi mila — sirf sun sakte ho';
+    if (S.ended || !S.inCall || mic) return;
+    if (++micTries <= 5) {
+      micTimer = setTimeout(function () { micTimer = null; askMic(); }, 400 * micTries);
+    } else {
+      $('status').textContent = 'mic nahi mila — sirf sun sakte ho';
+    }
   });
 }
 function stopMic() {
+  if (micTimer) { clearTimeout(micTimer); micTimer = null; }
   if (mic) { mic.getTracks().forEach(function (t) { t.stop(); }); mic = null; }
   if (micCtx) { try { micCtx.close(); } catch (e) {} micCtx = null; }
 }
+
+/* ---------------- screen share: the model's own window on the phone --------------- */
+/* Screen button on → app har ~1.4s ek frame deta hai (termant.screen()),
+   page use Gemini ko bhej deta hai (realtimeInput.video), aur model ke
+   screen_tap/swipe/type/key yahan se hokar asli phone par chalte hain. */
+function pumpScreen() {
+  if (!SCREEN || !window.termant || !termant.screen) return;
+  var raw;
+  try { raw = termant.screen(); } catch (e) { return; }
+  var f = null;
+  try { f = JSON.parse(raw); } catch (e) { /* adhoora frame — agla try */ }
+  if (!f) return;
+  if (f.ok !== 1) {
+    if (f.gone) screenShareOff(String(f.err || 'screen share band ho gaya'));
+    else if (f.err) $('status').textContent = f.err; // ek waqt ki rukawat — koshish chalti rehti hai
+    return;
+  }
+  if (!f.jpeg || f.at === scrLastAt) return; // pehli tasveer aa rahi hai, ya kuch naya nahi
+  if (!ws || ws.readyState !== 1) return;
+  scrLastAt = f.at;
+  lastFrame = { fw: f.fw, fh: f.fh, sw: f.sw, sh: f.sh };
+  try {
+    ws.send(JSON.stringify({ realtimeInput: { video: { data: f.jpeg, mimeType: 'image/jpeg' } } }));
+  } catch (e) { /* line me jhijhak — agla frame phir koshish karega */ }
+}
+function screenShareOff(why) {
+  SCREEN = false;
+  if (scrTimer) { clearInterval(scrTimer); scrTimer = null; }
+  scrLastAt = 0;
+  lastFrame = null;
+  $('scr').textContent = 'Screen';
+  if (window.termant && termant.screenOff) { try { termant.screenOff(); } catch (e) {} }
+  if (why) $('status').textContent = why;
+  else if (ws && ws.readyState === 1) $('status').textContent = 'baat chalit hai';
+}
+$('scr').onclick = function () {
+  if (SCREEN) { screenShareOff(null); return; }
+  if (!window.termant || !termant.screenOn) {
+    $('status').textContent = 'screen share sirf app ke andar chalta hai';
+    return;
+  }
+  var r = null;
+  try { r = JSON.parse(termant.screenOn()); } catch (e) { /* jawab adhoora */ }
+  if (!r || r.ok !== 1) {
+    $('status').textContent = (r && r.err) || 'screen share nahi chala';
+    return;
+  }
+  SCREEN = true;
+  $('scr').textContent = 'Screen off';
+  $('status').textContent = 'screen share on — phone normal use karo, main dekh raha hoon';
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ realtimeInput: { text:
+      'SCREEN SHARE ON: ab tumhe phone screen ki live tasveer jaati rahengi, har ek-ek second me ek. ' +
+      'screen_tap ke x aur y usi tasveer ke pixel hain — app unhe asli screen ke pixel bana dega. ' +
+      'Tasveer me jo dikh raha hai wahi sach hai; user phone khud use kar raha hai. ' +
+      'Screen pehli baar call ki apni screen bhi dikha sakta hai — bolo user phone normal use kare. ' +
+      'Share off ho jaye to screen tools fail honge — tab user ko Screen button dabne ko bolo.' } }));
+  }
+  if (!scrTimer) scrTimer = setInterval(pumpScreen, 1400);
+  pumpScreen();
+};
 
 /* ---------------- call (Gemini Live API) ---------------- */
 function openWs() {
@@ -386,6 +474,22 @@ function openWs() {
             name: { type: 'STRING', enum: ['sms', 'call', 'wa', 'wifi', 'volume', 'notifications', 'care', 'job'] },
             args: { type: 'STRING' }
           }, required: ['name', 'args'] } },
+        { name: 'screen_tap', description: 'Screen par tap karo. x aur y us tasveer ke pixel hain jo abhi screen share me gayi thi (app unhe asli screen ke pixel bana dega). Sirf tab jab Screen share on ho.',
+          parameters: { type: 'OBJECT', properties: {
+            x: { type: 'NUMBER' }, y: { type: 'NUMBER' }
+          }, required: ['x', 'y'] } },
+        { name: 'screen_swipe', description: 'Screen par swipe karo: up = neeche wala dikhata hai, down = upar, left/right = side. Sirf tab jab Screen share on ho.',
+          parameters: { type: 'OBJECT', properties: {
+            direction: { type: 'STRING', enum: ['up', 'down', 'left', 'right'] }
+          }, required: ['direction'] } },
+        { name: 'screen_type', description: 'Screen ke text box me likho. Password/PIN/OTP kabhi mat likho — wo user khud likhega. Sirf tab jab Screen share on ho.',
+          parameters: { type: 'OBJECT', properties: {
+            text: { type: 'STRING' }
+          }, required: ['text'] } },
+        { name: 'screen_key', description: 'Phone ka key dabao: back, home, recents, notifications, enter. Sirf tab jab Screen share on ho.',
+          parameters: { type: 'OBJECT', properties: {
+            key: { type: 'STRING', enum: ['back', 'home', 'recents', 'notifications', 'enter'] }
+          }, required: ['key'] } },
         { name: 'send_to_chat', description: 'Bada kaam (app/code/site banana, research) main chat ke agent ko bhejo; jawab wahan aayega',
           parameters: { type: 'OBJECT', properties: { request: { type: 'STRING' } }, required: ['request'] } }
       ] }],
@@ -444,6 +548,8 @@ function onMsg(ev) {
         return;
       } else if (fc.name === 'do_tool') {
         doTool(fc);
+      } else if (fc.name && fc.name.indexOf('screen_') === 0) {
+        screenTool(fc);
       } else if (fc.name === 'send_to_chat') {
         var req = String((fc.args && fc.args.request) || '').slice(0, 500);
         if (req && window.termant && window.termant.chatSend) {
@@ -458,9 +564,7 @@ function onMsg(ev) {
 }
 /* The call's own hands: the server runs the phone tool, the page carries the answer back */
 var toolSeq = 0, toolBusy = {};
-function doTool(fc) {
-  var name = String((fc.args && fc.args.name) || '');
-  var args = (fc.args && fc.args.args) || '';
+function runTool(resp, name, args) {
   var id = 't' + (++toolSeq);
   toolBusy[id] = true;
   if (S.screen === 'call') $('status').textContent = 'kaam ho raha hai…';
@@ -471,11 +575,52 @@ function doTool(fc) {
   }).then(function (r) { return r.json(); }).then(function (r) {
     if (toolBusy[id]) {
       toolBusy[id] = false;
-      replyTool('do_tool', (r && r.ok ? 'ok: ' : 'fail: ') + ((r && r.out) || 'kuch nahi mila'));
+      replyTool(resp, (r && r.ok ? 'ok: ' : 'fail: ') + ((r && r.out) || 'kuch nahi mila'));
     }
   }).catch(function () {
-    if (toolBusy[id]) { toolBusy[id] = false; replyTool('do_tool', 'fail: server sun nahi paya'); }
+    if (toolBusy[id]) { toolBusy[id] = false; replyTool(resp, 'fail: server sun nahi paya'); }
   });
+}
+function doTool(fc) {
+  runTool('do_tool', String((fc.args && fc.args.name) || ''), (fc.args && fc.args.args) || '');
+}
+/* The model taps what it sees: the frame's own pixels, mapped to the screen. */
+function screenTool(fc) {
+  var kind = String(fc.name || '').slice('screen_'.length);
+  if (!SCREEN || !ws || ws.readyState !== 1) {
+    replyTool(String(fc.name), 'fail: screen share off hai — user ko Screen button dabna hoga, tab tak kuch mat karo');
+    return;
+  }
+  var args;
+  if (kind === 'tap') {
+    var x = Math.round(Number(fc.args && fc.args.x));
+    var y = Math.round(Number(fc.args && fc.args.y));
+    if (!isFinite(x) || !isFinite(y)) {
+      replyTool(String(fc.name), 'fail: x aur y chahiye the');
+      return;
+    }
+    // the model saw the frame, not the screen: frame pixels go to screen pixels
+    if (lastFrame && lastFrame.sw && (lastFrame.fw !== lastFrame.sw || lastFrame.fh !== lastFrame.sh)
+        && x <= lastFrame.fw && y <= lastFrame.fh) {
+      x = Math.round(x * lastFrame.sw / lastFrame.fw);
+      y = Math.round(y * lastFrame.sh / lastFrame.fh);
+    }
+    if (lastFrame && lastFrame.sw) {
+      x = Math.max(0, Math.min(lastFrame.sw - 1, x));
+      y = Math.max(0, Math.min(lastFrame.sh - 1, y));
+    }
+    args = [String(x), String(y)];
+  } else if (kind === 'swipe') {
+    args = [String((fc.args && fc.args.direction) || '')];
+  } else if (kind === 'type') {
+    args = [String((fc.args && fc.args.text) || '')];
+  } else if (kind === 'key') {
+    args = [String((fc.args && fc.args.key) || '')];
+  } else {
+    replyTool(String(fc.name), 'fail: yeh screen tool nahi');
+    return;
+  }
+  runTool(String(fc.name), kind, args);
 }
 function replyTool(name, result) {
   if (!ws || ws.readyState !== 1) return;
@@ -535,6 +680,7 @@ function endCall() {
   try { if (ws) ws.close(); } catch (e) {}
   ws = null;
   stopMic(); stopRingtone();
+  screenShareOff(null);
   clearInterval(S.timerInt);
   endBeep();
   fire('/back');

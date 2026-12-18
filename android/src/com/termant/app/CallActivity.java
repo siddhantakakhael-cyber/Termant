@@ -43,6 +43,8 @@ import android.widget.TextView;
 public class CallActivity extends Activity {
 
     static final String EXTRA_URL = "url";
+    /** The call's own ask to Android for the microphone (a call picked up from a notification). */
+    private static final int REQ_MIC = 41;
 
     private FrameLayout root;
     private WebView web;
@@ -53,6 +55,10 @@ public class CallActivity extends Activity {
     private boolean pageAlive;
     /** Whether the line is live, so leaving the phone mid-call shrinks to a window, not the home screen. */
     private boolean inCall;
+    /** Whether this screen paused the wake word's ear for the life of the call. */
+    private boolean heldWake;
+    /** The page's mic ask, held while Android is asked the same thing. */
+    private PermissionRequest pendingMic;
 
     /** Sends this phone to the call screen showing this page. */
     static void open(Context c, String url) {
@@ -86,6 +92,15 @@ public class CallActivity extends Activity {
         setContentView(root);
 
         poller = new Handler(Looper.getMainLooper());
+        // The wake word listens through the phone's speech service the whole
+        // time the service lives; while the call has the screen, the call's
+        // WebView must have the microphone to itself.
+        heldWake = false;
+        TermService svc = TermService.get();
+        if (svc != null) {
+            svc.pauseWake();
+            heldWake = true;
+        }
         // the url rides the intent, not the saved state; a recreation keeps the intent too
         Intent it = getIntent();
         pendingUrl = it != null ? it.getStringExtra(EXTRA_URL) : (b != null ? b.getString(EXTRA_URL) : null);
@@ -147,19 +162,68 @@ public class CallActivity extends Activity {
         w.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                // The page asks for the mic; the app holds RECORD_AUDIO. Grant it
-                // here, in place — a system dialog would leave the call screen.
+                // The page asks for the mic. Two layers must say yes: the app
+                // holds RECORD_AUDIO, and the WebView gets its own grant here,
+                // in place — a system dialog on the call screen would be wrong,
+                // but if Android has never been asked (a call picked up from a
+                // notification), it is asked now and the page's ask waits.
                 boolean asksMic = false;
                 for (String r : request.getResources()) {
                     if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) asksMic = true;
                 }
+                if (!asksMic) {
+                    Log.i("Termant", "the call page asks for something that is not the mic; denied");
+                    request.deny();
+                    return;
+                }
                 boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         == PackageManager.PERMISSION_GRANTED;
-                if (asksMic && hasMic) request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                else request.deny();
+                if (hasMic) {
+                    Log.i("Termant", "the call page asks for the mic (granted=true)");
+                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    return;
+                }
+                Log.i("Termant", "the call page asks for the mic; Android has not been asked yet");
+                if (pendingMic != null) {
+                    try {
+                        pendingMic.deny(); // only one ask at a time; this one is newer
+                    } catch (Exception e) {
+                        // it was already answered
+                    }
+                }
+                pendingMic = request;
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
             }
         });
         return w;
+    }
+
+    /**
+     * Android's answer to the call's own mic ask: the page's held ask is
+     * answered with it, and the page, which was told to wait, asks again.
+     */
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request != REQ_MIC) {
+            super.onRequestPermissionsResult(request, permissions, results);
+            return;
+        }
+        boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        Log.i("Termant", "the call's mic permission: " + (ok ? "granted" : "denied"));
+        PermissionRequest held = pendingMic;
+        pendingMic = null;
+        if (held != null) {
+            try {
+                if (ok) held.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                else held.deny();
+            } catch (Exception e) {
+                // the page went away while Android was thinking
+            }
+        }
+        if (ok && web != null) {
+            // the page's own ask failed once for want of this permission; it may go again
+            web.evaluateJavascript("if (typeof micReady === 'function') micReady();", null);
+        }
     }
 
     private boolean pageLoaded(String url) {
@@ -538,6 +602,14 @@ public class CallActivity extends Activity {
     protected void onDestroy() {
         if (poller != null) poller.removeCallbacksAndMessages(null);
         stopPulse();
+        // the call had the microphone to itself; the wake word may hear again
+        if (heldWake) {
+            heldWake = false;
+            TermService svc = TermService.get();
+            if (svc != null) svc.resumeWake();
+        }
+        // the screen was shared for this call only; the loop stops with it
+        ScreenService.liveStop();
         if (web != null) {
             try {
                 web.loadUrl("about:blank");
@@ -594,6 +666,24 @@ public class CallActivity extends Activity {
                     if (service != null && service.chat != null) service.chat.send(text.trim());
                 }
             });
+        }
+
+        /** The screen's newest frame for the call's live view, as JSON. */
+        @JavascriptInterface
+        public String screen() {
+            return ScreenService.liveFrame();
+        }
+
+        /** Starts the live view of the screen (one frame a second). JSON answer. */
+        @JavascriptInterface
+        public String screenOn() {
+            return ScreenService.liveStart();
+        }
+
+        /** The call no longer needs the screen. */
+        @JavascriptInterface
+        public void screenOff() {
+            ScreenService.liveStop();
         }
     }
 }
