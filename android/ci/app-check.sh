@@ -92,6 +92,12 @@ check "the persona is checked before a reply" grep -q "check it before you reply
 # ring the app answers by itself while it is in front.
 check "the call is its own activity" grep -q "class CallActivity" $A/src/com/termant/app/CallActivity.java
 check "the call activity is declared" grep -q '.CallActivity' $A/AndroidManifest.xml
+check "release version is 0.41.0" grep -q 'versionName="0.41.0"' $A/AndroidManifest.xml
+check "call screen has a compact minimize action" grep -q "minimizeCall" $A/src/com/termant/app/CallActivity.java
+check "voice-control Kotlin compilation is in the APK build" grep -q "voiceIntegration" $A/build.sh
+check "voice control downloads Hindi Vosk once" grep -q "vosk-model-small-hi-0.22.zip" $A/src/com/termant/app/VoiceService.kt
+check "Vosk partials reach the capsule" grep -q "Capsule.voiceListening(phrase)" $A/src/com/termant/app/VoiceService.kt
+check "the capsule has the Vosk eyes state" grep -q "state == VOICE" $A/src/com/termant/app/Capsule.java
 check "the call's WebView is never recreated mid-call" grep -A3 'CallActivity' $A/AndroidManifest.xml | grep -q "configChanges"
 check "the call's mic is granted in place" grep -q "RESOURCE_AUDIO_CAPTURE" $A/src/com/termant/app/CallActivity.java
 check "the call page stays inside the app" grep -q "127.0.0.1" $A/src/com/termant/app/CallActivity.java
@@ -103,7 +109,7 @@ check "the line is warmed before the first call" grep -q "prewarmGvoice" $A/src/
 check "the watch lives with the service" grep -q "gvoiceWatch" $A/src/com/termant/app/TermService.java
 check "a ring behind the app is the notification" grep -q "CALL_RING_ID" $A/src/com/termant/app/TermService.java
 check "the notification's button is the pickup" grep -q "callPendingIntent" $A/src/com/termant/app/TermService.java
-check "the mic is asked before the first call" grep -q "prewarmCallMic" $A/src/com/termant/app/MainActivity.java
+check "the call asks for microphone permission when requested" grep -q "requestPermissions(new String\[\]{Manifest.permission.RECORD_AUDIO}, REQUEST_CALL_MIC)" $A/src/com/termant/app/MainActivity.java
 check "a re-ring of the same stamp says nothing twice" grep -q "lastRing" $A/src/com/termant/app/Gvoice.java
 check "the new free models are known" grep -q "muse-ember-1.1-free" $A/src/com/termant/app/Config.java
 check "the new free models are known (2)" grep -q "subq-savant-1.4-free" $A/src/com/termant/app/Config.java

@@ -59,9 +59,23 @@ javac -source 8 -target 8 -nowarn -Xlint:-options \
   -bootclasspath "$ANDROID_JAR:$BT/core-lambda-stubs.jar" -d "$OUT/classes" \
   $(find src vendor/termux/java stubs "$OUT/gen" -name '*.java')
 
+echo "== Kotlin voice control and Vosk/OkHttp dependencies"
+VOICE_OUT="$OUT/voice"
+gradle --no-daemon -p voice-build \
+  -PandroidJar="$ANDROID_JAR" -PjavaClasses="$OUT/classes" -PvoiceOutput="$VOICE_OUT" \
+  voiceIntegration
+for abi in $ABIS; do
+  if [ -d "$VOICE_OUT/jni/$abi" ]; then
+    cp -a "$VOICE_OUT/jni/$abi/." "$OUT/apk/lib/$abi/"
+  fi
+done
+
+VOICE_JARS=()
+while IFS= read -r -d '' jar; do VOICE_JARS+=("$jar"); done < <(find "$VOICE_OUT/jars" -name '*.jar' -print0)
+
 echo "== dex"
 "$BT/d8" --release --min-api 24 --lib "$ANDROID_JAR" --output "$OUT/dex" \
-  $(find "$OUT/classes" -name '*.class')
+  $(find "$OUT/classes" -name '*.class') "${VOICE_JARS[@]}"
 cp "$OUT/dex/classes.dex" "$OUT/apk/"
 
 package() { # <name> [extra aapt2 link flags]

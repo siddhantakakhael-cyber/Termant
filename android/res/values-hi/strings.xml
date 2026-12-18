@@ -148,6 +148,17 @@
     <string name="voice_screen_speaking">Bol raha hoon…</string>
     <string name="voice_mute">Mute</string>
     <string name="voice_end_call">Call khatam karein</string>
+    <string name="tab_call">Call</string>
+    <string name="voice_control_title">Termant voice control</string>
+    <string name="voice_screen_reader_label">Termant voice screen control</string>
+    <string name="voice_control_setup_value">Floating bubble shuru karein</string>
+    <string name="voice_control_setup_note">Chup-chaap lagatar voice commands. Pehli baar Hindi Vosk model ek baar download hoga; uske baad pehchan offline hogi. Aam commands se alag command ke words aur screen ke chhote control labels Gemini ko bheje jaate hain, screenshot nahi. Microphone aur overlay allow karein, phir taps aur typing ke liye Accessibility mein Termant voice screen control on karein.</string>
+    <string name="voice_control_started">Voice control chal raha hai. Screen par actions ke liye Accessibility mein Termant voice screen control on karein.</string>
+    <string name="voice_control_start_failed">Voice control shuru nahi ho paya.</string>
+    <string name="voice_control_listening">Voice command sun raha hai</string>
+    <string name="voice_control_paused">Voice control ruka hua hai</string>
+    <string name="voice_model_downloading">Hindi voice model ek baar download ho raha hai</string>
+    <string name="voice_model_download_failed">Voice model download nahi hua. Phir se koshish ke liye bubble dabaiye.</string>
     <string name="speed_title">Bolne ki tez</string>
     <string name="speed_note">Awaaz kitni tez bolegi; tap karne par aglee tez par, 0.8 se 1.5 tak.</string>
     <string name="speak_title">Jawab padh ke sunao</string>

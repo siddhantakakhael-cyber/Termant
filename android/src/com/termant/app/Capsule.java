@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -37,7 +36,7 @@ import android.widget.TextView;
  * Without either, it simply is not there. Everything runs on the main thread.
  */
 final class Capsule {
-    static final int IDLE = 0, RETRYING = 1, RUNNING = 2, APPROVAL = 3, DONE = 4;
+    static final int IDLE = 0, RETRYING = 1, RUNNING = 2, APPROVAL = 3, DONE = 4, VOICE = 5;
     /** How long the word of a finished work stands. */
     static final long DONE_STAYS_MS = 4_000;
 
@@ -106,6 +105,30 @@ final class Capsule {
     /** The work ended; the word of the result stands for a moment. */
     static void done(String result) {
         say(DONE, result == null ? "" : result, 0, SystemClock.elapsedRealtime() + DONE_STAYS_MS);
+    }
+
+    /** Voice automation: animated eyes and the newest Vosk partial, with no speech output. */
+    static void voiceListening(String partial) {
+        say(VOICE, partial == null ? "Listening…" : partial, 0, 0);
+    }
+
+    static void voicePaused() {
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (state == VOICE) {
+                    state = IDLE;
+                    words = "";
+                    retryUntil = 0;
+                    doneUntil = 0;
+                    wake();
+                }
+            }
+        });
+    }
+
+    static void voiceAction(String detail) {
+        say(DONE, detail == null || detail.trim().isEmpty() ? "Action executed" : detail,
+                0, SystemClock.elapsedRealtime() + DONE_STAYS_MS);
     }
 
     /** The user's tap on the pill's own buttons. */
@@ -220,6 +243,7 @@ final class Capsule {
             pill = new LinearLayout(context);
             pill.setOrientation(LinearLayout.HORIZONTAL);
             pill.setGravity(Gravity.CENTER_VERTICAL);
+            pill.setMinimumWidth((int) (224 * px));
             GradientDrawable back = new GradientDrawable();
             back.setColor(BLACK);
             back.setCornerRadius(18 * px);
@@ -255,6 +279,9 @@ final class Capsule {
             shownSeconds = seconds;
             left.removeAllViews();
             right.removeAllViews();
+            right.setOrientation(state == VOICE ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            right.setGravity(state == VOICE ? Gravity.CENTER_VERTICAL | Gravity.LEFT : Gravity.CENTER_VERTICAL);
+            params.height = Math.round((state == VOICE ? 54 : 36) * px);
             params.flags = (params.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
                     | (state == APPROVAL ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
             try {
@@ -263,7 +290,7 @@ final class Capsule {
                 // gone meanwhile
             }
             if (state == RETRYING) {
-                add(left, coin(), 20);
+                add(left, icon(R.drawable.ic_sparkle, PURPLE), 20);
                 add(left, label(String.valueOf(seconds), WHITE, true), 0);
                 add(right, round(R.drawable.ic_stop, PURPLE, context.getString(R.string.chat_stop),
                         new View.OnClickListener() {
@@ -273,8 +300,12 @@ final class Capsule {
                             }
                         }), 26);
             } else if (state == RUNNING) {
-                add(left, icon(R.drawable.ic_terminal, WHITE), 16);
-                add(right, coin(), 20);
+                add(left, icon(R.drawable.ic_terminal, WHITE), 20);
+                add(right, statusDot(BLUE), 12);
+            } else if (state == VOICE) {
+                add(left, eyes(), 34);
+                add(right, label("Listening", 0xFF9AA8C0, false), 0);
+                add(right, label(words.isEmpty() ? "…" : words, WHITE, false), 0);
             } else if (state == APPROVAL) {
                 View dot = new View(context);
                 GradientDrawable d = new GradientDrawable();
@@ -307,6 +338,40 @@ final class Capsule {
             }
         }
 
+        private View statusDot(int color) {
+            View dot = new View(context);
+            GradientDrawable shape = new GradientDrawable();
+            shape.setShape(GradientDrawable.OVAL);
+            shape.setColor(color);
+            dot.setBackground(shape);
+            dot.setMinimumHeight((int) (7 * px));
+            return dot;
+        }
+
+        /** Two calm eyes identify the Vosk voice-control session. */
+        private View eyes() {
+            View view = new View(context) {
+                private final Paint eye = new Paint(Paint.ANTI_ALIAS_FLAG);
+                private final Paint pupil = new Paint(Paint.ANTI_ALIAS_FLAG);
+                {
+                    eye.setColor(0xFFEAF2FF);
+                    pupil.setColor(0xFF536CFF);
+                }
+                @Override protected void onDraw(Canvas canvas) {
+                    float cy = getHeight() / 2f;
+                    float cx1 = getWidth() * .34f;
+                    float cx2 = getWidth() * .70f;
+                    float r = 5f * px;
+                    canvas.drawCircle(cx1, cy, r, eye);
+                    canvas.drawCircle(cx2, cy, r, eye);
+                    canvas.drawCircle(cx1 + px, cy, 2.5f * px, pupil);
+                    canvas.drawCircle(cx2 + px, cy, 2.5f * px, pupil);
+                }
+            };
+            view.setMinimumHeight((int) (20 * px));
+            return view;
+        }
+
         private void add(LinearLayout row, View child, int dp) {
             int width = dp > 0 ? (int) (dp * px) : ViewGroup.LayoutParams.WRAP_CONTENT;
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -332,34 +397,8 @@ final class Capsule {
             t.setSingleLine(true);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setMaxWidth((int) (96 * px)); // the pill stays a pill, even for a long command
+            t.setMaxWidth((int) (172 * px)); // wider text room, while keeping the camera centered
             return t;
-        }
-
-        /** A slowly turning arc: the work goes on, the retry counts. */
-        private View coin() {
-            final View arc = new View(context) {
-                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private final RectF box = new RectF();
-
-                {
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(1.8f * px);
-                    paint.setStrokeCap(Paint.Cap.ROUND);
-                    paint.setColor(PURPLE);
-                }
-
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    float w = getWidth(), h = getHeight();
-                    box.set(w / 2f - h / 2f + 2 * px, h / 2f - h / 2f + 2 * px,
-                            w / 2f + h / 2f - 2 * px, h / 2f + h / 2f - 2 * px);
-                    float a = (SystemClock.uptimeMillis() % 1200f) / 1200f * 360f;
-                    canvas.drawArc(box, a, 290f, false, paint);
-                    postInvalidateDelayed(60);
-                }
-            };
-            return arc;
         }
 
         /** A round button on the pill: the stop, the cross, the check. */

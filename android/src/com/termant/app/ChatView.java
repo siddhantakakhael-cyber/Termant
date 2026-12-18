@@ -35,8 +35,6 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         void onOpenTerminal();
 
         /** The voice row's own hand: the listening that keeps listening. */
-        void onVoiceToggle();
-
         void onSettings();
 
         void onPickWorkspace();
@@ -70,7 +68,6 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     /** The model and the folder, as the ☰ menu says them. */
     private TextView workspaceChip, modelChip;
     private TextView apiChip;
-    private final ImageView voiceMic;
     /** The ear's own line: listening, or the line speaking. */
     private final TextView voiceState;
     /** Everything that used to fill the screen, now one tap deep. */
@@ -302,18 +299,6 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             }
         });
         pill.addView(input, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        // the ear: open it, and the words go into the box
-        voiceMic = Ui.iconButton(context, R.drawable.ic_mic, context.getString(R.string.ask_voice), MUTED, 42, 22);
-        voiceMic.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                // open the ear; close it; or, while the voice speaks, cut it off and open it
-                ChatView.this.host.onVoiceToggle();
-            }
-        });
-        pressScale(voiceMic);
-        pill.addView(voiceMic, new LayoutParams(dp(42), dp(42)));
 
         ImageView call = Ui.iconButton(context, R.drawable.ic_call, context.getString(R.string.call_gvoice), MUTED, 42, 22);
         call.setOnClickListener(new OnClickListener() {
@@ -701,17 +686,6 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
     String draft() {
         return input.getText().toString();
-    }
-
-    /** The ear has opened or closed: the mic says so, and the line's own words move up. */
-    void setListening(boolean listening) {
-        Context c = getContext();
-        voiceMic.setBackground(Ui.pressable(c, listening ? ACCENT : 0x00000000, 21));
-        voiceMic.setImageDrawable(Ui.icon(c, R.drawable.ic_mic, listening ? ON_ACCENT : MUTED));
-        voiceMic.setContentDescription(c.getString(listening ? R.string.voice_stop : R.string.ask_voice));
-        input.setHint(listening ? R.string.voice_listening : R.string.ask_hint);
-        earOpen = listening;
-        refreshVoiceRow();
     }
 
     /** The ear's own line: it says so while it listens or the line speaks, and stays quiet otherwise. */

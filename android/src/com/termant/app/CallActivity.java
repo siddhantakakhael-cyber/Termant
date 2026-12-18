@@ -155,8 +155,16 @@ public class CallActivity extends Activity {
                 }
                 boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         == PackageManager.PERMISSION_GRANTED;
-                if (asksMic && hasMic) request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                else request.deny();
+                if (asksMic && hasMic) {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            try { request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}); }
+                            catch (Exception e) { Log.w("Termant", "WebView mic permission request expired", e); }
+                        }
+                    });
+                } else {
+                    request.deny();
+                }
             }
         });
         return w;
@@ -469,31 +477,44 @@ public class CallActivity extends Activity {
      */
     @Override
     protected void onUserLeaveHint() {
-        if (inCall && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            try {
-                android.app.PictureInPictureParams params =
-                        new android.app.PictureInPictureParams.Builder()
-                                .setAspectRatio(new android.util.Rational(3, 4))
-                                .build();
-                enterPictureInPictureMode(params);
-                return;
-            } catch (Exception e) {
-                // this phone will not go picture-in-picture; the line stays as it is
-            }
-        }
+        if (inCall && minimizeCall()) return;
         super.onUserLeaveHint();
     }
 
-    /** Leaving the small window brings the full call screen back. */
+    /** A compact wide PiP call pill; tapping it restores the full Live call screen. */
+    private boolean minimizeCall() {
+        if (!inCall || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return false;
+        try {
+            android.app.PictureInPictureParams params =
+                    new android.app.PictureInPictureParams.Builder()
+                            .setAspectRatio(new android.util.Rational(23, 10))
+                            .build();
+            return enterPictureInPictureMode(params);
+        } catch (Exception e) {
+            Log.w("Termant", "PiP minimize unavailable", e);
+            return false;
+        }
+    }
+
+    /** The call page uses a compact control row while PiP is active. */
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, android.content.res.Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        if (web != null) {
+            web.evaluateJavascript("document.body.classList.toggle('pip-mode', " + isInPictureInPictureMode + ")", null);
+        }
     }
 
-    /** The back key is a cut: it says so with a tone, then the line ends. */
+    /** Back minimizes a live call; outside a call it closes the call page. */
     @Override
     public void onBackPressed() {
-        if (inCall || pageAlive) cutTone();
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && isInPictureInPictureMode()) {
+            if (inCall || pageAlive) cutTone();
+            finish();
+            return;
+        }
+        if (inCall && minimizeCall()) return;
+        if (pageAlive) cutTone();
         finish();
     }
 
@@ -565,6 +586,16 @@ public class CallActivity extends Activity {
                 @Override
                 public void run() {
                     finish();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void minimize() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    minimizeCall();
                 }
             });
         }

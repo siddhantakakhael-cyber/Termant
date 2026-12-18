@@ -66,6 +66,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         /** Opens Android's "display over other apps" page for Termant. */
         void onOpenOverlaySettings();
 
+        /** Starts the opt-in, continuous screen voice-control foreground service. */
+        void onStartVoiceAutomation();
+
         /** Waits for the words "hey Termant", or stops waiting. */
         void onToggleWake();
     }
@@ -121,8 +124,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         barTitle.setTextColor(TEXT);
         barTitle.setTextSize(Ui.TITLE);
         barTitle.setTypeface(Ui.medium());
-        barTitle.setPadding(dp(8), 0, 0, 0);
-        bar.addView(barTitle);
+        barTitle.setGravity(Gravity.CENTER);
+        bar.addView(barTitle, new LayoutParams(0, dp(40), 1));
+        bar.addView(new View(context), new LayoutParams(dp(40), dp(40)));
         addView(bar);
 
         content = new LinearLayout(context);
@@ -359,6 +363,13 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         });
             }
         }
+        row(c.getString(R.string.voice_control_title), c.getString(R.string.voice_control_setup_value),
+                c.getString(R.string.voice_control_setup_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onStartVoiceAutomation();
+                    }
+                });
         final boolean screenOn = ScreenService.isOn(c);
         row(c.getString(R.string.screen_title), c.getString(screenOn ? R.string.on : R.string.off),
                 c.getString(R.string.screen_note), new OnClickListener() {

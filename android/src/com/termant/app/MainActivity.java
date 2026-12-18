@@ -57,6 +57,7 @@ public class MainActivity extends Activity
     private static final int REQUEST_SMS = 3;
     private static final int REQUEST_MIC = 4;
     private static final int REQUEST_CALL_MIC = 7;
+    private static final int REQUEST_VOICE_CONTROL_MIC = 8;
     private static final int REQUEST_ATTACH = 5;
     private static final int REQUEST_CONTACTS = 6;
     /** The biggest file the chat takes with a message. */
@@ -130,6 +131,7 @@ public class MainActivity extends Activity
 
     /** The Call button asked for the mic permission; the answer may still start a call. */
     private boolean callWanted;
+    private boolean voiceAutomationPending;
     private Runnable localModelWatcher;
     private int lastLocalState;
     private static MainActivity visible;
@@ -175,8 +177,7 @@ public class MainActivity extends Activity
         maxFont = (int) (40 * density);
         fontSize = Math.max(minFont, Math.min(maxFont, prefs.getInt("font", (int) (12 * density))));
 
-        // the two faces stand under one toggle; the terminal and the settings
-        // open from the chat, the way the people and the calls once had tabs
+        // Chat and Live Call are the two primary destinations; Settings opens full-screen.
         LinearLayout rootView = new LinearLayout(this);
         rootView.setOrientation(LinearLayout.VERTICAL);
         rootView.setFitsSystemWindows(true);
@@ -190,11 +191,6 @@ public class MainActivity extends Activity
             @Override
             public void onOpenTerminal() {
                 showTerminal();
-            }
-
-            @Override
-            public void onVoiceToggle() {
-                onVoiceToggle();
             }
 
             @Override
@@ -294,6 +290,11 @@ public class MainActivity extends Activity
             }
 
             @Override
+            public void onStartVoiceAutomation() {
+                requestVoiceAutomation();
+            }
+
+            @Override
             public void onToggleWake() {
                 if (service != null) service.setWakeWord(!Config.wakeWord(MainActivity.this));
             }
@@ -386,6 +387,11 @@ public class MainActivity extends Activity
         visible = this;
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
+        if (voiceAutomationPending && Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                && android.provider.Settings.canDrawOverlays(this)) {
+            startVoiceAutomationService();
+        }
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
         finishOpenChat();
         // the screen slept with the ear open: it opens again
@@ -624,9 +630,9 @@ public class MainActivity extends Activity
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 
-    // ------------------------------------------------------------ the two faces
+    // ------------------------------------------------------------ chat and live call
 
-    /** The toggle over the panels: the chat and the voice, one tap from each other. */
+    /** The primary toggle: chat or the Gemini Live call screen. */
     private View buildSegment() {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
@@ -649,14 +655,15 @@ public class MainActivity extends Activity
         });
         Ui.leading(segChat, R.drawable.ic_chat, muted(), 13, 5);
         segVoice = new TextView(this);
-        segVoice.setText(R.string.voice_title);
+        segVoice.setText(R.string.tab_call);
         segVoice.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showVoice();
+                styleSegment(false);
+                startCall();
             }
         });
-        Ui.leading(segVoice, R.drawable.ic_mic, muted(), 13, 5);
+        Ui.leading(segVoice, R.drawable.ic_call, muted(), 13, 5);
         for (TextView b : new TextView[]{segChat, segVoice}) {
             b.setTextSize(Ui.LABEL);
             b.setTypeface(Ui.medium());
@@ -1026,7 +1033,6 @@ public class MainActivity extends Activity
                 @Override
                 public void onListening(boolean listening) {
                     if (!listening && service != null) service.resumeWake();
-                    chatPanel.setListening(listening && voiceInChat);
                     if (voicePanel != null) voicePanel.setListening(listening && voiceInVoicePanel);
                     boolean here = listening && !voiceInChat && !voiceInVoicePanel;
                     askMic.setBackground(pressable(here ? accent() : 0x00000000, 20));
@@ -1297,7 +1303,6 @@ public class MainActivity extends Activity
         chatPanel.attach(service.chat);
         voicePanel.attach(service.chat);
         settingsPanel.attach(service.rules);
-        prewarmCallMic(); // the call asks for the mic before the first call, not during it
         if (segmentWrap != null) {
             segmentWrap.setVisibility(View.VISIBLE);
             styleSegment(true);
@@ -1312,6 +1317,7 @@ public class MainActivity extends Activity
 
     private void showChat() {
         leaveVoice();
+        if (segmentWrap != null && service != null && Ubuntu.isInstalled(this)) segmentWrap.setVisibility(View.VISIBLE);
         if (service != null) service.terminalShown = false;
         hideKeyboard();
         chatPanel.refreshChips();
@@ -1337,6 +1343,7 @@ public class MainActivity extends Activity
 
     private void showSettings() {
         leaveVoice();
+        if (segmentWrap != null) segmentWrap.setVisibility(View.GONE);
         hideKeyboard();
         settingsPanel.resetPage();
         settingsPanel.refresh();
@@ -1868,6 +1875,41 @@ public class MainActivity extends Activity
         }
     }
 
+    /** Requests the two runtime capabilities, then starts the Kotlin foreground service explicitly. */
+    private void requestVoiceAutomation() {
+        voiceAutomationPending = true;
+        if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_VOICE_CONTROL_MIC);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                voiceAutomationPending = false;
+                Toast.makeText(this, R.string.overlay_no_settings, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        startVoiceAutomationService();
+    }
+
+    private void startVoiceAutomationService() {
+        voiceAutomationPending = false;
+        Intent intent = new Intent().setClassName(this, "com.termant.app.VoiceService")
+                .setAction("com.termant.app.voice.START");
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
+            else startService(intent);
+            Toast.makeText(this, R.string.voice_control_started, Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.voice_control_start_failed, Toast.LENGTH_LONG).show();
+            android.util.Log.e("Termant", "Could not start voice automation", e);
+        }
+    }
+
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         if (request == REQUEST_SMS) {
@@ -1876,6 +1918,15 @@ public class MainActivity extends Activity
         }
         if (request == REQUEST_CONTACTS) {
             settingsPanel.refresh();
+            return;
+        }
+        if (request == REQUEST_VOICE_CONTROL_MIC) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                if (voiceAutomationPending) requestVoiceAutomation();
+            } else {
+                voiceAutomationPending = false;
+                Toast.makeText(this, R.string.gvoice_mic_denied, Toast.LENGTH_LONG).show();
+            }
             return;
         }
         if (request == REQUEST_MIC) {
@@ -1924,34 +1975,18 @@ public class MainActivity extends Activity
         openCallScreen();
     }
 
-    /** Brings the gvoice server up inside Ubuntu (on a worker) and goes to the call. */
+    /** Show the call UI immediately; warm Ubuntu/Gemini Live behind it on a worker. */
     private void openCallScreen() {
+        final Gvoice line = Gvoice.of(this);
+        CallActivity.open(this, line.callUrl());
         new Thread("gvoice-open") {
             @Override
             public void run() {
-                boolean ok = Gvoice.of(MainActivity.this).ensureRunning();
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (ok) CallActivity.open(MainActivity.this, Gvoice.of(MainActivity.this).callUrl());
-                        else Toast.makeText(MainActivity.this, R.string.gvoice_no_server, Toast.LENGTH_LONG).show();
-                    }
-                });
+                if (!line.ensureRunning()) {
+                    android.util.Log.w("Termant", "Live call server did not start; the call screen will show retry state");
+                }
             }
         }.start();
-    }
-
-    /**
-     * The call's mic, asked before the first call and only once: the answer
-     * does not start anything. The Call button asks again (and starts the
-     * call) if it is still missing when it is pressed.
-     */
-    private void prewarmCallMic() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return;
-        SharedPreferences p = getSharedPreferences("termant", MODE_PRIVATE);
-        if (p.getBoolean("call_mic_asked", false)) return;
-        p.edit().putBoolean("call_mic_asked", true).apply();
-        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_CALL_MIC);
     }
 
     private void confirmReinstall() {

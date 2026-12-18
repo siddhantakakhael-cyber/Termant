@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.termant.app"
-    android:versionCode="54"
-    android:versionName="0.40.0">
+    android:versionCode="55"
+    android:versionName="0.41.0">
 
     <!-- targetSdkVersion stays at 28 for the same reason as Termux: a Linux
          userland needs to map and run program files stored in app data. -->
@@ -10,6 +10,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Required when voice control runs as a microphone foreground service on Android 14+. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Phone controls for the `phone` command and the AI agent. -->
@@ -72,6 +74,14 @@
 
         <service android:name=".TermService" android:exported="false" />
 
+        <!-- Offline, silent voice automation. The user starts this explicitly after granting
+             microphone and overlay permissions; it is never started at boot. -->
+        <service
+            android:name=".VoiceService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="microphone" />
+
         <!-- The agent's face on the home screen: what it is doing, and the way in. -->
         <receiver android:name=".TermantWidget" android:exported="false">
             <intent-filter>
@@ -109,6 +119,21 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/screen_service" />
+        </service>
+
+        <!-- Compact voice-control element cache. This is a separate opt-in service from
+             ScreenService so existing screen-control behavior remains unchanged. -->
+        <service
+            android:name=".ScreenReader"
+            android:label="@string/voice_screen_reader_label"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
         </service>
 
         <!-- Brings automation rules back after the phone restarts. -->

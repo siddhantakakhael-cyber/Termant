@@ -69,6 +69,31 @@ h1{
 .chip.pulse{ animation:pl 1.2s infinite; }
 @keyframes pl{ 50%{ opacity:.35; } }
 .row{ display:flex; gap:16px; }
+/* Full-screen Gemini Live call: orb, live transcript, and reachable controls. */
+.screen.live-call{ min-height:calc(100dvh - 40px); justify-content:space-between; gap:10px; }
+.call-head{ width:100%; display:grid; grid-template-columns:48px 1fr 48px; align-items:center; }
+.call-head h1{ font-size:23px; }
+.head-action{ width:42px; height:42px; border:0; border-radius:50%; color:var(--tx); background:transparent; font-size:24px; }
+.live-indicator{ justify-self:end; width:10px; height:10px; border-radius:50%; background:var(--ok); box-shadow:0 0 14px rgba(61,220,132,.7); }
+.call-stage{ display:flex; flex-direction:column; align-items:center; gap:12px; flex:1; justify-content:center; min-height:190px; }
+.call-orb-wrap{ width:220px; height:220px; position:relative; display:grid; place-items:center; }
+.call-ring{ position:absolute; inset:0; border:1px solid rgba(140,165,255,.13); border-radius:50%; }
+.call-ring.r2{ inset:18px; border-color:rgba(140,165,255,.2); }
+.call-ring.r3{ inset:36px; border-color:rgba(140,165,255,.27); }
+.call-orb{ width:150px; height:150px; border-radius:50%; background:radial-gradient(circle at 34% 25%,#e0efff 0,#9ec7ff 36%,#6f83ed 72%,#a78bfa 100%); box-shadow:0 0 36px rgba(91,142,255,.2); display:flex; align-items:center; justify-content:center; gap:18px; }
+.call-eye{ width:12px; height:12px; border-radius:50%; background:#13223b; box-shadow:inset 0 0 0 3px rgba(255,255,255,.65); }
+.call-caption{ width:100%; min-height:114px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:0 14px; }
+#transcript{ max-width:100%; color:#b8c1d3; font-size:21px; line-height:1.35; text-align:center; overflow-wrap:anywhere; }
+#resultChip{ color:var(--dim); border:1px solid rgba(255,255,255,.1); border-radius:999px; padding:6px 14px; font-size:13px; min-height:30px; }
+.call-actions{ width:100%; display:flex; align-items:center; justify-content:center; gap:36px; padding:10px 0 18px; }
+.call-control{ width:78px; height:78px; border:0; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; color:var(--tx); background:#252831; font-size:12px; }
+.call-control svg{ width:28px; height:28px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.call-control.end{ background:#f24f58; }
+.call-control.muted{ background:#6b2630; color:#fff; }
+.pip-brand{ display:none; align-items:center; gap:9px; min-width:0; text-align:left; }
+.pip-orb{ width:34px; height:34px; flex:0 0 34px; border-radius:50%; background:radial-gradient(circle at 34% 25%,#e0efff 0,#7faeff 55%,#8d73e9 100%); }
+.pip-brand strong,.pip-brand small{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pip-brand small{ color:var(--dim); }
 .btn{
   appearance:none; border:1px solid var(--line);
   background:linear-gradient(180deg, rgba(23,33,52,.9), rgba(13,20,34,.9));
@@ -102,6 +127,21 @@ h1{
   .btn{ padding:10px 18px; min-height:44px; font-size:15px; }
   .big{ padding:14px 20px; }
 }
+@media (max-width: 340px){
+  .call-orb-wrap{ width:176px; height:176px; }
+  .call-orb{ width:120px; height:120px; }
+  #transcript{ font-size:18px; }
+  .call-control{ width:68px; height:68px; }
+}
+body.pip-mode{ background:#080a0f; }
+body.pip-mode::before{ display:none; }
+body.pip-mode #app{ min-height:100%; padding:6px 10px; }
+body.pip-mode .screen.live-call{ min-height:100%; max-width:none; flex-direction:row; align-items:center; justify-content:space-between; gap:8px; text-align:left; }
+body.pip-mode .call-head,body.pip-mode .call-stage,body.pip-mode .call-caption,body.pip-mode #timer,body.pip-mode #tap{ display:none!important; }
+body.pip-mode .pip-brand{ display:flex; flex:1; }
+body.pip-mode .call-actions{ width:auto; flex:0 0 auto; gap:8px; padding:0; }
+body.pip-mode .call-control{ width:42px; height:42px; gap:0; font-size:0; }
+body.pip-mode .call-control svg{ width:21px; height:21px; }
 @media (prefers-reduced-motion: reduce){
   .avatar.ringing::before,.avatar.ringing::after,.chip.pulse{ animation:none; }
 }
@@ -131,16 +171,36 @@ h1{
     </div>
   </section>
 
-  <!-- in call -->
-  <section id="s-call" class="screen">
-    <div class="avatar"><svg viewBox="0 0 24 24"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></div>
-    <h1>Termant</h1>
+  <!-- Gemini Live call: full screen while active, compact PiP pill when minimized. -->
+  <section id="s-call" class="screen live-call">
+    <div class="call-head">
+      <button id="minimize" class="head-action" aria-label="Minimize call" title="Minimize">⌄</button>
+      <h1>Termant</h1>
+      <span class="live-indicator" aria-label="Live"></span>
+    </div>
+    <div class="pip-brand"><span class="pip-orb"></span><span><strong>Termant</strong><small id="pipStatus">Listening…</small></span></div>
+    <div class="call-stage">
+      <div class="call-orb-wrap" aria-hidden="true">
+        <span class="call-ring"></span><span class="call-ring r2"></span><span class="call-ring r3"></span>
+        <div class="call-orb"><i class="call-eye"></i><i class="call-eye"></i></div>
+      </div>
+      <div id="status">Connecting…</div>
+      <div id="tap" class="chip pulse" style="visibility:hidden">Tap to enable audio</div>
+    </div>
+    <div class="call-caption">
+      <div id="transcript">Listening for your words…</div>
+      <div id="resultChip">Gemini Live</div>
+    </div>
     <div id="timer">00:00</div>
-    <div id="status">call shuru ho rahi…</div>
-    <div id="tap" class="chip pulse" style="visibility:hidden">tap for sound</div>
-    <div class="row">
-      <button id="mute" class="btn">Mute</button>
-      <button id="end" class="btn bad">End</button>
+    <div class="call-actions">
+      <button id="mute" class="call-control" aria-pressed="false" aria-label="Mute microphone">
+        <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>
+        <span id="muteLabel">Mute</span>
+      </button>
+      <button id="end" class="call-control end" aria-label="End call">
+        <svg viewBox="0 0 24 24"><path d="M3 15c4.8-4 13.2-4 18 0l-2 5-4-1-1-3h-4l-1 3-4 1z"/></svg>
+        <span>End call</span>
+      </button>
     </div>
   </section>
 
@@ -358,7 +418,8 @@ function startMic() {
     srcNode.connect(sp);
     if (micCtx.state === 'suspended') micCtx.resume();
   }).catch(function () {
-    $('status').textContent = 'mic nahi mila — sirf sun sakte ho';
+    $('status').textContent = 'Microphone unavailable — check permission';
+    $('pipStatus').textContent = 'Mic permission needed';
   });
 }
 function stopMic() {
@@ -392,7 +453,8 @@ function openWs() {
       realtimeInputConfig: { audioTranscriptionConfig: { enableTranscription: true } }
     }));
     startMic();
-    $('status').textContent = 'baat chalit hai';
+    if (!S.muted) $('status').textContent = 'Listening…';
+    $('pipStatus').textContent = S.muted ? 'Muted' : 'Listening…';
   };
   ws.onmessage = onMsg;
   ws.onclose = function () {
@@ -405,8 +467,15 @@ function openWs() {
 function onTranscript(who, text) {
   var t = String(text || '').trim();
   if (!t) return;
-  if (who === 'her') herBuf = t.indexOf(herBuf) === 0 ? t : (herBuf ? herBuf + ' ' + t : t);
-  else meBuf = t.indexOf(meBuf) === 0 ? t : (meBuf ? meBuf + ' ' + t : t);
+  if (who === 'her') {
+    herBuf = t.indexOf(herBuf) === 0 ? t : (herBuf ? herBuf + ' ' + t : t);
+    $('transcript').textContent = herBuf;
+    $('resultChip').textContent = 'Termant';
+  } else {
+    meBuf = t.indexOf(meBuf) === 0 ? t : (meBuf ? meBuf + ' ' + t : t);
+    $('transcript').textContent = '“' + meBuf + '”';
+    $('resultChip').textContent = 'You';
+  }
 }
 function flushSaid() {
   if (herBuf) { say('her', herBuf); herBuf = ''; }
@@ -487,11 +556,17 @@ async function beginCall() {
   S.inCall = true; S.ended = false; S.muted = false;
   tellApp('in-call');
   herBuf = ''; meBuf = '';
+  $('transcript').textContent = 'Listening for your words…';
+  $('resultChip').textContent = 'Gemini Live';
+  $('mute').classList.remove('muted');
+  $('mute').setAttribute('aria-pressed', 'false');
+  $('muteLabel').textContent = 'Mute';
+  $('pipStatus').textContent = 'Listening…';
   stopRingtone();
   fire('/begin');
   screen('call');
   $('timer').textContent = '00:00';
-  $('status').textContent = 'connecting…';
+  $('status').textContent = 'Connecting…';
   // key baad me dali gayi ho sakti hai: purani (khali) config mat use karo
   try { if (!cfg || !cfg.key) cfg = await jget('/config'); }
   catch (e) { return failCall('server se config nahi mila'); }
@@ -644,7 +719,17 @@ document.addEventListener('touchend', function (e) {
 }, { passive: true });
 $('mute').onclick = function () {
   S.muted = !S.muted;
-  $('mute').textContent = S.muted ? 'Unmute' : 'Mute';
+  $('mute').classList.toggle('muted', S.muted);
+  $('mute').setAttribute('aria-pressed', S.muted ? 'true' : 'false');
+  $('mute').setAttribute('aria-label', S.muted ? 'Unmute microphone' : 'Mute microphone');
+  $('muteLabel').textContent = S.muted ? 'Unmute' : 'Mute';
+  $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
+  $('pipStatus').textContent = S.muted ? 'Muted' : 'Listening…';
+};
+$('minimize').onclick = function () {
+  if (window.termant && window.termant.minimize) {
+    try { window.termant.minimize(); } catch (e) {}
+  }
 };
 $('end').onclick = endCall;
 

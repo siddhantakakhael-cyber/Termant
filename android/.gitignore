@@ -2,3 +2,7 @@ out/
 *.apk
 # copied from gvoice/ at the repository root by build.sh
 assets/guest/gvoice/
+# User-supplied offline speech model (large third-party asset).
+assets/vosk-model-*/
+voice-build/.gradle/
+voice-build/build/
