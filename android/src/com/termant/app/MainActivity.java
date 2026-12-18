@@ -390,7 +390,7 @@ public class MainActivity extends Activity
         if (settingsPanel != null) settingsPanel.refresh();
         if (voiceAutomationPending
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            if (ScreenReader.isEnabled(this)) {
+            if (VoiceControlBridge.screenReaderEnabled(this)) {
                 startVoiceAutomationService();
             } else if (voiceAutomationAwaitingAccessibility) {
                 voiceAutomationAwaitingAccessibility = false;
@@ -1890,7 +1890,7 @@ public class MainActivity extends Activity
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_VOICE_CONTROL_MIC);
             return;
         }
-        if (!ScreenReader.isEnabled(this)) {
+        if (!VoiceControlBridge.screenReaderEnabled(this)) {
             voiceAutomationAwaitingAccessibility = true;
             try {
                 startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));

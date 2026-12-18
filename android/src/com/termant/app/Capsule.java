@@ -190,9 +190,9 @@ final class Capsule {
             return;
         }
         TermService service = TermService.get();
-        Context hostFallback = service != null ? service : VoiceService.overlayContext();
+        Context hostFallback = service != null ? service : VoiceControlBridge.voiceServiceContext();
         boolean voiceState = state == VOICE || state == VOICE_PAUSED || state == VOICE_ACTION;
-        boolean accessibilityHost = ScreenService.get() != null || ScreenReader.current() != null;
+        boolean accessibilityHost = ScreenService.get() != null || VoiceControlBridge.screenReaderContext() != null;
         boolean allowed = hostFallback != null
                 && (accessibilityHost || Overlay.allowed(hostFallback))
                 && (voiceState || Config.capsule(hostFallback));
@@ -208,8 +208,9 @@ final class Capsule {
 
     private static void tryAddWindow(Context fallback) {
         try {
+            Context reader = VoiceControlBridge.screenReaderContext();
             Context host = ScreenService.get() != null ? ScreenService.get()
-                    : ScreenReader.current() != null ? ScreenReader.current() : fallback;
+                    : reader != null ? reader : fallback;
             boolean accessibilityOverlay = host instanceof android.accessibilityservice.AccessibilityService;
             if (!accessibilityOverlay && !Overlay.allowed(host)) return;
             int type = accessibilityOverlay ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
@@ -269,7 +270,7 @@ final class Capsule {
             pill.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
                     if (state == VOICE || state == VOICE_PAUSED || state == VOICE_ACTION) {
-                        VoiceService.toggleFromCapsule(context.getApplicationContext());
+                        VoiceControlBridge.toggleVoice(context.getApplicationContext());
                         view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                     }
                 }
