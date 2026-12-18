@@ -210,6 +210,15 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         host.onPickPersona();
                     }
                 });
+        row(c.getString(R.string.workspace_title), Config.workspaceName(c),
+                c.getString(R.string.settings_workspace_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.onPickWorkspace();
+                    }
+                });
+        // after the workspace row: the emulator test reads the first screenful
+        // of Settings, and this row must not push the workspace one off it
         row(c.getString(R.string.user_name_title),
                 Config.userName(c).isEmpty() ? "\u2014" : Config.userName(c),
                 c.getString(R.string.user_name_note),
@@ -217,13 +226,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     @Override
                     public void onClick(View v) {
                         editUserName();
-                    }
-                });
-        row(c.getString(R.string.workspace_title), Config.workspaceName(c),
-                c.getString(R.string.settings_workspace_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        host.onPickWorkspace();
                     }
                 });
         if (Config.autoSwitch(c)) {
