@@ -36,7 +36,8 @@ import android.widget.TextView;
  * Without either, it simply is not there. Everything runs on the main thread.
  */
 final class Capsule {
-    static final int IDLE = 0, RETRYING = 1, RUNNING = 2, APPROVAL = 3, DONE = 4, VOICE = 5;
+    static final int IDLE = 0, RETRYING = 1, RUNNING = 2, APPROVAL = 3, DONE = 4,
+            VOICE = 5, VOICE_PAUSED = 6, VOICE_ACTION = 7;
     /** How long the word of a finished work stands. */
     static final long DONE_STAYS_MS = 4_000;
 
@@ -60,7 +61,11 @@ final class Capsule {
         @Override
         public void run() {
             sync();
-            if (state != IDLE || window != null) main.postDelayed(this, 300);
+            if (state != IDLE || window != null) {
+                main.postDelayed(this, 300);
+            } else {
+                watching = false;
+            }
         }
     };
 
@@ -112,10 +117,14 @@ final class Capsule {
         say(VOICE, partial == null ? "Listening…" : partial, 0, 0);
     }
 
-    static void voicePaused() {
+    static void voicePaused(String message) {
+        say(VOICE_PAUSED, message == null || message.trim().isEmpty() ? "Paused" : message, 0, 0);
+    }
+
+    static void voiceStopped() {
         main.post(new Runnable() {
             @Override public void run() {
-                if (state == VOICE) {
+                if (state == VOICE || state == VOICE_PAUSED || state == VOICE_ACTION) {
                     state = IDLE;
                     words = "";
                     retryUntil = 0;
@@ -127,8 +136,8 @@ final class Capsule {
     }
 
     static void voiceAction(String detail) {
-        say(DONE, detail == null || detail.trim().isEmpty() ? "Action executed" : detail,
-                0, SystemClock.elapsedRealtime() + DONE_STAYS_MS);
+        say(VOICE_ACTION, detail == null || detail.trim().isEmpty() ? "Done" : detail,
+                0, SystemClock.elapsedRealtime() + 1_200);
     }
 
     /** The user's tap on the pill's own buttons. */
@@ -167,6 +176,11 @@ final class Capsule {
         if (state == DONE && SystemClock.elapsedRealtime() >= doneUntil) {
             state = IDLE;
         }
+        if (state == VOICE_ACTION && SystemClock.elapsedRealtime() >= doneUntil) {
+            state = VOICE;
+            words = "Listening…";
+            doneUntil = 0;
+        }
         if (state == RETRYING && SystemClock.elapsedRealtime() >= retryUntil) {
             // the line has moved on behind the pill; what it saw last still stands
             state = RUNNING;
@@ -176,25 +190,29 @@ final class Capsule {
             return;
         }
         TermService service = TermService.get();
-        boolean allowed = service != null
-                && (ScreenService.get() != null || Overlay.allowed(service))
-                && Config.capsule(service);
+        Context hostFallback = service != null ? service : VoiceService.overlayContext();
+        boolean voiceState = state == VOICE || state == VOICE_PAUSED || state == VOICE_ACTION;
+        boolean accessibilityHost = ScreenService.get() != null || ScreenReader.current() != null;
+        boolean allowed = hostFallback != null
+                && (accessibilityHost || Overlay.allowed(hostFallback))
+                && (voiceState || Config.capsule(hostFallback));
         // the big card off-screen already says it all: the pill steps aside,
         // except for the one thing that must not wait (the approval)
-        if (Overlay.isShown() && state != APPROVAL) allowed = false;
+        if (Overlay.isShown() && state != APPROVAL && state != VOICE && state != VOICE_PAUSED && state != VOICE_ACTION) allowed = false;
         if (window != null && !allowed) removeWindow();
         if (allowed) {
-            if (window == null) tryAddWindow(service);
+            if (window == null) tryAddWindow(hostFallback);
             if (window != null) window.refresh();
         }
     }
 
-    private static void tryAddWindow(TermService service) {
+    private static void tryAddWindow(Context fallback) {
         try {
-            Context host = ScreenService.get() != null ? ScreenService.get() : service;
-            boolean ofScreenControl = host instanceof ScreenService;
-            if (!ofScreenControl && !Overlay.allowed(service)) return;
-            int type = ofScreenControl ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            Context host = ScreenService.get() != null ? ScreenService.get()
+                    : ScreenReader.current() != null ? ScreenReader.current() : fallback;
+            boolean accessibilityOverlay = host instanceof android.accessibilityservice.AccessibilityService;
+            if (!accessibilityOverlay && !Overlay.allowed(host)) return;
+            int type = accessibilityOverlay ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
                     : Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                     : WindowManager.LayoutParams.TYPE_PHONE;
             window = new CapsuleWindow(host, type);
@@ -248,6 +266,14 @@ final class Capsule {
             back.setColor(BLACK);
             back.setCornerRadius(18 * px);
             pill.setBackground(back);
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    if (state == VOICE || state == VOICE_PAUSED || state == VOICE_ACTION) {
+                        VoiceService.toggleFromCapsule(context.getApplicationContext());
+                        view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                    }
+                }
+            });
 
             left = new LinearLayout(context);
             left.setOrientation(LinearLayout.HORIZONTAL);
@@ -279,11 +305,13 @@ final class Capsule {
             shownSeconds = seconds;
             left.removeAllViews();
             right.removeAllViews();
-            right.setOrientation(state == VOICE ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            right.setGravity(state == VOICE ? Gravity.CENTER_VERTICAL | Gravity.LEFT : Gravity.CENTER_VERTICAL);
-            params.height = Math.round((state == VOICE ? 54 : 36) * px);
+            boolean voiceState = state == VOICE || state == VOICE_PAUSED || state == VOICE_ACTION;
+            right.setOrientation(voiceState ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            right.setGravity(voiceState ? Gravity.CENTER_VERTICAL | Gravity.LEFT : Gravity.CENTER_VERTICAL);
+            params.height = Math.round((voiceState ? 54 : 36) * px);
+            boolean voiceTouch = state == VOICE || state == VOICE_PAUSED || state == VOICE_ACTION;
             params.flags = (params.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-                    | (state == APPROVAL ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+                    | (state == APPROVAL || voiceTouch ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
             try {
                 windows.updateViewLayout(pill, params);
             } catch (Exception e) {
@@ -302,10 +330,13 @@ final class Capsule {
             } else if (state == RUNNING) {
                 add(left, icon(R.drawable.ic_terminal, WHITE), 20);
                 add(right, statusDot(BLUE), 12);
-            } else if (state == VOICE) {
-                add(left, eyes(), 34);
-                add(right, label("Listening", 0xFF9AA8C0, false), 0);
-                add(right, label(words.isEmpty() ? "…" : words, WHITE, false), 0);
+            } else if (state == VOICE || state == VOICE_PAUSED || state == VOICE_ACTION) {
+                add(left, eyes(state == VOICE_PAUSED ? 0xFF777777 : state == VOICE_ACTION ? GREEN : BLUE), 34);
+                String status = state == VOICE ? "Listening · tap to pause"
+                        : state == VOICE_PAUSED ? "Paused · tap to resume" : "Action done";
+                add(right, label(status, state == VOICE_PAUSED ? 0xFF9AA8C0 : WHITE, false), 0);
+                if (state == VOICE) add(right, label(words.isEmpty() ? "Listening…" : words, WHITE, false), 0);
+                else if (state == VOICE_PAUSED && !words.equals("Paused")) add(right, label(words, WHITE, false), 0);
             } else if (state == APPROVAL) {
                 View dot = new View(context);
                 GradientDrawable d = new GradientDrawable();
@@ -349,13 +380,13 @@ final class Capsule {
         }
 
         /** Two calm eyes identify the Vosk voice-control session. */
-        private View eyes() {
+        private View eyes(final int eyeColor) {
             View view = new View(context) {
                 private final Paint eye = new Paint(Paint.ANTI_ALIAS_FLAG);
                 private final Paint pupil = new Paint(Paint.ANTI_ALIAS_FLAG);
                 {
                     eye.setColor(0xFFEAF2FF);
-                    pupil.setColor(0xFF536CFF);
+                    pupil.setColor(eyeColor);
                 }
                 @Override protected void onDraw(Canvas canvas) {
                     float cy = getHeight() / 2f;

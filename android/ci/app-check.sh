@@ -92,7 +92,10 @@ check "the persona is checked before a reply" grep -q "check it before you reply
 # ring the app answers by itself while it is in front.
 check "the call is its own activity" grep -q "class CallActivity" $A/src/com/termant/app/CallActivity.java
 check "the call activity is declared" grep -q '.CallActivity' $A/AndroidManifest.xml
-check "release version is 0.41.0" grep -q 'versionName="0.41.0"' $A/AndroidManifest.xml
+check "release version is 0.42.0" grep -q 'versionName="0.42.0"' $A/AndroidManifest.xml
+check "voice capsule replaces the old bubble" bash -c '! grep -q showBubble "$1"' _ $A/src/com/termant/app/VoiceService.kt
+check "capsule tap toggles voice control" grep -q "VoiceService.toggleFromCapsule" $A/src/com/termant/app/Capsule.java
+check "voice control requires its actual accessibility binding" grep -q "ScreenReader.isEnabled(this)" $A/src/com/termant/app/MainActivity.java
 check "call screen has a compact minimize action" grep -q "minimizeCall" $A/src/com/termant/app/CallActivity.java
 check "voice-control Kotlin compilation is in the APK build" grep -q "voiceIntegration" $A/build.sh
 check "voice control downloads Hindi Vosk once" grep -q "vosk-model-small-hi-0.22.zip" $A/src/com/termant/app/VoiceService.kt

@@ -132,6 +132,7 @@ public class MainActivity extends Activity
     /** The Call button asked for the mic permission; the answer may still start a call. */
     private boolean callWanted;
     private boolean voiceAutomationPending;
+    private boolean voiceAutomationAwaitingAccessibility;
     private Runnable localModelWatcher;
     private int lastLocalState;
     private static MainActivity visible;
@@ -387,10 +388,17 @@ public class MainActivity extends Activity
         visible = this;
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
-        if (voiceAutomationPending && Build.VERSION.SDK_INT >= 23
-                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                && android.provider.Settings.canDrawOverlays(this)) {
-            startVoiceAutomationService();
+        if (voiceAutomationPending
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            if (ScreenReader.isEnabled(this)) {
+                startVoiceAutomationService();
+            } else if (voiceAutomationAwaitingAccessibility) {
+                voiceAutomationAwaitingAccessibility = false;
+                voiceAutomationPending = false;
+                Toast.makeText(this, R.string.voice_control_accessibility_required, Toast.LENGTH_LONG).show();
+            } else {
+                requestVoiceAutomation();
+            }
         }
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
         finishOpenChat();
@@ -1875,21 +1883,22 @@ public class MainActivity extends Activity
         }
     }
 
-    /** Requests the two runtime capabilities, then starts the Kotlin foreground service explicitly. */
+    /** Requests microphone access and explicitly enables the screen-action accessibility service. */
     private void requestVoiceAutomation() {
         voiceAutomationPending = true;
-        if (Build.VERSION.SDK_INT >= 23
-                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_VOICE_CONTROL_MIC);
             return;
         }
-        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) {
+        if (!ScreenReader.isEnabled(this)) {
+            voiceAutomationAwaitingAccessibility = true;
             try {
-                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        android.net.Uri.parse("package:" + getPackageName())));
+                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                Toast.makeText(this, R.string.voice_control_enable_accessibility, Toast.LENGTH_LONG).show();
             } catch (Exception e) {
+                voiceAutomationAwaitingAccessibility = false;
                 voiceAutomationPending = false;
-                Toast.makeText(this, R.string.overlay_no_settings, Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.voice_control_start_failed, Toast.LENGTH_LONG).show();
             }
             return;
         }
@@ -1898,6 +1907,7 @@ public class MainActivity extends Activity
 
     private void startVoiceAutomationService() {
         voiceAutomationPending = false;
+        voiceAutomationAwaitingAccessibility = false;
         Intent intent = new Intent().setClassName(this, "com.termant.app.VoiceService")
                 .setAction("com.termant.app.voice.START");
         try {

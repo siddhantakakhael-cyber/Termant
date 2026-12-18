@@ -3,14 +3,18 @@
     <string name="app_name">Termant</string>
     <string name="voice_control_title">Termant voice control</string>
     <string name="voice_screen_reader_label">Termant voice screen control</string>
-    <string name="voice_control_setup_value">Start floating bubble</string>
-    <string name="voice_control_setup_note">Start silent, continuous voice commands. First use downloads the Hindi Vosk model once; later speech recognition works offline. Non-basic commands send your words and compact visible control labels to Gemini, never screenshots. Allow microphone and overlay access, then enable Termant voice screen control in Accessibility for taps and typing.</string>
-    <string name="voice_control_started">Voice control is running. Enable Termant voice screen control in Accessibility to automate taps and typing.</string>
+    <string name="voice_control_setup_value">Start voice control</string>
+    <string name="voice_control_setup_note">Starts silent Hindi/Hinglish commands. The camera capsule replaces the floating dot: tap it to pause/resume and see live Vosk partial words. First use downloads the Hindi model once; later recognition works offline. Enable Termant voice screen control in Accessibility so commands can tap, type, and scroll. Gemini gets only the spoken clause and compact visible-control labels, never screenshots.</string>
+    <string name="voice_control_enable_accessibility">In Accessibility settings, turn on “Termant voice screen control”, then return to Termant. Voice control will start automatically.</string>
+    <string name="voice_control_accessibility_required">Voice control needs “Termant voice screen control” enabled in Android Accessibility settings. Open Settings → Accessibility and turn it on.</string>
+    <string name="voice_control_screen_access_missing">Enable Termant screen control in Accessibility</string>
+    <string name="voice_control_router_problem">Check Accessibility and Gemini setup</string>
+    <string name="voice_control_started">Voice control is running in the camera capsule. Tap the capsule to pause or resume.</string>
     <string name="voice_control_start_failed">Voice control could not be started.</string>
     <string name="voice_control_listening">Listening for voice commands</string>
     <string name="voice_control_paused">Voice control is paused</string>
     <string name="voice_model_downloading">Downloading Hindi voice model (one time)</string>
-    <string name="voice_model_download_failed">Voice model download failed. Tap the bubble to retry.</string>
+    <string name="voice_model_download_failed">Voice model download failed. Tap the capsule to retry.</string>
     <!-- Replace in a local, uncommitted resource override or supply via application metadata. -->
     <string name="gemini_api_key" translatable="false"></string>
 

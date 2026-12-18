@@ -21,6 +21,10 @@ class CommandDispatcher(
     fun onPartial(text: String) {
         val command = normalize(text)
         val action = offlineAction(command) ?: return
+        if (ScreenReader.current() == null) {
+            main.post { onProblem("screen-access") }
+            return
+        }
         if (command == "stop") {
             if (claim(command)) main.post { onStopListening() }
         } else if (claim(command)) {
@@ -32,6 +36,10 @@ class CommandDispatcher(
     fun onFinal(text: String) {
         val clause = text.trim().take(MAX_CLAUSE_CHARS)
         if (clause.isBlank()) return
+        if (ScreenReader.current() == null) {
+            main.post { onProblem("screen-access") }
+            return
+        }
         val normalized = normalize(clause)
         val action = offlineAction(normalized)
         if (action != null) {

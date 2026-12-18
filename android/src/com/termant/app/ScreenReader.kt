@@ -6,6 +6,8 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.content.ComponentName
+import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
@@ -224,6 +226,15 @@ class ScreenReader : AccessibilityService() {
         private val cache = AtomicReference(UiCache(emptyList(), 0L, ""))
 
         @JvmStatic fun current(): ScreenReader? = active.get()
+
+        /** True only when Android has actually bound the dedicated voice-control accessibility service. */
+        @JvmStatic fun isEnabled(context: android.content.Context): Boolean {
+            val enabled = Settings.Secure.getString(
+                context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty()
+            val expected = ComponentName(context, ScreenReader::class.java)
+            return enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
+        }
         @JvmStatic fun cachedUiList(): String = cache.get().text
         @JvmStatic fun uiSnapshot(): UiSnapshot {
             val current = cache.get()
