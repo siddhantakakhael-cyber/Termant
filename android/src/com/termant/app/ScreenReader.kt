@@ -105,7 +105,7 @@ class ScreenReader : AccessibilityService() {
     /** Exact compact format sent to the intent router. */
     fun compactUiList(): String = cache.get().text
 
-    fun tapNodeById(id: Int): Boolean {
+    private fun tapNodeByIdInternal(id: Int): Boolean {
         val item = cache.get().elements.firstOrNull { it.id == id } ?: return false
         val root = rootInActiveWindow ?: return fallbackTap(item.centerX, item.centerY)
         val target = findNodeAt(root, item.centerX, item.centerY, 0)
@@ -124,7 +124,7 @@ class ScreenReader : AccessibilityService() {
     }
 
     /** Writes to the currently focused editable field; password fields are refused. */
-    fun typeTextInFocusedBox(text: String, append: Boolean): Boolean {
+    private fun typeTextInFocusedBoxInternal(text: String, append: Boolean): Boolean {
         if (text.isBlank() || text.length > MAX_TYPED_CHARS) return false
         val root = rootInActiveWindow ?: return false
         val node = findFocusedEditable(root, 0) ?: return false
@@ -143,7 +143,7 @@ class ScreenReader : AccessibilityService() {
     }
 
     /** Performs a vertical swipe using a short gesture path. */
-    fun scroll(direction: String): Boolean {
+    private fun scrollInternal(direction: String): Boolean {
         val normalized = direction.lowercase(Locale.ROOT)
         if (normalized != "up" && normalized != "down") return false
         val dm = resources.displayMetrics
@@ -163,7 +163,7 @@ class ScreenReader : AccessibilityService() {
         return accepted
     }
 
-    fun globalAction(action: Int): Boolean {
+    private fun globalActionInternal(action: Int): Boolean {
         val ok = try { performGlobalAction(action) } catch (_: Exception) { false }
         refreshAfterAction()
         return ok
@@ -230,11 +230,11 @@ class ScreenReader : AccessibilityService() {
             return UiSnapshot(current.generation, current.text)
         }
         @JvmStatic fun cacheGeneration(): Long = cache.get().generation
-        @JvmStatic fun tapNodeById(id: Int): Boolean = active.get()?.tapNodeById(id) ?: false
+        @JvmStatic fun tapNodeById(id: Int): Boolean = active.get()?.tapNodeByIdInternal(id) ?: false
         @JvmStatic fun typeTextInFocusedBox(text: String, append: Boolean): Boolean =
-            active.get()?.typeTextInFocusedBox(text, append) ?: false
-        @JvmStatic fun scroll(direction: String): Boolean = active.get()?.scroll(direction) ?: false
-        @JvmStatic fun globalAction(action: Int): Boolean = active.get()?.globalAction(action) ?: false
+            active.get()?.typeTextInFocusedBoxInternal(text, append) ?: false
+        @JvmStatic fun scroll(direction: String): Boolean = active.get()?.scrollInternal(direction) ?: false
+        @JvmStatic fun globalAction(action: Int): Boolean = active.get()?.globalActionInternal(action) ?: false
         @JvmStatic fun refreshCachedUi() { active.get()?.refreshUiCache() }
 
         private fun format(elements: List<UiElement>): String = elements.joinToString("\n") { item ->
