@@ -30,8 +30,11 @@ dependencies {
     // put their classes and native libraries into the plain-SDK APK pipeline.
     add(voskArtifacts.name, "com.alphacephei:vosk-android:0.3.47")
     compileOnly(files(androidJarPath, javaClassesPath))
-    compileOnly(voiceJars)
     compileOnly(files(fileTree(aarClasses.get().asFile) { include("**/*.jar") }))
+}
+
+configurations.named("compileOnly") {
+    extendsFrom(voiceJars)
 }
 
 kotlin {
