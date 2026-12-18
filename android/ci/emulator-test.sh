@@ -359,8 +359,7 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'content-desc=\\\"Contacts\\\"' /sdcard/ui.xml" && { shot 20-tabs; finish "FAIL the Contacts tab should be gone"; }
 adb shell "grep -q 'content-desc=\\\"Calls\\\"' /sdcard/ui.xml" && { shot 20-tabs; finish "FAIL the Calls tab should be gone"; }
 adb shell "grep -q 'content-desc=\\\"Call Termant\\\"' /sdcard/ui.xml" || { shot 20c-calls; finish "FAIL the chat does not offer a voice call"; }
-# the voice's own hands at the bottom of the chat: the ear that listens, the speed of the line
-adb shell "grep -q 'content-desc=\"Speak\"' /sdcard/ui.xml" || { shot 20d-voice-row; finish "FAIL the voice control is not at the bottom of the chat"; }
+# Voice is the Live call; local Vosk screen automation is separately opt-in from Settings.
 shot 20-tabs
 
 echo "Settings"
@@ -407,6 +406,7 @@ scroll_to GitHub || finish "FAIL GitHub row not found in Settings"
 shot 14-settings-tools
 scroll_to 'Web search' || finish "FAIL Web search row not found in Settings"
 scroll_to 'Screen control' || finish "FAIL Screen control row not found in Settings"
+scroll_to 'Termant voice control' || finish "FAIL Vosk voice-control setup is missing from Settings"
 # the API and the models live on their own screen, one row under the look: back to the top
 for _ in 1 2 3 4 5 6 7 8; do adb shell input swipe 160 120 160 620 400; sleep 1; done
 tap_on 'content-desc="API &amp; Models"' || finish "FAIL the API and Models row is not in Settings"
