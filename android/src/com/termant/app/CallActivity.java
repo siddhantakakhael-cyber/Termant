@@ -505,16 +505,10 @@ public class CallActivity extends Activity {
         }
     }
 
-    /** Back minimizes a live call; outside a call it closes the call page. */
+    /** Back ends the call; use the visible minimize control or Home to keep it running in PiP. */
     @Override
     public void onBackPressed() {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && isInPictureInPictureMode()) {
-            if (inCall || pageAlive) cutTone();
-            finish();
-            return;
-        }
-        if (inCall && minimizeCall()) return;
-        if (pageAlive) cutTone();
+        if (inCall || pageAlive) cutTone();
         finish();
     }
 
