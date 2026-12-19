@@ -360,7 +360,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
-        self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -575,9 +574,12 @@ def lan_ips():
 def main():
     port = _int(sys.argv[1], 8765) if len(sys.argv) > 1 else 8765
     threading.Thread(target=memory_thread, daemon=True).start()
-    httpd = ThreadingHTTPServer(('0.0.0.0', port), Handler)
+    # /config contains the Gemini key and the page can control phone tools.
+    # Never expose that unauthenticated interface on the LAN by default.
+    host = os.environ.get('GVOICE_HOST', '127.0.0.1')
+    httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
-    base = 'http://%s:%d' % (lan_ips()[0] if lan_ips() else 'localhost', port)
+    base = 'http://%s:%d' % (host, port)
     print('gvoice ready — %s' % base, flush=True)
     print('  ?call=1  one-tap call | ?ring=1&t=<stamp>&miss=60  ring | ?idle=1  wait', flush=True)
     if os.path.exists(KEY_FILE):
