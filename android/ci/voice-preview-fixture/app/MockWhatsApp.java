@@ -1,0 +1,49 @@
+package com.whatsapp;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/** TEST ONLY: a fake application, no network and no message-sending capability. */
+public final class MockWhatsApp extends Activity {
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        final LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(18, 24, 18, 24);
+        page.setBackgroundColor(Color.WHITE);
+        TextView title = new TextView(this);
+        title.setText("MOCK WHATSAPP — TEST ONLY"); title.setTextSize(18); title.setTextColor(Color.BLACK);
+        page.addView(title);
+        Button search = new Button(this);
+        search.setText("Search"); search.setContentDescription("Search"); page.addView(search);
+        final EditText field = new EditText(this);
+        field.setHint("Search contacts"); field.setSingleLine(); field.setVisibility(View.GONE); page.addView(field);
+        final Button tiku = new Button(this);
+        tiku.setText("Tiku"); tiku.setVisibility(View.GONE); page.addView(tiku);
+        search.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            v.setVisibility(View.GONE); field.setVisibility(View.VISIBLE); field.requestFocus();
+        }});
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int c, int n) { }
+            @Override public void onTextChanged(CharSequence s, int a, int before, int count) {
+                tiku.setVisibility("tiku".equalsIgnoreCase(s.toString().trim()) ? View.VISIBLE : View.GONE);
+            }
+            @Override public void afterTextChanged(Editable e) { }
+        });
+        tiku.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            page.removeAllViews();
+            TextView opened = new TextView(MockWhatsApp.this);
+            opened.setText("MOCK CHAT OPENED: Tiku — no message sent"); opened.setTextSize(20); opened.setTextColor(Color.BLACK);
+            page.addView(opened);
+        }});
+        setContentView(page);
+    }
+}

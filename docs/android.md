@@ -161,6 +161,19 @@ be recognised as commands. Recognised text is sent to the configured chat agent
 and may leave the phone with that request. The mode is not automatically resumed
 after the service or phone restarts.
 
+When Vosk produces stable partial words and Screen control is enabled, an
+optional early preview built into this explicitly started listening session can
+open WhatsApp as soon as it recognises the app name. For “WhatsApp pe Tiku …”
+it can also search and open a **unique exact** visible match before the sentence
+ends. It does not send or type the message during this preview. Recognition can
+change or be wrong; an already opened app/chat cannot always be undone. If the
+screen or recognition changes, a match is ambiguous, WhatsApp changes its UI,
+or permission is missing, the preview stops and the completed request uses the
+normal agent. Other apps are not yet supported by the early-preview grammar.
+An animated pointer marks real accessibility taps, not launches made by Android
+intents. It does not act as an input device. Stop listening from the capsule or
+notification; a tap already dispatched may still finish.
+
 In other apps, the capsule shows the recognised words first, then the agent's
 current activity. It needs screen-control accessibility or Android's display-over-
 other-apps permission and the capsule setting. It is hidden while Termant itself

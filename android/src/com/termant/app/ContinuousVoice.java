@@ -15,13 +15,29 @@ final class ContinuousVoice {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final HandsFreeQueue pending = new HandsFreeQueue();
     private Mic mic;
-    private Conversation target;
-    private boolean enabled, suspended, recording;
+    private volatile Conversation target;
+    private volatile boolean enabled, suspended, recording;
     private int errors, generation;
     private String heard = "";
     private long readyAfter, retryAfter;
+    private final LiveVoicePreview preview;
 
-    ContinuousVoice(TermService service) { this.service = service; }
+    ContinuousVoice(TermService service) {
+        this.service = service;
+        preview = new LiveVoicePreview(new LiveVoicePreview.Host() {
+            @Override public boolean mayAct() {
+                Conversation c = target;
+                if (!enabled || suspended || c == null || c.isBusy() || Speak.speaking()
+                        || service.chat == null || !service.chat.isLive(c)
+                        || service.chat.onScreen() != c || Ask.pending() != null) return false;
+                Chat.Message last = c.lastMessage();
+                return last == null || last.approve == null || last.approve.isEmpty();
+            }
+            @Override public void previewDone() {
+                if (enabled && pending.size() > 0) main.post(drain);
+            }
+        });
+    }
     boolean isOn() { return enabled; }
     boolean isSuspended() { return suspended; }
     int queued() { return pending.size(); }
@@ -54,6 +70,7 @@ final class ContinuousVoice {
         enabled = false;
         suspended = false;
         ++generation;
+        preview.cancel();
         main.removeCallbacksAndMessages(null);
         release();
         int dropped = pending.size();
@@ -74,6 +91,7 @@ final class ContinuousVoice {
         suspended = on;
         if (on) {
             ++generation;
+            preview.cancel();
             release();
             heard = "";
             Capsule.voice(true, "");
@@ -108,6 +126,7 @@ final class ContinuousVoice {
             // Do not turn the assistant's own spoken answer into a new task.
             if (Speak.speaking() && recording) {
                 ++generation;
+                preview.cancel();
                 release();
                 heard = "";
                 Capsule.voice(true, "");
@@ -138,10 +157,12 @@ final class ContinuousVoice {
                     heard = words;
                     Capsule.voice(true, words);
                     update();
+                    if (pending.size() == 0) preview.partial(turn, words);
                 }
                 @Override public void onResults(Bundle b) {
                     if (!current()) return;
                     String text = Speak.speaking() ? "" : Voice.words(b);
+                    if (text.isEmpty()) preview.cancel(); else preview.finish(turn, text);
                     release();
                     errors = 0;
                     if (!text.isEmpty()) {
@@ -164,6 +185,7 @@ final class ContinuousVoice {
                 }
                 @Override public void onError(int error) {
                     if (!current()) return;
+                    preview.cancel();
                     release();
                     if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH) {
                         errors = 0;
@@ -188,6 +210,7 @@ final class ContinuousVoice {
     /** Called when the chat changes; post rather than re-enter Conversation.begin(). */
     void chatChanged() {
         if (!enabled) return;
+        if (target != null && (target.isBusy() || Ask.pending() != null)) preview.cancel();
         main.removeCallbacks(drain);
         main.postDelayed(drain, 1200);
     }
@@ -195,6 +218,7 @@ final class ContinuousVoice {
     private final Runnable drain = new Runnable() {
         @Override public void run() {
             if (!enabled || suspended || target == null) return;
+            if (preview.busy()) { main.postDelayed(drain, 200); return; }
             long delay = readyAfter - android.os.SystemClock.elapsedRealtime();
             if (delay > 0) { main.postDelayed(drain, delay); return; }
             if (!service.chat.isLive(target)) { stop(R.string.handsfree_chat_changed); return; }

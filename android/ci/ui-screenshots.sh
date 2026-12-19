@@ -95,3 +95,6 @@ fi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
 adb pull /sdcard/ui.xml "$OUT/ui-last.xml" >/dev/null 2>&1 || true
 echo 'UI screenshot run finished. SIMULATED images do not show a live call.'
+
+# Exercise real pointer/preview code against an explicitly labelled mock app.
+bash android/ci/voice-preview-fixture/run.sh "$OUT"

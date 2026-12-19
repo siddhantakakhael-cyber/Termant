@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.termant.previewfixture">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28" />
+  <application android:label="Voice preview test" />
+  <instrumentation android:name="com.termant.previewfixture.PreviewTest" android:targetPackage="com.termant.app" android:functionalTest="true" />
+</manifest>

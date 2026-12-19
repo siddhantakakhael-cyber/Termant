@@ -303,7 +303,7 @@
     <string name="lang_english">English</string>
     <string name="lang_note">App ke buttons aur messages ki bhasha. Agent se aap dono mein se kisi bhi bhasha mein pooch sakte hain.</string>
     <string name="handsfree_title">Lagataar Vosk sunna</string>
-    <string name="handsfree_confirm">Mic doosri apps mein bhi chalu rahega jab tak aap band na karein. Har poori baat agent ko bheji ja sakti hai, doosre logon ya media ki awaaz bhi; Vosk bolne wale ko nahi pehchanta. Pehchane shabd aapke chune hue AI provider tak ja sakte hain. Agent vyast ho ya approval maange to naye kaam intezar karenge. Mic button ya notification se sunna band karein. Doosri app kholne ke liye Screen control ki zaroorat ho sakti hai.</string>
+    <string name="handsfree_confirm">Mic doosri apps mein bhi chalu rahega jab tak aap band na karein. Screen control on ho to poori baat khatam hone se pehle WhatsApp khul sakta hai aur pehchana naam ka exact chat bhi khul sakta hai. Awaaz galat pehchani ya baad mein badal sakti hai. Preview se message nahi bheja jata. Har poori baat agent ko bheji ja sakti hai, doosre logon ya media ki awaaz bhi; Vosk bolne wale ko nahi pehchanta. Pehchane shabd aapke chune hue AI provider tak ja sakte hain. Agent vyast ho ya approval maange to naye kaam intezar karenge. Mic button ya notification se sunna band karein. Doosri app kholne ke liye Screen control ki zaroorat ho sakti hai.</string>
     <string name="handsfree_start">Sunna shuru karein</string>
     <string name="handsfree_notification">Vosk mic chalu · %1$d intezar mein</string>
     <string name="handsfree_paused">Vosk mic ruka hai · %1$d intezar mein</string>

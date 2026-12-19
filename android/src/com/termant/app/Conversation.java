@@ -336,6 +336,15 @@ final class Conversation {
                         // The guest starts with a clean environment (see Ubuntu.command): these
                         // are the run's own variables. The kept server, which outlives the run,
                         // only learns the turn from the file the chat script writes from it.
+                        // A partial voice preview may already have opened an app or chat. The
+                        // final transcript is authoritative; do not repeat or infer success.
+                        String modelRequest = handsFree
+                                ? "This was spoken live. A preliminary preview may already have opened "
+                                    + "WhatsApp or a chat, but may be wrong or incomplete. Inspect the current "
+                                    + "screen and follow only the complete request below; do not repeat a tap "
+                                    + "or assume a message was sent. Before sending a message or taking any "
+                                    + "other irreversible action, ask the user for explicit confirmation.\n\n" + prompt
+                                : prompt;
                         ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(context,
                                 new String[]{
                                         "TERMANT_PERSONA=" + personaInstruction,
@@ -348,7 +357,7 @@ final class Conversation {
                                 },
                                 "/bin/bash", "-c", Chat.SCRIPT, "termant-chat", prompt, how,
                                 workspace, model, wantSession, eventsPath, alone,
-                                Persona.request(personaInstruction, prompt)));
+                                Persona.request(personaInstruction, modelRequest)));
                         Map<String, String> env = pb.environment();
                         env.clear();
                         for (String e : Ubuntu.hostEnvironment(context)) {

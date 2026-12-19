@@ -93,7 +93,7 @@ G=$A/assets/guest/AGENTS.md
 check "a picture question asks about smol" grep -q "ask in one line whether to install it" $G
 check "the persona is checked before a reply" grep -q "check it before you reply" $G
 check "all current personas survive config validation" grep -q 'Persona.valid(prefs(c).getString("persona", ""))' $A/src/com/termant/app/Config.java
-check "each agent request carries its own selected persona" grep -q 'Persona.request(personaInstruction, prompt)' $A/src/com/termant/app/Conversation.java
+check "each agent request carries its own selected persona" grep -q 'Persona.request(personaInstruction, modelRequest)' $A/src/com/termant/app/Conversation.java
 check "the model launch has its own progress marker" grep -q 'out.indexOf(Chat.MODEL_MARKER)' $A/src/com/termant/app/Conversation.java
 
 # The voice call: the line in Ubuntu, the call as its own activity, and the

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Emulator-only: the input and WhatsApp UI are synthetic, but the app's real
+# partial scheduler, accessibility gestures and pointer overlay are exercised.
+set -euo pipefail
+OUT=${1:-ci-out}; ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
+FIX="$ROOT/android/ci/voice-preview-fixture"; TMP="$ROOT/android/out/preview-fixture"
+SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?}}
+BT="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)"
+JAR=$(ls "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)
+mkdir -p "$TMP" "$OUT"
+make_apk() {
+  local part=$1; local src=$2; local main=$3
+  mkdir -p "$TMP/$part/classes" "$TMP/$part/dex"
+  "$BT/aapt2" link -o "$TMP/$part/base.apk" -I "$JAR" --manifest "$FIX/$part/AndroidManifest.xml"
+  javac -source 8 -target 8 -nowarn -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d "$TMP/$part/classes" "$FIX/$part/$src"
+  "$BT/d8" --release --min-api 24 --lib "$JAR" --output "$TMP/$part/dex" "$TMP/$part/classes/$main"*.class
+  cp "$TMP/$part/base.apk" "$TMP/$part/unsigned.apk"
+  ( cd "$TMP/$part/dex" && zip -q "$TMP/$part/unsigned.apk" classes.dex )
+  "$BT/zipalign" -f -p 4 "$TMP/$part/unsigned.apk" "$TMP/$part/aligned.apk"
+  "$BT/apksigner" sign --key "$ROOT/android/keystore/testkey.pk8" --cert "$ROOT/android/keystore/testkey.pem" --out "$TMP/$part/test.apk" "$TMP/$part/aligned.apk"
+}
+make_apk app MockWhatsApp.java com/whatsapp/MockWhatsApp
+make_apk test PreviewTest.java com/termant/previewfixture/PreviewTest
+adb install -r "$TMP/app/test.apk" >/dev/null
+adb install -r "$TMP/test/test.apk" >/dev/null
+adb shell settings put secure enabled_accessibility_services com.termant.app/com.termant.app.ScreenService
+adb shell settings put secure accessibility_enabled 1
+adb shell input keyevent 82
+adb shell am start -W -n com.termant.app/.MainActivity >/dev/null
+sleep 4
+adb logcat -c
+adb shell am instrument -w com.termant.previewfixture/com.termant.previewfixture.PreviewTest > "$OUT/voice-preview-fixture.log" 2>&1 &
+pid=$!
+shot=
+for _ in $(seq 1 150); do
+  if adb logcat -d -s Termant:I | grep -q 'screen pointer: moving to actual tap'; then
+    adb exec-out screencap -p > "$OUT/ui-pointer-MOCK.png"
+    shot=1; break
+  fi
+  kill -0 "$pid" 2>/dev/null || break
+  sleep 0.1
+done
+wait "$pid"
+cat "$OUT/voice-preview-fixture.log"
+grep -q 'preview=PASS' "$OUT/voice-preview-fixture.log" || exit 1
+[ -n "$shot" ] || { echo 'actual pointer was not captured'; exit 1; }
+echo 'voice preview emulator fixture passed (synthetic speech, mock WhatsApp)'

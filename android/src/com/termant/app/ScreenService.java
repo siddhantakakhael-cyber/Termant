@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class ScreenService extends AccessibilityService {
     private static volatile ScreenService instance;
+    private ScreenPointer pointer;
 
     /** The running service, or null while screen control is off. */
     static ScreenService get() {
@@ -71,6 +72,7 @@ public final class ScreenService extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         liveStop(); // the call's frame loop goes with the service
+        if (pointer != null) pointer.close();
         clearSnapshot();
         instance = null;
         android.util.Log.i("Termant", "screen control: off");
@@ -81,6 +83,7 @@ public final class ScreenService extends AccessibilityService {
     @Override
     public void onDestroy() {
         liveStop();
+        if (pointer != null) pointer.close();
         clearSnapshot();
         instance = null;
         super.onDestroy();
@@ -705,17 +708,35 @@ public final class ScreenService extends AccessibilityService {
         return ok[0];
     }
 
+    interface PreviewGuard { boolean allowed(); }
+
     private String tapAt(int x, int y, String what) throws Exception {
-        safeRoot();
+        return tapAt(x, y, what, null);
+    }
+
+    private synchronized String tapAt(int x, int y, String what, PreviewGuard guard) throws Exception {
+        AccessibilityNodeInfo before = safeRoot();
+        String pkg = String.valueOf(before.getPackageName());
         Point size = size();
         if (x < 0 || y < 0 || x >= size.x || y >= size.y) {
             throw new PhoneBridge.Refused("That point is outside the screen (" + size.x + "x" + size.y + ").");
         }
-        Path p = new Path();
-        p.moveTo(x, y);
-        if (!gesture(p, 60)) throw new PhoneBridge.Refused("The tap did not go through. Look again with: phone screen");
-        // Do not repeat a tap: a button can have taken effect without changing its text.
-        return "Tapped " + what + " at " + x + "," + y + ".";
+        if (guard != null && !guard.allowed()) throw new PhoneBridge.Refused("The spoken preview was cancelled.");
+        if (pointer == null) pointer = new ScreenPointer(this);
+        pointer.moveTo(x, y);
+        try {
+            Thread.sleep(360); // the cursor moves before the real tap, not a simulated click
+            AccessibilityNodeInfo now = safeRoot();
+            if (!pkg.equals(String.valueOf(now.getPackageName())) || (guard != null && !guard.allowed()))
+                throw new PhoneBridge.Refused("The screen changed or the spoken preview was cancelled.");
+            Path p = new Path();
+            p.moveTo(x, y);
+            pointer.clicked();
+            if (!gesture(p, 60)) throw new PhoneBridge.Refused("The tap did not go through. Look again with: phone screen");
+            return "Tapped " + what + " at " + x + "," + y + ".";
+        } finally {
+            pointer.finish();
+        }
     }
 
     /** Taps item N of the last description, the item with these words, or a point. */
@@ -881,6 +902,124 @@ public final class ScreenService extends AccessibilityService {
         return "Pressed " + name + ".";
     }
 
+    /** Preview only: search WhatsApp and open one exact, unique name. Never type or send a message. */
+    boolean previewWhatsAppPerson(String name, PreviewGuard guard) throws Exception {
+        long end = android.os.SystemClock.elapsedRealtime() + 3500;
+        AccessibilityNodeInfo root;
+        Rect search = null;
+        while (android.os.SystemClock.elapsedRealtime() < end && guard.allowed()) {
+            root = safeRoot();
+            if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+            AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (isSearchInput(focused)) break;
+            List<Rect> found = new ArrayList<>();
+            collectSearchButtons(root, found, 0);
+            if (found.size() == 1) { search = found.get(0); break; }
+            Thread.sleep(200);
+        }
+        if (!guard.allowed()) return false;
+        if (search != null) tapAt(search.centerX(), search.centerY(), "WhatsApp search", guard);
+        AccessibilityNodeInfo box = null;
+        while (android.os.SystemClock.elapsedRealtime() < end && guard.allowed()) {
+            root = safeRoot();
+            if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+            box = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (isSearchInput(box)) break;
+            box = null;
+            Thread.sleep(150);
+        }
+        if (box == null || !guard.allowed()) return false;
+        String latin = latinName(name);
+        String[] searches = latin.equalsIgnoreCase(name) ? new String[]{name} : new String[]{latin, name};
+        String expected = nameKey(name);
+        for (String query : searches) {
+            if (!guard.allowed() || expected.isEmpty()) return false;
+            root = safeRoot();
+            if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+            box = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (!isSearchInput(box)) return false;
+            Bundle args = new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query);
+            if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false;
+            long until = Math.min(end, android.os.SystemClock.elapsedRealtime() + 1800);
+            while (android.os.SystemClock.elapsedRealtime() < until && guard.allowed()) {
+                Thread.sleep(180);
+                root = safeRoot();
+                if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+                List<Rect> exact = new ArrayList<>();
+                collectExactPeople(root, expected, exact, 0);
+                if (exact.size() > 1) return false; // ambiguous contacts: the final request handles it
+                if (exact.size() == 1) {
+                    final Rect r = exact.get(0);
+                    // Search results can arrive in batches. Do not tap a transient
+                    // singleton, or one whose bounds change during pointer motion.
+                    Thread.sleep(250);
+                    if (!guard.allowed() || !sameWhatsAppResult(expected, r)) return false;
+                    tapAt(r.centerX(), r.centerY(), "matching WhatsApp chat", new PreviewGuard() {
+                        @Override public boolean allowed() {
+                            return guard.allowed() && sameWhatsAppResult(expected, r);
+                        }
+                    });
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean sameWhatsAppResult(String expected, Rect bounds) {
+        try {
+            AccessibilityNodeInfo root = safeRoot();
+            if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+            List<Rect> current = new ArrayList<>();
+            collectExactPeople(root, expected, current, 0);
+            return current.size() == 1 && bounds.equals(current.get(0));
+        } catch (Exception e) { return false; }
+    }
+
+    private static boolean isSearchInput(AccessibilityNodeInfo n) {
+        if (n == null || !n.isVisibleToUser() || !n.isEditable() || n.isPassword()) return false;
+        String id = str(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+        String hint = Build.VERSION.SDK_INT >= 26 ? str(n.getHintText()).toLowerCase(Locale.ROOT) : "";
+        String desc = str(n.getContentDescription()).toLowerCase(Locale.ROOT);
+        return id.contains("search") || hint.contains("search") || hint.contains("खोज")
+                || desc.contains("search") || desc.contains("खोज");
+    }
+
+    private static void collectSearchButtons(AccessibilityNodeInfo n, List<Rect> out, int depth) {
+        if (n == null || depth > 50 || !n.isVisibleToUser()) return;
+        String id = str(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+        String label = str(n.getContentDescription()).toLowerCase(Locale.ROOT);
+        if (n.isEnabled() && !n.isEditable() &&
+                (id.endsWith(":id/menuitem_search") || label.equals("search") || label.equals("खोजें") || label.equals("खोज"))) {
+            Rect r = new Rect(); n.getBoundsInScreen(r);
+            if (!r.isEmpty() && !out.contains(r)) out.add(r);
+        }
+        for (int i = 0; i < n.getChildCount(); i++) collectSearchButtons(n.getChild(i), out, depth + 1);
+    }
+
+    private static void collectExactPeople(AccessibilityNodeInfo n, String wanted, List<Rect> out, int depth) {
+        if (n == null || depth > 50 || !n.isVisibleToUser()) return;
+        if (!n.isEditable() && n.isEnabled() && wanted.equals(nameKey(str(n.getText())))) {
+            AccessibilityNodeInfo click = n;
+            for (int i = 0; i < 5 && click != null && !click.isClickable(); i++) click = click.getParent();
+            if (click != null && click.isClickable()) {
+                Rect r = new Rect(); click.getBoundsInScreen(r);
+                if (!r.isEmpty() && !out.contains(r)) out.add(r);
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) collectExactPeople(n.getChild(i), wanted, out, depth + 1);
+    }
+
+    private static String latinName(String s) {
+        try { return android.icu.text.Transliterator.getInstance("Any-Latin; Latin-ASCII").transliterate(s).trim(); }
+        catch (Exception e) { return s; }
+    }
+
+    private static String nameKey(String s) {
+        return latinName(s).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
     // ------------------------------------------------------------ apps
 
     private static List<ResolveInfo> launchable(Context c) {
@@ -897,6 +1036,12 @@ public final class ScreenService extends AccessibilityService {
         StringBuilder out = new StringBuilder();
         for (String n : names) out.append(n).append('\n');
         return out.toString();
+    }
+
+    boolean foregroundIs(String pkg) {
+        AccessibilityNodeInfo root = front();
+        return root != null && pkg.contentEquals(root.getPackageName() == null ? "" : root.getPackageName())
+                && !blocked(root);
     }
 
     /** Waits until this app's window is the one in front (a first start takes a few seconds). */

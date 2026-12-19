@@ -69,10 +69,12 @@ jobs:
       - name: Test hands-free queue, personas, and screen safety
         run: |
           mkdir -p "$RUNNER_TEMP/voice-tests"
-          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/HandsFreeQueue.java android/ci/HandsFreeQueueTest.java android/src/com/termant/app/Persona.java android/ci/PersonaTest.java android/src/com/termant/app/ScreenSafety.java android/ci/ScreenSafetyTest.java
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/HandsFreeQueue.java android/ci/HandsFreeQueueTest.java android/src/com/termant/app/Persona.java android/ci/PersonaTest.java android/src/com/termant/app/ScreenSafety.java android/ci/ScreenSafetyTest.java android/src/com/termant/app/IncrementalSpeech.java android/ci/IncrementalSpeechTest.java android/src/com/termant/app/IncrementalSession.java android/ci/IncrementalSessionTest.java
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.HandsFreeQueueTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.PersonaTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.ScreenSafetyTest
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.IncrementalSpeechTest
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.IncrementalSessionTest
 
       - name: The fast answer, run on the host's JDK
         run: bash android/ci/fast-check.sh
