@@ -1498,22 +1498,28 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         LinearLayout rows = new LinearLayout(c);
         rows.setOrientation(VERTICAL);
         rows.setPadding(dp(8), 0, dp(8), dp(12));
+        // Keep the footer in the scrollable area. Fixed footer rows consumed all
+        // remaining height when the keyboard opened, hiding every search result.
+        LinearLayout drawerContent = new LinearLayout(c);
+        drawerContent.setOrientation(VERTICAL);
+        drawerContent.addView(rows, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         ScrollView scroller = new ScrollView(c);
-        scroller.addView(rows);
+        scroller.setFillViewport(true);
+        scroller.addView(drawerContent);
         panel.addView(scroller, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        panel.addView(menuRow(c.getString(R.string.chat_terminal), c.getString(R.string.chat_terminal_description),
+        drawerContent.addView(menuRow(c.getString(R.string.chat_terminal), c.getString(R.string.chat_terminal_description),
                 new OnClickListener() { @Override public void onClick(View v) {
                     dialog.dismiss(); host.onOpenTerminal();
                 }}));
-        panel.addView(menuRow(c.getString(R.string.api_models_title), c.getString(R.string.api_models_title),
+        drawerContent.addView(menuRow(c.getString(R.string.api_models_title), c.getString(R.string.api_models_title),
                 new OnClickListener() { @Override public void onClick(View v) {
                     dialog.dismiss(); host.onPickModel();
                 }}));
-        panel.addView(menuRow(c.getString(R.string.settings), c.getString(R.string.settings),
+        drawerContent.addView(menuRow(c.getString(R.string.settings), c.getString(R.string.settings),
                 new OnClickListener() { @Override public void onClick(View v) {
                     dialog.dismiss(); host.onSettings();
                 }}));
-        panel.addView(menuRow(c.getString(R.string.chat_options), c.getString(R.string.chat_options),
+        drawerContent.addView(menuRow(c.getString(R.string.chat_options), c.getString(R.string.chat_options),
                 new OnClickListener() { @Override public void onClick(View v) {
                     dialog.dismiss(); toggleMenu();
                 }}));

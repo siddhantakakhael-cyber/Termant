@@ -27,6 +27,12 @@ shot chat
 tap 'content-desc="More options"'; sleep 2; shot three-dot
 adb shell input keyevent 4; sleep 1
 tap 'content-desc="Menu"'; sleep 2; shot drawer
+# The keyboard must not squeeze the history results out of the drawer.
+tap 'content-desc="Search chats"'; adb shell input text 'qzxnosuchchat'; sleep 2
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+shot drawer-search-keyboard
+adb shell cat /sdcard/ui.xml | grep -q 'Nothing found for' || { echo 'History search is hidden by the keyboard'; exit 1; }
+adb shell input keyevent 4; sleep 1
 tap 'content-desc="Settings"'; sleep 2; shot settings
 tap 'content-desc="Back to the chat"'; sleep 2
 # Serve the real call page through adb reverse. No Gemini key is used; this
