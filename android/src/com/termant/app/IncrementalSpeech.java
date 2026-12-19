@@ -11,7 +11,7 @@ final class IncrementalSpeech {
     private static final Pattern PERSON = Pattern.compile(
             "(?iu)(?:whatsapp|what\\s*app|वॉट्सऐप|व्हाट्सएप|व्हाट्सऐप|वाट्सएप|व्हाट्स\\s*अप)\\s+(?:पे|पर|में|pe|par|me|mein|on)\\s+(.+)$");
     private static final Pattern END = Pattern.compile("(?iu)(?:^|\\s)(?:को|ko|का|की|के|से|se|to|message|msg|मैसेज|मेसेज|संदेश|भेजो|भेजना|करो)(?:$|\\s).*");
-    private static final Pattern NAME = Pattern.compile("(?U)^[\\p{L}\\p{M}][\\p{L}\\p{M} .'-]{0,39}$");
+    private static final Pattern NAME = Pattern.compile("^[\\p{L}\\p{M}][\\p{L}\\p{M} .'-]{0,39}$");
 
     private IncrementalSpeech() { }
 
