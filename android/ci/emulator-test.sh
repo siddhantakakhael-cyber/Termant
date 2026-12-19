@@ -759,23 +759,16 @@ tap_on 'content-desc="Back to the chat"' || finish "FAIL care: Chat button not f
 sleep 2
 tap_on 'content-desc="Start a new chat"' || finish "FAIL care: New chat button not found"
 sleep 2
-# The user is elsewhere when the planned moment comes: the message must arrive as a notification,
-# and as a card over the other app when that is allowed. No "working" card: nobody is waiting.
-adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+# The old floating card was deliberately removed. A background check-in must
+# still reach the user through its notification and be saved in the chat below.
 adb shell input keyevent 3
-care_cards() { adb logcat -d -s Termant:I | grep -c "overlay: $1"; }
-working=$(care_cards 'status shown'); results=$(care_cards 'result shown')
 if ! care_wait 'care: asked:' 1 130; then
   care_log; cat "$OUT/care-log.txt"; shot 21d-care-nothing
   finish "FAIL care: the agent did not write at the moment it had planned"
 fi
 sleep 3
-shot 21c-care-card
+shot 21c-care-background
 care_log; cat "$OUT/care-log.txt"
-adb logcat -d -s Termant:I | grep 'overlay:' | tail -n 6
-[ "$(care_cards 'result shown')" -gt "$results" ] || finish "FAIL care: no card over the other app with the agent's message"
-[ "$(care_cards 'status shown')" -eq "$working" ] || finish "FAIL care: a working card was shown for a check-in nobody asked for"
-adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW default
 grep -q 'care: check-in started about: which colour' "$OUT/care-log.txt" || finish "FAIL care: the check-in was not about what was planned"
 grep -q 'care: shown as a notification' "$OUT/care-log.txt" || finish "FAIL care: no notification while Termant was not on screen"
 adb shell dumpsys notification --noredact > "$OUT/care-notification.txt" 2>&1
