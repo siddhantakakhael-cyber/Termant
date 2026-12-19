@@ -801,28 +801,21 @@ that is on its way in is not lost to sleep.
   from the chat and the earlier calls' transcripts (refreshed while the line
   runs, every two minutes), and the newest lines of both.
 
-### In the browser, and from curl
+### Local server access
 
-The line answers any browser that can reach the phone — the phone's own
-browser, or any machine on the same Wi-Fi, since the server binds the phone's
-address:
-
-- `http://<phone>:8765/?call=1` — one tap, the call
-- `http://<phone>:8765/?idle=1` — a tab that waits quietly; the moment a ring
-  comes, it rings and asks Pick up / Decline
-- `http://<phone>:8765/?ring=1&t=STAMP&miss=60` — the ring screen itself
-
-From a machine that can reach the phone, a ring is one line:
+The call server listens on `127.0.0.1:8765` by default, so the app and local
+commands can reach it without exposing the Gemini key or phone controls over
+the local network. For example, from the phone's Ubuntu:
 
 ```
-curl 'http://<phone>:8765/ring?t=123&miss=60'
+curl 'http://127.0.0.1:8765/ring?t=123&miss=60'
 ```
 
-and the phone's app — or an `?idle=1` tab — rings. The whole line is plain
-JSON: `/ping`, `/config`, `/state` (what everyone polls every 600 ms), `/ring`,
-`/pickup`, `/declined`, `/missed`, `/schedule?minutes=N`, `/cancel`, `/back`
-and `/said`. `gvoice/README.md` has every route and the page's own traps (no
-SSE, one tap for sound, the throttle a background tab does to its timers).
+For standalone use, `GVOICE_HOST=0.0.0.0` explicitly enables LAN listening.
+**This is not authenticated**: other devices on that network can access the
+key and phone controls, so use it only on a trusted network. Browsers also
+normally require a secure context for microphone capture; plain LAN HTTP may
+not be able to use the mic. `gvoice/README.md` documents the routes.
 
 ### The key, the mic, and the limits
 
@@ -831,9 +824,9 @@ SSE, one tap for sound, the throttle a background tab does to its timers).
   the call needs a live model; the line runs `gemini-3.8-live` by default,
   and `GVOICE_MODEL` / `GVOICE_VOICE` (the voice is Puck) choose another.
   When Google's free allowance is out, the call says so and rests.
-- **The mic** is one permission, asked before the first call. Inside the call
-  screen the page takes the microphone in place — no system dialog in the
-  middle of a call. While the call is up, the wake word keeps quiet so the
+- **The mic** needs Android's microphone permission and the call WebView's
+  grant. If permission has not been requested yet, Android may ask during a
+  call; if denied, the page cannot hear the user. While the call is up, the wake word keeps quiet so the
   call's WebView has the microphone to itself; the page asks for the mic
   again a few times if the phone reports it busy, and only then does the
   call stay one-way. The page may play sound after one tap: on the one-tap
@@ -848,8 +841,8 @@ SSE, one tap for sound, the throttle a background tab does to its timers).
 Tested in the emulator: the line starts in Ubuntu, the call opens as its own
 screen, a ring missed by the server books the 3-minute retry, a declined call
 books nothing, and the ring behind the app is the notification whose button
-opens the call. No real key was used — the emulator has no speaker — and with
-a key the first word is the call's own "Hello".
+opens the call. No real key was used — the emulator has no speaker — so live audio and the
+model's first reply still need verification with a key and a physical phone.
 
 ## Faster answers
 

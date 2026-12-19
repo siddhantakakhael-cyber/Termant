@@ -28,13 +28,15 @@ class WebSocket {
   close(){this.readyState=3;}
   message(m){this.onmessage({data:JSON.stringify(m)});}
 }
-let toolResolve, configResolve;
+let toolResolve, configResolve, scheduleOk = true;
+let nextTimer = 0; const timers = new Map();
 const calls=[];
 function response(json){return {ok:true,json:()=>Promise.resolve(json)};}
 function fetch(url,opts){
   calls.push([url,opts]);
   if (url === '/config') return configResolve ? new Promise(r=>{configResolve=r;}) : Promise.resolve(response({key:'test-key',model:'gemini-live-1',voice:'Puck',tool_token:'test'}));
   if (url === '/tool') return new Promise(r=>toolResolve=r);
+  if (url.startsWith('/schedule?')) return Promise.resolve(response({ok:scheduleOk}));
   return Promise.resolve(response({call:null,ok:1}));
 }
 const ctx = {console, URL, Uint8Array, Int16Array, Float32Array, Math, Date, JSON, Promise,
@@ -42,7 +44,9 @@ const ctx = {console, URL, Uint8Array, Int16Array, Float32Array, Math, Date, JSO
   sessionStorage:{getItem(){return null;},setItem(){}},
   document:{getElementById:el,querySelectorAll(){return [];},addEventListener(){}},
   navigator:{mediaDevices:{getUserMedia(){micRequests++;return new Promise(r=>micResolve=r);}}},
-  fetch,WebSocket,AudioContext, setTimeout(){return 1;},clearTimeout(){},setInterval(){return 1;},clearInterval(){},
+  fetch,WebSocket,AudioContext,
+  setTimeout(fn,ms){const id=++nextTimer; timers.set(id,{fn,ms}); return id;},
+  clearTimeout(id){timers.delete(id);},setInterval(){return 1;},clearInterval(){},
   requestAnimationFrame(){},btoa:s=>Buffer.from(s,'binary').toString('base64'),atob:s=>Buffer.from(s,'base64').toString('binary'),
   addEventListener(){},termant:{busy(){},close(){},screenOff(){}} };
 ctx.window=ctx;
@@ -74,6 +78,12 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   ctx.termant.chatSend=()=>true;
   ws.message({toolCall:{functionCalls:[{id:'chat',name:'send_to_chat',args:{request:'build a site'}}]}});
   assert.match(ws.sent.at(-1).toolResponse.functionResponses[0].response.result,/^ok/);
+  ws.message({toolCall:{functionCalls:[{id:'schedule',name:'schedule_call',args:{minutes:2}}]}});
+  await flush(); assert.equal(ws.sent.at(-1).toolResponse.functionResponses[0].id,'schedule');
+  assert.match(ws.sent.at(-1).toolResponse.functionResponses[0].response.result,/^ok/);
+  scheduleOk=false;
+  ws.message({toolCall:{functionCalls:[{id:'bad-schedule',name:'schedule_call',args:{minutes:2}}]}});
+  await flush(); assert.match(ws.sent.at(-1).toolResponse.functionResponses[0].response.result,/^fail/);
   ws.message({toolCall:{functionCalls:[{id:'abc',name:'do_tool',args:{name:'wifi',args:'status'}}]}});
   toolResolve(response({ok:true,out:'done'})); await flush();
   assert.equal(ws.sent.at(-1).toolResponse.functionResponses[0].id,'abc');
@@ -89,5 +99,13 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   ctx.cfg=null; configResolve=()=>{}; const starting=ctx.beginCall(); const n=sockets.length;
   ctx.endCall(); configResolve(response({key:'key',model:'gemini-live-1'})); await starting;
   assert.equal(sockets.length,n);
+  // A silent socket cannot leave the call on Connecting forever.
+  configResolve=null; ctx.cfg=null; await ctx.beginCall(); ws=sockets.at(-1);
+  const timeout=[...timers.entries()].find(([,t])=>t.ms===25000);
+  assert(timeout, 'setup timeout armed'); timers.delete(timeout[0]); timeout[1].fn();
+  assert.equal(ws.readyState,3); assert.match(el('status').textContent,/timeout/);
+  const disconnect=[...timers.entries()].find(([,t])=>t.ms===3000);
+  assert(disconnect, 'timeout closes call'); timers.delete(disconnect[0]); disconnect[1].fn();
+  assert(!ctx.S.inCall);
   console.log('Gemini Live protocol and lifecycle checks passed');
 })().catch(e=>{console.error(e);process.exit(1);});

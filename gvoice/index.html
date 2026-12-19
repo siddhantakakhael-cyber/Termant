@@ -252,7 +252,7 @@ var TAB = sessionStorage.getItem('gvoice_tab');
 if (!TAB) { TAB = Math.random().toString(36).slice(2, 10); sessionStorage.setItem('gvoice_tab', TAB); }
 
 var cfg = null;
-var ws = null, setupReady = false, callEpoch = 0, beginRequest = null;
+var ws = null, setupReady = false, callEpoch = 0, beginRequest = null, setupTimer = null;
 var mic = null, micCtx = null, outCtx = null, nextT = 0;
 var micPendingEpoch = -1, playingSources = [];
 var micTries = 0, micTimer = null;
@@ -561,6 +561,15 @@ function openWs() {
   var socket = new WebSocket(u);
   ws = socket;
   setupReady = false;
+  if (setupTimer) clearTimeout(setupTimer);
+  setupTimer = setTimeout(function () {
+    setupTimer = null;
+    if (socket !== ws || setupReady || S.ended || !S.inCall) return;
+    $('status').textContent = 'Connection timeout — network aur key check karein';
+    socket.onclose = null;
+    try { socket.close(); } catch (e) {}
+    setTimeout(function () { if (socket === ws && S.inCall && !S.ended) endCall(); }, 3000);
+  }, 25000);
   socket.onopen = function () {
     if (socket !== ws || S.ended || !S.inCall) return;
     socket.send(JSON.stringify({ setup: {
@@ -604,6 +613,7 @@ function openWs() {
   socket.onmessage = function (event) { if (socket === ws) onMsg(event); };
   socket.onclose = function () {
     if (socket !== ws || S.ended || !S.inCall) return;
+    if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
     setupReady = false;
     stopMic();
     $('status').textContent = 'Call connection closed — key aur model check karein';
@@ -628,9 +638,10 @@ function flushSaid() {
 function onMsg(ev) {
   var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
   if (m.setupComplete && !setupReady && S.inCall && !S.ended) {
+    if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
     setupReady = true;
+    $('status').textContent = S.muted ? 'Microphone muted' : 'Mic shuru ho raha hai…';
     startMic();
-    $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
     // The call begins with its own greeting and avoids an idle setup timeout.
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: {
       text: 'Say hello briefly to start the call.'
@@ -664,9 +675,7 @@ function onMsg(ev) {
       var fc = fcs[j];
       if (fc.name === 'schedule_call') {
         var min = Math.max(1, Math.min(1440, Math.round((fc.args && fc.args.minutes) || 5)));
-        fire('/schedule?minutes=' + min + '&retry=1');
-        $('status').textContent = 'min ' + min + ' baad call…';
-        replyTool('schedule_call', 'ok, ' + min + ' minute baad call karunga', fc.id);
+        scheduleTool(min, fc.id);
       } else if (fc.name === 'end_call') {
         endCall();
         return;
@@ -690,6 +699,22 @@ function onMsg(ev) {
 }
 /* The call's own hands: the server runs the phone tool, the page carries the answer back */
 var toolSeq = 0, toolBusy = {};
+function scheduleTool(minutes, callId) {
+  var socket = ws, id = 't' + (++toolSeq);
+  toolBusy[id] = { callId: callId };
+  fetch('/schedule?minutes=' + minutes + '&retry=1', { method: 'POST' })
+    .then(function (r) { if (!r.ok) throw new Error('schedule'); return r.json(); })
+    .then(function (r) {
+      if (!toolBusy[id] || socket !== ws || !S.inCall || S.ended) return;
+      delete toolBusy[id];
+      replyTool('schedule_call', r && r.ok ? 'ok, ' + minutes + ' minute baad call karunga'
+        : 'fail: call schedule nahi hui', callId);
+    }).catch(function () {
+      if (!toolBusy[id] || socket !== ws || !S.inCall || S.ended) return;
+      delete toolBusy[id];
+      replyTool('schedule_call', 'fail: call schedule nahi hui', callId);
+    });
+}
 function runTool(resp, name, args, callId) {
   var socket = ws;
   var id = 't' + (++toolSeq);
@@ -833,6 +858,7 @@ function endCall() {
   S.inCall = false;
   ++callEpoch;
   setupReady = false;
+  if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
   tellApp('idle');
   flushSaid();
   try { if (ws) ws.close(); } catch (e) {}
