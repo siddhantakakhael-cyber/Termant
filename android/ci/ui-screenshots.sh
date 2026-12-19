@@ -56,7 +56,7 @@ import sys
 p = sys.argv[1]
 s = open(p).read()
 old = "if (mode === 'call' && AUTOSTART) beginCall();"
-new = "if (mode === 'call' && AUTOSTART) { S.inCall = true; screen('call'); $('status').textContent = 'Simulation - no live call'; tellApp('in-call'); }"
+new = "if (mode === 'call' && AUTOSTART) { S.inCall = true; screen('call'); $('status').textContent = 'Simulation - no live call'; onTranscript('me', 'Is folder mein kitni files hain?'); showCallResult('42 files found'); tellApp('in-call'); }"
 assert old in s
 open(p, 'w').write(s.replace(old, new))
 PYFIXTURE

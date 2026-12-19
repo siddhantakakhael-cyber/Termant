@@ -102,31 +102,58 @@ h1{
   .btn{ padding:10px 18px; min-height:44px; font-size:15px; }
   .big{ padding:14px 20px; }
 }
-/* The live-call face uses the same quiet charcoal and blue as the chat. */
+/* Full-screen call: the reference's quiet black, static orb and two controls.
+   The small screen-share control remains in the header so that feature stays usable. */
 body { background:#101114; }
 body::before { display:none; }
-#s-call { max-width:420px; min-height:calc(100vh - 48px); justify-content:space-between; gap:8px; }
-#s-call .call-head { width:100%; text-align:center; font-size:20px; font-weight:600; position:relative; z-index:1; }
-#s-call .call-back { position:absolute; left:0; top:0; border:0; background:none; color:#a0a5ae; font-size:28px; line-height:1; }
-#s-call .avatar { width:170px; height:170px; margin-top:20px; border:0;
-  background:radial-gradient(circle at 30% 25%,#c9dfff,#91b9ff 58%,#a997ec);
-  box-shadow:0 0 0 20px #141a23,0 0 0 21px #27354b,0 0 0 42px #11151b,0 0 0 43px #202c3c,0 0 40px #526d9c; }
-#s-call .avatar svg, #s-call h1 { display:none; }
-#s-call #timer { font-size:13px; letter-spacing:0; color:#a0a5ae; text-shadow:none; }
-#s-call #status { font-size:16px; color:#a0a5ae; }
-#s-call .call-transcript { color:#a0a5ae; font-size:21px; max-width:300px; min-height:2.8em; overflow-wrap:anywhere; }
-#s-call .row { justify-content:center; align-items:center; width:100%; gap:18px; }
-#s-call .btn { min-width:72px; min-height:72px; padding:9px; border:0; border-radius:50%; background:#292b31; color:#f3f4f6; font-size:12px; }
-#s-call .btn::before { display:block; font-size:23px; line-height:27px; }
-#s-call #mute::before { content:'🎙'; }
-#s-call #scr::before { content:'▣'; }
-#s-call #end { background:#f14b51; color:white; }
-#s-call #end::before { content:'✕'; }
+#s-call { position:relative; width:100%; max-width:420px; height:calc(100vh - 48px); min-height:0; }
+#s-call.on { display:block; }
+#s-call .call-head { position:absolute; inset:0 0 auto; height:44px; display:flex; align-items:center;
+  justify-content:center; color:#f1f2f5; font-size:20px; font-weight:600; z-index:2; }
+#s-call .call-head button { position:absolute; top:0; display:grid; place-items:center; width:44px; height:44px;
+  padding:10px; border:0; background:transparent; color:#a0a5ae; cursor:pointer; }
+#s-call .call-back { left:0; }
+#s-call #scr { right:0; }
+#s-call #scr[aria-pressed="true"] { color:#98b9f8; }
+#s-call .call-head svg, #s-call .call-action svg { width:26px; height:26px; fill:none;
+  stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+#s-call .avatar { position:absolute; top:25%; left:50%; transform:translateX(-50%);
+  width:clamp(116px,38vw,150px); height:clamp(116px,38vw,150px); margin:0; border:0;
+  background:radial-gradient(circle at 31% 26%,#c5dfff 0%,#9cbfff 48%,#8d9ff1 76%,#a18aef 100%);
+  box-shadow:0 0 30px rgba(108,151,229,.36),
+    0 0 0 15px #101318, 0 0 0 16px #344762,
+    0 0 0 31px #101318, 0 0 0 32px #28394f,
+    0 0 0 47px #101216, 0 0 0 48px #1c2736; }
+#s-call #status { position:absolute; top:53%; left:4%; width:92%; min-height:20px; max-height:4.5em;
+  overflow:auto; color:#a0a5ae; font-size:14px; letter-spacing:0; }
+#s-call #timer { position:absolute; width:1px; height:1px; padding:0; overflow:hidden;
+  clip:rect(0,0,0,0); white-space:nowrap; }
+#s-call .call-transcript { position:absolute; top:63%; left:8%; width:84%; max-height:4.4em;
+  overflow:auto; color:#a0a5ae; font-size:22px; line-height:1.3; overflow-wrap:anywhere; }
+#s-call .call-result { position:absolute; top:75%; left:50%; transform:translateX(-50%);
+  max-width:80%; padding:5px 12px; border:1px solid #383a40; border-radius:20px;
+  color:#a0a5ae; background:#1a1b1e; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#s-call .call-result[hidden] { display:none; }
+#s-call #tap { position:absolute; left:50%; top:80%; transform:translateX(-50%); }
+#s-call .call-actions { position:absolute; bottom:2%; left:0; width:100%; display:flex;
+  align-items:flex-start; justify-content:center; gap:36px; }
+#s-call .call-action { display:flex; flex-direction:column; align-items:center; gap:8px;
+  color:#a0a5ae; font-size:13px; }
+#s-call .call-action button { appearance:none; display:grid; place-items:center; width:64px; height:64px;
+  padding:0; border:0; border-radius:50%; color:#f3f4f6; background:#292b31; cursor:pointer; }
+#s-call .call-action button:focus-visible, #s-call .call-head button:focus-visible { outline:2px solid #98b9f8; outline-offset:3px; }
+#s-call .call-action button:active { transform:scale(.97); }
+#s-call .call-action #end { background:#f04c51; }
 @media (max-height:400px) {
- #s-call { min-height:0; gap:4px; }
- #s-call .avatar { width:54px; height:54px; margin-top:0; box-shadow:none; }
- #s-call .call-transcript, #s-call #timer { display:none; }
- #s-call .btn { min-width:44px; min-height:44px; }
+ #s-call { height:calc(100vh - 24px); }
+ #s-call .call-head { height:36px; font-size:14px; }
+ #s-call .call-head button { width:36px; height:36px; padding:7px; }
+ #s-call .avatar { top:23%; width:52px; height:52px; box-shadow:none; }
+ #s-call #status { top:51%; font-size:12px; }
+ #s-call .call-transcript, #s-call .call-result { display:none; }
+ #s-call .call-actions { bottom:0; gap:20px; }
+ #s-call .call-action { gap:2px; font-size:10px; }
+ #s-call .call-action button { width:42px; height:42px; }
 }
 @media (prefers-reduced-motion: reduce){
   .avatar.ringing::before,.avatar.ringing::after,.chip.pulse{ animation:none; }
@@ -157,19 +184,36 @@ body::before { display:none; }
     </div>
   </section>
 
-  <!-- in call -->
+  <!-- in call: labels and icons are separate so changing mute never removes the icon -->
   <section id="s-call" class="screen">
-    <div class="call-head"><button class="call-back" type="button" aria-label="End call" onclick="endCall()">‹</button>Termant</div>
-    <div class="avatar"><svg viewBox="0 0 24 24"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></div>
-    <h1>Termant</h1>
-    <div id="timer">00:00</div>
-    <div id="status">call shuru ho rahi…</div>
+    <div class="call-head">
+      <button class="call-back" type="button" aria-label="End call and go back" onclick="endCall()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6M9 12h12"/></svg>
+      </button>
+      Termant
+      <button id="scr" type="button" aria-label="Start screen sharing" aria-pressed="false" title="Screen sharing">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8m-4-3v3"/></svg>
+      </button>
+    </div>
+    <div class="avatar" aria-hidden="true"></div>
+    <div id="timer" aria-label="Call duration">00:00</div>
+    <div id="status" role="status">call shuru ho rahi…</div>
     <div id="callTranscript" class="call-transcript" aria-live="polite"></div>
+    <div id="callResult" class="call-result" aria-live="polite" hidden></div>
     <div id="tap" class="chip pulse" style="visibility:hidden">tap for sound</div>
-    <div class="row">
-      <button id="mute" class="btn">Mute</button>
-      <button id="scr" class="btn">Screen</button>
-      <button id="end" class="btn bad">End</button>
+    <div class="call-actions">
+      <div class="call-action">
+        <button id="mute" type="button" aria-label="Mute" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3 0h6"/></svg>
+        </button>
+        <span id="muteLabel">Mute</span>
+      </div>
+      <div class="call-action">
+        <button id="end" type="button" aria-label="End call">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 13.5c4.6-4 12.4-4 17 0a2 2 0 0 1 .5 2.1l-.7 1.7a1.2 1.2 0 0 1-1.5.7l-3-1a1.2 1.2 0 0 1-.8-1.2v-1.4a14 14 0 0 0-6 0v1.4a1.2 1.2 0 0 1-.8 1.2l-3 1a1.2 1.2 0 0 1-1.5-.7L3 15.6a2 2 0 0 1 .5-2.1z"/></svg>
+        </button>
+        <span>End call</span>
+      </div>
     </div>
   </section>
 
@@ -450,10 +494,11 @@ function screenShareOff(why) {
   if (scrTimer) { clearInterval(scrTimer); scrTimer = null; }
   scrLastAt = 0;
   lastFrame = null;
-  $('scr').textContent = 'Screen';
+  $('scr').setAttribute('aria-label', 'Start screen sharing');
+  $('scr').setAttribute('aria-pressed', 'false');
   if (window.termant && termant.screenOff) { try { termant.screenOff(); } catch (e) {} }
   if (why) $('status').textContent = why;
-  else if (ws && ws.readyState === 1) $('status').textContent = 'baat chalit hai';
+  else if (ws && ws.readyState === 1) $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
 }
 $('scr').onclick = function () {
   if (SCREEN) { screenShareOff(null); return; }
@@ -468,7 +513,8 @@ $('scr').onclick = function () {
     return;
   }
   SCREEN = true;
-  $('scr').textContent = 'Screen off';
+  $('scr').setAttribute('aria-label', 'Stop screen sharing');
+  $('scr').setAttribute('aria-pressed', 'true');
   $('status').textContent = 'screen share on — phone normal use karo, main dekh raha hoon';
   if (ws && ws.readyState === 1) {
     ws.send(JSON.stringify({ realtimeInput: { text:
@@ -524,7 +570,7 @@ function openWs() {
       realtimeInputConfig: { audioTranscriptionConfig: { enableTranscription: true } }
     }));
     startMic();
-    $('status').textContent = 'baat chalit hai';
+    $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
   };
   ws.onmessage = onMsg;
   ws.onclose = function () {
@@ -537,9 +583,10 @@ function openWs() {
 function onTranscript(who, text) {
   var t = String(text || '').trim();
   if (!t) return;
-  $('callTranscript').textContent = t;
   if (who === 'her') herBuf = t.indexOf(herBuf) === 0 ? t : (herBuf ? herBuf + ' ' + t : t);
   else meBuf = t.indexOf(meBuf) === 0 ? t : (meBuf ? meBuf + ' ' + t : t);
+  var visible = who === 'her' ? herBuf : meBuf;
+  $('callTranscript').textContent = who === 'me' ? '“' + visible + '”' : visible;
 }
 function flushSaid() {
   if (herBuf) { say('her', herBuf); herBuf = ''; }
@@ -651,16 +698,29 @@ function screenTool(fc) {
   }
   runTool(String(fc.name), kind, args);
 }
+function showCallResult(result) {
+  var text = String(result || '').replace(/^ok[:\s—-]*/i, '').trim();
+  if (!text || /^fail:/i.test(text)) return;
+  $('callResult').textContent = text;
+  $('callResult').title = text;
+  $('callResult').hidden = false;
+}
 function replyTool(name, result) {
   if (!ws || ws.readyState !== 1) return;
+  showCallResult(result);
   ws.send(JSON.stringify({ functionResponses: [{ name: name, response: { result: String(result).slice(0, 600) } }] }));
   if (S.screen === 'call') $('status').textContent = 'kaam ho raha hai…';
 }
 async function beginCall() {
   if (S.inCall) return;
   S.inCall = true; S.ended = false; S.muted = false;
+  $('muteLabel').textContent = 'Mute';
+  $('mute').setAttribute('aria-label', 'Mute');
+  $('mute').setAttribute('aria-pressed', 'false');
   tellApp('in-call');
   herBuf = ''; meBuf = '';
+  $('callTranscript').textContent = '';
+  $('callResult').hidden = true;
   stopRingtone();
   fire('/begin');
   screen('call');
@@ -819,7 +879,11 @@ document.addEventListener('touchend', function (e) {
 }, { passive: true });
 $('mute').onclick = function () {
   S.muted = !S.muted;
-  $('mute').textContent = S.muted ? 'Unmute' : 'Mute';
+  $('muteLabel').textContent = S.muted ? 'Unmute' : 'Mute';
+  $('mute').setAttribute('aria-label', S.muted ? 'Unmute' : 'Mute');
+  $('mute').setAttribute('aria-pressed', String(S.muted));
+  if (S.inCall && ws && ws.readyState === 1 && !SCREEN)
+    $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
 };
 $('end').onclick = endCall;
 

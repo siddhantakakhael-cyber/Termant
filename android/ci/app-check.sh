@@ -120,6 +120,9 @@ check "the dictation can hear through Vosk" grep -q "Mic.create" $A/src/com/term
 check "the offline speech row exists" grep -q "offline_title" $A/res/values/strings.xml
 check "the call page stays inside the app" grep -q "127.0.0.1" $A/src/com/termant/app/CallActivity.java
 check "the call's end is the page's own close" grep -q "window.termant" gvoice/index.html
+check "the call has accessible mute and end buttons" grep -q 'id="mute" type="button" aria-label="Mute"' gvoice/index.html
+check "screen sharing remains accessible in the call header" grep -q 'id="scr" type="button"' gvoice/index.html
+check "the call transcript comes from the real transcript" grep -q "onTranscript('me'" gvoice/index.html
 check "the line runs in Ubuntu" grep -q "gvoice/server.py" $A/src/com/termant/app/Gvoice.java
 check "a ring finds the call by itself" grep -q "startWatching" $A/src/com/termant/app/TermService.java
 check "a miss books the retry, a decline does not" grep -q "def decline_call" gvoice/server.py
