@@ -731,15 +731,18 @@ public class CallActivity extends Activity {
          * goes to the main chat, where the agent has the terminal and the files.
          */
         @JavascriptInterface
-        public void chatSend(final String text) {
-            if (text == null || text.trim().isEmpty()) return;
+        public boolean chatSend(final String text) {
+            if (text == null || text.trim().isEmpty()) return false;
+            TermService service = TermService.get();
+            if (service == null || service.chat == null) return false;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    TermService service = TermService.get();
-                    if (service != null && service.chat != null) service.chat.send(text.trim());
+                    TermService current = TermService.get();
+                    if (current != null && current.chat != null) current.chat.send(text.trim());
                 }
             });
+            return true;
         }
 
         /** The screen's newest frame for the call's live view, as JSON. */

@@ -62,7 +62,9 @@ jobs:
           java-version: '17'
 
       - name: Test Gemini Live call protocol and lifecycle
-        run: node gvoice/tests/live.js
+        run: |
+          node gvoice/tests/live.js
+          python3 gvoice/tests/server.py
 
       - name: The fast answer, run on the host's JDK
         run: bash android/ci/fast-check.sh

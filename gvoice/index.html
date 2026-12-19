@@ -678,7 +678,7 @@ function onMsg(ev) {
         var req = String((fc.args && fc.args.request) || '').slice(0, 500);
         var sent = false;
         if (req && window.termant && window.termant.chatSend) {
-          try { window.termant.chatSend(req); sent = true; } catch (e) {}
+          try { sent = window.termant.chatSend(req) === true; } catch (e) {}
         }
         replyTool('send_to_chat', sent ? 'ok — main chat ke agent ko bhej diya, jawab wahan aayega'
           : 'fail: main chat available nahi hai', fc.id);
@@ -958,7 +958,7 @@ $('mute').onclick = function () {
   $('muteLabel').textContent = S.muted ? 'Unmute' : 'Mute';
   $('mute').setAttribute('aria-label', S.muted ? 'Unmute' : 'Mute');
   $('mute').setAttribute('aria-pressed', String(S.muted));
-  if (S.inCall && ws && ws.readyState === 1 && !SCREEN)
+  if (S.inCall && setupReady && ws && ws.readyState === 1 && !SCREEN)
     $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
 };
 $('end').onclick = endCall;

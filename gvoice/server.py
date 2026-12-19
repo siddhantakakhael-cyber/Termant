@@ -7,8 +7,10 @@ mute, end, "N minute baad call karo" schedule.
 Chalao:
     python3 server.py 8765
 
-PC se phone ko ring karwana:
-    curl 'http://<phone-ip>:8765/ring?t=123&miss=60'
+Local ring:
+    curl 'http://127.0.0.1:8765/ring?t=123&miss=60'
+
+Default listener sirf loopback hai; optional GVOICE_HOST se bind badalta hai.
 
 Key:      ~/.config/termant/gemini.key      (ek line)
 Persona:  ~/.config/opencode/persona        (optional)
