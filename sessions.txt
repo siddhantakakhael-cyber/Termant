@@ -1,0 +1,10 @@
+12-19 14:08:49.056  2740  2740 I Termant : chat 1 session: ses_d715dd83fffe1IHPNGapB3hkzM
+12-19 14:09:10.404  2740  2740 I Termant : chat 2 session: ses_d715dd83fffe1IHPNGapB3hkzM
+12-19 14:09:50.207  2740  2740 I Termant : chat 3 session: ses_d715dd83fffe1IHPNGapB3hkzM
+12-19 14:10:55.834  2740  2740 I Termant : chat 4 session: ses_d715be1dbffevOOcSRD9Wo9uPx
+12-19 14:14:42.103  9330  9330 I Termant : chat 1 session: ses_d715be1dbffevOOcSRD9Wo9uPx
+12-19 14:15:28.753  9962  9962 I Termant : chat 1 session: ses_d7157d759ffeTTHLw1xuey4Vnf
+12-19 14:15:57.475 10647 10647 I Termant : chat 1 session: ses_d7157d759ffeTTHLw1xuey4Vnf
+12-19 14:16:55.021 11446 11446 I Termant : chat 1 session: ses_d7156630bffeyFt67I9I404Qoq
+12-19 14:17:18.835 11446 11446 I Termant : chat 1 session: ses_d71561604ffeZcJjw4oXfLYUIx
+12-19 14:17:54.074 11446 11446 I Termant : chat 2 session: ses_d7156630bffeyFt67I9I404Qoq

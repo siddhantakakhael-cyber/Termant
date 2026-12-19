@@ -1,0 +1,178 @@
+Performing Streamed Install
+Success
+Starting: Intent { cmp=com.termant.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.termant.app/.MainActivity
+TotalTime: 925
+WaitTime: 928
+Complete
+waiting for Ubuntu setup
+grep: /sdcard/ui.xml: No such file or directory
+restarting the app
+Starting: Intent { cmp=com.termant.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.termant.app/.MainActivity
+TotalTime: 943
+WaitTime: 945
+Complete
+AI agent
+agent-download-lines=100
+Phone control
+agent alarm: set
+Automation rules
+Chat
+chat alarm: the agent ran phone alarm
+12-19 14:08:49.053  2740  5675 I Termant : activity: start ask think shell result think shell phone result think write
+agent command: the app noticed a command from the agent
+alarms the agents sent to the Clock app: 2
+Rule from the chat
+chat rule: the agent created the 23:00 Wi-Fi rule
+the first chat messages went: 14:08:40 own;14:09:00 kept;14:09:42 kept;
+Model and workspace
+chat workspace: the agent worked in the chosen workspace
+Compare on Arena
+Arena button
+Settings
+Settings reach Ubuntu; Wi-Fi switch
+Auto-switch: the chosen model does not exist, a backup must answer
+auto-switch reply: {'user': False, 'text': 'Hello to you.', 'first': False, 'failed': False, 'note': 'Switched to big-pickle: no-such-model did not answer (limit reached or not available).', 'steps': [], 'pictures': [], 'approve': '', 'ms': 6709}
+Free limit in the middle of the work: a model of another service carries on
+12-19 14:10:55.834  2740  2740 I Termant : chat 4 session: ses_d715be1dbffevOOcSRD9Wo9uPx
+12-19 14:14:35.392  9330  9556 I Termant : model 'opencode/no-such-model' gave no answer, switching to opencode/big-pickle
+12-19 14:14:42.103  9330  9330 I Termant : chat 1 session: ses_d715be1dbffevOOcSRD9Wo9uPx
+12-19 14:15:21.197  9962 10216 I Termant : free limit: OpenCode refused 'opencode/big-pickle', its free models wait until Sat Dec 19 15:15:21 UTC 2026
+12-19 14:15:21.198  9962 10216 I Termant : model 'opencode/big-pickle' stopped in the middle of the work (error) after 1 steps, carrying on in ses_d7157d759ffeTTHLw1xuey4Vnf with ci/other-free
+12-19 14:15:28.753  9962  9962 I Termant : chat 1 session: ses_d7157d759ffeTTHLw1xuey4Vnf
+free limit: models asked: ['opencode/big-pickle', 'ci/other-free']
+free limit: reply: {'user': False, 'text': 'FINISHED', 'first': False, 'failed': False, 'note': 'Switched to other-free in the middle of the work: big-pickle reached its limit. The work carried on from where it was.', 'steps': ['touch /root/limit-one', 'touch /root/limit-two'], 'pictures': [], 'approve': '', 'ms': 7545}
+free limit: handed on in ['ses_d7157d759ffeTTHLw1xuey4Vnf'] and the chat ended in ['ses_d7157d759ffeTTHLw1xuey4Vnf']
+Free limit known: the next message starts with the other service, no error first
+free limit: models asked: ['opencode/big-pickle', 'ci/other-free', 'ci/other-free']
+free limit: reply: {'user': False, 'text': 'AGAIN', 'first': False, 'failed': False, 'note': '', 'steps': [], 'pictures': [], 'approve': '', 'ms': 4612}
+Free limit with no other service: one clear message, the other free models are not tried
+free limit: models asked: ['opencode/big-pickle', 'ci/other-free', 'ci/other-free', 'opencode/big-pickle']
+free limit: reply: {'user': False, 'text': "OpenCode's free limit is used up until about 3:16\u202fPM. It counts for all of OpenCode's free models together, and no model of another service is set up to take over. To keep working without this stop: Settings → add a key of another service (OpenRouter has free models, their names end in :free). The app then moves to it by itself, also in the middle of a task.", 'first': False, 'failed': True, 'note': '', 'steps': [], 'pictures': [], 'approve': '', 'ms': 1253}
+Chat history: an earlier chat can be reopened and continued
+reopened chat: 4 messages; last: mango
+Learning: notes and own tools are kept across chats
+learning: reply: {'text': 'papaya', 'steps': [], 'failed': False}
+learning: reply: {'text': 'Saved — I’ll remember your favourite colour is teal.', 'steps': ['learn note "The user\'s favourite colour is teal."'], 'failed': False}
+learning: reply: {'text': 'It prints: `hello-from-tool-42`', 'steps': ['ci-hello'], 'failed': False}
+learning: reply: {'text': 'Saved `ci-sum` for later. It takes two numbers and prints their sum (e.g., `ci-sum 2 3` prints `5`).', 'steps': ["cat > /tmp/ci-sum << 'PY'", 'learn tool ci-sum "Prints the sum of the two numbers given to it" /tmp/ci-sum'], 'failed': False}
+the agent made the tool ci-sum by itself: yes
+Looking after the user: the agent writes first, nobody asked
+12-19 14:20:44.536 11446 11446 I Termant : care: daily times: 03:33
+12-19 14:20:44.557 11446 11446 I Termant : care: turned on
+12-19 14:20:44.602 11446 11446 I Termant : care: planned for Tue Dec 22 14:20:44 UTC 2026: CI topic far away
+12-19 14:20:44.684 11446 11446 I Termant : care: dropped: CI topic far away
+12-19 14:20:44.781 11446 11446 I Termant : care: planned for Sun Dec 20 12:30:00 UTC 2026: CI lunch
+12-19 14:20:44.815 11446 11446 I Termant : care: dropped: CI lunch
+12-19 14:20:44.834 11446 11446 I Termant : care: planned for Sat Dec 19 14:24:44 UTC 2026: which colour the user likes best: name the colour from your notes in your question
+12-19 14:24:44.858 11446 11446 I Termant : care: check-in started about: which colour the user likes best: name the colour from your notes in your question
+12-19 14:25:02.676 11446 11446 I Termant : care: asked: Hope your Saturday afternoon is going smoothly. I was thinking about you and remembered that teal is your favorite color. Is teal still the shade that feels most like you these days?
+12-19 14:25:02.678 11446 11446 I Termant : care: shown as a notification
+care: chat: [{'user': False, 'first': True, 'text': 'Hope your Saturday afternoon is going smoothly. I was thinking about you and remembered that teal is your favorite color. Is teal still the shade that feels most like you these days?', 'steps': []}]
+care: mentions the colour it has a note on: yes
+care: ends with a question: yes
+learning: reply: {'text': 'I love that teal is still your color—it’s such a calm, confident choice. You’ve got this for your driving test tomorrow morning at 10:00, and I’ll be cheering you on. How are you feeling about it righ', 'steps': ['phone care at 14:00 "how the driving test went"', 'learn note "User has a driving test on Sun 2026-12-20 at 10:00 in the morning."'], 'failed': False}
+the agent planned by itself to come back to the driving test: yes
+learning: reply: {'text': 'Good afternoon! I remember your driving test is tomorrow morning at 10:00, and I’m rooting for you. How are you feeling about it right now?', 'steps': [], 'failed': False}
+learning: reply: {'text': 'I’m glad to hear that, and I’m wishing you lots of calm confidence for your driving test tomorrow!', 'steps': [], 'failed': False}
+Streaming: the words of a reply show up while it is being written
+12-19 14:08:49.053  2740  5675 I Termant : stream: 3 pieces, first after 9190 ms, reply after 9934 ms
+12-19 14:09:10.389  2740  6066 I Termant : stream: 3 pieces, first after 10288 ms, reply after 10880 ms
+12-19 14:09:50.197  2740  6617 I Termant : stream: 6 pieces, first after 7791 ms, reply after 8709 ms
+12-19 14:10:55.810  2740  7236 I Termant : stream: 1 pieces, first after 6502 ms, reply after 7005 ms
+12-19 14:14:35.391  9330  9556 I Termant : stream: 0 pieces, reply after 2649 ms
+12-19 14:14:42.098  9330  9556 I Termant : stream: 1 pieces, first after 6372 ms, reply after 6706 ms
+12-19 14:15:21.190  9962 10216 I Termant : stream: 1 pieces, first after 7233 ms, reply after 7519 ms
+12-19 14:15:28.745  9962 10216 I Termant : stream: 1 pieces, first after 7088 ms, reply after 7544 ms
+12-19 14:15:57.473 10647 10847 I Termant : stream: 1 pieces, first after 4297 ms, reply after 4611 ms
+12-19 14:16:18.919 11047 11248 I Termant : stream: 0 pieces, reply after 1201 ms
+12-19 14:16:55.015 11446 11688 I Termant : stream: 1 pieces, first after 5537 ms, reply after 6040 ms
+12-19 14:17:18.820 11446 12020 I Termant : stream: 1 pieces, first after 9457 ms, reply after 9920 ms
+12-19 14:17:54.071 11446 12520 I Termant : stream: 1 pieces, first after 4965 ms, reply after 5326 ms
+12-19 14:18:30.523 11446 13477 I Termant : stream: 1 pieces, first after 5721 ms, reply after 6305 ms
+12-19 14:18:50.707 11446 13777 I Termant : stream: 1 pieces, first after 8871 ms, reply after 9265 ms
+12-19 14:19:15.973 11446 14248 I Termant : stream: 1 pieces, first after 7403 ms, reply after 7987 ms
+12-19 14:19:43.273 11446 14562 I Termant : stream: 1 pieces, first after 16988 ms, reply after 17352 ms
+12-19 14:25:02.661 11446 16678 I Termant : stream: 1 pieces, first after 17311 ms, reply after 17799 ms
+12-19 14:25:47.085 11446 17131 I Termant : stream: 2 pieces, first after 18549 ms, reply after 19155 ms
+12-19 14:26:47.901 11446 18050 I Termant : stream: 1 pieces, first after 9246 ms, reply after 9768 ms
+12-19 14:27:09.518 11446 18407 I Termant : stream: 1 pieces, first after 8387 ms, reply after 8754 ms
+12-19 14:28:34.842 11446 19295 I Termant : stream: 5 pieces, first after 19878 ms, reply after 21602 ms
+      1 "type":"agent.updated"
+      1 "type":"artifact.updated"
+      1 "type":"command.updated"
+      1 "type":"integration.updated"
+      1 "type":"model.updated"
+      1 "type":"plugin.updated"
+      1 "type":"project.updated"
+      1 "type":"provider.updated"
+      1 "type":"reasoning.encrypted"
+      1 "type":"reference.updated"
+      1 "type":"server.connected"
+      1 "type":"session.created"
+      1 "type":"session.execution.started"
+      1 "type":"session.execution.succeeded"
+      1 "type":"session.inbox.delivered"
+      1 "type":"session.inbox.enqueued"
+      1 "type":"session.instructions.updated"
+     17 "type":"session.reasoning.delta"
+      1 "type":"session.reasoning.ended"
+      1 "type":"session.reasoning.started"
+      1 "type":"session.renamed"
+      1 "type":"session.step.ended"
+      1 "type":"session.step.first-token"
+      1 "type":"session.step.started"
+      1 "type":"session.step.streamed"
+      5 "type":"session.text.delta"
+      1 "type":"session.text.ended"
+      1 "type":"session.text.started"
+      2 "type":"session.usage.updated"
+      1 "type":"skill.updated"
+      1 "type":"user"
+      1 "type":"websearch.updated"
+Helper agents in the chat: the main agent hands two parts of a job to helpers
+12-19 14:29:10.606 19650 19900 I Termant : activity: start ask think helper result think write helper think write helper think write
+1797690546.728 title Helpers
+1797690546.760 main calls subagent subagent
+1797690547.362 main I started two helpers.
+1797690547.414 poet POEM REPORT: garam chai, meethi baat.
+1797690547.465 researcher calls shell
+1797690549.011 main TEAM RESULT (1): POEM REPORT: garam chai, meethi baat.
+1797690549.210 researcher RESEARCH REPORT: chai is tea.
+1797690549.761 main TEAM RESULT (2): POEM REPORT: garam chai, meethi baat. | RESEARCH REPORT: chai is tea.
+helpers: reply: {'user': False, 'text': 'TEAM RESULT (2): POEM REPORT: garam chai, meethi baat. | RESEARCH REPORT: chai is tea.', 'first': False, 'failed': False, 'note': '', 'steps': ['Helper researcher: Find out about chai', 'Helper poet: A poem about chai'], 'pictures': [], 'approve': '', 'ms': 6585}
+Team mode: three teammates at once, then the summary
+team mode: reply: {'user': False, 'text': 'TEAM RESULT (3): FRIDAY REPORT: chai at night can keep you awake; how sure: seen, not told. | ULTRON REPORT: the real question is sleep, not chai; bold option: decoffed after 8. | JARVIS REPORT: stop at 8. Boil after. Done.', 'first': False, 'failed': False, 'note': '', 'steps': ['Helper friday: The careful one', 'Helper ultron: The different one', 'Helper jarvis: The quick one'], 'pictures': [], 'approve': '', 'ms': 5071}
+A picture from words in the chat: the agent runs draw, the picture shows under the reply, the gallery has a copy
+POST /puterok/drivers/call key=- agent=- {"interface": "puter-image-generation", "driver": "ai-image", "test_mode": false, "method": "generate", "args": {"prompt": "sunrise over green hills", "model": "gpt-image-1-mini", "quality": "low", "ratio": {"w": 1536, "h": 1024}}, "auth_token": "ci-puter-token"}
+picture: reply: {'user': False, 'text': "RAN: Picture saved: /root/pictures/sunrise-over-green-hills-20261219-142950.png (1024x1024, 7.6 kB, drawn by Puter)\nA copy is in the phone's gallery: Pictures/Termant/sunrise-over-green-hills-20261219-142950.png\nThe chat shows this picture under your answer by itself: do not paste its path or a link, just say in one line what you drew.", 'first': False, 'failed': False, 'note': '', 'steps': ['draw --wide sunrise over green hills'], 'pictures': ['/root/pictures/sunrise-over-green-hills-20261219-142950.png\tcontent://media/external_primary/images/media/1000000020'], 'approve': '', 'ms': 3644}
+picture: file /root/pictures/sunrise-over-green-hills-20261219-142950.png address content://media/external_primary/images/media/1000000020
+Row: 0 _display_name=sunrise-over-green-hills-20261219-142950.png, relative_path=Pictures/Termant/, mime_type=image/png, _size=7613
+A command that runs for a while: the chat shows the newest line it has printed (how far a download is)
+progress: reply: {'user': False, 'text': 'RAN: got 1 of 6 MB\ngot 2 of 6 MB\ngot 3 of 6 MB\ngot 4 of 6 MB\ngot 5 of 6 MB\ngot 6 of 6 MB', 'first': False, 'failed': False, 'note': '', 'steps': ['bash /root/slow.sh'], 'pictures': [], 'approve': '', 'ms': 16044}
+12-19 14:30:51.877 21030 21308 I Termant : progress: 6 lines of running commands shown
+Two chats at a time: the task in one goes on running while the other answers
+A replied: RAN: PARALLEL-A-DONE
+B replied: RAN: PARALLEL-B-DONE
+APILayer in the chat: the key typed as a message is saved without a model, then the agent calls an API with it
+apilayer: reply to the key: {'user': False, 'text': 'Saved the key good...67 (32 letters). It stays on this phone (in Ubuntu) and goes only to api.apilayer.com.\nIt is not tried out here: the first call shows whether it is right. Each API must be subscribed to (free) on its page before it answers.', 'first': False, 'failed': False, 'note': '', 'steps': [], 'pictures': [], 'approve': '', 'ms': 793}
+GET /gw/exchangerates_data/latest?base=USD&symbols=INR key=goodkey0123456789goodkey01234567 type=- bytes=0
+apilayer: reply: {'user': False, 'text': 'RAN: apilayer: 99 of 100 requests are left this month for exchangerates_data.\n{\n "base": "USD",\n "date": "2026-11-22",\n "rates": {\n  "INR": 83.512345\n },\n "success": true,\n "timestamp": 1795320000\n}', 'first': False, 'failed': False, 'note': '', 'steps': ['apilayer get exchangerates_data/latest base=USD symbols=INR'], 'pictures': [], 'approve': '', 'ms': 3445}
+Voice button: this emulator has no speech service, so only that nothing breaks
+MCP: OpenCode starts a server added in Settings (reported, does not fail the test)
+chat with an MCP server: answered
+requests the MCP server got:
+server/discover
+initialize
+notifications/initialized
+tools/list
+MCP: connected
+Tools: GitHub token, web search, screen control
+12-19 14:34:16.949 23373 23373 I Termant : github: token check gave 401
+Over other apps: a card says what the agent is doing while Termant is not on screen
+RESULT: FAIL no card over other apps while the agent works

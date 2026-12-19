@@ -1,0 +1,65 @@
+build-tools: /usr/local/lib/android/sdk/build-tools/37.0.0
+platform:    /usr/local/lib/android/sdk/platforms/android-38.0-beta1/android.jar
+ndk:         /usr/local/lib/android/sdk/ndk/27.3.13750724
+== proot (from Termux packages)
+arm64-v8a:
+  proot 5.1.107.105 (aarch64)
+  libtalloc 2.5.0 (aarch64)
+  libandroid-shmem 0.7 (aarch64)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+armeabi-v7a:
+  proot 5.1.107.105 (arm)
+  libtalloc 2.5.0 (arm)
+  libandroid-shmem 0.7 (arm)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+x86_64:
+  proot 5.1.107.105 (x86_64)
+  libtalloc 2.5.0 (x86_64)
+  libandroid-shmem 0.7 (x86_64)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+== vosk (offline speech: classes and native libraries from Maven Central)
+== https://repo.maven.apache.org/maven2/com/alphacephei/vosk-android/0.3.75/vosk-android-0.3.75.aar
+  vosk.jar + libvosk.so for arm64-v8a, armeabi-v7a, x86_64
+== https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.18.1/jna-5.18.1.aar
+  jna.jar + libjnidispatch.so for arm64-v8a, armeabi-v7a, x86_64
+vosk: ready
+== reader of pictures (Mirage; the Cactus engine from Hugging Face, linked with Zig)
+mirage reader, arm64-v8a: 908848 bytes
+mirage reader, x86_64: 992752 bytes
+mirage reader, armeabi-v7a: the 64-bit program
+== terminal pty helper (NDK)
+-rwxr-xr-x 1 runner runner    14432 Dec 19 13:58 lib/arm64-v8a/libandroid-shmem.so
+-rw-r--r-- 1 runner runner   176520 Dec 19 13:58 lib/arm64-v8a/libjnidispatch.so
+-rwxr-xr-x 1 runner runner   908848 Dec 19 13:59 lib/arm64-v8a/libmirage.so
+-rwxr-xr-x 1 runner runner    18136 Dec 19 13:58 lib/arm64-v8a/libproot-loader.so
+-rwxr-xr-x 1 runner runner     6244 Dec 19 13:58 lib/arm64-v8a/libproot-loader32.so
+-rwxr-xr-x 1 runner runner   295928 Dec 19 13:58 lib/arm64-v8a/libproot.so
+-rwxr-xr-x 1 runner runner    33592 Dec 19 13:58 lib/arm64-v8a/libtalloc.so
+-rwxr-xr-x 1 runner runner     9496 Dec 19 14:00 lib/arm64-v8a/libtermux.so
+-rw-r--r-- 1 runner runner 10042800 Dec 19 13:58 lib/arm64-v8a/libvosk.so
+-rwxr-xr-x 1 runner runner    11028 Dec 19 13:58 lib/armeabi-v7a/libandroid-shmem.so
+-rw-r--r-- 1 runner runner   126496 Dec 19 13:58 lib/armeabi-v7a/libjnidispatch.so
+-rwxr-xr-x 1 runner runner   908848 Dec 19 14:00 lib/armeabi-v7a/libmirage.so
+-rwxr-xr-x 1 runner runner     5632 Dec 19 13:58 lib/armeabi-v7a/libproot-loader.so
+-rwxr-xr-x 1 runner runner   195796 Dec 19 13:58 lib/armeabi-v7a/libproot.so
+-rwxr-xr-x 1 runner runner    21168 Dec 19 13:58 lib/armeabi-v7a/libtalloc.so
+-rwxr-xr-x 1 runner runner     6556 Dec 19 14:00 lib/armeabi-v7a/libtermux.so
+-rw-r--r-- 1 runner runner  8985628 Dec 19 13:58 lib/armeabi-v7a/libvosk.so
+-rwxr-xr-x 1 runner runner    14368 Dec 19 13:58 lib/x86_64/libandroid-shmem.so
+-rw-r--r-- 1 runner runner   126912 Dec 19 13:58 lib/x86_64/libjnidispatch.so
+-rwxr-xr-x 1 runner runner   992752 Dec 19 14:00 lib/x86_64/libmirage.so
+-rwxr-xr-x 1 runner runner    18368 Dec 19 13:58 lib/x86_64/libproot-loader.so
+-rwxr-xr-x 1 runner runner     6036 Dec 19 13:58 lib/x86_64/libproot-loader32.so
+-rwxr-xr-x 1 runner runner   313816 Dec 19 13:58 lib/x86_64/libproot.so
+-rwxr-xr-x 1 runner runner    32536 Dec 19 13:58 lib/x86_64/libtalloc.so
+-rwxr-xr-x 1 runner runner     9416 Dec 19 14:00 lib/x86_64/libtermux.so
+-rw-r--r-- 1 runner runner 10335120 Dec 19 13:58 lib/x86_64/libvosk.so
+== gvoice (the in-app voice call; its source is gvoice/ at the repository root)
+== resources
+== java
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+== dex
+== package and sign
+-rw-r--r-- 1 runner runner 12571617 Dec 19 14:00 Termant-debug.apk
+-rw-r--r-- 1 runner runner 12571617 Dec 19 14:00 Termant.apk

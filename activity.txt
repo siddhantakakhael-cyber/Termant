@@ -1,0 +1,1 @@
+12-19 14:08:49.053  2740  5675 I Termant : activity: start ask think shell result think shell phone result think write

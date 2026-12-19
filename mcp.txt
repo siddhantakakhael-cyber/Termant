@@ -1,0 +1,7 @@
+chat with an MCP server: answered
+requests the MCP server got:
+server/discover
+initialize
+notifications/initialized
+tools/list
+MCP: connected

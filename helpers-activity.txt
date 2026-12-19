@@ -1,0 +1,1 @@
+12-19 14:29:10.606 19650 19900 I Termant : activity: start ask think helper result think write helper think write helper think write

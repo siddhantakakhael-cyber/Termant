@@ -1,0 +1,62 @@
+--------- beginning of main
+12-19 14:04:33.844  2308  2335 I Termant : vosk: the model will not load: java.io.IOException: the offline model is not downloaded
+12-19 14:05:14.037  2740  2766 I Termant : vosk: the model will not load: java.io.IOException: the offline model is not downloaded
+12-19 14:06:28.266  2740  2740 I Termant : alarm 06:45 sent to the Clock app
+12-19 14:06:28.318  2740  2740 I Termant : own alarm scheduled for 1797689192316
+12-19 14:06:33.348  2740  2740 I Termant : ringing: CI-timer
+12-19 14:06:37.905  2740  2740 I Termant : rule 1 (charging) runs: date > /root/charged.txt
+12-19 14:06:38.014  2740  2740 I Termant : rule 1 finished with 0
+12-19 14:06:49.145  2740  2740 I Termant : alarm 07:00 sent to the Clock app
+12-19 14:08:00.005  2740  2740 I Termant : rule 2 (at 14:08) runs: echo timed-rule-ran > /root/timed.txt
+12-19 14:08:00.110  2740  2740 I Termant : rule 2 finished with 0
+12-19 14:08:00.905  2740  5451 I Termant : dialer opened for +911234567890
+12-19 14:08:13.178  2740  2740 I Termant : rule 1 (charging) runs: date > /root/charged.txt
+12-19 14:08:13.293  2740  2740 I Termant : rule 1 finished with 0
+12-19 14:08:39.078  2740  2740 I Termant : chat 1 takes the kept server
+12-19 14:08:46.430  2740  2740 I Termant : alarm 07:00 sent to the Clock app
+12-19 14:08:49.053  2740  5675 I Termant : stream: 3 pieces, first after 9190 ms, reply after 9934 ms
+12-19 14:08:49.053  2740  5675 I Termant : activity: start ask think shell result think shell phone result think write
+12-19 14:08:49.055  2740  2740 I Termant : drawn list: root/.cache/termant/drawn-mxuht02u-1.txt (missing)
+12-19 14:08:49.056  2740  2740 I Termant : chat 1 session: ses_d715dd83fffe1IHPNGapB3hkzM
+12-19 14:08:59.460  2740  2740 I Termant : chat 2 takes the kept server
+12-19 14:09:10.389  2740  6066 I Termant : stream: 3 pieces, first after 10288 ms, reply after 10880 ms
+12-19 14:09:10.389  2740  6066 I Termant : activity: start ask think edit result think shell result think write
+12-19 14:09:10.389  2740  6066 I Termant : progress: 1 lines of running commands shown
+12-19 14:09:10.403  2740  2740 I Termant : drawn list: root/.cache/termant/drawn-mxuhtft0-2.txt (missing)
+12-19 14:09:10.404  2740  2740 I Termant : chat 2 session: ses_d715dd83fffe1IHPNGapB3hkzM
+12-19 14:09:41.459  2740  2740 I Termant : chat 3 takes the kept server
+12-19 14:09:50.197  2740  6617 I Termant : stream: 6 pieces, first after 7791 ms, reply after 8709 ms
+12-19 14:09:50.197  2740  6617 I Termant : activity: start ask think shell phone result think write
+12-19 14:09:50.206  2740  2740 I Termant : drawn list: root/.cache/termant/drawn-mxuhuc7n-3.txt (missing)
+12-19 14:09:50.207  2740  2740 I Termant : chat 3 session: ses_d715dd83fffe1IHPNGapB3hkzM
+12-19 14:10:48.762  2740  2740 I Termant : chat 4 takes the kept server
+12-19 14:10:55.810  2740  7236 I Termant : stream: 1 pieces, first after 6502 ms, reply after 7005 ms
+12-19 14:10:55.810  2740  7236 I Termant : activity: start ask think edit result think write
+12-19 14:10:55.833  2740  2740 I Termant : drawn list: root/.cache/termant/drawn-mxuhvs56-4.txt (missing)
+12-19 14:10:55.834  2740  2740 I Termant : chat 4 session: ses_d715be1dbffevOOcSRD9Wo9uPx
+12-19 14:14:16.275  9330  9359 I Termant : vosk: the model will not load: java.io.IOException: the offline model is not downloaded
+12-19 14:14:32.649  9330  9330 I Termant : chat 1 takes the kept server
+12-19 14:14:35.391  9330  9556 I Termant : stream: 0 pieces, reply after 2649 ms
+12-19 14:14:35.391  9330  9556 I Termant : activity: start ask
+12-19 14:14:35.392  9330  9556 I Termant : model 'opencode/no-such-model' gave no answer, switching to opencode/big-pickle
+12-19 14:14:42.098  9330  9556 I Termant : stream: 1 pieces, first after 6372 ms, reply after 6706 ms
+12-19 14:14:42.098  9330  9556 I Termant : activity: start ask think write
+12-19 14:14:42.102  9330  9330 I Termant : drawn list: root/.cache/termant/drawn-mxui0kw8-1.txt (missing)
+12-19 14:14:42.103  9330  9330 I Termant : chat 1 session: ses_d715be1dbffevOOcSRD9Wo9uPx
+12-19 14:14:51.569  9962  9989 I Termant : vosk: the model will not load: java.io.IOException: the offline model is not downloaded
+12-19 14:15:13.628  9962  9962 I Termant : chat 1 takes the kept server
+12-19 14:15:21.190  9962 10216 I Termant : stream: 1 pieces, first after 7233 ms, reply after 7519 ms
+12-19 14:15:21.190  9962 10216 I Termant : activity: start ask think shell result think write
+12-19 14:15:21.197  9962 10216 I Termant : free limit: OpenCode refused 'opencode/big-pickle', its free models wait until Sat Dec 19 15:15:21 UTC 2026
+12-19 14:15:21.198  9962 10216 I Termant : model 'opencode/big-pickle' stopped in the middle of the work (error) after 1 steps, carrying on in ses_d7157d759ffeTTHLw1xuey4Vnf with ci/other-free
+12-19 14:15:28.745  9962 10216 I Termant : stream: 1 pieces, first after 7088 ms, reply after 7544 ms
+12-19 14:15:28.745  9962 10216 I Termant : activity: start ask think shell result think write
+12-19 14:15:28.752  9962  9962 I Termant : drawn list: root/.cache/termant/drawn-mxui1gik-1.txt (missing)
+12-19 14:15:28.753  9962  9962 I Termant : chat 1 session: ses_d7157d759ffeTTHLw1xuey4Vnf
+12-19 14:15:37.028 10647 10681 I Termant : vosk: the model will not load: java.io.IOException: the offline model is not downloaded
+12-19 14:15:52.655 10647 10647 I Termant : free limit: OpenCode's free models wait until Sat Dec 19 15:15:21 UTC 2026, starting with ci/other-free
+12-19 14:15:52.655 10647 10647 I Termant : chat 1 takes the kept server
+12-19 14:15:57.473 10647 10847 I Termant : stream: 1 pieces, first after 4297 ms, reply after 4611 ms
+12-19 14:15:57.473 10647 10847 I Termant : activity: start ask think write
+12-19 14:15:57.475 10647 10647 I Termant : drawn list: root/.cache/termant/drawn-mxui2amd-1.txt (missing)
+12-19 14:15:57.475 10647 10647 I Termant : chat 1 session: ses_d7157d759ffeTTHLw1xuey4Vnf

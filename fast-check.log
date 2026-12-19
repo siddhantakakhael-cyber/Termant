@@ -1,0 +1,34 @@
+PASS a plain question is fast
+PASS a date question is fast
+PASS a remembered-name question is fast
+PASS Hinglish chit-chat is fast
+PASS a command is not fast
+PASS a pc line is not fast
+PASS asking for a file is not fast
+PASS asking to make something is not fast
+PASS asking the phone to work is not fast
+PASS a long message is not fast
+PASS off never is fast
+PASS on is fast even for work words
+PASS on still refuses a command line
+PASS an empty message is not fast
+PASS the key is read from the stored file
+PASS a missing file is no key
+PASS the request keeps the turns in order
+PASS the request names who spoke
+PASS the request keeps tricky text intact
+PASS the request says who it is
+PASS the request sets the limits
+PASS the tidy keeps the last twelve
+PASS the tidy drops the empty
+PASS a line with words brings words
+PASS a line without candidates brings none
+PASS a torn line is skipped, not fatal
+PASS several parts in one line all come
+PASS a noise line is skipped
+PASS the reader reads a nested object
+PASS the reader reads escapes
+PASS the reader reads numbers and words
+PASS the reader refuses a broken object
+PASS the reader refuses a trailing word
+RESULT: PASS (33 checks, 0 failed)
