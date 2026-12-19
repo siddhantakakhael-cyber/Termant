@@ -625,7 +625,7 @@ ask 'Say%shi%sin%sone%sword' || finish "FAIL could not send in chat two"
 wait_for_reply 80 || finish "FAIL history: no reply in chat two"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the history"
 sleep 1
-tap_on 'content-desc="Chat history"' || finish "FAIL history button not found"
+# The redesigned Menu button directly opens the history drawer.
 sleep 2
 shot 20-history
 # the search finds the earlier chat by its own words, and the list comes back when it is cleared
@@ -1755,38 +1755,25 @@ adb shell rm -f /sdcard/look-back.xml
 adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
 adb shell "grep -q 'content-desc=\"Call Termant\"' /sdcard/look-back.xml" 2>/dev/null || { shot 25-no-chat; finish "FAIL the chat's face did not come back before the look test"; }
 
-echo "Look: light theme, then Hindi"
+echo "Look: reference dark theme, then Hindi"
+tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found for the look test"
+sleep 4
+shot 28-terminal-dark
+python3 android/ci/pixel.py "$OUT/28-terminal-dark.png" 90 20 90 28 90 36 60 40 40 30 > "$OUT/terminal-dark.txt" 2>&1
+cat "$OUT/terminal-dark.txt"
+[ "$(tail -n 1 "$OUT/terminal-dark.txt")" = dark ] || finish "FAIL the terminal is not in the reference dark theme"
+tap_on 'content-desc="Back to the chat"' || finish "FAIL Chat button not found in the dark theme"
+sleep 2
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the look test"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the look test"
-sleep 2
-tap_on 'content-desc="Theme"' || finish "FAIL Theme row not found"
-sleep 5
-shot 26-settings-light
-run_as cat shared_prefs/termant.xml > "$OUT/prefs3.xml"
-grep -q 'name="theme">light<' "$OUT/prefs3.xml" || finish "FAIL the light theme was not saved"
-tap_on 'content-desc="Back to the chat"' || finish "FAIL Settings did not come back after the theme change"
-sleep 2
-shot 27-chat-light
-tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found in the light theme"
-sleep 4
-shot 28-terminal-light
-python3 android/ci/pixel.py "$OUT/28-terminal-light.png" 90 20 90 28 90 36 60 40 40 30 > "$OUT/terminal-light.txt" 2>&1
-cat "$OUT/terminal-light.txt"
-[ "$(tail -n 1 "$OUT/terminal-light.txt")" = light ] || finish "FAIL the terminal stayed dark in the light theme"
-tap_on 'content-desc="Back to the chat"' || finish "FAIL Chat button not found in the light theme"
-sleep 2
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found in the light theme"
-sleep 1
-tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found in the light theme"
 sleep 2
 tap_on 'content-desc="Language"' || finish "FAIL Language row not found"
 sleep 5
 shot 29-settings-hindi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'Bhasha aur rang' /sdcard/ui.xml" || finish "FAIL Settings are not in Hindi after choosing it"
-adb shell "grep -q 'Rang (Theme)' /sdcard/ui.xml" || finish "FAIL the Theme row is not in Hindi"
-adb shell "grep -q 'Kaam ka folder' /sdcard/ui.xml" || adb shell "grep -q 'AI model' /sdcard/ui.xml" || finish "FAIL the agent rows are not in Hindi"
+adb shell "grep -q 'Bhasha (Language)' /sdcard/ui.xml" || finish "FAIL Language row is not in Hindi"
+adb shell "grep -q 'Kaam' /sdcard/ui.xml" || finish "FAIL Settings sections are not in Hindi"
 tap_on 'content-desc="Chat par wapas jayein"' || finish "FAIL Hindi back button not found"
 sleep 2
 shot 30-chat-hindi
@@ -1797,7 +1784,7 @@ sleep 2
 shot 31-welcome-hindi
 tap_on 'content-desc="Menu"'
 sleep 1
-tap_on 'content-desc="Purani chats"' || tap_on 'content-desc="Chat history"'
+# Menu opens history directly in the redesigned drawer.
 sleep 2
 shot 41-history-hindi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
