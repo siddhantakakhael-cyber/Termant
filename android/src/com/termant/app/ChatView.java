@@ -1410,6 +1410,9 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
         LinearLayout panel = new LinearLayout(c);
         panel.setOrientation(VERTICAL);
+        // Keep the search field from taking focus until the user selects it.
+        panel.setFocusableInTouchMode(true);
+        panel.requestFocus();
         android.graphics.drawable.GradientDrawable back = new android.graphics.drawable.GradientDrawable();
         back.setColor(BG);
         float r = dp(22);
@@ -1501,20 +1504,39 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         ScrollView scroller = new ScrollView(c);
         scroller.addView(rows);
         panel.addView(scroller, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        // Actions stay reachable with a long history, but yield their height to
-        // search results when the on-screen keyboard resizes this window.
+        // Actions stay pinned for long histories; the search gets the space
+        // while the keyboard is open. Window-visible-display metrics can stay
+        // unchanged for a resized Dialog, so compare its actual layout height.
         final LinearLayout footer = new LinearLayout(c);
         footer.setOrientation(VERTICAL);
         panel.addView(footer);
         final LinearLayout drawerPanel = panel;
+        final int[] fullHeight = {0};
+        final boolean[] keyboardSeen = {false};
+        find.setOnFocusChangeListener(new OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    keyboardSeen[0] = false;
+                    footer.setVisibility(View.GONE);
+                } else {
+                    footer.setVisibility(View.VISIBLE);
+                }
+            }
+        });
         panel.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
             @Override public void onGlobalLayout() {
-                android.graphics.Rect visible = new android.graphics.Rect();
-                drawerPanel.getWindowVisibleDisplayFrame(visible);
-                int screenHeight = drawerPanel.getResources().getDisplayMetrics().heightPixels;
-                boolean keyboardVisible = screenHeight - visible.bottom > dp(140);
-                int wanted = keyboardVisible ? View.GONE : View.VISIBLE;
-                if (footer.getVisibility() != wanted) footer.setVisibility(wanted);
+                int height = drawerPanel.getHeight();
+                if (height <= 0) return;
+                if (height > fullHeight[0]) fullHeight[0] = height;
+                boolean keyboardVisible = fullHeight[0] - height > dp(120);
+                if (find.hasFocus()) {
+                    if (keyboardVisible) keyboardSeen[0] = true;
+                    else if (keyboardSeen[0]) {
+                        keyboardSeen[0] = false;
+                        find.clearFocus();
+                        drawerPanel.requestFocus();
+                    }
+                }
             }
         });
         footer.addView(menuRow(c.getString(R.string.chat_terminal), c.getString(R.string.chat_terminal_description),

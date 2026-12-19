@@ -152,7 +152,11 @@ jobs:
             else
               gh release create "$version" android/Termant.apk --target "$GITHUB_SHA" \
                 --title "Termant $version" \
-                --notes "Ubuntu 24.04 terminal for Android 7.0+. Download Termant.apk, open it on your phone and allow the install. First start downloads Ubuntu (about 30 MB)." && exit 0
+                --notes "Ubuntu 24.04 terminal for Android 7.0+. Download Termant.apk and allow installation. First start downloads Ubuntu (about 30 MB).
+
+          Includes the redesigned chat, drawer, capsule and call screen, plus Gemini Live protocol and microphone handling fixes. The call server now listens on localhost by default.
+
+          Live Gemini audio still requires a configured key, network access and microphone permission. The live call has not been verified with a real key and physical phone in this build." && exit 0
             fi
             echo "release: try $try did not work"
             sleep 30

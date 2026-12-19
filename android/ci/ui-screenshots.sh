@@ -32,6 +32,9 @@ tap 'content-desc="Search chats"'; adb shell input text 'qzxnosuchchat'; sleep 2
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 shot drawer-search-keyboard
 adb shell cat /sdcard/ui.xml | grep -q 'Nothing found for' || { echo 'History search is hidden by the keyboard'; exit 1; }
+if adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Settings"'; then
+  echo 'Drawer footer did not yield space to keyboard search'; exit 1
+fi
 adb shell input keyevent 4; sleep 1
 tap 'content-desc="Settings"'; sleep 2; shot settings
 tap 'content-desc="Back to the chat"'; sleep 2
