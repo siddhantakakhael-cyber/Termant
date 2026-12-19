@@ -26,6 +26,8 @@ check "the @ offer rises from the bottom" grep -q "SheetMotion" $A/res/values/st
 check "a picked skill is pointed at with @" grep -q "Skills.offer" $A/src/com/termant/app/ChatView.java
 check "the agent knows an @ is a skill" grep -q "@name" $A/assets/guest/AGENTS.md
 check "the microphone is declared" grep -q "RECORD_AUDIO" $A/AndroidManifest.xml
+check "chat microphone delegates to its activity without recursion" grep -q 'MainActivity.this.onVoiceToggle();' $A/src/com/termant/app/MainActivity.java
+check "composer controls are vertically centered" grep -q 'pill.setGravity(Gravity.CENTER_VERTICAL)' $A/src/com/termant/app/ChatView.java
 check "screen agent is offered from the chat menu" grep -q 'R.string.screen_agent_title' $A/src/com/termant/app/ChatView.java
 check "screen agent checks the screen before actions" grep -q 'AccessibilityNodeInfo root = safeRoot()' $A/src/com/termant/app/ScreenService.java
 check "hands-free tasks use the tool-capable agent" grep -q 'sendHandsFree(text)' $A/src/com/termant/app/ContinuousVoice.java

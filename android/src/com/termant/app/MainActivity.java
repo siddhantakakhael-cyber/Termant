@@ -218,7 +218,7 @@ public class MainActivity extends Activity
 
             @Override
             public void onVoiceToggle() {
-                onVoiceToggle();
+                MainActivity.this.onVoiceToggle();
             }
 
             @Override

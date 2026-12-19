@@ -38,6 +38,7 @@ adb shell settings put secure accessibility_enabled 1
 shot=
 for _ in $(seq 1 150); do
   if adb logcat -d -s Termant:I | grep -q 'screen pointer: moving to actual tap'; then
+    sleep 0.25 # allow Android to draw the real overlay before the screenshot
     adb exec-out screencap -p > "$OUT/ui-pointer-MOCK.png"
     shot=1; break
   fi

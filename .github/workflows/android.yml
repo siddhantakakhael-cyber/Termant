@@ -108,7 +108,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p ci-out && cd ci-out
+          mkdir -p ci-out
+          # Keep the branch preview alongside its verified build identity; no release is created.
+          cp android/Termant.apk ci-out/ui-Termant-preview.apk
+          sha256sum ci-out/ui-Termant-preview.apk > ci-out/ui-Termant-preview.sha256
+          cd ci-out
           echo "${GITHUB_SHA} run ${GITHUB_RUN_ID}" > ui-commit.txt
           git init -q
           git add ui-* || true

@@ -24,6 +24,18 @@ done
 run_as test -f files/installed || { shot setup-incomplete; echo 'Ubuntu setup did not finish'; exit 1; }
 sleep 12
 shot chat
+# Regression: the real chat mic callback must not recurse and kill the app.
+# The emulator may not have a speech service/model; that is an allowed outcome.
+adb logcat -c
+pid_before=$(adb shell pidof "$PKG" | tr -d '\r')
+tap 'content-desc="Speak"'; sleep 2
+pid_after=$(adb shell pidof "$PKG" | tr -d '\r')
+[ -n "$pid_before" ] && [ "$pid_before" = "$pid_after" ] || { echo 'Chat mic crashed or restarted the app'; exit 1; }
+if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then echo 'Chat mic caused a fatal exception'; exit 1; fi
+adb shell input keyevent 4; sleep 1
+# Back may have closed a speech/permission window, or the activity itself.
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
+shot composer-after-mic
 tap 'content-desc="More options"'; sleep 2; shot three-dot
 tap 'text="Screen agent"'; sleep 2; shot screen-agent-consent
 # Explicit choice must select tool-capable Agent mode, then show Android permission guidance.

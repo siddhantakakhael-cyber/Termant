@@ -269,7 +269,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
 
         // message box
         LinearLayout pill = new LinearLayout(context);
-        pill.setGravity(Gravity.BOTTOM);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setBackground(Ui.card(context, 26));
         pill.setPadding(dp(5), dp(5), dp(5), dp(5));
         ImageView plus = Ui.iconButton(context, R.drawable.ic_plus, context.getString(R.string.attach_file), MUTED, 42, 22);
@@ -287,6 +287,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         input.setTextColor(TEXT);
         input.setTextSize(16);
         input.setBackground(null);
+        input.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        input.setMinHeight(dp(42));
         input.setPadding(dp(4), dp(10), 0, dp(10));
         input.setMaxLines(5);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
