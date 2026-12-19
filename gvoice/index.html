@@ -252,8 +252,9 @@ var TAB = sessionStorage.getItem('gvoice_tab');
 if (!TAB) { TAB = Math.random().toString(36).slice(2, 10); sessionStorage.setItem('gvoice_tab', TAB); }
 
 var cfg = null;
-var ws = null;
+var ws = null, setupReady = false, callEpoch = 0, beginRequest = null;
 var mic = null, micCtx = null, outCtx = null, nextT = 0;
+var micPendingEpoch = -1, playingSources = [];
 var micTries = 0, micTimer = null;
 var SCREEN = false, scrTimer = null, scrLastAt = 0, lastFrame = null;
 var ringCtx = null, ringOscs = null, ringInt = null;
@@ -277,7 +278,7 @@ function jget(u) {
     return r.json();
   });
 }
-function fire(u) { fetch(u, { method: 'POST' }).catch(function () {}); }
+function fire(u) { return fetch(u, { method: 'POST', keepalive: true }).catch(function () {}); }
 function say(who, text) {
   fetch('/said?who=' + who + '&text=' + encodeURIComponent(String(text).slice(0, 500)), { method: 'POST' }).catch(function () {});
 }
@@ -371,13 +372,26 @@ function playPCM(u8, rate) {
   var ch = buf.getChannelData(0);
   for (var i = 0; i < n; i++) {
     var v = (u8[2 * i] | (u8[2 * i + 1] << 8));
-    ch[i] = (v & 0x8000) ? v / 0x8000 : v / 0x7fff;
+    ch[i] = (v >= 0x8000 ? v - 0x10000 : v) / 0x8000;
   }
   var src = ctx.createBufferSource();
+  playingSources.push(src);
+  src.onended = function () {
+    var at = playingSources.indexOf(src);
+    if (at >= 0) playingSources.splice(at, 1);
+  };
   src.buffer = buf; src.connect(ctx.destination);
   var t0 = Math.max(ctx.currentTime + 0.03, nextT);
   src.start(t0);
   nextT = t0 + buf.duration;
+}
+
+/** Drop queued output when the user interrupts or the call ends. */
+function stopPlayback() {
+  var sources = playingSources.slice();
+  playingSources = [];
+  sources.forEach(function (source) { try { source.stop(); } catch (e) {} });
+  nextT = 0;
 }
 
 /* ---------------- mic: 16k PCM16 -> base64 ---------------- */
@@ -420,38 +434,50 @@ function startMic() {
 /* Android ne mic permission abhi di hai (app ne call ke liye maangi): pehli
    koshish permission ke bina fail hui thi — ab phir se maango. */
 function micReady() {
-  if (!mic && S.inCall && !S.ended) startMic();
+  if (!mic && setupReady && S.inCall && !S.ended) startMic();
 }
 function askMic() {
-  if (S.ended || !S.inCall || mic) return; // call khatam ho gaya ya mic mil chuka
+  if (S.ended || !S.inCall || !setupReady || mic || micPendingEpoch === callEpoch) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('status').textContent = 'mic unavailable — open the call inside Termant';
+    return;
+  }
+  var epoch = callEpoch;
+  micPendingEpoch = epoch;
   navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
   }).then(function (stream) {
-    if (mic) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-    if (S.ended || !S.inCall) { // itni der me call khatam ho gayi
+    if (micPendingEpoch === epoch) micPendingEpoch = -1;
+    if (epoch !== callEpoch || mic || S.ended || !S.inCall || !setupReady) {
       stream.getTracks().forEach(function (t) { t.stop(); });
       return;
     }
-    mic = stream;
-    micCtx = new AudioContext();
-    var srcNode = micCtx.createMediaStreamSource(mic);
-    var sp = micCtx.createScriptProcessor(2048, 1, 1);
-    var sink = micCtx.createGain(); sink.gain.value = 0;
-    sp.connect(sink); sink.connect(micCtx.destination);
-    sp.onaudioprocess = function (e) {
-      if (!ws || ws.readyState !== 1 || S.muted) return;
-      var p = to16k(e.inputBuffer.getChannelData(0), micCtx.sampleRate);
-      if (p.length < 160) return;
-      ws.send(JSON.stringify({
-        clientContent: { realtimeInput: { mediaChunks: [
-          { mimeType: 'audio/pcm;rate=16000', data: b64(p) }
-        ] } }
-      }));
-    };
-    srcNode.connect(sp);
-    if (micCtx.state === 'suspended') micCtx.resume();
+    try {
+      micCtx = new AudioContext();
+      var srcNode = micCtx.createMediaStreamSource(stream);
+      var sp = micCtx.createScriptProcessor(2048, 1, 1);
+      var sink = micCtx.createGain(); sink.gain.value = 0;
+      sp.connect(sink); sink.connect(micCtx.destination);
+      sp.onaudioprocess = function (e) {
+        if (epoch !== callEpoch || !setupReady || !ws || ws.readyState !== 1 || S.muted || !micCtx) return;
+        var p = to16k(e.inputBuffer.getChannelData(0), micCtx.sampleRate);
+        if (p.length < 160) return;
+        ws.send(JSON.stringify({ realtimeInput: {
+          audio: { mimeType: 'audio/pcm;rate=16000', data: b64(p) }
+        } }));
+      };
+      srcNode.connect(sp);
+      mic = stream;
+      if (micCtx.state === 'suspended') micCtx.resume();
+      $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
+    } catch (e) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      if (micCtx) { try { micCtx.close(); } catch (ignored) {} micCtx = null; }
+      throw e;
+    }
   }).catch(function () {
-    if (S.ended || !S.inCall || mic) return;
+    if (micPendingEpoch === epoch) micPendingEpoch = -1;
+    if (epoch !== callEpoch || S.ended || !S.inCall || !setupReady || mic) return;
     if (++micTries <= 5) {
       micTimer = setTimeout(function () { micTimer = null; askMic(); }, 400 * micTries);
     } else {
@@ -460,6 +486,7 @@ function askMic() {
   });
 }
 function stopMic() {
+  micPendingEpoch = -1;
   if (micTimer) { clearTimeout(micTimer); micTimer = null; }
   if (mic) { mic.getTracks().forEach(function (t) { t.stop(); }); mic = null; }
   if (micCtx) { try { micCtx.close(); } catch (e) {} micCtx = null; }
@@ -482,7 +509,7 @@ function pumpScreen() {
     return;
   }
   if (!f.jpeg || f.at === scrLastAt) return; // pehli tasveer aa rahi hai, ya kuch naya nahi
-  if (!ws || ws.readyState !== 1) return;
+  if (!setupReady || !ws || ws.readyState !== 1) return;
   scrLastAt = f.at;
   lastFrame = { fw: f.fw, fh: f.fh, sw: f.sw, sh: f.sh };
   try {
@@ -516,7 +543,7 @@ $('scr').onclick = function () {
   $('scr').setAttribute('aria-label', 'Stop screen sharing');
   $('scr').setAttribute('aria-pressed', 'true');
   $('status').textContent = 'screen share on — phone normal use karo, main dekh raha hoon';
-  if (ws && ws.readyState === 1) {
+  if (setupReady && ws && ws.readyState === 1) {
     ws.send(JSON.stringify({ realtimeInput: { text:
       'SCREEN SHARE ON: ab tumhe phone screen ki live tasveer jaati rahengi, har ek-ek second me ek. ' +
       'screen_tap ke x aur y usi tasveer ke pixel hain — app unhe asli screen ke pixel bana dega. ' +
@@ -530,13 +557,16 @@ $('scr').onclick = function () {
 
 /* ---------------- call (Gemini Live API) ---------------- */
 function openWs() {
-  var u = 'wss://generativelanguage.googleapis.com/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(cfg.key);
-  ws = new WebSocket(u);
-  ws.onopen = function () {
-    ws.send(JSON.stringify({
+  var u = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(cfg.key);
+  var socket = new WebSocket(u);
+  ws = socket;
+  setupReady = false;
+  socket.onopen = function () {
+    if (socket !== ws || S.ended || !S.inCall) return;
+    socket.send(JSON.stringify({ setup: {
       model: cfg.model.indexOf('models/') === 0 ? cfg.model : 'models/' + cfg.model,
-      generationConfig: { responseModalities: ['AUDIO'] },
-      voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Puck' } },
+      generationConfig: { responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Puck' } } } },
       systemInstruction: { parts: [{ text: cfg.instruction || '' }] },
       tools: [{ functionDeclarations: [
         { name: 'schedule_call', description: 'Wapas call karo kitne minute baad',
@@ -567,17 +597,20 @@ function openWs() {
         { name: 'send_to_chat', description: 'Bada kaam (app/code/site banana, research) main chat ke agent ko bhejo; jawab wahan aayega',
           parameters: { type: 'OBJECT', properties: { request: { type: 'STRING' } }, required: ['request'] } }
       ] }],
-      realtimeInputConfig: { audioTranscriptionConfig: { enableTranscription: true } }
-    }));
-    startMic();
-    $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
+      inputAudioTranscription: {},
+      outputAudioTranscription: {}
+    } }));
   };
-  ws.onmessage = onMsg;
-  ws.onclose = function () {
-    if (!S.ended && S.inCall) { $('status').textContent = 'call band hui'; setTimeout(endCall, 1500); }
+  socket.onmessage = function (event) { if (socket === ws) onMsg(event); };
+  socket.onclose = function () {
+    if (socket !== ws || S.ended || !S.inCall) return;
+    setupReady = false;
+    stopMic();
+    $('status').textContent = 'Call connection closed — key aur model check karein';
+    setTimeout(function () { if (socket === ws && S.inCall && !S.ended) endCall(); }, 3000);
   };
-  ws.onerror = function () {
-    if (!S.ended && S.inCall) $('status').textContent = 'connection problem…';
+  socket.onerror = function () {
+    if (socket === ws && !S.ended && S.inCall) $('status').textContent = 'connection problem…';
   };
 }
 function onTranscript(who, text) {
@@ -594,10 +627,20 @@ function flushSaid() {
 }
 function onMsg(ev) {
   var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+  if (m.setupComplete && !setupReady && S.inCall && !S.ended) {
+    setupReady = true;
+    startMic();
+    $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
+    // The call begins with its own greeting and avoids an idle setup timeout.
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: {
+      text: 'Say hello briefly to start the call.'
+    } }));
+  }
   if (m.serverContent) {
     var sc = m.serverContent;
-    if (sc.outputAudioTranscription) onTranscript('her', sc.outputAudioTranscription.text);
-    if (sc.inputAudioTranscription) onTranscript('me', sc.inputAudioTranscription.text);
+    if (sc.interrupted) stopPlayback();
+    if (sc.outputTranscription) onTranscript('her', sc.outputTranscription.text);
+    if (sc.inputTranscription) onTranscript('me', sc.inputTranscription.text);
     var parts = (sc.modelTurn && sc.modelTurn.parts) || [];
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
@@ -609,6 +652,12 @@ function onMsg(ev) {
     }
     if (sc.turnComplete) flushSaid();
   }
+  if (m.toolCallCancellation) {
+    var cancelled = m.toolCallCancellation.ids || [];
+    Object.keys(toolBusy).forEach(function (id) {
+      if (cancelled.indexOf(toolBusy[id].callId) !== -1) delete toolBusy[id];
+    });
+  }
   if (m.toolCall) {
     var fcs = m.toolCall.functionCalls || [];
     for (var j = 0; j < fcs.length; j++) {
@@ -617,8 +666,7 @@ function onMsg(ev) {
         var min = Math.max(1, Math.min(1440, Math.round((fc.args && fc.args.minutes) || 5)));
         fire('/schedule?minutes=' + min + '&retry=1');
         $('status').textContent = 'min ' + min + ' baad call…';
-        ws.send(JSON.stringify({ functionResponses: [{ name: 'schedule_call',
-          response: { result: 'ok, ' + min + ' minute baad call karunga' } }] }));
+        replyTool('schedule_call', 'ok, ' + min + ' minute baad call karunga', fc.id);
       } else if (fc.name === 'end_call') {
         endCall();
         return;
@@ -628,43 +676,48 @@ function onMsg(ev) {
         screenTool(fc);
       } else if (fc.name === 'send_to_chat') {
         var req = String((fc.args && fc.args.request) || '').slice(0, 500);
+        var sent = false;
         if (req && window.termant && window.termant.chatSend) {
-          try { window.termant.chatSend(req); } catch (e) {}
+          try { window.termant.chatSend(req); sent = true; } catch (e) {}
         }
-        replyTool('send_to_chat', 'ok — main chat ke agent ko bhej diya, jawab wahan aayega');
+        replyTool('send_to_chat', sent ? 'ok — main chat ke agent ko bhej diya, jawab wahan aayega'
+          : 'fail: main chat available nahi hai', fc.id);
       } else {
-        ws.send(JSON.stringify({ functionResponses: [{ name: fc.name, response: { result: 'ok' } }] }));
+        replyTool(fc.name, 'fail: unknown tool', fc.id);
       }
     }
   }
 }
 /* The call's own hands: the server runs the phone tool, the page carries the answer back */
 var toolSeq = 0, toolBusy = {};
-function runTool(resp, name, args) {
+function runTool(resp, name, args, callId) {
+  var socket = ws;
   var id = 't' + (++toolSeq);
-  toolBusy[id] = true;
+  toolBusy[id] = { callId: callId };
   if (S.screen === 'call') $('status').textContent = 'kaam ho raha hai…';
   fetch('/tool', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: name, args: args, token: (cfg && cfg.tool_token) || '' })
   }).then(function (r) { return r.json(); }).then(function (r) {
-    if (toolBusy[id]) {
-      toolBusy[id] = false;
-      replyTool(resp, (r && r.ok ? 'ok: ' : 'fail: ') + ((r && r.out) || 'kuch nahi mila'));
+    if (toolBusy[id] && socket === ws && S.inCall && !S.ended) {
+      delete toolBusy[id];
+      replyTool(resp, (r && r.ok ? 'ok: ' : 'fail: ') + ((r && r.out) || 'kuch nahi mila'), callId);
     }
   }).catch(function () {
-    if (toolBusy[id]) { toolBusy[id] = false; replyTool(resp, 'fail: server sun nahi paya'); }
+    if (toolBusy[id] && socket === ws && S.inCall && !S.ended) {
+      delete toolBusy[id]; replyTool(resp, 'fail: server sun nahi paya', callId);
+    }
   });
 }
 function doTool(fc) {
-  runTool('do_tool', String((fc.args && fc.args.name) || ''), (fc.args && fc.args.args) || '');
+  runTool('do_tool', String((fc.args && fc.args.name) || ''), (fc.args && fc.args.args) || '', fc.id);
 }
 /* The model taps what it sees: the frame's own pixels, mapped to the screen. */
 function screenTool(fc) {
   var kind = String(fc.name || '').slice('screen_'.length);
   if (!SCREEN || !ws || ws.readyState !== 1) {
-    replyTool(String(fc.name), 'fail: screen share off hai — user ko Screen button dabna hoga, tab tak kuch mat karo');
+    replyTool(String(fc.name), 'fail: screen share off hai — user ko Screen button dabna hoga, tab tak kuch mat karo', fc.id);
     return;
   }
   var args;
@@ -672,7 +725,7 @@ function screenTool(fc) {
     var x = Math.round(Number(fc.args && fc.args.x));
     var y = Math.round(Number(fc.args && fc.args.y));
     if (!isFinite(x) || !isFinite(y)) {
-      replyTool(String(fc.name), 'fail: x aur y chahiye the');
+      replyTool(String(fc.name), 'fail: x aur y chahiye the', fc.id);
       return;
     }
     // the model saw the frame, not the screen: frame pixels go to screen pixels
@@ -693,10 +746,10 @@ function screenTool(fc) {
   } else if (kind === 'key') {
     args = [String((fc.args && fc.args.key) || '')];
   } else {
-    replyTool(String(fc.name), 'fail: yeh screen tool nahi');
+    replyTool(String(fc.name), 'fail: yeh screen tool nahi', fc.id);
     return;
   }
-  runTool(String(fc.name), kind, args);
+  runTool(String(fc.name), kind, args, fc.id);
 }
 function showCallResult(result) {
   var text = String(result || '').replace(/^ok[:\s—-]*/i, '').trim();
@@ -705,15 +758,19 @@ function showCallResult(result) {
   $('callResult').title = text;
   $('callResult').hidden = false;
 }
-function replyTool(name, result) {
-  if (!ws || ws.readyState !== 1) return;
+function replyTool(name, result, callId) {
+  if (!setupReady || !ws || ws.readyState !== 1) return;
   showCallResult(result);
-  ws.send(JSON.stringify({ functionResponses: [{ name: name, response: { result: String(result).slice(0, 600) } }] }));
+  var response = { name: name, response: { result: String(result).slice(0, 600) } };
+  if (callId) response.id = callId;
+  ws.send(JSON.stringify({ toolResponse: { functionResponses: [response] } }));
   if (S.screen === 'call') $('status').textContent = 'kaam ho raha hai…';
 }
 async function beginCall() {
   if (S.inCall) return;
   S.inCall = true; S.ended = false; S.muted = false;
+  var epoch = ++callEpoch;
+  setupReady = false;
   $('muteLabel').textContent = 'Mute';
   $('mute').setAttribute('aria-label', 'Mute');
   $('mute').setAttribute('aria-pressed', 'false');
@@ -722,15 +779,19 @@ async function beginCall() {
   $('callTranscript').textContent = '';
   $('callResult').hidden = true;
   stopRingtone();
-  fire('/begin');
+  beginRequest = fire('/begin');
   screen('call');
   $('timer').textContent = '00:00';
   $('status').textContent = 'connecting…';
   // key baad me dali gayi ho sakti hai: purani (khali) config mat use karo
-  try { if (!cfg || !cfg.key) cfg = await jget('/config'); }
-  catch (e) { return failCall('server se config nahi mila'); }
-  if (!cfg.key) return failCall('API key nahi mila — ~/.config/termant/gemini.key');
-  openWs();
+  try {
+    var freshConfig = (!cfg || !cfg.key) ? await jget('/config') : cfg;
+  }
+  catch (e) { if (epoch === callEpoch && !S.ended) failCall('server se config nahi mila'); return; }
+  if (epoch !== callEpoch || S.ended || !S.inCall) return;
+  cfg = freshConfig;
+  if (!cfg || !cfg.key) return failCall('API key nahi mila — ~/.config/termant/gemini.key');
+  try { openWs(); } catch (e) { return failCall('Call connection shuru nahi hua'); }
   S.startedAt = Date.now();
   clearInterval(S.timerInt);
   S.timerInt = setInterval(function () { $('timer').textContent = fmt(Date.now() - S.startedAt); }, 500);
@@ -739,6 +800,11 @@ async function beginCall() {
 function failCall(msg) {
   $('status').textContent = msg;
   S.inCall = false;
+  setupReady = false;
+  stopMic();
+  var begun = beginRequest;
+  beginRequest = null;
+  Promise.resolve(begun).then(function () { return fire('/back'); });
   tellApp('idle');
   setTimeout(function () { if (!S.inCall) screen(mode === 'idle' ? 'idle' : 'call1'); }, 3000);
 }
@@ -764,16 +830,24 @@ function endBeep() {
 function endCall() {
   if (S.ended) return;
   S.ended = true;
+  S.inCall = false;
+  ++callEpoch;
+  setupReady = false;
   tellApp('idle');
   flushSaid();
   try { if (ws) ws.close(); } catch (e) {}
   ws = null;
-  stopMic(); stopRingtone();
+  stopMic(); stopRingtone(); stopPlayback();
+  toolBusy = {};
   screenShareOff(null);
   clearInterval(S.timerInt);
   endBeep();
-  fire('/back');
-  goBack();
+  var begun = beginRequest;
+  beginRequest = null;
+  var left = false;
+  function leave() { if (!left) { left = true; goBack(); } }
+  Promise.resolve(begun).then(function () { return fire('/back'); }).then(leave, leave);
+  setTimeout(leave, 1500); // a broken local server must not trap the user
 }
 
 /* ---------------- state polling (600ms, SSE nahi) ---------------- */
@@ -879,6 +953,8 @@ document.addEventListener('touchend', function (e) {
 }, { passive: true });
 $('mute').onclick = function () {
   S.muted = !S.muted;
+  if (S.muted && setupReady && ws && ws.readyState === 1)
+    ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
   $('muteLabel').textContent = S.muted ? 'Unmute' : 'Mute';
   $('mute').setAttribute('aria-label', S.muted ? 'Unmute' : 'Mute');
   $('mute').setAttribute('aria-pressed', String(S.muted));

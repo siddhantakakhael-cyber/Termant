@@ -127,10 +127,8 @@ public class CallActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url == null) return true;
-                String u = url.toLowerCase();
-                // the gvoice page stays inside; everything else goes to the browser
-                if (u.startsWith("http://127.0.0.1:" + Gvoice.PORT)
-                        || u.startsWith("http://localhost:" + Gvoice.PORT)) return false;
+                // Only the local call origin may use this WebView's JavaScript bridge.
+                if (trustedCallOrigin(url)) return false;
                 openExternal(url);
                 return true;
             }
@@ -172,6 +170,12 @@ public class CallActivity extends Activity {
                 // in place — a system dialog on the call screen would be wrong,
                 // but if Android has never been asked (a call picked up from a
                 // notification), it is asked now and the page's ask waits.
+                if (request.getOrigin() == null || !trustedCallOrigin(request.getOrigin().toString())
+                        || web == null || !trustedCallOrigin(web.getUrl())) {
+                    Log.w("Termant", "microphone requested by an untrusted call origin");
+                    request.deny();
+                    return;
+                }
                 boolean asksMic = false;
                 for (String r : request.getResources()) {
                     if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) asksMic = true;
@@ -231,8 +235,21 @@ public class CallActivity extends Activity {
         }
     }
 
+    private boolean trustedCallOrigin(String url) {
+        if (url == null) return false;
+        try {
+            android.net.Uri uri = android.net.Uri.parse(url);
+            String host = uri.getHost();
+            return "http".equalsIgnoreCase(uri.getScheme()) && uri.getUserInfo() == null
+                    && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host))
+                    && uri.getPort() == Gvoice.PORT;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean pageLoaded(String url) {
-        return url != null && url.startsWith(Gvoice.BASE);
+        return trustedCallOrigin(url);
     }
 
     /**
@@ -285,6 +302,11 @@ public class CallActivity extends Activity {
 
     private void startLine() {
         if (pendingUrl == null || web == null) return;
+        if (!trustedCallOrigin(pendingUrl)) {
+            Log.w("Termant", "untrusted call address rejected");
+            showNoLine();
+            return;
+        }
         pageAlive = false;
         lineTries = 0;
         restarted = false;
@@ -593,8 +615,19 @@ public class CallActivity extends Activity {
     /** The back key is a cut: it says so with a tone, then the line ends. */
     @Override
     public void onBackPressed() {
-        if (inCall || pageAlive) cutTone();
-        finish();
+        if (pageAlive && web != null) {
+            // Let the page close its socket, release the microphone and notify
+            // the local call server before its bridge finishes this activity.
+            web.evaluateJavascript("if (typeof endCall === 'function') endCall();", null);
+            poller.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (!isFinishing()) finish();
+                }
+            }, 2000);
+        } else {
+            if (inCall) cutTone();
+            finish();
+        }
     }
 
     /** The app-side cut tone, for ends that do not go through the page. */

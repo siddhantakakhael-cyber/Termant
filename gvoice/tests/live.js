@@ -1,0 +1,88 @@
+// Deterministic Gemini Live protocol and call lifecycle checks. No network, mic or key.
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+const html = fs.readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const els = {};
+function el(id) {
+  return els[id] || (els[id] = { textContent: '', style: {}, classList: {add(){},remove(){}},
+    setAttribute(k,v){this[k]=v;}, hidden: false });
+}
+let micResolve, micRequests = 0, stopped = 0, processor, lastBuffer, stoppedOutput = 0;
+const stream = {getTracks(){return [{stop(){stopped++;}}];}};
+class AudioContext {
+  constructor(){this.sampleRate=48000; this.currentTime=0; this.state='running'; this.destination={};}
+  createBuffer(c,n,rate){let a=new Float32Array(n); lastBuffer=a; return {getChannelData(){return a;}, duration:n/rate};}
+  createBufferSource(){return {connect(){},start(){},stop(){stoppedOutput++;}};}
+  createMediaStreamSource(){return {connect(){}};}
+  createScriptProcessor(){return processor={connect(){}};}
+  createGain(){return {gain:{value:0,setValueAtTime(){},linearRampToValueAtTime(){}},connect(){}};}
+  createOscillator(){return {frequency:{},connect(){},start(){},stop(){}};}
+  close(){} resume(){}
+}
+const sockets = [];
+class WebSocket {
+  constructor(url){this.url=url;this.readyState=1;this.sent=[];sockets.push(this);}
+  send(m){this.sent.push(JSON.parse(m));}
+  close(){this.readyState=3;}
+  message(m){this.onmessage({data:JSON.stringify(m)});}
+}
+let toolResolve, configResolve;
+const calls=[];
+function response(json){return {ok:true,json:()=>Promise.resolve(json)};}
+function fetch(url,opts){
+  calls.push([url,opts]);
+  if (url === '/config') return configResolve ? new Promise(r=>{configResolve=r;}) : Promise.resolve(response({key:'test-key',model:'gemini-live-1',voice:'Puck',tool_token:'test'}));
+  if (url === '/tool') return new Promise(r=>toolResolve=r);
+  return Promise.resolve(response({call:null,ok:1}));
+}
+const ctx = {console, URL, Uint8Array, Int16Array, Float32Array, Math, Date, JSON, Promise,
+  location:{href:'http://127.0.0.1:8765/?idle=1',replace(){}}, history:{length:0},
+  sessionStorage:{getItem(){return null;},setItem(){}},
+  document:{getElementById:el,querySelectorAll(){return [];},addEventListener(){}},
+  navigator:{mediaDevices:{getUserMedia(){micRequests++;return new Promise(r=>micResolve=r);}}},
+  fetch,WebSocket,AudioContext, setTimeout(){return 1;},clearTimeout(){},setInterval(){return 1;},clearInterval(){},
+  requestAnimationFrame(){},btoa:s=>Buffer.from(s,'binary').toString('base64'),atob:s=>Buffer.from(s,'base64').toString('binary'),
+  addEventListener(){},termant:{busy(){},close(){},screenOff(){}} };
+ctx.window=ctx;
+vm.createContext(ctx); vm.runInContext(script,ctx);
+const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
+(async()=>{
+  await ctx.beginCall();
+  let ws=sockets[0]; assert(ws.url.includes('/ws/google.ai.')); ws.onopen();
+  assert.deepStrictEqual(Object.keys(ws.sent[0]),['setup']);
+  assert.equal(ws.sent[0].setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,'Puck');
+  assert.deepStrictEqual(Object.keys(ws.sent[0].setup.inputAudioTranscription),[]);
+  assert.equal(micRequests,0,'do not record before setupComplete');
+  ws.message({setupComplete:{}}); assert.equal(micRequests,1);
+  assert.equal(ws.sent[1].realtimeInput.text,'Say hello briefly to start the call.');
+  micResolve(stream); await flush();
+  processor.onaudioprocess({inputBuffer:{getChannelData(){return new Float32Array(2048).fill(0.25);}}});
+  let audio=ws.sent.at(-1); assert.equal(audio.realtimeInput.audio.mimeType,'audio/pcm;rate=16000');
+  assert(Buffer.from(audio.realtimeInput.audio.data,'base64').length>0);
+  el('mute').onclick(); assert.equal(ws.sent.at(-1).realtimeInput.audioStreamEnd,true);
+  const count=ws.sent.length; processor.onaudioprocess({inputBuffer:{getChannelData(){throw Error('muted mic read');}}});
+  assert.equal(ws.sent.length,count); el('mute').onclick();
+  ws.message({serverContent:{inputTranscription:{text:'hello'},outputTranscription:{text:'hi'}}});
+  assert.equal(el('callTranscript').textContent,'“hello”'); assert.equal(ctx.herBuf,'hi');
+  ws.message({serverContent:{modelTurn:{parts:[{inlineData:{data:Buffer.from([0,128,255,127]).toString('base64'),mimeType:'audio/pcm;rate=24000'}}]}}});
+  assert.equal(lastBuffer[0],-1); assert(lastBuffer[1]>0.99);
+  ws.message({serverContent:{interrupted:true}}); assert.equal(stoppedOutput,1);
+  ws.message({toolCall:{functionCalls:[{id:'abc',name:'do_tool',args:{name:'wifi',args:'status'}}]}});
+  toolResolve(response({ok:true,out:'done'})); await flush();
+  assert.equal(ws.sent.at(-1).toolResponse.functionResponses[0].id,'abc');
+  assert.equal(ws.sent.at(-1).toolResponse.functionResponses[0].response.result,'ok: done');
+  ws.message({toolCall:{functionCalls:[{id:'cancel',name:'do_tool',args:{name:'wifi'}}]}});
+  ws.message({toolCallCancellation:{ids:['cancel']}}); let before=ws.sent.length;
+  toolResolve(response({ok:true,out:'late'})); await flush(); assert.equal(ws.sent.length,before);
+  ctx.endCall(); assert.equal(stopped,1); assert.equal(ws.readyState,3); assert(!ctx.S.inCall);
+  // A late microphone grant must not resurrect the call.
+  ctx.cfg=null; await ctx.beginCall(); ws=sockets.at(-1); ws.onopen(); ws.message({setupComplete:{}});
+  ctx.endCall(); micResolve(stream); await flush(); assert.equal(stopped,2);
+  // Ending while configuration is pending must not create a WebSocket later.
+  ctx.cfg=null; configResolve=()=>{}; const starting=ctx.beginCall(); const n=sockets.length;
+  ctx.endCall(); configResolve(response({key:'key',model:'gemini-live-1'})); await starting;
+  assert.equal(sockets.length,n);
+  console.log('Gemini Live protocol and lifecycle checks passed');
+})().catch(e=>{console.error(e);process.exit(1);});

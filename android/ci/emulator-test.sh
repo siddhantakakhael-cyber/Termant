@@ -292,12 +292,16 @@ echo "the first chat messages went: $(tr '\n' ';' < "$OUT/server-history-3.txt")
 echo "Model and workspace"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
 sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
+sleep 1
 tap_on 'content-desc="Model"' || finish "FAIL model chip not found"
 sleep 12
 shot 11-models
 tap_on 'text="opencode/big-pickle"' || finish "FAIL model list did not show big-pickle"
 sleep 2
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
 tap_on 'content-desc="Workspace folder"' || finish "FAIL workspace chip not found"
 sleep 2
@@ -341,6 +345,8 @@ sleep 3
 
 echo "Arena button"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
 tap_on 'content-desc="Open Arena.ai in the browser"' || finish "FAIL Arena button not found"
 sleep 8
@@ -430,12 +436,16 @@ sleep 2
 # the modes, one tap deep in the menu: the builder goes on, the plain chat comes back
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the modes"
 sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
+sleep 1
 tap_on 'content-desc="Chat mode: Builder"' || finish "FAIL the modes are not in the menu"
 sleep 1
 shot 15d-mode-builder
 run_as cat shared_prefs/termant.xml > "$OUT/prefs-mode.xml" 2>/dev/null
 grep -q '<string name="chat_mode">builder</string>' "$OUT/prefs-mode.xml" || finish "FAIL the mode was not kept"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the chat mode"
+sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
 tap_on 'content-desc="Chat mode: Chat"' || finish "FAIL back to the plain chat"
 sleep 1
