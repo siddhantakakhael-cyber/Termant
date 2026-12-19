@@ -329,8 +329,8 @@
     <string name="notification_wake_off">hey Termant band hai (%1$s)</string>
     <!-- What the agent is doing right now; same order as Chat.ACT_*. -->
     <string-array name="activity_titles">
-        <item>Agent shuru ho raha hai</item>
-        <item>Model se pooch raha hoon</item>
+        <item>Kaam taiyar ho raha hai</item>
+        <item>Request process ho rahi hai</item>
         <item>Soch raha hoon</item>
         <item>Jawab likh raha hoon</item>
         <item>Command chala raha hoon</item>

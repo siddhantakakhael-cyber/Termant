@@ -340,8 +340,8 @@
     <string name="notification_wake_off">hey Termant is off (%1$s)</string>
     <!-- What the agent is doing right now; same order as Chat.ACT_*. -->
     <string-array name="activity_titles">
-        <item>Starting the agent</item>
-        <item>Asking the model</item>
+        <item>Preparing request</item>
+        <item>Processing request</item>
         <item>Thinking</item>
         <item>Writing the answer</item>
         <item>Running a command</item>

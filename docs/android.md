@@ -978,13 +978,18 @@ The **Arena** chip opens the arena.ai website in your browser, where you
 sign in and use it. Arena.ai offers no way for other apps to use its agent, so
 it is not connected to the chat and cannot control the phone or Ubuntu.
 
-**Chat persona.** In Settings → AI agent, the row **Chat persona** chooses
-who the agent is in the chat: off (Termant as usual), girlfriend, employee,
-secretary or manager. The agent plays that role in every reply, in your
-language. It only changes how it speaks and cares: what it can do does not
-change, and the safety rules of its guide always win over the role. The
-choice is written to `~/.config/opencode/persona` in Ubuntu with every
-message, so it can be changed or ended at any time.
+**Chat persona.** In Settings → AI agent (or the chat menu), choose Termant,
+Jarvis, Friday, Sonic, Lora, Ultron or Mark 2. It changes the style of replies,
+not the assistant's abilities or safety rules. The selection applies to the
+next chat message, including hands-free commands; changing it will not rewrite
+an answer already in progress. Each request carries its own style instruction,
+including an explicit return to Termant when the persona is turned off. Models
+may still vary in how faithfully they follow that style. The current setting is
+also written to `~/.config/opencode/persona` when an agent turn runs.
+
+The activity indicator shows real stages, not extra agents or persona names:
+**Preparing request** covers agent setup; **Processing request** means the
+agent command has started. Later labels show actual reported tool activity.
 
 **Chat modes.** Under the chat's title bar are four tabs: **Chat**,
 **Builder**, **Agent** and **Pipeline**. The tab you touch is where the chat

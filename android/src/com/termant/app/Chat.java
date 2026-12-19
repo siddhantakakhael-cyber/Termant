@@ -527,6 +527,7 @@ final class Chat {
     }
 
     static final String MARKER = "@@TERMANT-RUN@@";
+    static final String MODEL_MARKER = "@@TERMANT-MODEL@@";
     private static final int SETUP_FAILED = 97;
     static final String SESSION_MARKER = "@@TERMANT-SESSION@@";
     static final Pattern SESSION_ID = Pattern.compile("\\bses_[A-Za-z0-9]+");
@@ -625,9 +626,10 @@ final class Chat {
                     + "  told=$(printf '%s\\n' \"$picked\" | sed -n 's/^note=model://p' | head -n 1)\n"
                     + "  ;;\n"
                     + "esac\n"
+                    + "echo " + MODEL_MARKER + "\n"
                     + "echo " + MARKER + "\n"
-                    + "if [ -n \"$model\" ]; then opencode run $where --auto $2 --model \"$model\" \"${files[@]}\" \"$1\" </dev/null\n"
-                    + "else opencode run $where --auto $2 \"${files[@]}\" \"$1\" </dev/null; fi\n"
+                    + "if [ -n \"$model\" ]; then opencode run $where --auto $2 --model \"$model\" \"${files[@]}\" \"$8\" </dev/null\n"
+                    + "else opencode run $where --auto $2 \"${files[@]}\" \"$8\" </dev/null; fi\n"
                     + "code=$?\n"
                     // the work diary (`diary`), and what is said under the reply: what can be undone, which model saw the file
                     + "if command -v termant-kit >/dev/null 2>&1; then\n"

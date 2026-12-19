@@ -117,25 +117,13 @@ final class Config {
 
     // ------------------------------------------------------------ persona
 
-    /**
-     * The chat persona: "" (Termant as usual), "gf", "employee", "secretary" or "manager".
-     * It changes how the agent speaks and behaves, never what it may do.
-     */
+    /** The selected response style, including legacy choices from earlier versions. */
     static String persona(Context c) {
-        String name = prefs(c).getString("persona", "");
-        switch (name) {
-            case "gf":
-            case "employee":
-            case "secretary":
-            case "manager":
-                return name;
-            default:
-                return "";
-        }
+        return Persona.valid(prefs(c).getString("persona", ""));
     }
 
     static void setPersona(Context c, String name) {
-        prefs(c).edit().putString("persona", name).apply();
+        prefs(c).edit().putString("persona", Persona.valid(name)).apply();
     }
 
     // ------------------------------------------------------------ the user's name

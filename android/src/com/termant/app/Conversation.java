@@ -177,6 +177,8 @@ final class Conversation {
         trail(true);
         doing(Chat.ACT_START, "");
         final int id = ++run;
+        // Snapshot once per turn: switching personas while a task runs affects the next task.
+        final String personaInstruction = Chat.personaText(Config.persona(context));
         final String workspace = Config.workspace(context);
         this.workspace = workspace;
         // Carry on in this chat's own OpenCode session. Without a known session,
@@ -241,7 +243,7 @@ final class Conversation {
                     if (key.length() >= 20 && Fast.eligible(request, Config.fast(context))) {
                         doing(Chat.ACT_FAST, "");
                         try {
-                            fastDone = Fast.ask(key, Chat.personaText(Config.persona(context)), turns, new Fast.Words() {
+                            fastDone = Fast.ask(key, Persona.style(personaInstruction), turns, new Fast.Words() {
                                 @Override
                                 public void onWords(String whole) {
                                     final String text = whole;
@@ -326,7 +328,7 @@ final class Conversation {
                         // only learns the turn from the file the chat script writes from it.
                         ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(context,
                                 new String[]{
-                                        "TERMANT_PERSONA=" + Chat.personaText(Config.persona(context)),
+                                        "TERMANT_PERSONA=" + personaInstruction,
                                         // the mode the chat works in (or nothing): the guide says what each means
                                         "TERMANT_MODE=" + Chat.modeText(Config.chatMode(context)),
                                         // which message this is, and where its pictures are listed:
@@ -335,7 +337,8 @@ final class Conversation {
                                         "TERMANT_DRAWN=" + drawnEnv,
                                 },
                                 "/bin/bash", "-c", Chat.SCRIPT, "termant-chat", prompt, how,
-                                workspace, model, wantSession, eventsPath, alone));
+                                workspace, model, wantSession, eventsPath, alone,
+                                Persona.request(personaInstruction, prompt)));
                         Map<String, String> env = pb.environment();
                         env.clear();
                         for (String e : Ubuntu.hostEnvironment(context)) {
@@ -360,6 +363,7 @@ final class Conversation {
                         char[] buf = new char[4096];
                         int n;
                         long shown = 0;
+                        boolean asked = false;
                         // With another model to move to, do not sit through OpenCode's own
                         // retries: the retry timeout (the countdown the pill shows) is the
                         // whole line's wait on one model before it gives the message over.
@@ -367,6 +371,10 @@ final class Conversation {
                         long waitSince = 0;
                         while ((n = in.read(buf)) > 0) {
                             out.append(buf, 0, n);
+                            if (!asked && out.indexOf(Chat.MODEL_MARKER) >= 0) {
+                                asked = true;
+                                askingIfStarting();
+                            }
                             int at = out.indexOf("TERMANT_APPROVE:");
                             if (at >= 0 && Config.approvals(context) && reply.approve.isEmpty()) {
                                 // the agent stopped and asked: the command waits for the tap
@@ -892,10 +900,8 @@ final class Conversation {
          */
         private boolean take(String line) {
             if (!line.startsWith("data:")) return false;
-            if (line.contains("\"type\":\"server.connected\"")) {
-                doing(Chat.ACT_ASK, "");
-                return false;
-            }
+            // A connected event feed does not mean a model has been asked yet.
+            if (line.contains("\"type\":\"server.connected\"")) return false;
             if (line.contains("\"type\":\"shell.")) {
                 shellEvent(line);
                 return false;
@@ -1237,6 +1243,11 @@ final class Conversation {
             + "because its usage limit was reached. You are taking over in the same conversation. Look at what has "
             + "already been done above and carry on from exactly there: do not repeat steps that are already done, "
             + "do only what is still missing, then answer. The request was:\n\n";
+
+    /** Do not overwrite real tool progress that arrived before stdout's launch marker. */
+    private synchronized void askingIfStarting() {
+        if (activity == Chat.ACT_START) doing(Chat.ACT_ASK, "");
+    }
 
     private synchronized void doing(int kind, String detail) {
         String about = detail == null ? "" : detail;
