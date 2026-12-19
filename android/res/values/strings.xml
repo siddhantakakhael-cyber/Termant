@@ -470,4 +470,20 @@
     <string name="task_title">Chat</string>
     <string name="task_running">Running behind this chat: %1$s · %2$s</string>
     <string name="task_stop">Stop this task</string>
+    <string name="chat_more">More options</string>
+    <string name="chat_clear">Clear chat</string>
+    <string name="chat_clear_confirm">Delete this chat and its history?</string>
+    <string name="chat_options">Chat options</string>
+    <string name="settings_intelligence">Intelligence</string>
+    <string name="settings_execution">Execution</string>
+    <string name="settings_safety">System &amp; safety</string>
+    <string name="settings_ubuntu">Ubuntu (PRoot)</string>
+    <string name="settings_ubuntu_value">On-demand startup</string>
+    <string name="call_expand">Expand call controls</string>
+    <string name="call_muted">Call muted</string>
+    <string name="call_listening">Listening…</string>
+    <string name="call_pill_open">Open call</string>
+    <string name="call_unmute">Unmute</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_end">End call</string>
 </resources>

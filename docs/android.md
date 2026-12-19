@@ -104,8 +104,7 @@ so on, with the time waited. While there is nothing to add it shows a tip.
 
 **Language and look:** the app's own buttons and messages are in Hindi
 (Hinglish) by default. Settings → *Bhasha (Language)* switches to English and
-back, and *Theme* switches between dark and light, the terminal included. Both
-apply at once.
+back. The app uses the same dark theme throughout, including the terminal.
 
 Earlier chats are kept: they are listed on the new-chat screen and under the
 menu button at the top left (a panel slides in from the edge), and opening one continues it where it stopped (it carries on in
@@ -675,9 +674,8 @@ command goes on:
 - The first download of the agent itself (about 120 MB) says
   `Downloading the AI agent (OpenCode): 37%`.
 
-The capsule over other apps shows the same line (in the transparent strip
-under the pill). When the command has ended, the line goes away and the
-command stays in the list of steps as before.
+The capsule over other apps shows a short task label. When the command has
+ended, the command stays in the list of steps as before.
 
 How it works: OpenCode writes what a command prints into a file while the
 command runs, and names that file in its event feed. The app reads the end of
@@ -904,8 +902,7 @@ about you (see [the agent learns](#the-agent-learns-notes-and-its-own-tools)) an
 sentence every day. The message lands in the chat, marked "Termant asked by
 itself", and when Termant is not on screen it comes as a notification that
 can be answered right there ("Reply"); the agent's answer to that comes as a
-notification too. With "display over other apps" allowed, a card with a text
-box shows for 30 seconds as well.
+notification too.
 
 Limits, so that it stays pleasant: at most 6 check-ins a day, at least 30
 minutes apart, none within 3 minutes of a message of yours (it waits), and a
@@ -1117,42 +1114,15 @@ Read from a picture of the screen by Mirage (2 parts, 10.6 s). The places are ri
 - Phones with a 32-bit Android will most likely answer that they cannot run
   the reader.
 
-## Over other apps: what the agent is doing, and its questions
+## Over other apps: the capsule and questions
 
-When the agent is at work and Termant is not on the screen (the agent opened
-another app, or you went elsewhere), the **capsule** — the small pill in the
-status bar — says what it is doing, with the short words of the task inside
-it and a **■** button that stops it. Under the pill, transparent against
-whatever app is behind, the same words as in the chat stream by; a tap on
-them brings Termant back. **Three taps** on the pill open it fully: the chat
-so far, a **Chat** door and a **Settings** door, the persona, and your name
-(Settings → Your name). One tap on the pill brings Termant back.
+The capsule replaces the separate floating card. It shows the task and a stop
+button; a command awaiting approval has allow and deny controls. A completed
+reply is briefly summarized in the capsule. One tap opens Termant; three taps
+open the translucent expanded view with recent chat and Settings shortcuts.
 
-When the agent needs something from you to go on, it asks right there
-instead of stopping:
-
-```
-phone ask "Kaunsa size order karoon?" "Small" "Medium" "Large"    buttons to choose from
-phone ask "Kis naam se save karoon?"                               a box to type in
-```
-
-With choices you tap one (or *Type something else*); without, you type. **✕**
-skips the question, and the agent is told not to do the step it asked about.
-The command waits up to 4 minutes and prints the answer. Inside Termant the
-same question comes as a dialog. The agent is told to use this for the yes it
-needs before sending, paying, deleting or changing an account.
-
-When the agent is done, the card shows the answer and stays for 10 seconds (a
-line on it runs out with the time). *Type the next message here* on that card
-opens a box and the keyboard, so the conversation can go on without opening
-Termant; a card you are typing on stays until the message is sent or the card
-is closed. While the answer is being written, the card shows its latest words.
-Swiping any card up sends it away: the working card for that turn, the answer
-at once, and a question to a notification (it is still waiting).
-
-The card needs one of two things: Screen control (it then comes along, with
-nothing else to allow), or Settings → *Show over other apps*, which opens
-Android's "display over other apps" page for Termant. With neither, a
-question arrives as a notification that opens Termant. While the agent itself
-taps or swipes, the card lets the touch through to the app under it, and
-`phone screen` leaves the card out.
+The capsule needs Screen control or Android's display-over-other-apps
+permission, and must be enabled in Settings. When the agent asks a question
+while Termant is in the background, a notification opens the app to answer it;
+there is no separate question card. Inside Termant the question appears as a
+dialog. The command waits up to four minutes for an answer.

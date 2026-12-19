@@ -43,7 +43,7 @@ import java.util.List;
 final class Capsule {
     static final int IDLE = 0, RETRYING = 1, RUNNING = 2, APPROVAL = 3, DONE = 4;
     /** How long the word of a finished work stands. */
-    static final long DONE_STAYS_MS = 4_000;
+    static final long DONE_STAYS_MS = 10_000;
 
     private static final int WHITE = 0xFFFFFFFF, BLACK = 0xFF000000,
             PURPLE = 0xFFB49BFF, BLUE = 0xFF4C6FFF, GREEN = 0xFF31C96E, ORANGE = 0xFFFFA02E;
@@ -332,7 +332,7 @@ final class Capsule {
             full = new LinearLayout(context);
             full.setOrientation(LinearLayout.VERTICAL);
             GradientDrawable back = new GradientDrawable();
-            back.setColor(0xF207090C); // the night, almost solid: words must read over any app
+            back.setColor(0xB807090C); // translucent reply below the capsule
             back.setCornerRadius(16 * px);
             back.setStroke(Math.max(1, Math.round(px)), (Theme.accent() & 0x00FFFFFF) | 0x59000000); // 1 dp, like the card's
             full.setBackground(back);
@@ -518,6 +518,10 @@ final class Capsule {
                     gap(left, 7);
                     add(left, label(words, WHITE, false, 150), 0);
                 }
+                add(right, round(R.drawable.ic_stop, 0xFF2A2A2A, context.getString(R.string.chat_stop),
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) { Capsule.stop(); }
+                        }), 26);
             } else if (state == APPROVAL) {
                 View dot = new View(context);
                 GradientDrawable d = new GradientDrawable();

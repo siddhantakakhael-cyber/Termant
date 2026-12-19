@@ -36,6 +36,8 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     interface Host {
         void onCloseSettings();
 
+        void onOpenTerminal();
+
         void onPickModel();
 
         /** The user picks the chat persona (none, girlfriend, employee, secretary, manager). */
@@ -169,39 +171,36 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         }
         barTitle.setText(R.string.settings);
 
-        heading(R.string.settings_look, 0);
+        heading(R.string.settings_intelligence, 0);
+        row(c.getString(R.string.api_models_title), apiModelsValue(c), null,
+                new OnClickListener() { @Override public void onClick(View v) {
+                    apiPage = true; refresh(); toTop();
+                }});
         final boolean hindi = Lang.HINDI.equals(Lang.current(c));
         row(c.getString(R.string.lang_title), c.getString(hindi ? R.string.lang_hindi : R.string.lang_english),
-                c.getString(R.string.lang_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        Lang.set(c, hindi ? Lang.ENGLISH : Lang.HINDI);
-                        host.onLookChanged();
-                    }
-                });
-        final String themeName = Theme.currentName(c);
-        final int themeLabel = themeName.equals("light") ? R.string.theme_light
-                : themeName.equals("ember") ? R.string.theme_ember : R.string.theme_dark;
-        row(c.getString(R.string.theme_title), c.getString(themeLabel),
-                c.getString(R.string.theme_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        Theme.set(c, themeName.equals("dark") ? "light" : themeName.equals("light") ? "ember" : "dark");
-                        host.onLookChanged();
-                    }
-                });
-
+                null, new OnClickListener() { @Override public void onClick(View v) {
+                    Lang.set(c, hindi ? Lang.ENGLISH : Lang.HINDI); host.onLookChanged();
+                }});
+        heading(R.string.settings_execution, 0);
+        row(c.getString(R.string.settings_ubuntu), c.getString(R.string.settings_ubuntu_value), null,
+                new OnClickListener() { @Override public void onClick(View v) { host.onOpenTerminal(); }});
+        final boolean quickScreenOn = ScreenService.isOn(c);
+        row(c.getString(R.string.screen_title), c.getString(quickScreenOn ? R.string.on : R.string.off),
+                c.getString(R.string.screen_note), new OnClickListener() { @Override public void onClick(View v) {
+                    askScreenControl(quickScreenOn);
+                }});
+        heading(R.string.settings_safety, 0);
+        final boolean quickCapsule = Config.capsule(c);
+        row(c.getString(R.string.capsule_title), c.getString(quickCapsule ? R.string.on : R.string.off),
+                c.getString(R.string.capsule_note), new OnClickListener() { @Override public void onClick(View v) {
+                    Config.setCapsule(c, !quickCapsule); refresh();
+                }});
+        final boolean quickApprovals = Config.approvals(c);
+        row(c.getString(R.string.approvals_title), c.getString(quickApprovals ? R.string.on : R.string.off),
+                c.getString(R.string.approvals_note), new OnClickListener() { @Override public void onClick(View v) {
+                    Config.setApprovals(c, !quickApprovals); refresh();
+                }});
         heading(R.string.settings_agent, 0);
-        // where the model, the keys, and the failover live: a screen of their own
-        row(c.getString(R.string.api_models_title), apiModelsValue(c), c.getString(R.string.api_models_note),
-                new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        apiPage = true;
-                        refresh();
-                        toTop();
-                    }
-                });
         row(c.getString(R.string.persona_title),
                 personaName(c, Config.persona(c)), c.getString(R.string.persona_note),
                 new OnClickListener() {
@@ -1323,7 +1322,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(dp(4), dp(22), 0, dp(4));
-        Ui.leading(t, headingIcon(title), ACCENT, 16, 8);
+        t.setTextColor(MUTED);
+        t.setTextSize(Ui.LABEL);
+        t.setAllCaps(true);
         content.addView(t);
         if (note != 0) {
             TextView n = new TextView(c);
@@ -1399,7 +1400,19 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 v.setTextSize(Ui.SMALL);
                 v.setTextColor(MUTED);
             }
-            line.addView(v, size);
+            if (on || off) {
+                Switch toggle = new Switch(c);
+                toggle.setChecked(on);
+                toggle.setClickable(false);
+                toggle.setFocusable(false);
+                toggle.setThumbTintList(ColorStateList.valueOf(0xfff7f8fb));
+                toggle.setTrackTintList(new ColorStateList(
+                        new int[][]{{android.R.attr.state_checked}, {}},
+                        new int[]{ACCENT, SURFACE_HIGH}));
+                line.addView(toggle, size);
+            } else {
+                line.addView(v, size);
+            }
         }
         if (extra != null) {
             TextView b = new TextView(c);

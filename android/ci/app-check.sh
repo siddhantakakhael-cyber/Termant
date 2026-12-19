@@ -11,9 +11,10 @@ check() { # <name> <command...>
 }
 
 A=android
-check "the ember theme exists" grep -q "EMBER = {" $A/src/com/termant/app/Theme.java
-check "the theme can be chosen (English)" grep -q "theme_ember" $A/res/values/strings.xml
-check "the theme can be chosen (Hindi)" grep -q "theme_ember" $A/res/values-hi/strings.xml
+check "the reference dark palette is used" grep -q 'current = DARK' $A/src/com/termant/app/Theme.java
+check "the chat has a three-dot menu" grep -q 'showMore(View anchor)' $A/src/com/termant/app/ChatView.java
+check "the top chat and voice tabs stay hidden" grep -q 'segmentWrap.setVisibility(View.GONE)' $A/src/com/termant/app/MainActivity.java
+check "the floating card is not shown" grep -q 'Overlay.hide();' $A/src/com/termant/app/TermService.java
 check "the fast answer speaks to the model" grep -q "streamGenerateContent" $A/src/com/termant/app/Fast.java
 check "the fast answer keeps a work smell" grep -q "WORK" $A/src/com/termant/app/Fast.java
 check "the chat may take the fast road" grep -q "Fast.eligible" $A/src/com/termant/app/Conversation.java
@@ -106,7 +107,7 @@ check "the call may tap and type on the screen" grep -q "'tap', 'swipe', 'type',
 check "the capsule's full view opens on three taps" grep -q "toggleExpanded" $A/src/com/termant/app/Capsule.java
 check "the capsule carries the short word of the task" grep -q "Capsule.running(shortTask)" $A/src/com/termant/app/Conversation.java
 check "the capsule can show the user's name" grep -q "user_name" $A/res/values/strings.xml
-check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Overlay.java
+check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Capsule.java
 check "the call asks Android for the mic it needs" grep -q "REQ_MIC" $A/src/com/termant/app/CallActivity.java
 check "the call page asks for the mic again when it is allowed" grep -q "micReady" gvoice/index.html
 # The offline ear: Vosk on the phone, Hindi model, libraries fetched at build time.

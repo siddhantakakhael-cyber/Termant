@@ -468,4 +468,20 @@
     <string name="task_title">Chat</string>
     <string name="task_running">Is chat ke peeche chal rahi task: %1$s · %2$s</string>
     <string name="task_stop">Is task ko rokein</string>
+    <string name="chat_more">Aur vikalp</string>
+    <string name="chat_clear">Chat mitaayein</string>
+    <string name="chat_clear_confirm">Kya yeh chat aur iska itihaas mitaana hai?</string>
+    <string name="chat_options">Chat vikalp</string>
+    <string name="settings_intelligence">Intelligence</string>
+    <string name="settings_execution">Kaam</string>
+    <string name="settings_safety">System aur suraksha</string>
+    <string name="settings_ubuntu">Ubuntu (PRoot)</string>
+    <string name="settings_ubuntu_value">Zaroorat par shuru</string>
+    <string name="call_expand">Call controls kholein</string>
+    <string name="call_muted">Call mute hai</string>
+    <string name="call_listening">Sun raha hoon…</string>
+    <string name="call_pill_open">Call kholein</string>
+    <string name="call_unmute">Unmute</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_end">Call samaapt</string>
 </resources>

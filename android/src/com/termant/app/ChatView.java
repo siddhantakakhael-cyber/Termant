@@ -146,7 +146,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         menu.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                toggleMenu();
+                showHistory();
             }
         });
         pressScale(menu);
@@ -208,6 +208,13 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         terminalSize.leftMargin = dp(4);
         pressScale(terminal);
         bar.addView(terminal, terminalSize);
+
+        ImageView more = Ui.iconButton(context, R.drawable.ic_more,
+                context.getString(R.string.chat_more), TEXT, 40, 22);
+        more.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) { showMore(v); }
+        });
+        bar.addView(more, new LayoutParams(dp(40), dp(40)));
         addView(bar);
 
         // the menu under the bar: everything that used to fill the screen —
@@ -417,6 +424,41 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         d.setSize(dp(7), dp(7));
         apiChip.setCompoundDrawablesWithIntrinsicBounds(null, null, d, null);
         apiChip.setCompoundDrawablePadding(dp(5));
+    }
+
+    /** The three-dot menu keeps actions separate from navigation. */
+    private void showMore(View anchor) {
+        final Context c = getContext();
+        android.widget.PopupMenu popup = new android.widget.PopupMenu(c, anchor);
+        popup.getMenu().add(0, 1, 0, R.string.chat_new);
+        popup.getMenu().add(0, 2, 1, R.string.api_models_title);
+        popup.getMenu().add(0, 3, 2, R.string.chat_terminal_description);
+        popup.getMenu().add(0, 4, 3, R.string.history_share_this);
+        popup.getMenu().add(0, 5, 4, R.string.settings);
+        popup.getMenu().add(0, 6, 5, R.string.chat_clear);
+        popup.setOnMenuItemClickListener(new android.widget.PopupMenu.OnMenuItemClickListener() {
+            @Override public boolean onMenuItemClick(android.view.MenuItem item) {
+                switch (item.getItemId()) {
+                    case 1: if (chat != null) chat.clear(); return true;
+                    case 2: host.onPickModel(); return true;
+                    case 3: host.onOpenTerminal(); return true;
+                    case 4: if (chat != null) shareChat(chat.storeFile()); return true;
+                    case 5: host.onSettings(); return true;
+                    case 6:
+                        if (chat != null) new android.app.AlertDialog.Builder(c)
+                                .setMessage(R.string.chat_clear_confirm)
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(R.string.chat_clear, new android.content.DialogInterface.OnClickListener() {
+                                    @Override public void onClick(android.content.DialogInterface dialog, int which) {
+                                        if (chat != null) chat.delete(chat.id());
+                                    }
+                                }).show();
+                        return true;
+                    default: return false;
+                }
+            }
+        });
+        popup.show();
     }
 
     /** What the persona row last showed; the row is rebuilt only when the speaker changes. */
@@ -1419,6 +1461,19 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         });
         findBar.addView(find, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         panel.addView(findBar);
+        TextView fresh = (TextView) menuRow(c.getString(R.string.chat_new), c.getString(R.string.chat_new_description),
+                new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        dialog.dismiss();
+                        if (chat != null) chat.clear();
+                    }
+                });
+        fresh.setGravity(Gravity.CENTER);
+        fresh.setTextColor(ON_ACCENT);
+        fresh.setBackground(Ui.pressable(c, ACCENT, 20));
+        LayoutParams freshSize = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        freshSize.setMargins(dp(14), dp(8), dp(14), dp(12));
+        panel.addView(fresh, freshSize);
         if (chat.currentHasMessages()) {
             LinearLayout shareThis = new LinearLayout(c);
             shareThis.setGravity(Gravity.CENTER_VERTICAL);
@@ -1446,6 +1501,22 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         ScrollView scroller = new ScrollView(c);
         scroller.addView(rows);
         panel.addView(scroller, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        panel.addView(menuRow(c.getString(R.string.chat_terminal), c.getString(R.string.chat_terminal_description),
+                new OnClickListener() { @Override public void onClick(View v) {
+                    dialog.dismiss(); host.onOpenTerminal();
+                }}));
+        panel.addView(menuRow(c.getString(R.string.api_models_title), c.getString(R.string.api_models_title),
+                new OnClickListener() { @Override public void onClick(View v) {
+                    dialog.dismiss(); host.onPickModel();
+                }}));
+        panel.addView(menuRow(c.getString(R.string.settings), c.getString(R.string.settings),
+                new OnClickListener() { @Override public void onClick(View v) {
+                    dialog.dismiss(); host.onSettings();
+                }}));
+        panel.addView(menuRow(c.getString(R.string.chat_options), c.getString(R.string.chat_options),
+                new OnClickListener() { @Override public void onClick(View v) {
+                    dialog.dismiss(); toggleMenu();
+                }}));
         find.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence t, int a, int b, int n) {

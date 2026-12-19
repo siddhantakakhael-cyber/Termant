@@ -246,6 +246,9 @@ public class MainActivity extends Activity
         });
         settingsPanel = new SettingsView(this, new SettingsView.Host() {
             @Override
+            public void onOpenTerminal() { showTerminal(); }
+
+            @Override
             public void onCloseSettings() {
                 showChat();
             }
@@ -1334,7 +1337,8 @@ public class MainActivity extends Activity
         settingsPanel.attach(service.rules);
         prewarmCallMic(); // the call asks for the mic before the first call, not during it
         if (segmentWrap != null) {
-            segmentWrap.setVisibility(View.VISIBLE);
+            // Chat and voice tabs are intentionally hidden; the call opens from chat.
+            segmentWrap.setVisibility(View.GONE);
             styleSegment(true);
         }
         if (service.terminalShown) showTerminal();

@@ -132,6 +132,7 @@ final class Conversation {
         Ask.close(Ask.pending()); // nobody is waiting for that answer any more
         run++;
         busy = false;
+        Capsule.idle();
         status = "";
         if (process != null) process.destroy();
         process = null;
@@ -170,6 +171,7 @@ final class Conversation {
         final List<Fast.Turn> turns = new ArrayList<Fast.Turn>();
         for (Chat.Message m : messages) turns.add(new Fast.Turn(m.user, m.text));
         busy = true;
+        if (!hidden) Capsule.running(request.length() > 30 ? request.substring(0, 29) + "…" : request);
         status = "";
         startedAt = android.os.SystemClock.elapsedRealtime();
         trail(true);
@@ -262,6 +264,8 @@ final class Conversation {
                                     public void run() {
                                         if (id != run) return;
                                         reply.note = note;
+                                        if (!reply.text.trim().isEmpty()) Capsule.done(reply.text.trim());
+                                        else Capsule.idle();
                                         finishRun();
                                         save();
                                         host.changed();
@@ -415,7 +419,6 @@ final class Conversation {
                         }
                         exit = p.waitFor();
                         if (stuck) exit = STUCK;
-                        if (reply.approve.isEmpty()) Capsule.idle();
                     } catch (Exception e) {
                         // the run broke under us (the Ubuntu process died, the stream closed):
                         // keep the stack for the log, show the user a line, not the class name
@@ -510,22 +513,6 @@ final class Conversation {
                     }
                     reply.ms = System.currentTimeMillis() - beganMs;
                     publish(id, reply, raw, exit, note, freeLimit);
-                    if (exit == 0) {
-                        // the pill's word for a finished work: the reply's first line
-                        String t = raw;
-                        int m1 = t.indexOf(Chat.MARKER);
-                        if (m1 >= 0) t = t.substring(m1);
-                        t = Chat.ANSI.matcher(t).replaceAll("");
-                        String summary = "";
-                        for (String line : t.split("\n")) {
-                            if (!line.trim().isEmpty()) {
-                                summary = line.trim();
-                                break;
-                            }
-                        }
-                        if (summary.length() > 30) summary = summary.substring(0, 29) + "…";
-                        if (!summary.isEmpty()) Capsule.done(summary);
-                    }
                     return;
                 }
                 }
@@ -562,6 +549,10 @@ final class Conversation {
                     if (!told.isEmpty()) reply.note = reply.note.isEmpty() ? told : told + " \u00b7 " + reply.note;
                     takePictures(reply);
                     boolean wasQuiet = quiet;
+                    if (reply.approve.isEmpty()) {
+                        if (!reply.text.trim().isEmpty()) Capsule.done(reply.text.trim());
+                        else Capsule.idle();
+                    }
                     finishRun();
                     if (reply.first && wasQuiet && (exit != 0 || reply.failed || reply.text.trim().isEmpty())) {
                         // a check-in that did not work out is not worth an error in the chat

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Capture real UI on an emulator, independently of the longer functional suite.
+set -eu
+OUT=${1:-ci-out}; PKG=com.termant.app
+mkdir -p "$OUT"
+shot() { adb exec-out screencap -p > "$OUT/ui-$1.png"; }
+tap() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  local bounds
+  bounds=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -F "$1" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | tr '\n' ' ') || return 1
+  set -- $bounds; [ $# -eq 4 ] || return 1
+  adb shell input tap $((($1+$3)/2)) $((($2+$4)/2))
+}
+run_as() { adb shell run-as "$PKG" "$@"; }
+sleep 15
+adb install -g android/Termant-debug.apk
+adb shell "run-as $PKG mkdir -p shared_prefs"
+printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '    <string name="lang">en</string>' '    <boolean name="care_on" value="false" />' '</map>' | adb shell "run-as $PKG sh -c 'cat > shared_prefs/termant.xml'"
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+for _ in $(seq 1 180); do
+  if run_as test -f files/installed; then break; fi
+  sleep 4
+done
+run_as test -f files/installed || { shot setup-incomplete; echo 'Ubuntu setup did not finish'; exit 1; }
+sleep 12
+shot chat
+tap 'content-desc="More options"'; sleep 2; shot three-dot
+adb shell input keyevent 4; sleep 1
+tap 'content-desc="Menu"'; sleep 2; shot drawer
+tap 'content-desc="Settings"'; sleep 2; shot settings
+tap 'content-desc="Back to the chat"'; sleep 2
+# With no real Gemini key this shows the real call connection/error state, not a successful call.
+tap 'content-desc="Call Termant"'; sleep 12; shot call-no-key
+adb shell input keyevent 4; sleep 3
+adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+# A real request starts work: the capsule is captured on the launcher during startup.
+tap 'class="android.widget.EditText"'; adb shell input text 'Please%swrite%sa%sshort%sstory';
+tap 'content-desc="Send"'; adb shell input keyevent 3; sleep 3; shot capsule-working
+sleep 3
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 3
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb pull /sdcard/ui.xml "$OUT/ui-last.xml" >/dev/null 2>&1 || true
+echo 'UI screenshot run finished. Call screen has no real Gemini key.'

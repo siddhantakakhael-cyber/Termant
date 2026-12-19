@@ -398,7 +398,8 @@ public class TermService extends Service implements TerminalSessionClient {
     private final Runnable surfaces = new Runnable() {
         @Override
         public void run() {
-            Overlay.sync(TermService.this);
+            // The capsule replaces the floating card; unseen questions still notify.
+            Overlay.hide();
             MainActivity.showQuestion();
             notifyQuestion();
             if (care != null) care.sync();

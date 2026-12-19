@@ -55,6 +55,7 @@ public class CallActivity extends Activity {
     private boolean pageAlive;
     /** Whether the line is live, so leaving the phone mid-call shrinks to a window, not the home screen. */
     private boolean inCall;
+    private CallPill callPill;
     /** Whether this screen paused the wake word's ear for the life of the call. */
     private boolean heldWake;
     /** The page's mic ask, held while Android is asked the same thing. */
@@ -533,6 +534,22 @@ public class CallActivity extends Activity {
      */
     @Override
     protected void onUserLeaveHint() {
+        if (inCall) {
+            callPill = CallPill.show(this, new CallPill.Actions() {
+                @Override public void open() {
+                    startActivity(new Intent(CallActivity.this, CallActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                }
+                @Override public void mute() {
+                    if (web != null) web.evaluateJavascript("document.getElementById('mute').click()", null);
+                }
+                @Override public void end() {
+                    if (web != null) web.evaluateJavascript("document.getElementById('end').click()", null);
+                    hideCallPill();
+                }
+            });
+            if (callPill != null) { super.onUserLeaveHint(); return; }
+        }
         if (inCall && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             try {
                 android.app.PictureInPictureParams params =
@@ -546,6 +563,15 @@ public class CallActivity extends Activity {
             }
         }
         super.onUserLeaveHint();
+    }
+
+    private void hideCallPill() {
+        if (callPill != null) { callPill.hide(); callPill = null; }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        hideCallPill();
     }
 
     /** Leaving the small window brings the full call screen back. */
@@ -600,6 +626,7 @@ public class CallActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        hideCallPill();
         if (poller != null) poller.removeCallbacksAndMessages(null);
         stopPulse();
         // the call had the microphone to itself; the wake word may hear again
@@ -648,6 +675,7 @@ public class CallActivity extends Activity {
                 @Override
                 public void run() {
                     inCall = "in-call".equals(state);
+                    if (!inCall) hideCallPill();
                 }
             });
         }
