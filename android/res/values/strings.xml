@@ -486,4 +486,7 @@
     <string name="call_unmute">Unmute</string>
     <string name="call_mute">Mute</string>
     <string name="call_end">End call</string>
+    <string name="capsule_review">Review the full command before allowing</string>
+    <string name="capsule_short_note">Camera-cutout overlay</string>
+    <string name="approvals_short_note">Ask before destructive commands</string>
 </resources>

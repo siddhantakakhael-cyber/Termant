@@ -171,7 +171,7 @@ final class Conversation {
         final List<Fast.Turn> turns = new ArrayList<Fast.Turn>();
         for (Chat.Message m : messages) turns.add(new Fast.Turn(m.user, m.text));
         busy = true;
-        if (!hidden) Capsule.running(request.length() > 30 ? request.substring(0, 29) + "…" : request);
+        if (!hidden) Capsule.running(request.length() > 30 ? request.substring(0, 29) + "…" : request, Conversation.this.id);
         status = "";
         startedAt = android.os.SystemClock.elapsedRealtime();
         trail(true);
@@ -355,7 +355,7 @@ final class Conversation {
                         // the pill carries the short word of the task while it runs
                         String shortTask = prompt == null ? "" : prompt.trim().split("\n", 2)[0].trim();
                         if (shortTask.length() > 30) shortTask = shortTask.substring(0, 29) + "\u2026";
-                        Capsule.running(shortTask);
+                        Capsule.running(shortTask, Conversation.this.id);
                         Reader in = new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8);
                         char[] buf = new char[4096];
                         int n;
@@ -375,7 +375,7 @@ final class Conversation {
                                 if (end >= 0) command = command.substring(0, end).trim();
                                 if (!command.isEmpty()) {
                                     reply.approve = command;
-                                    Capsule.approval(command);
+                                    Capsule.approval(command, Conversation.this.id);
                                     stuck = true;
                                     p.destroyForcibly();
                                     if (solo) host.dropServer();
@@ -389,7 +389,7 @@ final class Conversation {
                                 long wait = Config.retryTimeoutMs(context);
                                 long deadline = waitSince + wait;
                                 // the pill counts down to the moment the line moves on
-                                Capsule.retrying(deadline);
+                                Capsule.retrying(deadline, Conversation.this.id);
                                 if (retries(out.toString()) >= patience) {
                                     // the line moves on; with no model left it ends here,
                                     // and the reply says so in words

@@ -142,7 +142,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         bar.setPadding(dp(6), dp(6), dp(10), dp(6));
 
         ImageView menu = Ui.iconButton(context, R.drawable.ic_menu,
-                context.getString(R.string.menu_title), TEXT, 40, 22);
+                context.getString(R.string.menu_title), TEXT, 36, 22);
         menu.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -150,7 +150,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             }
         });
         pressScale(menu);
-        bar.addView(menu, new LayoutParams(dp(40), dp(40)));
+        bar.addView(menu, new LayoutParams(dp(36), dp(40)));
 
         TextView title = new TextView(context);
         title.setText("Termant");
@@ -184,7 +184,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         refreshApiChip();
 
         ImageView fresh = Ui.iconButton(context, R.drawable.ic_compose,
-                context.getString(R.string.chat_new_description), TEXT, 40, 21);
+                context.getString(R.string.chat_new_description), TEXT, 34, 20);
         fresh.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -192,11 +192,11 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             }
         });
         pressScale(fresh);
-        bar.addView(fresh, new LayoutParams(dp(40), dp(40)));
+        bar.addView(fresh, new LayoutParams(dp(34), dp(40)));
 
         ImageView terminal = Ui.iconButton(context, R.drawable.ic_terminal,
                 context.getString(R.string.chat_terminal_description), TEXT, 36, 20);
-        terminal.setPadding(dp(13), dp(8), dp(13), dp(8));
+        terminal.setPadding(dp(9), dp(8), dp(9), dp(8));
         terminal.setBackground(Ui.chip(context, SURFACE_HIGH, 18));
         terminal.setOnClickListener(new OnClickListener() {
             @Override
@@ -204,17 +204,17 @@ final class ChatView extends LinearLayout implements Chat.Listener {
                 ChatView.this.host.onOpenTerminal();
             }
         });
-        LayoutParams terminalSize = new LayoutParams(dp(48), dp(36));
+        LayoutParams terminalSize = new LayoutParams(dp(38), dp(36));
         terminalSize.leftMargin = dp(4);
         pressScale(terminal);
         bar.addView(terminal, terminalSize);
 
         ImageView more = Ui.iconButton(context, R.drawable.ic_more,
-                context.getString(R.string.chat_more), TEXT, 40, 22);
+                context.getString(R.string.chat_more), TEXT, 34, 22);
         more.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) { showMore(v); }
         });
-        bar.addView(more, new LayoutParams(dp(40), dp(40)));
+        bar.addView(more, new LayoutParams(dp(34), dp(40)));
         addView(bar);
 
         // the menu under the bar: everything that used to fill the screen —

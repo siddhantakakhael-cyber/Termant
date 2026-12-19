@@ -29,14 +29,25 @@ adb shell input keyevent 4; sleep 1
 tap 'content-desc="Menu"'; sleep 2; shot drawer
 tap 'content-desc="Settings"'; sleep 2; shot settings
 tap 'content-desc="Back to the chat"'; sleep 2
-# With no real Gemini key this shows the real call connection/error state, not a successful call.
-tap 'content-desc="Call Termant"'; sleep 12; shot call-no-key
+# Serve the real call page through adb reverse. No Gemini key is used; this
+# captures the connection/error state, not a successful voice call.
+TMP=$(mktemp -d)
+cp gvoice/server.py gvoice/index.html gvoice/build-memory.py gvoice/memory.txt "$TMP/"
+HOME="$TMP" python3 "$TMP/server.py" 8765 > "$OUT/ui-call-server.log" 2>&1 &
+SERVER=$!
+trap 'kill "$SERVER" 2>/dev/null || true; adb reverse --remove tcp:8765 >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
+adb reverse tcp:8765 tcp:8765
+sleep 2
+tap 'content-desc="Call Termant"'; sleep 2; shot call-connecting-no-key
 adb shell input keyevent 4; sleep 3
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
 # A real request starts work: the capsule is captured on the launcher during startup.
 tap 'class="android.widget.EditText"'; adb shell input text 'Please%swrite%sa%sshort%sstory';
 tap 'content-desc="Send"'; adb shell input keyevent 3; sleep 3; shot capsule-working
-sleep 3
+# On this 320px emulator, the compact pill is centered just below the status bar.
+adb shell input tap 150 42; adb shell input tap 150 42; adb shell input tap 150 42
+sleep 2; shot capsule-expanded
+sleep 2
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 3
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb pull /sdcard/ui.xml "$OUT/ui-last.xml" >/dev/null 2>&1 || true

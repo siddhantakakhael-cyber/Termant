@@ -53,6 +53,7 @@ final class Capsule {
     // What the agent says right now; the pill and the chat both read from here.
     private static int state = IDLE;
     private static String words = "";
+    private static String approvalCommand = "", approvalChat = "", runningChat = "";
     /** When the retry runs out (the clock that counts since the phone started). */
     private static long retryUntil = 0;
     /** Until when the word of a finished work stands. */
@@ -94,18 +95,36 @@ final class Capsule {
     }
 
     /** Terminal or screen work goes on; "w" is the short word of the task. */
-    static void running(String w) {
-        say(RUNNING, w == null ? "" : w, 0, 0);
+    static void running(final String w, final String chatId) {
+        main.post(new Runnable() { @Override public void run() {
+            runningChat = chatId;
+            state = RUNNING;
+            words = w == null ? "" : w;
+            retryUntil = 0;
+            wake();
+        }});
     }
 
     /** A model fails over and over; the line moves on when the seconds run out. */
-    static void retrying(long until) {
-        say(RETRYING, "", until, 0);
+    static void retrying(final long until, final String chatId) {
+        main.post(new Runnable() { @Override public void run() {
+            runningChat = chatId;
+            state = RETRYING;
+            words = "";
+            retryUntil = until;
+            wake();
+        }});
     }
 
     /** A command that destroys things waits for the user's tap. */
-    static void approval(final String command) {
-        say(APPROVAL, shortCommand(command), 0, 0);
+    static void approval(final String command, final String chatId) {
+        main.post(new Runnable() { @Override public void run() {
+            approvalCommand = command == null ? "" : command;
+            approvalChat = chatId == null ? "" : chatId;
+            state = APPROVAL;
+            words = shortCommand(approvalCommand);
+            wake();
+        }});
     }
 
     /** The work ended; the word of the result stands for a moment. */
@@ -116,17 +135,25 @@ final class Capsule {
     /** The user's tap on the pill's own buttons. */
     static void approve(boolean allow) {
         if (state != APPROVAL) return;
-        Log.i("Termant", "capsule: approval " + (allow ? "allowed" : "denied") + " (" + words + ")");
-        say(IDLE, "", 0, 0);
         TermService service = TermService.get();
-        if (service != null && service.chat != null) service.chat.approve(allow);
+        List<Chat.Message> messages = service == null || service.chat == null ? null : service.chat.messages();
+        Chat.Message last = messages == null || messages.isEmpty() ? null : messages.get(messages.size() - 1);
+        // A different chat may now be on screen: never approve a different or stale command.
+        if (service == null || service.chat == null || !service.chat.id().equals(approvalChat)
+                || last == null || !approvalCommand.equals(last.approve)) {
+            if (service != null) openApp(service);
+            return;
+        }
+        Log.i("Termant", "capsule: approval " + (allow ? "allowed" : "denied"));
+        say(IDLE, "", 0, 0);
+        service.chat.approve(allow);
     }
 
     static void stop() {
         Log.i("Termant", "capsule: stopped by the user");
         say(IDLE, "", 0, 0);
         TermService service = TermService.get();
-        if (service != null && service.chat != null) service.chat.stop();
+        if (service != null && service.chat != null && !runningChat.isEmpty()) service.chat.stopTask(runningChat);
     }
 
     private static void wake() {
@@ -328,6 +355,7 @@ final class Capsule {
 
         private void openExpanded() {
             if (expOpen) return;
+            shownChat = "\u0000";
             expOpen = true;
             full = new LinearLayout(context);
             full.setOrientation(LinearLayout.VERTICAL);
@@ -409,6 +437,34 @@ final class Capsule {
             full.addView(doors, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT));
 
+            // A compact check never executes a truncated command: review the full command first.
+            LinearLayout review = new LinearLayout(context);
+            review.setOrientation(LinearLayout.VERTICAL);
+            TextView warning = new TextView(context);
+            warning.setText(R.string.capsule_review);
+            warning.setTextColor(0xffffffff);
+            warning.setTypeface(Typeface.DEFAULT_BOLD);
+            review.addView(warning);
+            android.widget.ScrollView commandScroll = new android.widget.ScrollView(context);
+            TextView command = new TextView(context);
+            command.setTextColor(0xffffffff);
+            command.setTextSize(13);
+            command.setTypeface(Typeface.MONOSPACE);
+            command.setPadding(0, (int) (6 * px), 0, (int) (6 * px));
+            commandScroll.addView(command);
+            review.addView(commandScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    Math.round(100 * px)));
+            LinearLayout choices = new LinearLayout(context);
+            choices.addView(door(context.getString(R.string.approve_deny), new View.OnClickListener() {
+                @Override public void onClick(View v) { approve(false); closeExpanded(); }
+            }));
+            gap(choices, 8);
+            choices.addView(door(context.getString(R.string.approve_allow), new View.OnClickListener() {
+                @Override public void onClick(View v) { approve(true); closeExpanded(); }
+            }));
+            review.addView(choices);
+            full.addView(review);
+
             WindowManager.LayoutParams exp = new WindowManager.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, params.type,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -461,6 +517,15 @@ final class Capsule {
                 }
                 who.setText(label.toString());
 
+                LinearLayout review = (LinearLayout) full.getChildAt(3);
+                boolean approving = state == APPROVAL;
+                review.setVisibility(approving ? View.VISIBLE : View.GONE);
+                full.getChildAt(1).setVisibility(approving ? View.GONE : View.VISIBLE);
+                full.getChildAt(2).setVisibility(approving ? View.GONE : View.VISIBLE);
+                if (approving) {
+                    android.widget.ScrollView commandScroll = (android.widget.ScrollView) review.getChildAt(1);
+                    ((TextView) commandScroll.getChildAt(0)).setText(approvalCommand);
+                }
                 String chat = chatText();
                 if (!chat.equals(shownChat)) {
                     shownChat = chat;
@@ -544,7 +609,7 @@ final class Capsule {
                         new View.OnClickListener() {
                             @Override
                             public void onClick(View v) {
-                                approve(true);
+                                openExpanded();
                             }
                         }), 26);
             } else if (state == DONE) {

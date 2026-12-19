@@ -192,12 +192,12 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         heading(R.string.settings_safety, 0);
         final boolean quickCapsule = Config.capsule(c);
         row(c.getString(R.string.capsule_title), c.getString(quickCapsule ? R.string.on : R.string.off),
-                c.getString(R.string.capsule_note), new OnClickListener() { @Override public void onClick(View v) {
+                c.getString(R.string.capsule_short_note), new OnClickListener() { @Override public void onClick(View v) {
                     Config.setCapsule(c, !quickCapsule); refresh();
                 }});
         final boolean quickApprovals = Config.approvals(c);
         row(c.getString(R.string.approvals_title), c.getString(quickApprovals ? R.string.on : R.string.off),
-                c.getString(R.string.approvals_note), new OnClickListener() { @Override public void onClick(View v) {
+                c.getString(R.string.approvals_short_note), new OnClickListener() { @Override public void onClick(View v) {
                     Config.setApprovals(c, !quickApprovals); refresh();
                 }});
         heading(R.string.settings_agent, 0);
@@ -1385,7 +1385,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             v.setSingleLine(true);
             v.setEllipsize(android.text.TextUtils.TruncateAt.START);
             v.setGravity(Gravity.END);
-            v.setMaxWidth(dp(160));
+            v.setMaxWidth(dp(120));
             LayoutParams size = new LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             size.leftMargin = dp(10);
