@@ -49,6 +49,26 @@ adb shell input tap 150 42; adb shell input tap 150 42; adb shell input tap 150 
 sleep 2; shot capsule-expanded
 sleep 2
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 3
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+# For the active-call and call-pill images only, the temporary server copy
+# simulates a live state. No microphone, API key or connection is involved.
+python3 - "$TMP/index.html" <<'PYFIXTURE'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = "if (mode === 'call' && AUTOSTART) beginCall();"
+new = "if (mode === 'call' && AUTOSTART) { S.inCall = true; screen('call'); $('status').textContent = 'Simulation - no live call'; tellApp('in-call'); }"
+assert old in s
+open(p, 'w').write(s.replace(old, new))
+PYFIXTURE
+tap 'content-desc="Call Termant"'; sleep 5
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+if adb shell cat /sdcard/ui.xml | grep -q 'Simulation - no live call'; then
+  shot call-SIMULATED
+  adb shell input keyevent 3; sleep 2; shot call-pill-compact-SIMULATED
+  adb shell input tap 150 42; sleep 1; shot call-pill-expanded-SIMULATED
+else
+  echo 'Simulated call screen not found: call pill screenshots skipped.'
+fi
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
 adb pull /sdcard/ui.xml "$OUT/ui-last.xml" >/dev/null 2>&1 || true
-echo 'UI screenshot run finished. Call screen has no real Gemini key.'
+echo 'UI screenshot run finished. SIMULATED images do not show a live call.'
