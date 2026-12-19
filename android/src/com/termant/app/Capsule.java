@@ -41,7 +41,7 @@ import java.util.List;
  * Without either, it simply is not there. Everything runs on the main thread.
  */
 final class Capsule {
-    static final int IDLE = 0, RETRYING = 1, RUNNING = 2, APPROVAL = 3, DONE = 4;
+    static final int IDLE = 0, RETRYING = 1, RUNNING = 2, APPROVAL = 3, DONE = 4, LISTENING = 5;
     /** How long the word of a finished work stands. */
     static final long DONE_STAYS_MS = 10_000;
 
@@ -53,6 +53,8 @@ final class Capsule {
     // What the agent says right now; the pill and the chat both read from here.
     private static int state = IDLE;
     private static String words = "";
+    private static boolean voiceOn;
+    private static String voiceWords = "";
     private static String approvalCommand = "", approvalChat = "", runningChat = "";
     /** When the retry runs out (the clock that counts since the phone started). */
     private static long retryUntil = 0;
@@ -66,7 +68,7 @@ final class Capsule {
         @Override
         public void run() {
             sync();
-            if (state != IDLE || window != null) main.postDelayed(this, 300);
+            if (state != IDLE || voiceOn || window != null) main.postDelayed(this, 300);
             else watching = false; // nothing to watch; the next word starts it again
         }
     };
@@ -87,6 +89,15 @@ final class Capsule {
                 wake();
             }
         });
+    }
+
+    /** The live words are independent of task/approval state and never replace an approval. */
+    static void voice(final boolean on, final String text) {
+        main.post(new Runnable() { @Override public void run() {
+            voiceOn = on;
+            voiceWords = text == null ? "" : text;
+            wake();
+        }});
     }
 
     /** The turn stops being worth watching. */
@@ -176,6 +187,7 @@ final class Capsule {
     private static boolean canShow() {
         TermService service = TermService.get();
         return service != null
+                && !MainActivity.isOnScreen()
                 && !CallActivity.blocksAgentCapsule()
                 && (ScreenService.get() != null || Overlay.allowed(service))
                 && Config.capsule(service);
@@ -192,7 +204,7 @@ final class Capsule {
         boolean allowed = canShow();
         // the full view is for reading, not for looking at over the app itself
         if (window != null && window.expOpen && MainActivity.isOnScreen()) window.closeExpanded();
-        if (state == IDLE) {
+        if (state == IDLE && !voiceOn) {
             // the full view may stay open on its own; the pill alone goes
             if (window != null && (!window.expOpen || !allowed)) removeWindow();
             else if (window != null) window.refreshExpanded();
@@ -560,16 +572,34 @@ final class Capsule {
 
         void refresh() {
             if (expOpen) refreshExpanded(); // the chat below may have new words any moment
-            int seconds = state == RETRYING
+            int shownState = state == IDLE && voiceOn ? LISTENING : state;
+            String display = words;
+            if (voiceOn && !voiceWords.isEmpty() && state != APPROVAL && state != RETRYING) {
+                display = voiceWords;
+                if (state == IDLE || state == DONE) shownState = LISTENING;
+            } else if (shownState == LISTENING) {
+                display = context.getString(R.string.voice_listening);
+            } else if (shownState == RUNNING) {
+                TermService service = TermService.get();
+                Conversation task = service == null || service.chat == null ? null
+                        : service.chat.liveConversation(runningChat);
+                if (task != null && task.isBusy()) {
+                    String[] titles = context.getResources().getStringArray(R.array.activity_titles);
+                    int activity = Math.max(0, Math.min(task.activity, titles.length - 1));
+                    String detail = task.activityOutput.isEmpty() ? task.activityDetail : task.activityOutput;
+                    display = detail.isEmpty() ? titles[activity] : titles[activity] + ": " + detail;
+                }
+            }
+            int seconds = shownState == RETRYING
                     ? (int) Math.ceil(Math.max(0, retryUntil - SystemClock.elapsedRealtime()) / 1000f)
                     : -1;
-            if (shown == state && shownWords.equals(words) && shownSeconds == seconds) return;
-            shown = state;
-            shownWords = words;
+            if (shown == shownState && shownWords.equals(display) && shownSeconds == seconds) return;
+            shown = shownState;
+            shownWords = display;
             shownSeconds = seconds;
             left.removeAllViews();
             right.removeAllViews();
-            if (state == RETRYING) {
+            if (shownState == RETRYING) {
                 add(left, label(String.valueOf(seconds), WHITE, true), 0);
                 add(right, round(R.drawable.ic_stop, PURPLE, context.getString(R.string.chat_stop),
                         new View.OnClickListener() {
@@ -578,17 +608,17 @@ final class Capsule {
                                 Capsule.stop();
                             }
                         }), 26);
-            } else if (state == RUNNING) {
+            } else if (shownState == RUNNING) {
                 add(left, icon(R.drawable.ic_terminal, WHITE), 16);
-                if (!words.isEmpty()) {
+                if (!display.isEmpty()) {
                     gap(left, 7);
-                    add(left, label(words, WHITE, false, 150), 0);
+                    add(left, label(display, WHITE, false, 150), 0);
                 }
                 add(right, round(R.drawable.ic_stop, 0xFF2A2A2A, context.getString(R.string.chat_stop),
                         new View.OnClickListener() {
                             @Override public void onClick(View v) { Capsule.stop(); }
                         }), 26);
-            } else if (state == APPROVAL) {
+            } else if (shownState == APPROVAL) {
                 View dot = new View(context);
                 GradientDrawable d = new GradientDrawable();
                 d.setColor(ORANGE);
@@ -596,7 +626,7 @@ final class Capsule {
                 dot.setBackground(d);
                 left.addView(dot, new LinearLayout.LayoutParams((int) (8 * px), (int) (8 * px)));
                 gap(left, 7);
-                add(left, label(words, WHITE, true), 0);
+                add(left, label(display, WHITE, true), 0);
                 gap(right, 4);
                 add(right, round(R.drawable.ic_close, 0xFF2A2A2A, context.getString(R.string.approve_deny),
                         new View.OnClickListener() {
@@ -613,10 +643,19 @@ final class Capsule {
                                 openExpanded();
                             }
                         }), 26);
-            } else if (state == DONE) {
+            } else if (shownState == LISTENING) {
+                add(left, icon(R.drawable.ic_mic, WHITE), 16);
+                gap(left, 7);
+                add(left, label(display, WHITE, false, 150), 0);
+                add(right, round(R.drawable.ic_stop, 0xFF2A2A2A, context.getString(R.string.voice_stop),
+                        new View.OnClickListener() { @Override public void onClick(View v) {
+                            TermService service = TermService.get();
+                            if (service != null) service.stopHandsFree();
+                        }}), 26);
+            } else if (shownState == DONE) {
                 add(left, icon(R.drawable.ic_check, GREEN), 17);
                 gap(left, 7);
-                add(left, label(words, WHITE, false), 0);
+                add(left, label(display, WHITE, false), 0);
             }
         }
 

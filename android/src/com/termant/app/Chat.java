@@ -105,6 +105,12 @@ final class Chat {
         return c == current;
     }
 
+    Conversation liveConversation(String chatId) {
+        if (current != null && current.id().equals(chatId)) return current;
+        if (parked != null && parked.id().equals(chatId)) return parked;
+        return null;
+    }
+
     /** Whether this conversation is one of the two held at a time (on screen or behind it). */
     boolean isLive(Conversation c) {
         return c == current || (parked != null && c == parked);
@@ -241,6 +247,8 @@ final class Chat {
     }
 
     void stop() {
+        TermService service = TermService.get();
+        if (service != null) service.handsFreeTaskStopped(current);
         current.stop();
     }
 
@@ -325,6 +333,8 @@ final class Chat {
         Conversation c = chatId.equals(current.id()) ? current
                 : (parked != null && chatId.equals(parked.id()) ? parked : null);
         if (c == null || !c.isBusy()) return;
+        TermService service = TermService.get();
+        if (service != null) service.handsFreeTaskStopped(c);
         c.stop();
         taskStopped(c);
     }

@@ -302,6 +302,16 @@
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
     <string name="lang_note">App ke buttons aur messages ki bhasha. Agent se aap dono mein se kisi bhi bhasha mein pooch sakte hain.</string>
+    <string name="handsfree_title">Lagataar Vosk sunna</string>
+    <string name="handsfree_confirm">Mic doosri apps mein bhi chalu rahega jab tak aap band na karein. Har poori baat agent ko bheji ja sakti hai, doosre logon ya media ki awaaz bhi; Vosk bolne wale ko nahi pehchanta. Pehchane shabd aapke chune hue AI provider tak ja sakte hain. Agent vyast ho ya approval maange to naye kaam intezar karenge. Mic button ya notification se sunna band karein. Doosri app kholne ke liye Screen control ki zaroorat ho sakti hai.</string>
+    <string name="handsfree_start">Sunna shuru karein</string>
+    <string name="handsfree_notification">Vosk mic chalu · %1$d intezar mein</string>
+    <string name="handsfree_paused">Vosk mic ruka hai · %1$d intezar mein</string>
+    <string name="handsfree_unavailable">Vosk ya mic nahi mila. Sunna band hua.</string>
+    <string name="handsfree_chat_changed">Voice chat ab nahi hai. Sunna aur pending kaam band hue.</string>
+    <string name="handsfree_dropped">Sunna band hua; %1$d intezar karte kaam hata diye gaye.</string>
+    <string name="handsfree_queue_full">Voice queue bhar gayi. Sunna band hua; na bheje kaam dobara bolein.</string>
+    <string name="handsfree_start_failed">Pehle Settings mein Vosk model aur mic permission chalu karein.</string>
     <string name="voice_listening">Sun raha hoon… boliye</string>
     <string name="voice_stop">Sunna band karein</string>
     <string name="voice_denied">Microphone ki ijazat nahi mili, isliye bolkar likhna kaam nahi karega.</string>

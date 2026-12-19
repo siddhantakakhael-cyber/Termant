@@ -106,6 +106,13 @@ public class MainActivity extends Activity
         return onScreen;
     }
 
+    static void handsFreeChanged(boolean on, String words) {
+        MainActivity here = visible;
+        if (here == null || here.chatPanel == null) return;
+        here.chatPanel.setListening(on);
+        here.chatPanel.setHandsFreeWords(on ? words : "");
+    }
+
     private SharedPreferences prefs;
     private TermService service;
     private TerminalSession current;
@@ -146,6 +153,7 @@ public class MainActivity extends Activity
     private boolean voiceInChat;
     private boolean voiceInVoicePanel;
     private boolean voiceWanted; // the ear the user left open: it re-opens after every sentence and pause
+    private boolean startHandsFreeAfterPermission;
     private String voiceBefore = "";
     private boolean ctrl, alt;
     private int fontSize, minFont, maxFont;
@@ -419,6 +427,7 @@ public class MainActivity extends Activity
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
+        if (service != null) handsFreeChanged(service.handsFreeOn(), "");
         finishOpenChat();
         // the capsule asked for Settings while Termant was behind: land there
         if (openSettingsOnce && service != null) {
@@ -578,6 +587,7 @@ public class MainActivity extends Activity
         service = ((TermService.LocalBinder) binder).service();
         service.setScreen(this);
         finishOpenChat(); // the notification may have pointed at a chat while the service was unbound
+        handsFreeChanged(service.handsFreeOn(), "");
         if (Ubuntu.isInstalled(this) && !Installer.isRunning()) {
             showReady();
         } else {
@@ -1011,6 +1021,26 @@ public class MainActivity extends Activity
      * A tap while it is open closes it.
      */
     private void onVoiceToggle() {
+        if (service != null && service.handsFreeOn()) {
+            service.stopHandsFree();
+            return;
+        }
+        if (VoskVoice.usable(this) && !voiceWanted && (voice == null || !voice.isListening())) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.handsfree_title)
+                    .setMessage(R.string.handsfree_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.handsfree_start, new android.content.DialogInterface.OnClickListener() {
+                        @Override public void onClick(android.content.DialogInterface d, int which) {
+                            Speak.stop();
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                startHandsFreeAfterPermission = true;
+                                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
+                            } else startHandsFree();
+                        }
+                    }).show();
+            return;
+        }
         if (Speak.speaking()) {
             // a tap while the voice speaks: the voice stops, and the ear opens — speak now
             Speak.stop();
@@ -1024,6 +1054,11 @@ public class MainActivity extends Activity
             return;
         }
         openEar(true);
+    }
+
+    private void startHandsFree() {
+        if (service == null || !service.startHandsFree())
+            Toast.makeText(this, R.string.handsfree_start_failed, Toast.LENGTH_LONG).show();
     }
 
     /**
@@ -1922,6 +1957,12 @@ public class MainActivity extends Activity
             return;
         }
         if (request == REQUEST_MIC) {
+            if (startHandsFreeAfterPermission) {
+                startHandsFreeAfterPermission = false;
+                if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startHandsFree();
+                else Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
+                return;
+            }
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
                 // the ask was only a pause; the ear the user left open opens now
                 voiceWanted = true;

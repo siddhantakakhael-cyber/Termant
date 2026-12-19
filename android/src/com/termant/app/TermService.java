@@ -41,6 +41,7 @@ public class TermService extends Service implements TerminalSessionClient {
     static final String ACTION_CARE = "com.termant.app.CARE";
     static final String ACTION_CARE_REPLY = "com.termant.app.CARE_REPLY";
     static final String ACTION_STOP_RING = "com.termant.app.STOP_RING";
+    static final String ACTION_STOP_HANDSFREE = "com.termant.app.STOP_HANDSFREE";
     static final String EXTRA_LABEL = "label";
     private static final String ALARM_CHANNEL = "alarm";
     private static final int ALARM_NOTIFICATION_ID = 2;
@@ -82,6 +83,8 @@ public class TermService extends Service implements TerminalSessionClient {
     Care care;
     /** Waits for "hey Termant" so a task can be given by voice; lives as long as this does. */
     private Wake wake;
+    private ContinuousVoice handsFree;
+    private boolean micHeldByOther;
     /** Why the wake word has given up, to show in the notification, or empty. */
     private String wakeDetail = "";
     private PhoneBridge bridge;
@@ -120,6 +123,7 @@ public class TermService extends Service implements TerminalSessionClient {
                 surfacesChanged();
                 TermantWidget.push(TermService.this);
                 speakFinished();
+                if (handsFree != null) handsFree.chatChanged();
             }
         });
         instance = this;
@@ -166,7 +170,15 @@ public class TermService extends Service implements TerminalSessionClient {
             }
         });
         if (Config.wakeWord(this)) wake.start();
+        handsFree = new ContinuousVoice(this);
     }
+
+    boolean handsFreeOn() { return handsFree != null && handsFree.isOn(); }
+    boolean startHandsFree() { return handsFree != null && handsFree.start(); }
+    void stopHandsFree() { if (handsFree != null) handsFree.stop(); }
+    void handsFreeTaskStopped(Conversation c) { if (handsFree != null) handsFree.taskStopped(c); }
+    void handsFreeStarted() { if (wake != null) wake.suspend(true); }
+    void handsFreeStopped() { if (wake != null && !micHeldByOther) wake.suspend(false); }
 
     /** Settings: wait for "hey Termant" in the background, or stop waiting. */
     void setWakeWord(boolean on) {
@@ -177,8 +189,10 @@ public class TermService extends Service implements TerminalSessionClient {
         }
         wakeDetail = "";
         Config.setWakeWord(this, on);
-        if (on) wake.start();
-        else {
+        if (on) {
+            wake.start();
+            if (handsFreeOn()) wake.suspend(true);
+        } else {
             wake.stop();
             getSystemService(NotificationManager.class).cancel(WAKE_ARMED_ID);
         }
@@ -187,11 +201,17 @@ public class TermService extends Service implements TerminalSessionClient {
 
     /** The app's own microphone button is listening now, so the wake word must be quiet. */
     void pauseWake() {
+        micHeldByOther = true;
         if (wake != null) wake.suspend(true);
+        if (handsFree != null) handsFree.suspend(true);
     }
 
     void resumeWake() {
-        if (wake != null) wake.suspend(false);
+        micHeldByOther = false;
+        if (handsFreeOn()) {
+            if (wake != null) wake.suspend(true);
+            handsFree.suspend(false);
+        } else if (wake != null) wake.suspend(false);
     }
 
     /** Shown for a moment when the wake word is heard: now the task is wanted. */
@@ -347,6 +367,8 @@ public class TermService extends Service implements TerminalSessionClient {
             startRinging(label == null ? "Alarm" : label);
         } else if (ACTION_STOP_RING.equals(action)) {
             stopRinging();
+        } else if (ACTION_STOP_HANDSFREE.equals(action)) {
+            stopHandsFree();
         } else if (ACTION_RULE.equals(action) && intent.getData() != null) {
             try {
                 rules.onAlarm(Integer.parseInt(intent.getData().getLastPathSegment()));
@@ -381,6 +403,7 @@ public class TermService extends Service implements TerminalSessionClient {
         rules.stop();
         Gvoice.of(this).destroy(); // the line, its server and its wake lock go with the service
         if (bridge != null) bridge.stop();
+        if (handsFree != null) handsFree.stop();
         if (wake != null) wake.destroy();
         super.onDestroy();
     }
@@ -630,7 +653,11 @@ public class TermService extends Service implements TerminalSessionClient {
         String text = count == 0 ? Lang.of(this).getString(R.string.notification_text_none) : count == 1
                 ? Lang.of(this).getString(R.string.notification_text_one)
                 : Lang.of(this).getString(R.string.notification_text_many, count);
-        if (wake != null && wake.isOn()) {
+        if (handsFreeOn()) {
+            text = text + " · " + Lang.of(this).getString(
+                    handsFree.isSuspended() ? R.string.handsfree_paused : R.string.handsfree_notification,
+                    handsFree.queued());
+        } else if (wake != null && wake.isOn()) {
             text = text + " · " + Lang.of(this).getString(R.string.notification_wake);
         } else if (!wakeDetail.isEmpty()) {
             text = text + " · " + Lang.of(this).getString(R.string.notification_wake_off, wakeDetail);
@@ -646,6 +673,11 @@ public class TermService extends Service implements TerminalSessionClient {
                 .setOngoing(true)
                 .setShowWhen(false)
                 .addAction(new Notification.Action.Builder(null, Lang.of(this).getString(R.string.notification_exit), exit).build());
+        if (handsFreeOn()) {
+            PendingIntent stopMic = PendingIntent.getService(this, 9,
+                    new Intent(this, TermService.class).setAction(ACTION_STOP_HANDSFREE), immutable);
+            b.addAction(new Notification.Action.Builder(null, Lang.of(this).getString(R.string.voice_stop), stopMic).build());
+        }
         return b.build();
     }
 

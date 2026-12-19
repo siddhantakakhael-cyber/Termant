@@ -756,6 +756,13 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         refreshVoiceRow();
     }
 
+    void setHandsFreeWords(String words) {
+        if (!earOpen || words == null || words.trim().isEmpty()) { refreshVoiceRow(); return; }
+        voiceState.setText(words);
+        voiceState.setTextColor(ACCENT);
+        voiceState.setVisibility(VISIBLE);
+    }
+
     /** The ear's own line: it says so while it listens or the line speaks, and stays quiet otherwise. */
     private void refreshVoiceRow() {
         if (Speak.speaking()) {

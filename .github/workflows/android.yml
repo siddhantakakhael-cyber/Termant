@@ -66,6 +66,12 @@ jobs:
           node gvoice/tests/live.js
           python3 gvoice/tests/server.py
 
+      - name: Test hands-free command queue
+        run: |
+          mkdir -p "$RUNNER_TEMP/voice-tests"
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/HandsFreeQueue.java android/ci/HandsFreeQueueTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.HandsFreeQueueTest
+
       - name: The fast answer, run on the host's JDK
         run: bash android/ci/fast-check.sh
 

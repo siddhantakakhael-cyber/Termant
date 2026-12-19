@@ -150,6 +150,29 @@ without network for Maven fails loudly rather than shipping a switch that
 does nothing. Turning the row off goes back to the phone's own speech
 service; the model stays until you uninstall the app.
 
+### Continuous Vosk commands in other apps
+
+Download and enable **Settings → Offline speech (Vosk)**, then tap the chat
+microphone and accept the continuous-listening notice. Vosk listens on-device
+until the microphone button or the foreground notification's **Stop listening**
+action is pressed. The notification always indicates when it is on or paused.
+There is no wake word in this explicitly enabled mode: other people or media may
+be recognised as commands. Recognised text is sent to the configured chat agent
+and may leave the phone with that request. The mode is not automatically resumed
+after the service or phone restarts.
+
+In other apps, the capsule shows the recognised words first, then the agent's
+current activity. It needs screen-control accessibility or Android's display-over-
+other-apps permission and the capsule setting. It is hidden while Termant itself
+is visible. New phrases are queued for the same conversation while it works;
+waiting questions and destructive-action approvals still need the user's answer.
+Stopping listening or stopping its active task discards any queued (not yet sent) phrases. Vosk pauses while
+the call or Termant's spoken reply uses audio. Android and the phone's battery
+settings can still restrict background microphone access or opening other apps;
+Screen control may be needed for `phone app WhatsApp` from another app.
+Speech recognition is local; the agent and its model can require network access.
+Test with a real phone: an emulator without a microphone cannot verify recognition.
+
 On an iPhone there is no Termant app; the same "hey Termant" voice works on
 the **web chat page** of the Windows app, opened in Safari on the same Wi-Fi
 (see [the Windows app](windows.md#chat-from-the-phone-the-web-chat)).

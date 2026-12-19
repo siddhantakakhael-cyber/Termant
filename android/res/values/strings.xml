@@ -313,6 +313,16 @@
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
     <string name="lang_note">Bhasha badlein / the language of the app\'s buttons and messages. You can ask the agent in Hindi or English either way.</string>
+    <string name="handsfree_title">Continuous Vosk listening</string>
+    <string name="handsfree_confirm">The microphone stays on in other apps until you stop it. Every completed phrase can be sent to the chat agent automatically, including speech from other people or media; Vosk does not identify speakers. Recognised text may be sent to your selected AI provider. Pending commands wait while the agent works or asks for approval. Stop listening from the mic button or notification. Android may restrict background app launches; Screen control may be needed.</string>
+    <string name="handsfree_start">Start listening</string>
+    <string name="handsfree_notification">Vosk mic on · %1$d queued</string>
+    <string name="handsfree_paused">Vosk mic paused · %1$d queued</string>
+    <string name="handsfree_unavailable">Vosk or microphone unavailable. Listening stopped.</string>
+    <string name="handsfree_chat_changed">Voice chat is no longer available. Listening and pending commands stopped.</string>
+    <string name="handsfree_dropped">Listening stopped; %1$d queued requests were discarded.</string>
+    <string name="handsfree_queue_full">Voice queue is full. Listening stopped; please repeat any unsent requests.</string>
+    <string name="handsfree_start_failed">Enable the downloaded Vosk model and microphone permission in Settings first.</string>
     <string name="voice_listening">Listening… speak now</string>
     <string name="voice_stop">Stop listening</string>
     <string name="voice_denied">The microphone was not allowed, so voice input cannot listen.</string>
