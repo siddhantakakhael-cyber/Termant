@@ -20,10 +20,13 @@ import io
 import os
 import sys
 import urllib.request
+import urllib.error
 import zipfile
 
 # Maven Central; TERMANT_MAVEN points the test harness at a mirror.
-MAVEN = os.environ.get("TERMANT_MAVEN", "https://repo1.maven.org/maven2")
+MAVEN = os.environ.get("TERMANT_MAVEN", "https://repo.maven.apache.org/maven2")
+# Both hosts are Maven Central; an explicit test mirror must not fall back.
+MAVENS = (MAVEN,) if "TERMANT_MAVEN" in os.environ else (MAVEN, "https://repo1.maven.org/maven2")
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64")
 # {path under Maven Central, classes jar it writes, native library it must carry}
 ARTIFACTS = (
@@ -81,9 +84,18 @@ def main(dest):
     out_libs = os.path.join(dest, "apk", "lib")
     os.makedirs(out_classes, exist_ok=True)
     for path, jar, native in ARTIFACTS:
-        url = f"{MAVEN}/{path}"
-        print(f"== {url}")
-        unpack(get(url), os.path.basename(path), jar, native, out_classes, out_libs)
+        data = None
+        for base in MAVENS:
+            url = f"{base}/{path}"
+            print(f"== {url}")
+            try:
+                data = get(url)
+                break
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                if base == MAVENS[-1]:
+                    raise
+                print(f"  Maven endpoint failed: {e}; trying the other Central host")
+        unpack(data, os.path.basename(path), jar, native, out_classes, out_libs)
     # the check build.sh makes too, but here with the paths that are wrong
     for abi in ABIS:
         for _, jar, native in ARTIFACTS:
