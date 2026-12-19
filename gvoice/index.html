@@ -106,9 +106,9 @@ h1{
 body { background:#101114; }
 body::before { display:none; }
 #s-call { max-width:420px; min-height:calc(100vh - 48px); justify-content:space-between; gap:8px; }
-#s-call .call-head { width:100%; text-align:center; font-size:20px; font-weight:600; position:relative; }
+#s-call .call-head { width:100%; text-align:center; font-size:20px; font-weight:600; position:relative; z-index:1; }
 #s-call .call-back { position:absolute; left:0; top:0; border:0; background:none; color:#a0a5ae; font-size:28px; line-height:1; }
-#s-call .avatar { width:170px; height:170px; border:0;
+#s-call .avatar { width:170px; height:170px; margin-top:20px; border:0;
   background:radial-gradient(circle at 30% 25%,#c9dfff,#91b9ff 58%,#a997ec);
   box-shadow:0 0 0 20px #141a23,0 0 0 21px #27354b,0 0 0 42px #11151b,0 0 0 43px #202c3c,0 0 40px #526d9c; }
 #s-call .avatar svg, #s-call h1 { display:none; }
@@ -124,7 +124,7 @@ body::before { display:none; }
 #s-call #end::before { content:'✕'; }
 @media (max-height:400px) {
  #s-call { min-height:0; gap:4px; }
- #s-call .avatar { width:54px; height:54px; box-shadow:none; }
+ #s-call .avatar { width:54px; height:54px; margin-top:0; box-shadow:none; }
  #s-call .call-transcript, #s-call #timer { display:none; }
  #s-call .btn { min-width:44px; min-height:44px; }
 }
