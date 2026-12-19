@@ -111,7 +111,7 @@ body::before { display:none; }
 #s-call .avatar { width:170px; height:170px; border:0;
   background:radial-gradient(circle at 30% 25%,#c9dfff,#91b9ff 58%,#a997ec);
   box-shadow:0 0 0 20px #141a23,0 0 0 21px #27354b,0 0 0 42px #11151b,0 0 0 43px #202c3c,0 0 40px #526d9c; }
-#s-call .avatar svg { display:none; }
+#s-call .avatar svg, #s-call h1 { display:none; }
 #s-call #timer { font-size:13px; letter-spacing:0; color:#a0a5ae; text-shadow:none; }
 #s-call #status { font-size:16px; color:#a0a5ae; }
 #s-call .call-transcript { color:#a0a5ae; font-size:21px; max-width:300px; min-height:2.8em; overflow-wrap:anywhere; }
@@ -122,7 +122,7 @@ body::before { display:none; }
 #s-call #scr::before { content:'▣'; }
 #s-call #end { background:#f14b51; color:white; }
 #s-call #end::before { content:'✕'; }
-@media (max-width:340px), (max-height:400px) {
+@media (max-height:400px) {
  #s-call { min-height:0; gap:4px; }
  #s-call .avatar { width:54px; height:54px; box-shadow:none; }
  #s-call .call-transcript, #s-call #timer { display:none; }

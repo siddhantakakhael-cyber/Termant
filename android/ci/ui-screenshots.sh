@@ -60,9 +60,15 @@ new = "if (mode === 'call' && AUTOSTART) { S.inCall = true; screen('call'); $('s
 assert old in s
 open(p, 'w').write(s.replace(old, new))
 PYFIXTURE
-tap 'content-desc="Call Termant"'; sleep 5
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-if adb shell cat /sdcard/ui.xml | grep -q 'Simulation - no live call'; then
+tap 'content-desc="Call Termant"'
+# A cold WebView may need several seconds before its page appears.
+ready=
+for _ in $(seq 1 15); do
+  sleep 2
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  if adb shell cat /sdcard/ui.xml | grep -q 'Simulation - no live call'; then ready=1; break; fi
+done
+if [ -n "$ready" ]; then
   shot call-SIMULATED
   adb shell input keyevent 3; sleep 2; shot call-pill-compact-SIMULATED
   adb shell input tap 150 42; sleep 1; shot call-pill-expanded-SIMULATED
