@@ -24,7 +24,8 @@ public final class PreviewTest extends Instrumentation {
             foreground = screen.getDeclaredMethod("foregroundIs", String.class); foreground.setAccessible(true);
             describe = screen.getDeclaredMethod("describe", int.class); describe.setAccessible(true);
             Object service = null;
-            long until = SystemClock.uptimeMillis() + 15000;
+            android.util.Log.i("Termant", "preview fixture: instrumentation started");
+            long until = SystemClock.uptimeMillis() + 30000;
             while (service == null && SystemClock.uptimeMillis() < until) { service = getScreen.invoke(null); SystemClock.sleep(200); }
             if (service == null) throw new AssertionError("Screen control service did not start");
             final Object target = service;

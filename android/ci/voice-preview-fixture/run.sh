@@ -21,16 +21,20 @@ make_apk() {
 }
 make_apk app MockWhatsApp.java com/whatsapp/MockWhatsApp
 make_apk test PreviewTest.java com/termant/previewfixture/PreviewTest
+adb install -r -g "$ROOT/android/Termant-debug.apk" >/dev/null
 adb install -r "$TMP/app/test.apk" >/dev/null
 adb install -r "$TMP/test/test.apk" >/dev/null
+adb shell input keyevent 82
+adb logcat -c
+# Starting instrumentation restarts its target process. Enable accessibility
+# after that restart, so the service instance is in the instrumented process.
+adb shell am instrument -w com.termant.previewfixture/com.termant.previewfixture.PreviewTest > "$OUT/ui-voice-preview-fixture.log" 2>&1 &
+pid=$!
+sleep 3
+adb shell am start -W -n com.termant.app/.MainActivity >/dev/null
+adb shell settings put secure accessibility_enabled 0
 adb shell settings put secure enabled_accessibility_services com.termant.app/com.termant.app.ScreenService
 adb shell settings put secure accessibility_enabled 1
-adb shell input keyevent 82
-adb shell am start -W -n com.termant.app/.MainActivity >/dev/null
-sleep 4
-adb logcat -c
-adb shell am instrument -w com.termant.previewfixture/com.termant.previewfixture.PreviewTest > "$OUT/voice-preview-fixture.log" 2>&1 &
-pid=$!
 shot=
 for _ in $(seq 1 150); do
   if adb logcat -d -s Termant:I | grep -q 'screen pointer: moving to actual tap'; then
@@ -41,7 +45,8 @@ for _ in $(seq 1 150); do
   sleep 0.1
 done
 wait "$pid"
-cat "$OUT/voice-preview-fixture.log"
-grep -q 'preview=PASS' "$OUT/voice-preview-fixture.log" || exit 1
+cat "$OUT/ui-voice-preview-fixture.log"
+adb logcat -d -s Termant:I AndroidRuntime:E > "$OUT/ui-voice-preview-logcat.txt" || true
+grep -q 'preview=PASS' "$OUT/ui-voice-preview-fixture.log" || exit 1
 [ -n "$shot" ] || { echo 'actual pointer was not captured'; exit 1; }
 echo 'voice preview emulator fixture passed (synthetic speech, mock WhatsApp)'

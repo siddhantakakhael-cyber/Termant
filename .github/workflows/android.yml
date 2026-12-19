@@ -91,6 +91,30 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Exercise partial preview and pointer on an emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disk-size: 6000M
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
+          script: bash android/ci/voice-preview-fixture/run.sh ci-out
+
+      - name: Publish pointer fixture result
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ci-out && cd ci-out
+          echo "${GITHUB_SHA} run ${GITHUB_RUN_ID}" > ui-commit.txt
+          git init -q
+          git add ui-* || true
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Pointer fixture for ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/ci/termant-pointer
+
       - name: Capture redesigned UI on an emulator
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
