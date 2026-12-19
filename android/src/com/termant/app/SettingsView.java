@@ -911,6 +911,11 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         b.show();
     }
 
+    /** Screen-agent shortcut from the chat menu; Android still requires explicit consent. */
+    void showScreenControl() {
+        askScreenControl(ScreenService.isOn(getContext()));
+    }
+
     /** Explains screen control before sending the user to Android's settings, where it is turned on or off. */
     private void askScreenControl(boolean on) {
         final Context c = getContext();

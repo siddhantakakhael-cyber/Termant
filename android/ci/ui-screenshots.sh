@@ -25,7 +25,15 @@ run_as test -f files/installed || { shot setup-incomplete; echo 'Ubuntu setup di
 sleep 12
 shot chat
 tap 'content-desc="More options"'; sleep 2; shot three-dot
+tap 'text="Screen agent"'; sleep 2; shot screen-agent-consent
+# Explicit choice must select tool-capable Agent mode, then show Android permission guidance.
+tap 'text="Use Screen agent"' || tap 'text="USE SCREEN AGENT"'
+sleep 2; shot screen-agent-permission
+run_as cat shared_prefs/termant.xml | grep -q '<string name="chat_mode">agent</string>' || { echo 'Screen agent did not select Agent mode'; exit 1; }
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml | grep -qi 'restricted setting' || { echo 'Screen control permission guidance missing'; exit 1; }
 adb shell input keyevent 4; sleep 1
+tap 'content-desc="Back to the chat"'; sleep 2
 tap 'content-desc="Menu"'; sleep 2; shot drawer
 # The keyboard must not squeeze the history results out of the drawer.
 tap 'content-desc="Search chats"'; adb shell input text 'qzxnosuchchat'; sleep 2

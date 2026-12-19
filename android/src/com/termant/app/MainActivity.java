@@ -227,6 +227,23 @@ public class MainActivity extends Activity
             }
 
             @Override
+            public void onScreenAgent() {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle(R.string.screen_agent_title)
+                        .setMessage(R.string.screen_agent_intro)
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.screen_agent_use, new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface dialog, int which) {
+                                Config.setChatMode(MainActivity.this, "agent");
+                                if (!ScreenService.isOn(MainActivity.this)) {
+                                    showSettings();
+                                    settingsPanel.showScreenControl();
+                                } else Toast.makeText(MainActivity.this, R.string.screen_agent_ready, Toast.LENGTH_LONG).show();
+                            }
+                        }).show();
+            }
+
+            @Override
             public void onPickWorkspace() {
                 pickWorkspace();
             }

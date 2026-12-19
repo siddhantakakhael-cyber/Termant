@@ -408,19 +408,23 @@
     <string name="search_note">The agent looks things up on the internet when it needs fresh facts. Free, no key needed.</string>
     <string name="search_key">%1$s search key (optional)</string>
     <string name="search_key_none">Not needed</string>
+    <string name="screen_agent_title">Screen agent</string>
+    <string name="screen_agent_intro">Ask Termant to open and use apps. It can read the screen, tap, type and scroll while it works. Screen text may be sent to your chosen AI provider. Sensitive actions need your review; confirmation is not guaranteed for every control.\n\nUse Screen agent selects Agent mode. Android will separately ask you to enable Screen control if it is off. Stop a task with the capsule; an already dispatched action may still finish.</string>
+    <string name="screen_agent_use">Use Screen agent</string>
+    <string name="screen_agent_ready">Agent mode is on. Ask for a phone task.</string>
     <string name="screen_title">Screen control</string>
     <string name="screen_note">Lets the agent read the screen and tap, type and swipe in other apps, like a person would.</string>
     <string name="screen_blocked_title">Do-not-read apps</string>
     <string name="screen_blocked_note">Apps whose screens the agent must never read or touch: the banks and the password keepers. One app per line, by its package name.</string>
     <string name="screen_blocked_hint">com.example.bank</string>
     <string name="screen_blocked_reset">Default list</string>
-    <string name="screen_ask_text">With this on, the agent can open any app, read what it shows and tap, type and swipe for you.\n\n• It acts only when you ask in the chat.\n• It never types into password boxes.\n• Turn it off here whenever you like.\n\nOn the next screen choose “Termant screen control” (under Installed or Downloaded apps) and switch it on.\n\nIf Android says “Restricted setting”: open App info for Termant, tap ⋮ at the top right, choose “Allow restricted settings”, then come back here.</string>
-    <string name="screen_on_text">Screen control is on. The agent can read the screen and tap, type and swipe in other apps when you ask it to.</string>
+    <string name="screen_ask_text">Screen agent can inspect and operate other apps when a task uses Screen control. Android asks you to enable its accessibility service.\n\nScreen text can be sent to your selected AI provider; live call screen sharing sends frames when you turn it on. Do not use it for secrets or banking. Android and app protections can limit what it sees.\n\nReview sensitive actions yourself: the agent is instructed to ask before sending, paying, deleting or changing accounts, but recognition and confirmation are not guaranteed for every control. You can stop a task in the capsule and turn Screen control off here. A tap already sent may still finish.\n\nNext choose “Termant screen control” and switch it on. If Android says “Restricted setting”, open Termant App info → ⋮ → Allow restricted settings first.</string>
+    <string name="screen_on_text">Screen control is on. Ask in chat or speak a phone task. Screen text may go to the selected AI provider. Review sensitive actions yourself; stop the task in the capsule or turn Screen control off here.</string>
     <string name="screen_open">Open settings</string>
     <string name="screen_stop">Turn off</string>
     <string name="screen_no_settings">Open Android Settings → Accessibility yourself.</string>
     <string name="screen_service_label">Termant screen control</string>
-    <string name="screen_service_description">Lets Termant’s AI agent read what is on the screen and tap, type and swipe in other apps when you ask it to in the chat. Where an app does not say what it shows, Termant takes a picture of the screen and reads the writing in it on the phone itself; the picture is not kept or sent anywhere. It does nothing on its own, records nothing, and never types into password boxes.</string>
+    <string name="screen_service_description">Lets Termant inspect and operate other apps for requested tasks. Screen text may be sent to the selected AI provider; live call screen sharing sends images only when enabled. The service tries to block protected apps and secret fields, but cannot identify every sensitive screen. Review sensitive actions yourself. Turn it off in Accessibility settings.</string>
     <!-- Over other apps: what the agent is doing, and its questions. -->
     <string name="ask_from">Termant asks</string>
     <string name="ask_close">Skip</string>

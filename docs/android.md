@@ -1074,11 +1074,18 @@ key.
 which needs no key; with your own Exa or Tavily key (optional rows in Settings)
 that service is used with your account. Turning the row off removes the tool.
 
-**Screen control.** Off until you turn it on in Android's Accessibility
+**Screen agent / Screen control.** Open **⋮ → Screen agent** from chat and confirm **Use Screen agent** to select
+Agent mode, or enable **Settings → Screen control**. Screen control is off until
+you turn it on in Android's Accessibility
 settings (the row takes you there; Android 13 and newer may first want *Allow
 restricted settings* in Termant's App info, as the dialog explains). With it
 on, the agent can open any app, read what it shows and tap, type and swipe
-there:
+there. Type or say a task such as “YouTube kholo aur cats search karo”.
+Hands-free requests and Agent mode go through the tool-capable agent, even if
+fast answers are forced on. The capsule shows progress outside Termant and can
+stop the task; a tap already dispatched can still finish. Screen text sent to
+the agent may reach your selected model provider; enabling live-call screen
+sharing sends frames to that provider. Do not use this with secrets or banking.
 
 ```
 phone apps                    phone app YouTube         phone screen [ocr]
@@ -1089,9 +1096,13 @@ phone seq "tap 3" "type hi" "key enter"
 
 `phone screen` lists what is on the screen as numbered lines, and every action
 answers with the new screen. It acts only when a `phone` command asks it to,
-keeps no record, and refuses to type into password boxes. The agent is told to
-ask before anything that spends money, sends a message, deletes something or
-changes an account. It is also told to work the screen the fast way: a direct
+tries to block locked screens, configured blocked apps and fields Android
+marks or labels as secrets, but cannot recognise every sensitive field. The
+agent is instructed to ask before spending money, sending a message, deleting
+something or changing an account. **This is not a guaranteed runtime approval
+gate for every screen control**: review sensitive actions yourself. Numbered
+targets are refused if the screen changes after the last description, and taps
+are not automatically repeated. It is also told to work the screen the fast way: a direct
 command or a key before a tap, and several known steps in one `phone seq`,
 which reads the screen once after them all. `phone key copy` and `paste` act
 on the text box that has the cursor (Android 13 or newer). Limits: Android's

@@ -67,6 +67,10 @@ public final class FastTest {
         check("a missing file is no key", "".equals(Fast.geminiKey(new File(dir, "nope"))), "");
 
         // ------------------------------------------------------------ the request
+        check("Hindi screen tasks do not take the fast road", !Fast.eligible("व्हाट्सएप खोलो", "auto"), "Hindi app command");
+        check("screen-agent mode uses tools even with fast forced on", !Fast.eligibleForTurn("hello", "on", "agent", false), "agent mode");
+        check("spoken commands use tools even with fast forced on", !Fast.eligibleForTurn("hello", "on", "chat", true), "hands free");
+        check("normal chat can still use the fast road", Fast.eligibleForTurn("hello", "on", "chat", false), "chat mode");
         String body = Fast.requestBody("Persona: the test.", turns(
                 true, "What is 2 plus 2?",
                 false, "It is 4.",

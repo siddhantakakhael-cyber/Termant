@@ -107,6 +107,11 @@ final class Conversation {
         begin(text, false);
     }
 
+    /** A spoken command may need phone tools even when intent detection is uncertain. */
+    void sendHandsFree(String text) {
+        begin(text, false, true);
+    }
+
     /**
      * The agent speaks first: "prompt" tells it why and is not shown; its
      * message appears in this chat with no message of the user before it.
@@ -152,6 +157,10 @@ final class Conversation {
     // ------------------------------------------------------------ the run
 
     private void begin(String text, final boolean hidden) {
+        begin(text, hidden, false);
+    }
+
+    private void begin(String text, final boolean hidden, final boolean handsFree) {
         final String request = text.trim();
         if (request.isEmpty() || busy) return;
         if (!hidden) {
@@ -179,6 +188,7 @@ final class Conversation {
         final int id = ++run;
         // Snapshot once per turn: switching personas while a task runs affects the next task.
         final String personaInstruction = Chat.personaText(Config.persona(context));
+        final String turnMode = Config.chatMode(context);
         final String workspace = Config.workspace(context);
         this.workspace = workspace;
         // Carry on in this chat's own OpenCode session. Without a known session,
@@ -240,7 +250,7 @@ final class Conversation {
                 boolean fastDone = false;
                 if (!hidden) {
                     final String key = Fast.geminiKey(new File(Ubuntu.rootfs(context), Config.KEYS_FILE.substring(1)));
-                    if (key.length() >= 20 && Fast.eligible(request, Config.fast(context))) {
+                    if (key.length() >= 20 && Fast.eligibleForTurn(request, Config.fast(context), turnMode, handsFree)) {
                         doing(Chat.ACT_FAST, "");
                         try {
                             fastDone = Fast.ask(key, Persona.style(personaInstruction), turns, new Fast.Words() {
@@ -330,7 +340,7 @@ final class Conversation {
                                 new String[]{
                                         "TERMANT_PERSONA=" + personaInstruction,
                                         // the mode the chat works in (or nothing): the guide says what each means
-                                        "TERMANT_MODE=" + Chat.modeText(Config.chatMode(context)),
+                                        "TERMANT_MODE=" + Chat.modeText(turnMode),
                                         // which message this is, and where its pictures are listed:
                                         // their own, so the other task running at once does not pick them up
                                         "TERMANT_TURN=" + turn,
@@ -1280,7 +1290,7 @@ final class Conversation {
     private static final Pattern INSTALLS = Pattern.compile(
             "^(sudo )?(apt|apt-get|pip|pip3|pipx|npm|yarn|pnpm|uv|gem|cargo)\\b.*\\b(install|add)\\b.*");
     private static final Pattern SCREEN_USE = Pattern.compile(
-            "^phone (screen|tap|type|swipe|key|app|apps)\\b.*");
+            "^phone (screen|tap|type|swipe|key|app|apps|seq|find)\\b.*");
 
     /** Which part of a command line names it, most telling first. */
     private static final List<Integer> SHELL_RANK = java.util.Arrays.asList(

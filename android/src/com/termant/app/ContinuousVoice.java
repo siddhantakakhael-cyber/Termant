@@ -206,7 +206,7 @@ final class ContinuousVoice {
             heard = "";
             Capsule.voice(true, "");
             update();
-            target.send(text);
+            target.sendHandsFree(text);
         }
     };
 

@@ -26,6 +26,10 @@ check "the @ offer rises from the bottom" grep -q "SheetMotion" $A/res/values/st
 check "a picked skill is pointed at with @" grep -q "Skills.offer" $A/src/com/termant/app/ChatView.java
 check "the agent knows an @ is a skill" grep -q "@name" $A/assets/guest/AGENTS.md
 check "the microphone is declared" grep -q "RECORD_AUDIO" $A/AndroidManifest.xml
+check "screen agent is offered from the chat menu" grep -q 'R.string.screen_agent_title' $A/src/com/termant/app/ChatView.java
+check "screen agent checks the screen before actions" grep -q 'AccessibilityNodeInfo root = safeRoot()' $A/src/com/termant/app/ScreenService.java
+check "hands-free tasks use the tool-capable agent" grep -q 'sendHandsFree(text)' $A/src/com/termant/app/ContinuousVoice.java
+check "screen agent makes the capsule pass gestures through" grep -q 'Capsule.letThrough(aside)' $A/src/com/termant/app/ScreenService.java
 
 # The model that runs on the phone itself: downloaded from the settings, served by
 # llama.cpp built in the guest, and reached by OpenCode through the loopback.

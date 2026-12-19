@@ -71,6 +71,7 @@ public final class ScreenService extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         liveStop(); // the call's frame loop goes with the service
+        clearSnapshot();
         instance = null;
         android.util.Log.i("Termant", "screen control: off");
         TermService.pokeSurfaces();
@@ -80,6 +81,7 @@ public final class ScreenService extends AccessibilityService {
     @Override
     public void onDestroy() {
         liveStop();
+        clearSnapshot();
         instance = null;
         super.onDestroy();
     }
@@ -150,8 +152,13 @@ public final class ScreenService extends AccessibilityService {
      * other. No frame yet says wait; a screen that forbids pictures says why.
      */
     static String liveFrame() {
-        if (instance == null) {
+        ScreenService current = instance;
+        if (current == null) {
             return "{\"ok\":0,\"gone\":1,\"err\":\"Screen control band ho gaya\"}";
+        }
+        if (current.isScreenBlocked()) {
+            liveJpeg = null;
+            return "{\"ok\":0,\"err\":\"screen unavailable or protected\"}";
         }
         byte[] jpeg = liveJpeg;
         try {
@@ -189,7 +196,14 @@ public final class ScreenService extends AccessibilityService {
     private void liveLoop() {
         while (liveOn) {
             try {
+                AccessibilityNodeInfo before = safeRoot();
+                String packageBefore = String.valueOf(before.getPackageName());
                 Bitmap big = ScreenPicture.take(this);
+                AccessibilityNodeInfo after = root();
+                if (!liveOn || blocked(after) || !packageBefore.equals(String.valueOf(after.getPackageName()))) {
+                    big.recycle();
+                    throw new PhoneBridge.Refused("Screen changed or became protected; frame discarded.");
+                }
                 int sw = big.getWidth(), sh = big.getHeight();
                 float scale = Math.min(1f, 640f / sw); // one frame's tokens stay small
                 Bitmap frame = scale < 1f
@@ -208,6 +222,8 @@ public final class ScreenService extends AccessibilityService {
                 liveAt = android.os.SystemClock.uptimeMillis();
                 liveJpeg = out.toByteArray(); // newest, and last: a reader sees the sizes above
             } catch (Exception e) {
+                liveJpeg = null; // never continue sharing an older frame after an error
+                if (!liveOn) return;
                 String why = e.getMessage() == null ? e.toString() : e.getMessage();
                 liveErr = "screen ki tasveer nahi aa rahi: " + why;
             }
@@ -311,6 +327,15 @@ public final class ScreenService extends AccessibilityService {
     /** The items of the last description, so that "tap 7" finds item 7 again. */
     private final List<Rect> items = new ArrayList<>();
     private final List<String> labels = new ArrayList<>();
+    private int itemsHash;
+
+    private synchronized void clearSnapshot() {
+        items.clear();
+        labels.clear();
+        itemsHash = 0;
+        previewJpeg = null;
+        previewAt = 0;
+    }
 
     private static String str(CharSequence s) {
         return s == null ? "" : s.toString().replaceAll("\\s+", " ").trim();
@@ -374,10 +399,13 @@ public final class ScreenService extends AccessibilityService {
         }
     }
 
-    /** Termant's own card over another app is not part of that app's screen. */
+    /** Termant's own accessibility overlay is not the foreground app. */
     private boolean isCard(AccessibilityNodeInfo root) {
-        return Overlay.isShown() && !MainActivity.isOnScreen()
-                && getPackageName().contentEquals(root.getPackageName() == null ? "" : root.getPackageName());
+        if (MainActivity.isOnScreen() || !getPackageName().contentEquals(
+                root.getPackageName() == null ? "" : root.getPackageName())) return false;
+        android.view.accessibility.AccessibilityWindowInfo w = root.getWindow();
+        return (w != null && w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY)
+                || Overlay.isShown();
     }
 
     /** The same, waiting a moment when a screen is just changing over. */
@@ -406,29 +434,39 @@ public final class ScreenService extends AccessibilityService {
     /** How far a description goes: only what the app tells; or also a picture when that is next to nothing; or always both. */
     static final int LOOK = 0, PICTURE_IF_NEEDED = 1, PICTURE = 2;
 
-    /** This screen is not to be read: its app is on the do-not-read list, or a secret field is in front. */
+    /** Refuse unknown, locked, protected or credential screens; never infer safety from a missing tree. */
     boolean isScreenBlocked() {
-        AccessibilityNodeInfo root = front();
-        if (root == null) return false;
-        CharSequence pkg = root.getPackageName();
-        if (pkg != null && Config.screenBlocked(getApplication()).contains(pkg.toString())) return true;
-        return hasSecretHint(root);
+        return blocked(front());
     }
 
-    /** A box whose hint says it holds a secret: a password, PIN, passcode or OTP. */
-    private static boolean hasSecretHint(AccessibilityNodeInfo n) {
-        if (n == null) return false;
-        CharSequence hint = n.getHintText();
-        if (hint != null) {
-            String h = str(hint).toLowerCase(Locale.ROOT);
-            if (h.contains("password") || h.contains("passcode")) return true;
-            // pin and otp only as whole words: "Search Pinterest" is not a secret
-            for (String word : h.split("[^a-z]+")) {
-                if (word.equals("pin") || word.equals("otp")) return true;
-            }
+    private boolean blocked(AccessibilityNodeInfo root) {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (root == null || keyguard == null || keyguard.isKeyguardLocked()) return true;
+        CharSequence pkg = root.getPackageName();
+        if (pkg == null || Config.screenBlocked(getApplication()).contains(pkg.toString())) return true;
+        return hasSecretHint(root, 0);
+    }
+
+    private AccessibilityNodeInfo safeRoot() throws PhoneBridge.Refused {
+        AccessibilityNodeInfo root = root();
+        if (blocked(root)) {
+            clearSnapshot();
+            throw new PhoneBridge.Refused("Screen unavailable, locked, protected, or showing a secret field. "
+                    + "Ask the user to handle it and switch to a safe screen; do not work around this.");
+        }
+        return root;
+    }
+
+    /** Android may mark a password even without a hint; inspect visible editable fields. */
+    private static boolean hasSecretHint(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 50 || !n.isVisibleToUser()) return false;
+        if (n.isPassword()) return true;
+        if (n.isEditable()) {
+            CharSequence hint = Build.VERSION.SDK_INT >= 26 ? n.getHintText() : null;
+            if (ScreenSafety.secretHint(str(hint)) || ScreenSafety.secretHint(str(n.getContentDescription()))) return true;
         }
         for (int i = 0; i < n.getChildCount(); i++)
-            if (hasSecretHint(n.getChild(i))) return true;
+            if (hasSecretHint(n.getChild(i), depth + 1)) return true;
         return false;
     }
 
@@ -439,14 +477,19 @@ public final class ScreenService extends AccessibilityService {
     /** The words of the screen as a number: the same number means the same screen. */
     int screenHash() {
         AccessibilityNodeInfo root = root();
-        if (root == null) return 0;
+        if (blocked(root)) return 0;
         StringBuilder out = new StringBuilder();
+        out.append(root.getPackageName()).append('|');
         hashWalk(root, out, 0);
         return out.toString().hashCode();
     }
 
     private static void hashWalk(AccessibilityNodeInfo n, StringBuilder out, int depth) {
         if (n == null || depth > 50) return;
+        if (!n.isVisibleToUser()) return;
+        android.graphics.Rect bounds = new android.graphics.Rect();
+        n.getBoundsInScreen(bounds);
+        out.append(bounds.toShortString()).append('|').append(n.isEnabled()).append('|');
         CharSequence t = n.getText();
         if (t != null && t.length() > 0) out.append(t).append('|');
         CharSequence d = n.getContentDescription();
@@ -455,9 +498,9 @@ public final class ScreenService extends AccessibilityService {
     }
 
     /** The first item that has these words (case does not matter), or null. */
-    AccessibilityNodeInfo findNode(String text) {
+    AccessibilityNodeInfo findNode(String text) throws PhoneBridge.Refused {
         if (text == null || text.trim().isEmpty()) return null;
-        AccessibilityNodeInfo root = root();
+        AccessibilityNodeInfo root = safeRoot();
         return findNode(root, text.trim().toLowerCase(Locale.ROOT), 0);
     }
 
@@ -475,12 +518,10 @@ public final class ScreenService extends AccessibilityService {
     }
 
     synchronized String describe(int limit, int how) {
-        if (isScreenBlocked()) {
-            return "This screen is not for Termant to read: the app is on the do-not-read list, or a secret field is in front. Ask the user to switch away from it.";
-        }
-        AccessibilityNodeInfo root = root();
-        items.clear();
-        labels.clear();
+        AccessibilityNodeInfo root;
+        try { root = safeRoot(); }
+        catch (PhoneBridge.Refused e) { return e.getMessage(); }
+        clearSnapshot();
         int h = screenHash();
         boolean same = h != 0 && h == lastLookHash && android.os.SystemClock.uptimeMillis() - lastLookMs < 20000;
         if (root == null) {
@@ -501,6 +542,8 @@ public final class ScreenService extends AccessibilityService {
             else seen(out);
         } else if (told < 3 && Build.VERSION.SDK_INT >= 30) out.append("(the app tells next to nothing; phone screen ocr reads a picture of it)\n");
         if (items.isEmpty()) out.append("(nothing readable here; try: phone swipe up, or phone key back)\n");
+        // Numeric targets are valid only for exactly the view we described.
+        itemsHash = ScreenSafety.sameSnapshot(h, screenHash()) ? h : 0;
         lastLookHash = h;
         lastLookMs = android.os.SystemClock.uptimeMillis();
         return out.toString();
@@ -559,14 +602,19 @@ public final class ScreenService extends AccessibilityService {
 
     /** A picture of the whole screen, without Termant's own card. It is never saved. */
     private Bitmap picture() throws Exception {
+        AccessibilityNodeInfo before = safeRoot();
+        String packageBefore = String.valueOf(before.getPackageName());
         if (Build.VERSION.SDK_INT < 30) throw new java.io.IOException("it needs Android 11 or newer");
-        boolean card = Overlay.isShown() && !MainActivity.isOnScreen();
-        if (card) {
-            showCard(false);
-            Thread.sleep(250); // until the screen is drawn without it
-        }
+        boolean card = (Overlay.isShown() || Capsule.isShown()) && !MainActivity.isOnScreen();
+        if (card) showCard(false);
         try {
+            if (card) Thread.sleep(250); // until the screen is drawn without it
             Bitmap taken = ScreenPicture.take(this);
+            AccessibilityNodeInfo after = root();
+            if (blocked(after) || !packageBefore.equals(String.valueOf(after.getPackageName()))) {
+                taken.recycle(); clearSnapshot();
+                throw new PhoneBridge.Refused("Screen changed or became protected; the picture was discarded.");
+            }
             rememberPreview(taken); // the chat's little window shows what the agent is seeing
             return taken;
         } finally {
@@ -579,6 +627,7 @@ public final class ScreenService extends AccessibilityService {
             @Override
             public void run() {
                 Overlay.setSeen(show);
+                Capsule.setSeen(show);
             }
         });
     }
@@ -613,11 +662,11 @@ public final class ScreenService extends AccessibilityService {
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
 
     /** Termant's card over the app must not catch the agent's own taps: they are meant for what is under it. */
-    private boolean gesture(Path path, long ms) throws InterruptedException {
-        if (!Overlay.isShown()) return touch(path, ms);
+    private synchronized boolean gesture(Path path, long ms) throws InterruptedException {
+        if (!Overlay.isShown() && !Capsule.isShown()) return touch(path, ms);
         setCardAside(true);
-        Thread.sleep(150); // until Android has taken note
         try {
+            Thread.sleep(150); // until Android has taken note
             return touch(path, ms);
         } finally {
             setCardAside(false);
@@ -629,6 +678,7 @@ public final class ScreenService extends AccessibilityService {
             @Override
             public void run() {
                 Overlay.letThrough(aside);
+                Capsule.letThrough(aside);
             }
         });
     }
@@ -656,27 +706,21 @@ public final class ScreenService extends AccessibilityService {
     }
 
     private String tapAt(int x, int y, String what) throws Exception {
+        safeRoot();
         Point size = size();
         if (x < 0 || y < 0 || x >= size.x || y >= size.y) {
             throw new PhoneBridge.Refused("That point is outside the screen (" + size.x + "x" + size.y + ").");
         }
-        int before = screenHash();
         Path p = new Path();
         p.moveTo(x, y);
         if (!gesture(p, 60)) throw new PhoneBridge.Refused("The tap did not go through. Look again with: phone screen");
-        // A busy system (a picture being read, an app coming up) can lose an event
-        // it has accepted. The screen says whether it noticed; a tap that made no
-        // change goes once more.
-        settle(300);
-        if (screenHash() == before) {
-            if (!gesture(p, 60)) throw new PhoneBridge.Refused("The tap did not go through. Look again with: phone screen");
-            settle(300);
-        }
+        // Do not repeat a tap: a button can have taken effect without changing its text.
         return "Tapped " + what + " at " + x + "," + y + ".";
     }
 
     /** Taps item N of the last description, the item with these words, or a point. */
     String tap(List<String> target) throws Exception {
+        safeRoot();
         if (target.size() == 2 && target.get(0).matches("\\d+") && target.get(1).matches("\\d+")) {
             return tapAt(Integer.parseInt(target.get(0)), Integer.parseInt(target.get(1)), "the point");
         }
@@ -690,6 +734,10 @@ public final class ScreenService extends AccessibilityService {
             if (words.matches("\\d+")) {
                 int n = Integer.parseInt(words);
                 if (items.isEmpty()) describe(200);
+                if (!ScreenSafety.sameSnapshot(itemsHash, screenHash())) {
+                    clearSnapshot();
+                    throw new PhoneBridge.Refused("The screen changed since the last list. Look again with: phone screen");
+                }
                 if (n < 1 || n > items.size()) {
                     throw new PhoneBridge.Refused("There is no item " + n + ". Look first with: phone screen");
                 }
@@ -736,6 +784,7 @@ public final class ScreenService extends AccessibilityService {
 
     /** Puts text into the box that has the cursor (or the only box there is). */
     String type(String text) throws Exception {
+        safeRoot();
         if (text.isEmpty()) throw new PhoneBridge.Refused("usage: phone type TEXT");
         AccessibilityNodeInfo box = inputBox();
         if (box.isPassword()) {
@@ -753,6 +802,7 @@ public final class ScreenService extends AccessibilityService {
 
     /** up = the finger moves up, so the page moves on to what is below. */
     String swipe(String direction) throws Exception {
+        safeRoot();
         Point s = size();
         float cx = s.x / 2f, cy = s.y / 2f, dx = s.x * 0.32f, dy = s.y * 0.26f;
         Path p = new Path();
@@ -781,6 +831,8 @@ public final class ScreenService extends AccessibilityService {
     }
 
     String key(String name) throws Exception {
+        // Back and home remain usable to leave a protected screen; they read no screen content.
+        if (!name.equals("back") && !name.equals("home") && !name.equals("recents")) safeRoot();
         int action;
         switch (name) {
             case "back":
@@ -825,16 +877,7 @@ public final class ScreenService extends AccessibilityService {
             }
             throw new PhoneBridge.Refused("The phone did not accept '" + name + "'.");
         }
-        // back, home, recents and notifications must change the screen; if a busy
-        // system lost the press it accepted, the screen says so, and it goes again.
-        if (name.equals("back") || name.equals("home") || name.equals("recents") || name.equals("notifications")) {
-            int before = screenHash();
-            settle(400);
-            if (screenHash() == before) {
-                performGlobalAction(action);
-                settle(400);
-            }
-        }
+        // Never send a second key just because the screen looks unchanged.
         return "Pressed " + name + ".";
     }
 

@@ -70,8 +70,15 @@ final class Fast {
         if (t.isEmpty() || t.length() > 200) return false;
         if (COMMAND.matcher(t).find()) return false;
         if (SKILL_AT.matcher(t).find()) return false; // a skill is the agent's to read
+        if (!mode.equals("on") && (t.contains("खोल") || t.contains("भेज") || t.contains("दिखा")
+                || t.contains("चलाओ") || t.contains("बंद करो") || t.contains("सर्च करो"))) return false;
         if (!mode.equals("on") && WORK.matcher(t).find()) return false;
         return true;
+    }
+
+    /** Screen-agent and hands-free commands always need real tools, even if fast mode is forced on. */
+    static boolean eligibleForTurn(String text, String fastMode, String chatMode, boolean handsFree) {
+        return !handsFree && !"agent".equals(chatMode) && eligible(text, fastMode);
     }
 
     /** One line of the conversation, as the model sees it. */

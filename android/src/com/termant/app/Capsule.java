@@ -62,7 +62,7 @@ final class Capsule {
     private static long doneUntil = 0;
 
     private static boolean watching;
-    private static CapsuleWindow window;
+    private static volatile CapsuleWindow window;
 
     private static final Runnable tick = new Runnable() {
         @Override
@@ -236,6 +236,39 @@ final class Capsule {
         if (window == null) return;
         window.destroy();
         window = null;
+    }
+
+    /** The screen agent temporarily lets gestures reach the app below the capsule. Main thread only. */
+    static boolean isShown() { return window != null; }
+
+    static void letThrough(boolean through) {
+        CapsuleWindow w = window;
+        if (w == null) return;
+        try {
+            if (through) w.params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            else w.params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            w.windows.updateViewLayout(w.pill, w.params);
+            if (w.full != null && w.full.getLayoutParams() instanceof WindowManager.LayoutParams) {
+                WindowManager.LayoutParams p = (WindowManager.LayoutParams) w.full.getLayoutParams();
+                if (through) p.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                else p.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                w.windows.updateViewLayout(w.full, p);
+            }
+        } catch (Exception e) {
+            Log.w("Termant", "capsule: could not change touch handling", e);
+        }
+    }
+
+    /** Hide only while the screen agent takes an OCR picture; always restore in finally. */
+    static void setSeen(boolean seen) {
+        CapsuleWindow w = window;
+        if (w == null) return;
+        try {
+            w.pill.setVisibility(seen ? View.VISIBLE : View.INVISIBLE);
+            if (w.full != null) w.full.setVisibility(seen ? View.VISIBLE : View.INVISIBLE);
+        } catch (Exception e) {
+            Log.w("Termant", "capsule: could not change visibility", e);
+        }
     }
 
     /** Opens Termant from the pill or its full view. */
