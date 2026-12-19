@@ -176,6 +176,7 @@ final class Capsule {
     private static boolean canShow() {
         TermService service = TermService.get();
         return service != null
+                && !CallActivity.blocksAgentCapsule()
                 && (ScreenService.get() != null || Overlay.allowed(service))
                 && Config.capsule(service);
     }

@@ -55,6 +55,10 @@ public class CallActivity extends Activity {
     private boolean pageAlive;
     /** Whether the line is live, so leaving the phone mid-call shrinks to a window, not the home screen. */
     private boolean inCall;
+    // Both surfaces use the status bar. The agent capsule waits while the call
+    // screen or its live call pill is visible, rather than drawing over it.
+    private static boolean callScreenVisible, callLive;
+    static boolean blocksAgentCapsule() { return callScreenVisible || callLive; }
     private CallPill callPill;
     /** Whether this screen paused the wake word's ear for the life of the call. */
     private boolean heldWake;
@@ -571,7 +575,13 @@ public class CallActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        callScreenVisible = true;
         hideCallPill();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        callScreenVisible = false;
     }
 
     /** Leaving the small window brings the full call screen back. */
@@ -626,6 +636,8 @@ public class CallActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        callScreenVisible = false;
+        callLive = false;
         hideCallPill();
         if (poller != null) poller.removeCallbacksAndMessages(null);
         stopPulse();
@@ -675,6 +687,7 @@ public class CallActivity extends Activity {
                 @Override
                 public void run() {
                     inCall = "in-call".equals(state);
+                    callLive = inCall;
                     if (!inCall) hideCallPill();
                 }
             });

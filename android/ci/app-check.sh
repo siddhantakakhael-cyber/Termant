@@ -105,6 +105,7 @@ check "the call page sends the frames to Gemini" grep -q "mimeType: 'image/jpeg'
 check "the call may tap and type on the screen" grep -q "'tap', 'swipe', 'type', 'key'" gvoice/server.py
 # The capsule over other apps: the pill, its full view, and the mic the call asks for.
 check "the capsule's full view opens on three taps" grep -q "toggleExpanded" $A/src/com/termant/app/Capsule.java
+check "the task capsule yields to the call capsule" grep -q 'CallActivity.blocksAgentCapsule()' $A/src/com/termant/app/Capsule.java
 check "the capsule carries the short word of the task" grep -q "Capsule.running(shortTask, Conversation.this.id)" $A/src/com/termant/app/Conversation.java
 check "the capsule can show the user's name" grep -q "user_name" $A/res/values/strings.xml
 check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Capsule.java
