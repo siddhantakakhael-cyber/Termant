@@ -27,6 +27,9 @@ final class NemotronModel {
     static final long BYTES = 475_271_763L;
     static final String SHA = "c6bf5e0df765f9d5b43bc9e0536d4b4b3e7d40bdf5ecf13e45f134c51c05ae3a";
     static final String[] FILES = {"encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"};
+    // Keep upstream provenance and licensing notices when present in the archive.
+    private static final String[] STORED_FILES = {"encoder.int8.onnx", "decoder.int8.onnx",
+            "joiner.int8.onnx", "tokens.txt", "README.md", "LICENSE", "LICENSE.txt", "NOTICE"};
     private static final long SPACE = 1500L * 1024 * 1024;
     private static final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -93,7 +96,7 @@ final class NemotronModel {
             for (byte b : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", b & 255));
             if (total != BYTES || !SHA.equals(hex.toString())) throw new IOException("Model checksum mismatch");
             if (!stage.mkdirs()) throw new IOException("Cannot create model directory");
-            boolean[] found = new boolean[FILES.length];
+            boolean[] found = new boolean[STORED_FILES.length];
             try (TarArchiveInputStream tar = new TarArchiveInputStream(
                     new BZip2CompressorInputStream(new FileInputStream(part)))) {
                 TarArchiveEntry entry;
@@ -102,18 +105,19 @@ final class NemotronModel {
                     if (!entry.isFile()) continue;
                     String path = entry.getName();
                     while (path.startsWith("./")) path = path.substring(2);
-                    for (int i = 0; i < FILES.length; i++) {
-                        if (!path.equals(ARCHIVE + "/" + FILES[i])) continue;
+                    for (int i = 0; i < STORED_FILES.length; i++) {
+                        if (!path.equals(ARCHIVE + "/" + STORED_FILES[i])) continue;
                         if (found[i] || entry.getSize() <= 0 || entry.getSize() > 900_000_000L)
                             throw new IOException("Invalid model entry");
-                        try (FileOutputStream out = new FileOutputStream(new File(stage, FILES[i]))) {
+                        try (FileOutputStream out = new FileOutputStream(new File(stage, STORED_FILES[i]))) {
                             for (int n; (n = tar.read(buf)) != -1;) out.write(buf, 0, n);
                         }
                         found[i] = true;
                     }
                 }
             }
-            for (boolean f : found) if (!f) throw new IOException("Model archive is incomplete");
+            for (int i = 0; i < FILES.length; i++)
+                if (!found[i]) throw new IOException("Model archive is incomplete");
             File target = dir(c);
             if (target.exists()) delete(target);
             if (!stage.renameTo(target)) throw new IOException("Cannot install offline model");

@@ -156,7 +156,10 @@ need testing on the user's device; names and accents may be misheard.
 
 Settings → **Offline speech (Nemotron)** downloads the streaming 560 ms
 Nemotron 3.5 model (475 MB; allow 1.5 GiB free during installation). It is
-verified against a pinned SHA-256. Recognition then runs on the device via
+verified against a pinned SHA-256. The upstream NVIDIA Nemotron 3.5 model is
+under the [OpenMDW 1.1 license](https://openmdw.ai/license/1-1/); the runtime is
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Upstream model notices
+included in the archive are retained. Recognition then runs on the device via
 sherpa-onnx; loading it can require substantial memory and CPU. The model can
 be enabled on the same Settings row for ordinary Termant dictation, while the
 separate offline Screen agent uses it regardless of that switch. Ordinary chat
