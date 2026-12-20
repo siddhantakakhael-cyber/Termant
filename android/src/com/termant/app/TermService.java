@@ -84,6 +84,7 @@ public class TermService extends Service implements TerminalSessionClient {
     /** Waits for "hey Termant" so a task can be given by voice; lives as long as this does. */
     private Wake wake;
     private ContinuousVoice handsFree;
+    private OfflineScreenAgent offlineScreen;
     private boolean micHeldByOther;
     /** Why the wake word has given up, to show in the notification, or empty. */
     private String wakeDetail = "";
@@ -171,14 +172,23 @@ public class TermService extends Service implements TerminalSessionClient {
         });
         if (Config.wakeWord(this)) wake.start();
         handsFree = new ContinuousVoice(this);
+        offlineScreen = new OfflineScreenAgent(this);
     }
+
+    boolean offlineScreenOn() { return offlineScreen != null && offlineScreen.isOn(); }
+    boolean startOfflineScreen() {
+        if (micHeldByOther) return false;
+        if (handsFreeOn()) stopHandsFree();
+        return offlineScreen != null && offlineScreen.start();
+    }
+    void stopOfflineScreen() { if (offlineScreen != null) offlineScreen.stop(); }
 
     boolean handsFreeOn() { return handsFree != null && handsFree.isOn(); }
     boolean startHandsFree() { return handsFree != null && handsFree.start(); }
     void stopHandsFree() { if (handsFree != null) handsFree.stop(); }
     void handsFreeTaskStopped(Conversation c) { if (handsFree != null) handsFree.taskStopped(c); }
     void handsFreeStarted() { if (wake != null) wake.suspend(true); }
-    void handsFreeStopped() { if (wake != null && !micHeldByOther) wake.suspend(false); }
+    void handsFreeStopped() { if (wake != null && !micHeldByOther && !handsFreeOn() && !offlineScreenOn()) wake.suspend(false); }
 
     /** Settings: wait for "hey Termant" in the background, or stop waiting. */
     void setWakeWord(boolean on) {
@@ -191,7 +201,7 @@ public class TermService extends Service implements TerminalSessionClient {
         Config.setWakeWord(this, on);
         if (on) {
             wake.start();
-            if (handsFreeOn()) wake.suspend(true);
+            if (handsFreeOn() || offlineScreenOn()) wake.suspend(true);
         } else {
             wake.stop();
             getSystemService(NotificationManager.class).cancel(WAKE_ARMED_ID);
@@ -204,11 +214,15 @@ public class TermService extends Service implements TerminalSessionClient {
         micHeldByOther = true;
         if (wake != null) wake.suspend(true);
         if (handsFree != null) handsFree.suspend(true);
+        if (offlineScreen != null) offlineScreen.suspend(true);
     }
 
     void resumeWake() {
         micHeldByOther = false;
-        if (handsFreeOn()) {
+        if (offlineScreenOn()) {
+            if (wake != null) wake.suspend(true);
+            offlineScreen.suspend(false);
+        } else if (handsFreeOn()) {
             if (wake != null) wake.suspend(true);
             handsFree.suspend(false);
         } else if (wake != null) wake.suspend(false);
@@ -369,6 +383,7 @@ public class TermService extends Service implements TerminalSessionClient {
             stopRinging();
         } else if (ACTION_STOP_HANDSFREE.equals(action)) {
             stopHandsFree();
+            stopOfflineScreen();
         } else if (ACTION_RULE.equals(action) && intent.getData() != null) {
             try {
                 rules.onAlarm(Integer.parseInt(intent.getData().getLastPathSegment()));
@@ -404,6 +419,7 @@ public class TermService extends Service implements TerminalSessionClient {
         Gvoice.of(this).destroy(); // the line, its server and its wake lock go with the service
         if (bridge != null) bridge.stop();
         if (handsFree != null) handsFree.stop();
+        if (offlineScreen != null) offlineScreen.stop();
         if (wake != null) wake.destroy();
         super.onDestroy();
     }
@@ -653,7 +669,10 @@ public class TermService extends Service implements TerminalSessionClient {
         String text = count == 0 ? Lang.of(this).getString(R.string.notification_text_none) : count == 1
                 ? Lang.of(this).getString(R.string.notification_text_one)
                 : Lang.of(this).getString(R.string.notification_text_many, count);
-        if (handsFreeOn()) {
+        if (offlineScreenOn()) {
+            text = text + " · " + Lang.of(this).getString(offlineScreen.isPaused()
+                    ? R.string.offline_screen_paused : R.string.offline_screen_notification);
+        } else if (handsFreeOn()) {
             text = text + " · " + Lang.of(this).getString(
                     handsFree.isSuspended() ? R.string.handsfree_paused : R.string.handsfree_notification,
                     handsFree.queued());
@@ -673,7 +692,7 @@ public class TermService extends Service implements TerminalSessionClient {
                 .setOngoing(true)
                 .setShowWhen(false)
                 .addAction(new Notification.Action.Builder(null, Lang.of(this).getString(R.string.notification_exit), exit).build());
-        if (handsFreeOn()) {
+        if (handsFreeOn() || offlineScreenOn()) {
             PendingIntent stopMic = PendingIntent.getService(this, 9,
                     new Intent(this, TermService.class).setAction(ACTION_STOP_HANDSFREE), immutable);
             b.addAction(new Notification.Action.Builder(null, Lang.of(this).getString(R.string.voice_stop), stopMic).build());

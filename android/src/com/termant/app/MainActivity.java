@@ -154,6 +154,7 @@ public class MainActivity extends Activity
     private boolean voiceInVoicePanel;
     private boolean voiceWanted; // the ear the user left open: it re-opens after every sentence and pause
     private boolean startHandsFreeAfterPermission;
+    private boolean startOfflineScreenAfterPermission;
     private String voiceBefore = "";
     private boolean ctrl, alt;
     private int fontSize, minFont, maxFont;
@@ -228,17 +229,26 @@ public class MainActivity extends Activity
 
             @Override
             public void onScreenAgent() {
+                if (service != null && service.offlineScreenOn()) {
+                    service.stopOfflineScreen();
+                    return;
+                }
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle(R.string.screen_agent_title)
-                        .setMessage(R.string.screen_agent_intro)
+                        .setMessage(R.string.offline_screen_intro)
                         .setNegativeButton(R.string.cancel, null)
-                        .setPositiveButton(R.string.screen_agent_use, new DialogInterface.OnClickListener() {
+                        .setPositiveButton(R.string.offline_screen_start, new DialogInterface.OnClickListener() {
                             @Override public void onClick(DialogInterface dialog, int which) {
-                                Config.setChatMode(MainActivity.this, "agent");
                                 if (!ScreenService.isOn(MainActivity.this)) {
                                     showSettings();
                                     settingsPanel.showScreenControl();
-                                } else Toast.makeText(MainActivity.this, R.string.screen_agent_ready, Toast.LENGTH_LONG).show();
+                                } else if (!NemotronModel.installed(MainActivity.this)) {
+                                    Toast.makeText(MainActivity.this, R.string.offline_screen_missing, Toast.LENGTH_LONG).show();
+                                    showSettings();
+                                } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                    startOfflineScreenAfterPermission = true;
+                                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
+                                } else startOfflineScreen();
                             }
                         }).show();
             }
@@ -410,6 +420,7 @@ public class MainActivity extends Activity
             }
         };
         VoskVoice.addListener(voskWatcher);
+        NemotronModel.addListener(voskWatcher);
         // One face for the app: the chat, with the voice a tap away. The terminal and
         // the settings open from the chat; the people and the calls once had tabs,
         // and the tabs are gone now.
@@ -582,7 +593,10 @@ public class MainActivity extends Activity
         }
         if (voice != null) voice.destroy();
         if (localModelWatcher != null) LocalModel.removeListener(localModelWatcher);
-        if (voskWatcher != null) VoskVoice.removeListener(voskWatcher);
+        if (voskWatcher != null) {
+            VoskVoice.removeListener(voskWatcher);
+            NemotronModel.removeListener(voskWatcher);
+        }
         LocalModel.shutdown();
         Installer.detach(this);
         chatPanel.detach();
@@ -1038,11 +1052,15 @@ public class MainActivity extends Activity
      * A tap while it is open closes it.
      */
     private void onVoiceToggle() {
+        if (service != null && service.offlineScreenOn()) {
+            service.stopOfflineScreen();
+            return;
+        }
         if (service != null && service.handsFreeOn()) {
             service.stopHandsFree();
             return;
         }
-        if (VoskVoice.usable(this) && !voiceWanted && (voice == null || !voice.isListening())) {
+        if (!Config.nemotronVoice(this) && VoskVoice.usable(this) && !voiceWanted && (voice == null || !voice.isListening())) {
             new android.app.AlertDialog.Builder(this)
                     .setTitle(R.string.handsfree_title)
                     .setMessage(R.string.handsfree_confirm)
@@ -1071,6 +1089,13 @@ public class MainActivity extends Activity
             return;
         }
         openEar(true);
+    }
+
+    private void startOfflineScreen() {
+        voiceWanted = false;
+        if (voice != null && voice.isListening()) voice.cancel();
+        if (service == null || !service.startOfflineScreen())
+            Toast.makeText(this, R.string.offline_screen_failed, Toast.LENGTH_LONG).show();
     }
 
     private void startHandsFree() {
@@ -1974,6 +1999,12 @@ public class MainActivity extends Activity
             return;
         }
         if (request == REQUEST_MIC) {
+            if (startOfflineScreenAfterPermission) {
+                startOfflineScreenAfterPermission = false;
+                if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startOfflineScreen();
+                else Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
+                return;
+            }
             if (startHandsFreeAfterPermission) {
                 startHandsFreeAfterPermission = false;
                 if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startHandsFree();

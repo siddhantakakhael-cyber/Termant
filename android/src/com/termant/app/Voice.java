@@ -42,6 +42,7 @@ final class Voice implements RecognitionListener {
 
     /** Whether some engine can hear here: the offline ear, or a speech service. */
     static boolean available(Context c) {
+        if (Config.nemotronVoice(c)) return NemotronModel.installed(c);
         if (VoskVoice.usable(c)) return true;
         try {
             return SpeechRecognizer.isRecognitionAvailable(c);
@@ -69,7 +70,8 @@ final class Voice implements RecognitionListener {
     void start() {
         if (listening) return;
         try {
-            if (mic == null) mic = Mic.create(context, 60_000);
+            if (mic != null) mic.destroy();
+            mic = Mic.create(context, 60_000);
             cancelled = false;
             stopping = false;
             mic.listen(this);

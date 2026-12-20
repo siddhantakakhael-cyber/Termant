@@ -297,6 +297,15 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     }
                 });
 
+        row(c.getString(R.string.nemotron_title), nemotronValue(c),
+                c.getString(R.string.nemotron_note), new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (NemotronModel.installed(c)) Config.setNemotronVoice(c, !Config.nemotronVoice(c));
+                        else if (!NemotronModel.downloading()) NemotronModel.download(c);
+                        refresh();
+                    }
+                });
+
         heading(R.string.settings_voice, 0);
         // there is one voice: the line's own Gemini voice; the row says who speaks
         row(c.getString(R.string.voice_title), c.getString(R.string.voice_gemini),
@@ -1277,6 +1286,12 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
     /** What the row says right now: not there, working (which step, how far), or in use. */
     /** The offline speech row: the download's state, or the switch on the model. */
+    private String nemotronValue(Context c) {
+        if (NemotronModel.downloading()) return c.getString(R.string.offline_downloading) + " " + NemotronModel.percent() + "%";
+        if (NemotronModel.installed(c)) return c.getString(Config.nemotronVoice(c) ? R.string.on : R.string.off);
+        return c.getString(NemotronModel.error() == null ? R.string.offline_not : R.string.offline_error);
+    }
+
     private String offlineValue(Context c) {
         switch (VoskVoice.state(c)) {
             case VoskVoice.DOWNLOADING:

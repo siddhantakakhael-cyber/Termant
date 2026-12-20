@@ -152,6 +152,34 @@ The recognizer's native libraries are fetched from Maven Central during the APK
 build (`android/tools/fetch_vosk.py`). Actual accuracy and wake-word recognition
 need testing on the user's device; names and accents may be misheard.
 
+### Offline screen voice (Nemotron)
+
+Settings → **Offline speech (Nemotron)** downloads the streaming 560 ms
+Nemotron 3.5 model (475 MB; allow 1.5 GiB free during installation). It is
+verified against a pinned SHA-256. Recognition then runs on the device via
+sherpa-onnx; loading it can require substantial memory and CPU. The model can
+be enabled on the same Settings row for ordinary Termant dictation, while the
+separate offline Screen agent uses it regardless of that switch. Ordinary chat
+requests can still go to the configured provider; enabling local speech does not
+make chat or any other agent offline.
+
+Enable Android accessibility Screen control, open **Screen agent** from the
+chat menu, and explicitly start the offline session. It displays the transcript
+in the capsule outside Termant and acts directly on the current screen; it does
+not send its commands to the main chat. The supported grammar is deliberately
+limited to one command such as `open WhatsApp`, `click Settings`, `scroll down`,
+`type hello`, `back`, `home`, or `stop listening` (some Hindi equivalents are
+also accepted). This is not a general-purpose AI planner and does not support
+general multi-step natural language tasks. A stable partial WhatsApp mention
+can open the app, and a recognised name can open an exact matching chat before
+the utterance ends; the partial preview does not send a message. It refuses send/delete/payment commands,
+protected screens, ambiguous targets and typing into Termant itself. A tap is
+still capable of unintended effects if speech is misrecognized or the screen
+changes. Other voices and media can be mistaken for the user; stop the mic from
+the notification or chat mic. Android may restrict background launches.
+Previously dispatched gestures can finish after stop. The real-device accuracy,
+latency and ability to run alongside other models have not been established.
+
 ### Continuous Vosk commands in other apps
 
 Download and enable **Settings → Offline speech (Vosk)**, then tap the chat

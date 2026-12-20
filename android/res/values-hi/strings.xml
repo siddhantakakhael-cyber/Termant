@@ -323,6 +323,16 @@
     <string name="voice_denied">Microphone ki ijazat nahi mili, isliye bolkar likhna kaam nahi karega.</string>
     <string name="voice_nothing">Samajh nahi aaya. Microphone dabakar dobara bolein.</string>
     <string name="voice_failed">Voice input ruk gaya (%1$s). Internet connection check karke dobara koshish karein.</string>
+    <string name="nemotron_title">Offline speech (Nemotron)</string>
+    <string name="nemotron_note">Hindi aur English model download karein (475 MB; kam se kam 1.5 GiB jagah). Download ke baad Termant ke voice input ke liye ON karein. Screen agent is switch ke OFF hone par bhi isi model ko alag se use karta hai. Pehchan offline hai; normal chat aapke online provider ko ja sakti hai. Speed aur accuracy phone par nirbhar hain.</string>
+    <string name="offline_screen_intro">Offline Screen agent doosri apps mein sun kar app khol sakta hai, dikhne wale shabd tap kar sakta hai, scroll aur type kar sakta hai. Sirf kuch seedhe commands hain, yeh general AI agent nahi hai. WhatsApp aur naam bolte waqt, baat poori hone se pehle app aur exact chat khul sakti hai. Galat pehchan, doosre log ya media se action ho sakta hai. Command chat mein nahi jaati. Send, delete aur payment commands nahi chalenge. Mic ya notification se rokein; Android ko bheja hua action poora ho sakta hai. Screen control aur downloaded Nemotron model zaroori hain.</string>
+    <string name="offline_screen_missing">Pehle Settings mein Offline speech (Nemotron) download karein.</string>
+    <string name="offline_screen_start">Offline screen control shuru karein</string>
+    <string name="offline_screen_notification">Offline screen mic chalu</string>
+    <string name="offline_screen_paused">Offline screen mic ruka hai</string>
+    <string name="offline_screen_failed">Offline screen listening band hui. Mic, model aur phone ki memory dekhein.</string>
+    <string name="offline_screen_unknown">Command samajh nahi aayi. Click, scroll, type, open, back ya home kahein.</string>
+    <string name="offline_screen_busy">Screen kaam kar rahi hai; command dobara kahein.</string>
     <string name="offline_title">ऑफ़लाइन स्पीच (Vosk)</string>
     <string name="offline_note">English (India) speech phone par pehchani jayegi. English model (lagbhag 36 MiB) download karein, phir agar OFF ho to ON karein. Vosk pehle ON tha to download ke baad ON rahega. Pehle Hindi model download kiya tha to English model alag se download hoga. Command ka text aapke AI provider ko bheja ja sakta hai. OFF karne par aam dictation phone ki speech service se hogi.</string>
     <string name="offline_not">डाउनलोड नहीं — टैप करके लाएँ</string>

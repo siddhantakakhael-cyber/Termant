@@ -52,6 +52,9 @@ final class LiveVoicePreview {
     }
 
     boolean busy() { return worker != null || settling; }
+    boolean claimedApp(int utterance) {
+        return utterance == turn && session != null && session.appClaimed();
+    }
 
     // Chat and approval state belong to the UI thread. Never read them directly
     // from a preview worker; a stalled UI fails closed rather than acting later.

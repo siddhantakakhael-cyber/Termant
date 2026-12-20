@@ -1058,6 +1058,26 @@ public final class ScreenService extends AccessibilityService {
         Thread.sleep(700); // let it draw its first screen
     }
 
+    /** Offline voice refuses ambiguous app names and never opens Termant itself. */
+    static String[] openAppExact(Context from, String name) throws Exception {
+        PackageManager pm = from.getPackageManager();
+        ResolveInfo found = null;
+        for (ResolveInfo r : launchable(from)) {
+            if (str(r.loadLabel(pm)).equalsIgnoreCase(name) || r.activityInfo.packageName.equals(name)) {
+                if (found != null && !found.activityInfo.packageName.equals(r.activityInfo.packageName))
+                    throw new PhoneBridge.Refused("Multiple apps have that name.");
+                found = r;
+            }
+        }
+        if (found == null || found.activityInfo.packageName.equals(from.getPackageName()))
+            throw new PhoneBridge.Refused("No unique external app matches that name.");
+        Intent open = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(found.activityInfo.packageName, found.activityInfo.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        from.startActivity(open);
+        return new String[]{"Opened " + str(found.loadLabel(pm)) + ".", found.activityInfo.packageName};
+    }
+
     /** Opens the app with this name (or package name). Returns what to say, and the app's package. */
     static String[] openApp(Context from, String name) throws Exception {
         if (name.isEmpty()) throw new PhoneBridge.Refused("usage: phone app NAME   (names: phone apps)");

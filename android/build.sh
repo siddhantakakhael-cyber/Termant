@@ -31,6 +31,9 @@ python3 tools/fetch_proot.py "$OUT/apk/lib"
 echo "== vosk (offline speech: classes and native libraries from Maven Central)"
 python3 tools/fetch_vosk.py "$OUT"
 
+echo "== sherpa-onnx (offline multilingual speech)"
+python3 tools/fetch_sherpa.py "$OUT"
+
 echo "== reader of pictures (Mirage; the Cactus engine from Hugging Face, linked with Zig)"
 tools/build_mirage.sh "$OUT/apk/lib" "$OUT/mirage"
 
@@ -61,19 +64,20 @@ echo "== java"
   --java "$OUT/gen" --extra-packages com.termux.view -A assets "$OUT/res.zip"
 javac -source 8 -target 8 -nowarn -Xlint:-options \
   -bootclasspath "$ANDROID_JAR:$BT/core-lambda-stubs.jar" \
-  -cp "$OUT/vosk/vosk.jar:$OUT/vosk/jna.jar" -d "$OUT/classes" \
+  -cp "$OUT/vosk/vosk.jar:$OUT/vosk/jna.jar:$OUT/sherpa/sherpa.jar:$OUT/sherpa/kotlin.jar:$OUT/sherpa/compress.jar" -d "$OUT/classes" \
   $(find src vendor/termux/java stubs "$OUT/gen" -name '*.java')
 
 echo "== dex"
 "$BT/d8" --release --min-api 24 --lib "$ANDROID_JAR" --output "$OUT/dex" \
-  $(find "$OUT/classes" -name '*.class') "$OUT/vosk/vosk.jar" "$OUT/vosk/jna.jar"
-cp "$OUT/dex/classes.dex" "$OUT/apk/"
+  $(find "$OUT/classes" -name '*.class') "$OUT/vosk/vosk.jar" "$OUT/vosk/jna.jar" \
+  "$OUT/sherpa/sherpa.jar" "$OUT/sherpa/kotlin.jar" "$OUT/sherpa/compress.jar"
+cp "$OUT/dex/"classes*.dex "$OUT/apk/"
 
 package() { # <name> [extra aapt2 link flags]
   local name="$1"; shift
   "$BT/aapt2" link -o "$OUT/$name-unsigned.apk" -I "$ANDROID_JAR" \
     --manifest AndroidManifest.xml --extra-packages com.termux.view -A assets "$@" "$OUT/res.zip"
-  (cd "$OUT/apk" && zip -q -r "$OUT/$name-unsigned.apk" classes.dex lib)
+  (cd "$OUT/apk" && zip -q -r "$OUT/$name-unsigned.apk" classes*.dex lib)
   "$BT/zipalign" -f -p 4 "$OUT/$name-unsigned.apk" "$OUT/$name-aligned.apk"
   "$BT/apksigner" sign --key "$SIGN_KEY" --cert "$SIGN_CERT" --out "$name.apk" "$OUT/$name-aligned.apk"
   "$BT/apksigner" verify "$name.apk"

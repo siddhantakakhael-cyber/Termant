@@ -335,6 +335,15 @@ final class Config {
         prefs(c).edit().putBoolean("offline_voice", on).apply();
     }
 
+    /** Use the shared offline multilingual speech model for normal Termant voice input. */
+    static boolean nemotronVoice(Context c) {
+        return prefs(c).getBoolean("nemotron_voice", false);
+    }
+
+    static void setNemotronVoice(Context c, boolean on) {
+        prefs(c).edit().putBoolean("nemotron_voice", on).apply();
+    }
+
     static boolean isFree(String model) {
         return model.startsWith("opencode/") || model.endsWith(":free") || model.endsWith("-free");
     }

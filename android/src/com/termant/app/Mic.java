@@ -32,6 +32,7 @@ interface Mic {
      * service has its own timeouts and ignores it.
      */
     static Mic create(Context c, int utteranceMs) {
+        if (Config.nemotronVoice(c)) return new NemotronMic(c, false);
         if (VoskVoice.usable(c)) {
             try {
                 return new VoskMic(c, utteranceMs);
