@@ -11,7 +11,7 @@ import java.util.ArrayList;
 
 /**
  * Dictation inside the app: listens through whichever engine is on — Vosk on
- * the phone itself when its Hindi model is downloaded, the phone's own
+ * the phone itself when its English model is downloaded, the phone's own
  * speech service otherwise — and hands over the words while they are spoken,
  * without the service's own pop-up window. Must be used from the main thread.
  */

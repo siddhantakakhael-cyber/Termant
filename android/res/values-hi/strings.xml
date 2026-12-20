@@ -324,7 +324,7 @@
     <string name="voice_nothing">Samajh nahi aaya. Microphone dabakar dobara bolein.</string>
     <string name="voice_failed">Voice input ruk gaya (%1$s). Internet connection check karke dobara koshish karein.</string>
     <string name="offline_title">ऑफ़लाइन स्पीच (Vosk)</string>
-    <string name="offline_note">Wake word aur ear phone ke andar ke Hindi model se sunte hain: koi network nahi, kuch bhi bahar nahi jaata. Model 42 MB ka hai aur ek baar download hota hai; yahan band karein to wapas phone ki apni speech service se sunenge.</string>
+    <string name="offline_note">English (India) speech phone par pehchani jayegi. English model (lagbhag 36 MiB) download karein, phir agar OFF ho to ON karein. Vosk pehle ON tha to download ke baad ON rahega. Pehle Hindi model download kiya tha to English model alag se download hoga. Command ka text aapke AI provider ko bheja ja sakta hai. OFF karne par aam dictation phone ki speech service se hogi.</string>
     <string name="offline_not">डाउनलोड नहीं — टैप करके लाएँ</string>
     <string name="offline_downloading">डाउनलोड हो रहा है</string>
     <string name="offline_error">डाउनलोड विफल — फिर कोशिश करें</string>

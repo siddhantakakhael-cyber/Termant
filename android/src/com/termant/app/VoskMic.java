@@ -31,7 +31,7 @@ import java.util.ArrayList;
  */
 final class VoskMic implements Mic {
 
-    /** Vosk hears PCM at this rate; its small Hindi model is trained for it. */
+    /** Vosk hears PCM at this rate; its small English model is trained for it. */
     private static final float RATE = 16000f;
 
     private final Context context;

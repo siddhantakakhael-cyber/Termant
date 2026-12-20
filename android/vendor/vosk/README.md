@@ -1,7 +1,7 @@
 # Vosk (offline speech recognition)
 
 Termant's offline ear. When **Settings → Offline speech (Vosk)** has
-downloaded its Hindi model, the wake word and the dictation hear through
+downloaded its English (India) model, the wake word and the dictation hear through
 Vosk on the phone instead of the phone's own speech service.
 
 Nothing of Vosk is kept in this folder: the build fetches what it needs
@@ -15,7 +15,7 @@ from Maven Central with `tools/fetch_vosk.py` —
   native library through.
 
 Both are Apache License 2.0 by Alpha Cephei Inc. and the JNA authors; the
-Hindi model (`vosk-model-small-hi-0.22`, downloaded by the app at runtime
+English model (`vosk-model-small-en-in-0.4`, downloaded by the app at runtime
 from https://alphacephei.com/vosk/models/) is Apache License 2.0 as well.
 The sources of the Java side live in
 [alphacep/vosk-api](https://github.com/alphacep/vosk-api)

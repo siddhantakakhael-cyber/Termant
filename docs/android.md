@@ -138,17 +138,19 @@ words.
   the app builds with the setting and that it starts off. What really happens
   when you say the words has to be checked on a real phone.
 
-**Settings → Offline speech (Vosk)** downloads the Hindi model once —
-Alpha Cephei's own `vosk-model-small-hi-0.22` (42 MB, checked against its
-published SHA-256) — shows the percent while it comes, and then the wake
-word and the microphone button's dictation hear through it: recognition
-runs on the phone, no network, nothing said leaves the device. Hindi comes
-back written in Devanagari, and the wake word matches "hey Termant" either
-way it is written. The recognizer's native libraries are fetched from Maven
-Central while the APK is built (`android/tools/fetch_vosk.py`), so a build
-without network for Maven fails loudly rather than shipping a switch that
-does nothing. Turning the row off goes back to the phone's own speech
-service; the model stays until you uninstall the app.
+**Settings → Offline speech (Vosk)** downloads the English (India) model
+`vosk-model-small-en-in-0.4` (about 36 MiB) from Alpha Cephei and checks its
+pinned SHA-256. The wake word and microphone dictation then recognise English
+on the phone. Commands and recognised text sent to the chat agent may leave the
+phone for the configured AI provider. This model is separate from the old Hindi
+model; an existing user must download it in Settings. The old download is left
+on the phone until the app is uninstalled. The saved Vosk switch is preserved,
+so if it was already on, the new model becomes enabled after downloading;
+otherwise tap the row again to enable it. While the new model is absent, ordinary
+dictation can use the phone's speech service; continuous listening needs Vosk.
+The recognizer's native libraries are fetched from Maven Central during the APK
+build (`android/tools/fetch_vosk.py`). Actual accuracy and wake-word recognition
+need testing on the user's device; names and accents may be misheard.
 
 ### Continuous Vosk commands in other apps
 

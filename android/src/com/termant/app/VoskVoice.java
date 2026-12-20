@@ -21,10 +21,11 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * The Hindi Vosk model that lets the wake word and the ear hear on the phone
- * itself: no network, no speech service, nothing said leaves the device. The
- * model is downloaded once from Alpha Cephei's own list (42 MB, checked
- * against the published SHA-256), unpacked into the app's files, and loaded
+ * The English (Indian) Vosk model that lets the wake word and the ear hear on the phone
+ * itself without a network speech service. Commands may subsequently be sent
+ * to the selected AI provider. The
+ * model is downloaded once from Alpha Cephei's own list (36 MiB, checked
+ * against a pinned SHA-256), unpacked into the app's files, and loaded
  * into memory the first time it is needed — warmed up in the background when
  * the service starts, so the first word does not wait for it.
  *
@@ -35,10 +36,6 @@ import java.util.zip.ZipInputStream;
  */
 final class VoskVoice {
 
-    /** The model as Alpha Cephei publishes it, and the digest they publish with mirrors. */
-    static final String MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip";
-    static final String MODEL_SHA = "7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48";
-    static final long MODEL_BYTES = 44_458_845L;
     /** The zip, the unpacked model, and a margin: it needs room before it starts. */
     static final long NEEDS_BYTES = 150L * 1024 * 1024;
 
@@ -61,14 +58,14 @@ final class VoskVoice {
 
     // ------------------------------------------------------------ what is on the phone
 
-    /** Where the model lives once unpacked: files/vosk-hi/{am,conf,graph,lang}. */
+    /** English model has its own directory so a previous Hindi install is never mistaken for it. */
     static File dir(Context c) {
-        return new File(c.getFilesDir(), "vosk-hi");
+        return VoskModelSpec.dir(c.getFilesDir());
     }
 
     /** Whether the model is unpacked; am/final.mdl is in every Vosk model. */
     static boolean installed(Context c) {
-        return new File(new File(dir(c), "am"), "final.mdl").isFile();
+        return VoskModelSpec.installed(c.getFilesDir());
     }
 
     static int state(Context c) {
@@ -95,7 +92,7 @@ final class VoskVoice {
 
     /**
      * The loaded model, loading it now if that is where the first call lands.
-     * The load reads about 42 MB, so the service warms it in the background
+     * The load reads the model from disk, so the service warms it in the background
      * (preload) before anyone asks.
      */
     static synchronized Model model(Context c) throws IOException {
@@ -121,6 +118,8 @@ final class VoskVoice {
                     model(app);
                 } catch (Throwable t) {
                     Log.i("Termant", "vosk: the model will not load: " + t);
+                } finally {
+                    synchronized (VoskVoice.class) { preloading = false; }
                 }
             }
         }, "vosk-model").start();
@@ -162,9 +161,9 @@ final class VoskVoice {
         if (files.getUsableSpace() < NEEDS_BYTES) {
             throw new IOException("not enough free space for the model");
         }
-        File part = new File(files, "vosk-hi.zip.part");
+        File part = new File(files, VoskModelSpec.DIR + ".zip.part");
         downloadZip(part);
-        File staged = new File(files, "vosk-hi.tmp");
+        File staged = new File(files, VoskModelSpec.DIR + ".tmp");
         delete(staged);
         unpack(part, staged);
         part.delete();
@@ -184,7 +183,7 @@ final class VoskVoice {
 
     /** Streams the zip to disk, hashing as it goes; the digest is the truth. */
     private static void downloadZip(File part) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(MODEL_URL).openConnection();
+        HttpURLConnection conn = (HttpURLConnection) new URL(VoskModelSpec.URL).openConnection();
         conn.setConnectTimeout(20_000);
         conn.setReadTimeout(30_000);
         conn.setRequestProperty("User-Agent", "Termant");
@@ -205,7 +204,7 @@ final class VoskVoice {
                 out.write(buf, 0, n);
                 sha.update(buf, 0, n);
                 total += n;
-                int at = (int) Math.min(99, total * 100 / MODEL_BYTES);
+                int at = (int) Math.min(99, total * 100 / VoskModelSpec.ZIP_BYTES);
                 percent = at;
                 if (at != shown && (at % 5 == 0 || at >= 99)) { // the row need not rebuild every percent
                     shown = at;
@@ -215,7 +214,7 @@ final class VoskVoice {
             out.close();
             out = null;
             String got = hex(sha.digest());
-            if (total != MODEL_BYTES || !got.equals(MODEL_SHA)) {
+            if (total != VoskModelSpec.ZIP_BYTES || !got.equals(VoskModelSpec.SHA256)) {
                 part.delete();
                 throw new IOException("the download was damaged on the way (checksum mismatch)");
             }
@@ -228,7 +227,7 @@ final class VoskVoice {
 
     /**
      * Unzips into dest, dropping the single top folder the zip carries
-     * (vosk-model-small-hi-0.22/...) so dest itself is the model directory.
+     * (vosk-model-small-en-in-0.4/...) so dest itself is the model directory.
      * ZipInputStream checks every entry's CRC as it reads.
      */
     private static void unpack(File zip, File dest) throws Exception {

@@ -335,7 +335,7 @@
     <string name="voice_nothing">Did not catch that. Tap the microphone and try again.</string>
     <string name="voice_failed">Voice input stopped (%1$s). Check the internet connection and try again.</string>
     <string name="offline_title">Offline speech (Vosk)</string>
-    <string name="offline_note">The wake word and the ear hear through a Hindi model on the phone itself: no network, nothing said leaves the device. The model is 42 MB and downloads once; switch it off here to hear through the phone\'s own speech service again.</string>
+    <string name="offline_note">English (India) speech recognition runs on the phone. Download the English model (about 36 MiB), then enable it here if not already on. If Vosk was on before, it will be on after downloading. If you previously installed the Hindi model, this is a separate download. Recognised text may be sent to your chosen AI provider when used as a command. Switch off to use the phone\'s speech service for ordinary dictation.</string>
     <string name="offline_not">Not downloaded — tap to get it</string>
     <string name="offline_downloading">Downloading</string>
     <string name="offline_error">Download failed — tap to try again</string>

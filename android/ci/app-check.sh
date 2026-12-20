@@ -120,8 +120,8 @@ check "the capsule can show the user's name" grep -q "user_name" $A/res/values/s
 check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Capsule.java
 check "the call asks Android for the mic it needs" grep -q "REQ_MIC" $A/src/com/termant/app/CallActivity.java
 check "the call page asks for the mic again when it is allowed" grep -q "micReady" gvoice/index.html
-# The offline ear: Vosk on the phone, Hindi model, libraries fetched at build time.
-check "the offline model comes with its checked digest" grep -q "7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48" $A/src/com/termant/app/VoskVoice.java
+# The offline ear: Vosk on the phone, English model, libraries fetched at build time.
+check "the offline model comes with its checked digest" grep -q "20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7" $A/src/com/termant/app/VoskModelSpec.java
 check "the build fetches Vosk's native libraries" grep -q "libvosk.so" $A/tools/fetch_vosk.py
 check "the build dexes Vosk's classes" grep -q "vosk.jar" $A/build.sh
 check "the wake word can hear through Vosk" grep -q "Mic.create" $A/src/com/termant/app/Wake.java

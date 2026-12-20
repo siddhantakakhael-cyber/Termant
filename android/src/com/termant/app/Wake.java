@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  * voice without touching the phone. It runs as long as the service does: when
  * the wake word is heard it waits for the task, sends it to the chat, and goes
  * back to listening. The words are heard by whichever engine is on: Vosk on
- * the phone itself when its Hindi model is downloaded, or the phone's own
+ * the phone itself when its English model is downloaded, or the phone's own
  * speech service — the same one the microphone button uses; whether that
  * service keeps working with the screen locked is up to the phone.
  */
