@@ -5,7 +5,7 @@
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
     <service android:name=".MockTts" android:exported="true">
-      <intent-filter><action android:name="android.intent.action.TTS_SERVICE"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.TTS_SERVICE"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
     </service>
   </application>
 </manifest>

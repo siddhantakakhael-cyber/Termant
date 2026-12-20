@@ -32,6 +32,7 @@ final class PhoneReplyVoice {
             if (!await(ready, guard, 15000) || init.get() != TextToSpeech.SUCCESS)
                 throw new IOException("phone voice unavailable");
             if (!guard.current()) throw new InterruptedException();
+            android.util.Log.i("Termant", "phone reply voice: engine ready");
             boolean hindiText = text.matches("(?s).*[\\u0900-\\u097f].*");
             Locale preferred = hindiText || "hi".equals(Lang.current(context))
                     ? new Locale("hi", "IN") : new Locale("en", "IN");
@@ -43,6 +44,7 @@ final class PhoneReplyVoice {
                 if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED)
                     throw new IOException("phone language unavailable");
             }
+            android.util.Log.i("Termant", "phone reply voice: language ready");
             Voice voice = null;
             try { voice = best(tts.getVoices(), preferred, persona); } catch (RuntimeException ignored) { }
             if (voice != null) tts.setVoice(voice);
@@ -60,6 +62,7 @@ final class PhoneReplyVoice {
             int limit = Math.max(1, TextToSpeech.getMaxSpeechInputLength() - 1);
             String spoken = text.length() <= limit ? text : text.substring(0, limit);
             int queued = tts.synthesizeToFile(spoken, new Bundle(), file, "termant-reply");
+            android.util.Log.i("Termant", "phone reply voice: synthesis queued " + (queued == TextToSpeech.SUCCESS));
             if (queued != TextToSpeech.SUCCESS || !await(complete, guard, 45000)
                     || outcome.get() != TextToSpeech.SUCCESS || file.length() <= 44)
                 throw new IOException("phone voice did not synthesize");
