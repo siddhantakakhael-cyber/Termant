@@ -26,8 +26,13 @@ final class OfflineScreenCommand {
             "(?iu)^(?:type|write|टाइप|लिखो|लिखें)\\s+(.+)$");
     private static final Pattern OPEN = Pattern.compile(
             "(?iu)^(?:open|खोलो|खोलें)\\s+(.+)$");
+    private static final String DIRECTIONS = "(up|down|left|right|ऊपर|नीचे|बाएं|बाएँ|दाएं|दाएँ)";
     private static final Pattern SCROLL = Pattern.compile(
-            "(?iu)^(?:scroll|swipe|स्क्रॉल|स्वाइप)\\s+(up|down|left|right|ऊपर|नीचे|बाएं|बाएँ|दाएं|दाएँ)$");
+            "(?iu)^(scroll|swipe|स्क्रॉल|स्वाइप)\\s+" + DIRECTIONS + "(?:\\s+(?:करो|करें))?$");
+    private static final Pattern SCROLL_REVERSED = Pattern.compile(
+            "(?iu)^" + DIRECTIONS + "\\s+(scroll|swipe|स्क्रॉल|स्वाइप)(?:\\s+(?:करो|करें))?$");
+    private static final Pattern OPEN_SUFFIX = Pattern.compile("(?iu)^(.+?)\\s+(?:खोलो|खोलें|खोल दो)$");
+    private static final Pattern TAP_SUFFIX = Pattern.compile("(?iu)^(.+?)\\s+(?:पर|पे)\\s+(?:क्लिक|टैप)(?:\\s+(?:करो|करें))?$");
     // These actions are intentionally not triggered by an unchecked transcript.
     private static final Pattern SENSITIVE = Pattern.compile(
             "(?iu)(?:^|[^\\p{L}\\p{N}])(?:send|submit|pay|payment|buy|purchase|delete|remove|transfer|confirm|भेजो|भेजें|भेजना|हटाओ|मिटाओ|भुगतान)(?:$|[^\\p{L}\\p{N}])");
@@ -52,26 +57,46 @@ final class OfflineScreenCommand {
         if (lower.equals("home") || lower.equals("go home") || lower.equals("होम"))
             return new OfflineScreenCommand(Kind.HOME, "");
         m = SCROLL.matcher(s);
-        if (m.matches()) {
-            String d = m.group(1).toLowerCase(Locale.ROOT);
-            if (d.equals("ऊपर")) d = "up";
-            else if (d.equals("नीचे")) d = "down";
-            else if (d.equals("बाएं") || d.equals("बाएँ")) d = "left";
-            else if (d.equals("दाएं") || d.equals("दाएँ")) d = "right";
-            return new OfflineScreenCommand(Kind.SCROLL, d);
-        }
+        if (m.matches()) return scroll(m.group(1), m.group(2));
+        m = SCROLL_REVERSED.matcher(s);
+        if (m.matches()) return scroll(m.group(2), m.group(1));
         m = TAP.matcher(s);
-        if (m.matches()) {
-            String target = m.group(1).trim();
-            if (target.isEmpty() || target.length() > 100 || SENSITIVE.matcher(target).find()) return null;
-            return new OfflineScreenCommand(Kind.TAP, target);
-        }
+        if (m.matches()) return named(Kind.TAP, m.group(1));
+        m = TAP_SUFFIX.matcher(s);
+        if (m.matches()) return named(Kind.TAP, m.group(1));
         m = OPEN.matcher(s);
-        if (m.matches()) {
-            String app = m.group(1).trim();
-            if (app.isEmpty() || app.length() > 100 || SENSITIVE.matcher(app).find()) return null;
-            return new OfflineScreenCommand(Kind.OPEN_APP, app);
-        }
+        if (m.matches()) return named(Kind.OPEN_APP, m.group(1));
+        m = OPEN_SUFFIX.matcher(s);
+        if (m.matches()) return named(Kind.OPEN_APP, m.group(1));
         return null;
+    }
+
+    private static OfflineScreenCommand named(Kind kind, String text) {
+        String value = text.trim();
+        if (value.isEmpty() || value.length() > 100 || SENSITIVE.matcher(value).find()) return null;
+        if (kind == Kind.OPEN_APP && value.matches(
+                "(?iu)^(?:whatsapp|what\\s*app|what's\\s*app|वॉट्सऐप|व्हाट्सएप|व्हाट्सऐप|वाट्सएप|व्हाट्स\\s*अप)$"))
+            value = "com.whatsapp";
+        return new OfflineScreenCommand(kind, value);
+    }
+
+    private static OfflineScreenCommand scroll(String verb, String direction) {
+        String d = direction.toLowerCase(Locale.ROOT);
+        if (d.equals("ऊपर")) d = "up";
+        else if (d.equals("नीचे")) d = "down";
+        else if (d.equals("बाएं") || d.equals("बाएँ")) d = "left";
+        else if (d.equals("दाएं") || d.equals("दाएँ")) d = "right";
+        // ScreenService.swipe takes finger direction; scrolling names the direction
+        // the user wants to move through content, which is the opposite.
+        if (verb.equalsIgnoreCase("scroll") || verb.equals("स्क्रॉल")) {
+            switch (d) {
+                case "up": d = "down"; break;
+                case "down": d = "up"; break;
+                case "left": d = "right"; break;
+                case "right": d = "left"; break;
+                default: return null;
+            }
+        }
+        return new OfflineScreenCommand(Kind.SCROLL, d);
     }
 }

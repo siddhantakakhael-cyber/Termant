@@ -12,10 +12,15 @@ public final class OfflineScreenCommandTest {
     public static void main(String[] args) {
         command("click Settings", OfflineScreenCommand.Kind.TAP, "Settings");
         command("tap on Search", OfflineScreenCommand.Kind.TAP, "Search");
-        command("स्क्रॉल नीचे", OfflineScreenCommand.Kind.SCROLL, "down");
-        command("scroll up", OfflineScreenCommand.Kind.SCROLL, "up");
+        command("स्क्रॉल नीचे", OfflineScreenCommand.Kind.SCROLL, "up");
+        command("नीचे स्क्रॉल करो", OfflineScreenCommand.Kind.SCROLL, "up");
+        command("swipe down", OfflineScreenCommand.Kind.SCROLL, "down");
+        command("व्हाट्सऐप खोलो", OfflineScreenCommand.Kind.OPEN_APP, "com.whatsapp");
+        command("सेटिंग पर क्लिक करो", OfflineScreenCommand.Kind.TAP, "सेटिंग");
+        command("scroll up", OfflineScreenCommand.Kind.SCROLL, "down");
         command("type do not leave.", OfflineScreenCommand.Kind.TYPE, "do not leave.");
-        command("open WhatsApp", OfflineScreenCommand.Kind.OPEN_APP, "WhatsApp");
+        command("open WhatsApp", OfflineScreenCommand.Kind.OPEN_APP, "com.whatsapp");
+        command("open What's App", OfflineScreenCommand.Kind.OPEN_APP, "com.whatsapp");
         command("go back", OfflineScreenCommand.Kind.BACK, "");
         command("stop listening", OfflineScreenCommand.Kind.STOP, "");
         rejects("do not click Settings");
