@@ -69,6 +69,18 @@ public final class PreviewTest extends Instrumentation {
             catch (java.lang.reflect.InvocationTargetException expected) {
                 if (!String.valueOf(expected.getCause()).contains("screen changed")) throw expected;
             }
+            // The planner's model-independent target guard must refuse a send label.
+            describe.invoke(target, 80);
+            Method hash = screen.getDeclaredMethod("screenHash"); hash.setAccessible(true);
+            int snapshot = (Integer) hash.invoke(target);
+            Class<?> guardType = loader.loadClass("com.termant.app.ScreenService$PreviewGuard");
+            Object guard = Proxy.newProxyInstance(loader, new Class<?>[]{guardType}, (p, m, a) -> true);
+            Method guardedTap = screen.getDeclaredMethod("offlinePlannerTap", String.class, String.class, int.class, guardType);
+            guardedTap.setAccessible(true);
+            try { guardedTap.invoke(target, "click Send", "Send", snapshot, guard); throw new AssertionError("unsafe planner tap accepted"); }
+            catch (java.lang.reflect.InvocationTargetException expected) {
+                if (!String.valueOf(expected.getCause()).contains("Unsafe")) throw expected;
+            }
             Method typeText = screen.getDeclaredMethod("type", String.class); typeText.setAccessible(true);
             try { typeText.invoke(target, "do not type"); throw new AssertionError("ambiguous input was accepted"); }
             catch (java.lang.reflect.InvocationTargetException expected) {
@@ -182,8 +194,8 @@ public final class PreviewTest extends Instrumentation {
         Class<?> commandClass = loader.loadClass("com.termant.app.OfflineScreenCommand");
         Method parse = commandClass.getDeclaredMethod("parse", String.class); parse.setAccessible(true);
         Object command = parse.invoke(null, "click Change screen");
-        Method execute = agentClass.getDeclaredMethod("execute", commandClass, int.class); execute.setAccessible(true);
-        runOnMainSync(() -> { try { execute.invoke(agent, command, 42); } catch (Exception e) { throw new RuntimeException(e); } });
+        Method execute = agentClass.getDeclaredMethod("execute", commandClass, String.class, int.class); execute.setAccessible(true);
+        runOnMainSync(() -> { try { execute.invoke(agent, command, "click Change screen", 42); } catch (Exception e) { throw new RuntimeException(e); } });
         until = SystemClock.uptimeMillis() + 10000;
         boolean changed = false;
         while (SystemClock.uptimeMillis() < until) {
