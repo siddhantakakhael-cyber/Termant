@@ -778,7 +778,11 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
 
     /** The ear's own line: it says so while it listens or the line speaks, and stays quiet otherwise. */
     private void refreshVoiceRow() {
-        if (Speak.speaking()) {
+        if (ReplySpeech.processing()) {
+            voiceState.setText(R.string.reply_voice_preparing);
+            voiceState.setTextColor(ACCENT);
+            voiceState.setVisibility(VISIBLE);
+        } else if (Speak.speaking()) {
             voiceState.setText(R.string.voice_speaking);
             voiceState.setTextColor(ACCENT);
             voiceState.setVisibility(VISIBLE);
@@ -1856,6 +1860,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             if (!prompt.isEmpty()) {
                 TextView compare = chip(c.getString(R.string.compare_arena), R.drawable.ic_external, 0);
                 compare.setText(c.getString(R.string.compare_arena));
+                compare.setTag("reply-compare");
                 final String p = prompt;
                 compare.setOnClickListener(new OnClickListener() {
                     @Override
@@ -1872,6 +1877,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                 View spacer = new View(c);
                 actions.addView(spacer, new LayoutParams(0, 1, 1));
                 TextView control = chip("", R.drawable.ic_pause, 0);
+                control.setMaxWidth(dp(190));
                 control.setTag(m);
                 control.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
                     ReplySpeech.toggle(m);
@@ -1910,6 +1916,9 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
 
     private void updateReplyControl(Chat.Message m, TextView control) {
         ReplySpeech.State state = ReplySpeech.state(m);
+        View parent = control.getParent() instanceof View ? (View) control.getParent() : null;
+        View compare = parent == null ? null : parent.findViewWithTag("reply-compare");
+        if (compare != null) compare.setVisibility(state == ReplySpeech.State.IDLE ? VISIBLE : GONE);
         if (state == ReplySpeech.State.IDLE) { control.setVisibility(GONE); return; }
         control.setVisibility(VISIBLE);
         boolean loading = state == ReplySpeech.State.PROCESSING;

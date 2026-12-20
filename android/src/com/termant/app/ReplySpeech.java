@@ -32,6 +32,7 @@ final class ReplySpeech {
     static void unlisten(Listener l) { synchronized (LOCK) { if (listener.get() == l) listener.clear(); } }
     static State state(Object message) { synchronized (LOCK) { return owner == message ? state : State.IDLE; } }
     static boolean active() { synchronized (LOCK) { return state == State.PROCESSING || state == State.PLAYING; } }
+    static boolean processing() { synchronized (LOCK) { return state == State.PROCESSING; } }
 
     private static void changed(final String error) {
         MAIN.post(new Runnable() { @Override public void run() {
