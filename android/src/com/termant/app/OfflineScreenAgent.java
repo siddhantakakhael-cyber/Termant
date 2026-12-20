@@ -82,6 +82,8 @@ final class OfflineScreenAgent {
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
             if (!on) return;
+            if (ScreenService.get() == null || service.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) { stop(); status(R.string.offline_screen_failed); return; }
             // Do not turn Termant's own spoken output into screen actions.
             if (Speak.speaking()) { stop(); return; }
             main.postDelayed(this, 300);

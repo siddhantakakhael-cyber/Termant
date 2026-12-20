@@ -455,7 +455,7 @@ public class MainActivity extends Activity
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
-        if (service != null) handsFreeChanged(service.handsFreeOn(), "");
+        if (service != null) handsFreeChanged(service.handsFreeOn() || service.offlineScreenOn(), "");
         finishOpenChat();
         // the capsule asked for Settings while Termant was behind: land there
         if (openSettingsOnce && service != null) {
@@ -618,7 +618,7 @@ public class MainActivity extends Activity
         service = ((TermService.LocalBinder) binder).service();
         service.setScreen(this);
         finishOpenChat(); // the notification may have pointed at a chat while the service was unbound
-        handsFreeChanged(service.handsFreeOn(), "");
+        handsFreeChanged(service.handsFreeOn() || service.offlineScreenOn(), "");
         if (Ubuntu.isInstalled(this) && !Installer.isRunning()) {
             showReady();
         } else {

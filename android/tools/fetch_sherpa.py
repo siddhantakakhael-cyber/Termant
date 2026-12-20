@@ -35,7 +35,12 @@ for path, name in [
     ('org/jetbrains/kotlin/kotlin-stdlib/1.9.25/kotlin-stdlib-1.9.25.jar', 'kotlin.jar'),
     ('org/apache/commons/commons-compress/1.21/commons-compress-1.21.jar', 'compress.jar'),
 ]:
-    data = get(maven + '/' + path)
+    try:
+        data = get(maven + '/' + path)
+    except Exception:
+        if 'TERMANT_MAVEN' in os.environ:
+            raise
+        data = get('https://maven-central.storage-download.googleapis.com/maven2/' + path)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         assert not z.testzip(), name + ': damaged jar'
     (dest / name).write_bytes(data)

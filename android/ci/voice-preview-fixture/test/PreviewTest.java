@@ -19,6 +19,7 @@ public final class PreviewTest extends Instrumentation {
         Bundle result = new Bundle();
         try {
             ClassLoader loader = getTargetContext().getClassLoader();
+            checkSherpaRuntime(loader);
             Class<?> screen = loader.loadClass("com.termant.app.ScreenService");
             getScreen = screen.getDeclaredMethod("get"); getScreen.setAccessible(true);
             foreground = screen.getDeclaredMethod("foregroundIs", String.class); foreground.setAccessible(true);
@@ -58,10 +59,7 @@ public final class PreviewTest extends Instrumentation {
             if (!text.contains("MOCK CHAT OPENED: Tiku")) throw new AssertionError("mock contact did not open: " + text);
             // A named screen snapshot must be rejected after the mock changes.
             describe.invoke(target, 80);
-            android.view.accessibility.AccessibilityNodeInfo root = ((android.accessibilityservice.AccessibilityService) target).getRootInActiveWindow();
-            java.util.List<android.view.accessibility.AccessibilityNodeInfo> changes = root.findAccessibilityNodeInfosByText("Change screen");
-            if (changes.size() != 1 || !changes.get(0).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
-                throw new AssertionError("fixture could not change screen");
+            checkOfflineScreenAction(loader, target);
             SystemClock.sleep(350);
             Method tap = screen.getDeclaredMethod("tap", java.util.List.class); tap.setAccessible(true);
             try { tap.invoke(target, java.util.Arrays.asList("1")); throw new AssertionError("stale tap was accepted"); }
@@ -76,12 +74,49 @@ public final class PreviewTest extends Instrumentation {
             runOnMainSync(() -> invoke(finish, 1, "व्हाट्सएप पे टिकू को मैसेज करो"));
             runOnMainSync(() -> invoke(cancel));
             checkReplyAudio(loader);
-            result.putString("stream", "\npreview=PASS (synthetic partials; mock WhatsApp; no message sent; synthetic audio)\n");
+            result.putString("stream", "\npreview=PASS (synthetic partials and offline screen command; mock WhatsApp; no message sent; synthetic audio)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             result.putString("stream", "\npreview=FAIL " + e + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void checkSherpaRuntime(ClassLoader loader) throws Exception {
+        // JNI and Kotlin classes must load in the installed Android APK. No model/audio used.
+        Class.forName("com.k2fsa.sherpa.onnx.OnlineRecognizer", true, loader);
+        loader.loadClass("com.k2fsa.sherpa.onnx.OnlineRecognizerConfig").getConstructor().newInstance();
+        loader.loadClass("com.k2fsa.sherpa.onnx.OnlineModelConfig").getConstructor().newInstance();
+    }
+
+    private void checkOfflineScreenAction(ClassLoader loader, Object screen) throws Exception {
+        Class<?> serviceClass = loader.loadClass("com.termant.app.TermService");
+        Method getService = serviceClass.getDeclaredMethod("get"); getService.setAccessible(true);
+        Object service = null;
+        long until = SystemClock.uptimeMillis() + 10000;
+        while (service == null && SystemClock.uptimeMillis() < until) {
+            service = getService.invoke(null); SystemClock.sleep(100);
+        }
+        if (service == null) throw new AssertionError("term service missing");
+        Class<?> agentClass = loader.loadClass("com.termant.app.OfflineScreenAgent");
+        Constructor<?> ctor = agentClass.getDeclaredConstructor(serviceClass); ctor.setAccessible(true);
+        Object agent = ctor.newInstance(service);
+        java.lang.reflect.Field on = agentClass.getDeclaredField("on"); on.setAccessible(true); on.set(agent, true);
+        java.lang.reflect.Field generation = agentClass.getDeclaredField("generation"); generation.setAccessible(true); generation.setInt(agent, 42);
+        Class<?> commandClass = loader.loadClass("com.termant.app.OfflineScreenCommand");
+        Method parse = commandClass.getDeclaredMethod("parse", String.class); parse.setAccessible(true);
+        Object command = parse.invoke(null, "click Change screen");
+        Method execute = agentClass.getDeclaredMethod("execute", commandClass, int.class); execute.setAccessible(true);
+        runOnMainSync(() -> { try { execute.invoke(agent, command, 42); } catch (Exception e) { throw new RuntimeException(e); } });
+        until = SystemClock.uptimeMillis() + 10000;
+        boolean changed = false;
+        while (SystemClock.uptimeMillis() < until) {
+            android.view.accessibility.AccessibilityNodeInfo root = ((android.accessibilityservice.AccessibilityService) screen).getRootInActiveWindow();
+            if (root != null && root.findAccessibilityNodeInfosByText("Change screen").isEmpty()) { changed = true; break; }
+            SystemClock.sleep(100);
+        }
+        on.set(agent, false);
+        if (!changed) throw new AssertionError("offline screen command did not click fixture button");
     }
 
     private void checkReplyAudio(ClassLoader loader) throws Exception {

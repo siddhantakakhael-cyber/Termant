@@ -300,8 +300,11 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         row(c.getString(R.string.nemotron_title), nemotronValue(c),
                 c.getString(R.string.nemotron_note), new OnClickListener() {
                     @Override public void onClick(View v) {
-                        if (NemotronModel.installed(c)) Config.setNemotronVoice(c, !Config.nemotronVoice(c));
-                        else if (!NemotronModel.downloading()) NemotronModel.download(c);
+                        if (NemotronModel.installed(c)) {
+                            Config.setNemotronVoice(c, !Config.nemotronVoice(c));
+                            TermService running = TermService.get();
+                            if (running != null) running.speechEngineChanged();
+                        } else if (!NemotronModel.downloading()) NemotronModel.download(c);
                         refresh();
                     }
                 });

@@ -26,7 +26,8 @@ import zipfile
 # Maven Central; TERMANT_MAVEN points the test harness at a mirror.
 MAVEN = os.environ.get("TERMANT_MAVEN", "https://repo.maven.apache.org/maven2")
 # Both hosts are Maven Central; an explicit test mirror must not fall back.
-MAVENS = (MAVEN,) if "TERMANT_MAVEN" in os.environ else (MAVEN, "https://repo1.maven.org/maven2")
+MAVENS = (MAVEN,) if "TERMANT_MAVEN" in os.environ else (
+    MAVEN, "https://repo1.maven.org/maven2", "https://maven-central.storage-download.googleapis.com/maven2")
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64")
 # {path under Maven Central, classes jar it writes, native library it must carry}
 ARTIFACTS = (

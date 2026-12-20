@@ -209,6 +209,14 @@ public class TermService extends Service implements TerminalSessionClient {
         refreshNotification();
     }
 
+    /** A changed speech engine takes effect on the next wake-word session. */
+    void speechEngineChanged() {
+        if (wake == null || !wake.isOn()) return;
+        wake.destroy();
+        wake.start();
+        if (micHeldByOther || handsFreeOn() || offlineScreenOn()) wake.suspend(true);
+    }
+
     /** The app's own microphone button is listening now, so the wake word must be quiet. */
     void pauseWake() {
         micHeldByOther = true;
