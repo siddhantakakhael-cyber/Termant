@@ -106,7 +106,7 @@ jobs:
           ( python3 -m pip install sherpa-onnx==1.13.8 numpy &&
             curl -fL --retry 2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11.tar.bz2 -o "$RUNNER_TEMP/nemotron.tar.bz2" &&
             curl -fL --retry 2 https://github.com/alphacep/vosk-api/raw/master/python/example/test.wav -o "$RUNNER_TEMP/nemotron-test.wav" &&
-            python3 android/ci/nemotron-smoke.py "$RUNNER_TEMP/nemotron.tar.bz2" "$RUNNER_TEMP/nemotron-test.wav" ) 2>&1 | tee ci-out/ui-nemotron-smoke.log
+            python3 android/ci/nemotron-smoke.py "$RUNNER_TEMP/nemotron.tar.bz2" "$RUNNER_TEMP/nemotron-test.wav" "$RUNNER_TEMP/nemotron-extracted" ) 2>&1 | tee ci-out/ui-nemotron-smoke.log
 
       - name: Enable KVM for the emulator
         run: |

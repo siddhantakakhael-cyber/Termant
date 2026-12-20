@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Host-only real-model smoke test of official recorded sample, never a mic test."""
 import hashlib
+from contextlib import nullcontext
 from pathlib import Path
 import sys
 import tarfile
@@ -17,7 +18,10 @@ with archive.open('rb') as f:
     assert hashlib.file_digest(f, 'sha256').hexdigest() == 'c6bf5e0df765f9d5b43bc9e0536d4b4b3e7d40bdf5ecf13e45f134c51c05ae3a'
 root = 'sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11'
 required = ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']
-with tempfile.TemporaryDirectory() as tmp:
+staging = sys.argv[3] if len(sys.argv) > 3 else None
+if staging:
+    Path(staging).mkdir(parents=True, exist_ok=True)
+with (nullcontext(staging) if staging else tempfile.TemporaryDirectory()) as tmp:
     with tarfile.open(archive, 'r:bz2') as source:
         members = {m.name.removeprefix('./'): m for m in source if m.isfile()}
         for path in required:

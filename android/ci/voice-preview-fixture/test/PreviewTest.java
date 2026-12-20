@@ -12,6 +12,7 @@ import java.lang.reflect.Proxy;
 public final class PreviewTest extends Instrumentation {
     private Object preview;
     private Method partial, finish, cancel, getScreen, foreground, describe;
+    private boolean realModelPassed;
 
     @Override public void onCreate(Bundle b) { super.onCreate(b); start(); }
 
@@ -20,6 +21,7 @@ public final class PreviewTest extends Instrumentation {
         try {
             ClassLoader loader = getTargetContext().getClassLoader();
             checkSherpaRuntime(loader);
+            realModelPassed = checkAndroidNemotron(loader);
             checkOfflineEngineSelection(loader);
             Class<?> screen = loader.loadClass("com.termant.app.ScreenService");
             getScreen = screen.getDeclaredMethod("get"); getScreen.setAccessible(true);
@@ -75,7 +77,8 @@ public final class PreviewTest extends Instrumentation {
             runOnMainSync(() -> invoke(finish, 1, "व्हाट्सएप पे टिकू को मैसेज करो"));
             runOnMainSync(() -> invoke(cancel));
             checkReplyAudio(loader);
-            result.putString("stream", "\npreview=PASS (synthetic partials and offline screen command; mock WhatsApp; no message sent; synthetic audio)\n");
+            result.putString("stream", "\npreview=PASS (synthetic partials and offline screen command; mock WhatsApp; no message sent; synthetic audio)\n"
+                    + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             result.putString("stream", "\npreview=FAIL " + e + "\n");
@@ -88,6 +91,61 @@ public final class PreviewTest extends Instrumentation {
         Class.forName("com.k2fsa.sherpa.onnx.OnlineRecognizer", true, loader);
         loader.loadClass("com.k2fsa.sherpa.onnx.OnlineRecognizerConfig").getConstructor().newInstance();
         loader.loadClass("com.k2fsa.sherpa.onnx.OnlineModelConfig").getConstructor().newInstance();
+    }
+
+    private boolean checkAndroidNemotron(ClassLoader loader) throws Exception {
+        java.io.File ext = getTargetContext().getExternalFilesDir(null);
+        if (ext == null) return false;
+        java.io.File d = new java.io.File(ext, "nemotron-test");
+        java.io.File wav = new java.io.File(d, "sample.pcm");
+        if (!wav.isFile()) return false;
+        Class<?> transducerType = loader.loadClass("com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig");
+        Class<?> modelType = loader.loadClass("com.k2fsa.sherpa.onnx.OnlineModelConfig");
+        Class<?> configType = loader.loadClass("com.k2fsa.sherpa.onnx.OnlineRecognizerConfig");
+        Class<?> recognizerType = loader.loadClass("com.k2fsa.sherpa.onnx.OnlineRecognizer");
+        Class<?> streamType = loader.loadClass("com.k2fsa.sherpa.onnx.OnlineStream");
+        Object transducer = transducerType.getConstructor().newInstance();
+        transducerType.getMethod("setEncoder", String.class).invoke(transducer, new java.io.File(d, "encoder.int8.onnx").getAbsolutePath());
+        transducerType.getMethod("setDecoder", String.class).invoke(transducer, new java.io.File(d, "decoder.int8.onnx").getAbsolutePath());
+        transducerType.getMethod("setJoiner", String.class).invoke(transducer, new java.io.File(d, "joiner.int8.onnx").getAbsolutePath());
+        Object model = modelType.getConstructor().newInstance();
+        modelType.getMethod("setTransducer", transducerType).invoke(model, transducer);
+        modelType.getMethod("setTokens", String.class).invoke(model, new java.io.File(d, "tokens.txt").getAbsolutePath());
+        modelType.getMethod("setModelType", String.class).invoke(model, "nemo_transducer");
+        modelType.getMethod("setNumThreads", int.class).invoke(model, 2);
+        Object config = configType.getConstructor().newInstance();
+        configType.getMethod("setModelConfig", modelType).invoke(config, model);
+        Object recognizer = recognizerType.getConstructor(android.content.res.AssetManager.class, configType).newInstance(null, config);
+        Object stream = null;
+        try {
+            stream = recognizerType.getMethod("createStream", String.class).invoke(recognizer, "");
+            streamType.getMethod("setOption", String.class, String.class).invoke(stream, "language", "auto");
+            Method accept = streamType.getMethod("acceptWaveform", float[].class, int.class);
+            Method ready = recognizerType.getMethod("isReady", streamType);
+            Method decode = recognizerType.getMethod("decode", streamType);
+            try (java.io.InputStream in = new java.io.FileInputStream(wav)) {
+                byte[] bytes = new byte[3200];
+                int count;
+                while ((count = in.read(bytes)) > 0) {
+                    float[] samples = new float[count / 2];
+                    for (int i = 0; i < samples.length; i++) {
+                        short value = (short) ((bytes[2*i] & 255) | (bytes[2*i+1] << 8));
+                        samples[i] = value / 32768f;
+                    }
+                    accept.invoke(stream, samples, 16000);
+                    while ((Boolean) ready.invoke(recognizer, stream)) decode.invoke(recognizer, stream);
+                }
+            }
+            streamType.getMethod("inputFinished").invoke(stream);
+            while ((Boolean) ready.invoke(recognizer, stream)) decode.invoke(recognizer, stream);
+            Object result = recognizerType.getMethod("getResult", streamType).invoke(recognizer, stream);
+            String text = String.valueOf(result.getClass().getMethod("getText").invoke(result)).trim();
+            if (text.isEmpty()) throw new AssertionError("Android Nemotron returned no text");
+            return true;
+        } finally {
+            if (stream != null) streamType.getMethod("release").invoke(stream);
+            recognizerType.getMethod("release").invoke(recognizer);
+        }
     }
 
     private void checkOfflineEngineSelection(ClassLoader loader) throws Exception {

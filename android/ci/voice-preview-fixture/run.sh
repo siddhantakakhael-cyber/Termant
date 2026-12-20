@@ -24,6 +24,23 @@ make_apk test PreviewTest.java com/termant/previewfixture/PreviewTest
 adb install -r -g "$ROOT/android/Termant-debug.apk" >/dev/null
 adb install -r "$TMP/app/test.apk" >/dev/null
 adb install -r "$TMP/test/test.apk" >/dev/null
+# If the real-model host smoke passed, also try the same model and public WAV on
+# Android's x86_64 JNI runtime. This does not use a real microphone.
+if [ -f "${RUNNER_TEMP:-/nonexistent}/nemotron-extracted/tokens.txt" ] &&
+   grep -q 'nemotron-smoke=PASS' "$OUT/ui-nemotron-smoke.log" 2>/dev/null; then
+  EXT=/sdcard/Android/data/com.termant.app/files/nemotron-test
+  adb shell mkdir -p "$EXT"
+  for f in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do
+    adb push "${RUNNER_TEMP}/nemotron-extracted/$f" "$EXT/$f" >/dev/null
+  done
+  python3 - "$RUNNER_TEMP/nemotron-test.wav" "$TMP/sample.pcm" <<'PYTEST'
+import sys, wave
+with wave.open(sys.argv[1], 'rb') as w:
+    assert w.getnchannels() == 1 and w.getsampwidth() == 2 and w.getframerate() == 16000
+    open(sys.argv[2], 'wb').write(w.readframes(w.getnframes()))
+PYTEST
+  adb push "$TMP/sample.pcm" "$EXT/sample.pcm" >/dev/null
+fi
 # Fake device TTS generates tones only; test the no-key fallback without Google.
 adb shell settings put secure tts_default_synth com.whatsapp
 # Supply deterministic local tone data only; never a key or real Gemini audio.
