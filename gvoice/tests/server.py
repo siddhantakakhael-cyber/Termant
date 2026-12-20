@@ -1,5 +1,9 @@
 """Local call server smoke checks; does not need a key, device or network service."""
 import importlib.util
+import base64
+import io
+import wave
+from unittest import mock
 import json
 import pathlib
 import threading
@@ -35,6 +39,54 @@ class ServerTest(unittest.TestCase):
                                      headers=headers or {})
         with urllib.request.urlopen(req) as response:
             return json.load(response), response.headers
+
+    def test_reply_persona_audio_and_legacy_tts_are_separate(self):
+        bodies = []
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self):
+                return json.dumps({'candidates': [{'content': {'parts': [{'inlineData': {
+                    'mimeType': 'audio/L16;rate=24000',
+                    'data': base64.b64encode(b'\x00\x00' * 20).decode(),
+                }}]}}]}).encode()
+        def fake_open(req, timeout):
+            bodies.append(json.loads(req.data))
+            return Response()
+        with mock.patch.object(server.urllib.request, 'urlopen', side_effect=fake_open):
+            audio = server.reply_tts_audio('hello', 'ultron')
+            server.reply_tts_audio('hello', 'gf')
+        self.assertEqual(bodies[0]['generationConfig']['speechConfig']['voiceConfig']['prebuiltVoiceConfig']['voiceName'], 'Charon')
+        self.assertEqual(bodies[1]['generationConfig']['speechConfig']['voiceConfig']['prebuiltVoiceConfig']['voiceName'], 'Kore')
+        self.assertIn('mechanical', bodies[0]['contents'][0]['parts'][0]['text'])
+        with wave.open(io.BytesIO(audio), 'rb') as wav:
+            self.assertEqual((wav.getnchannels(), wav.getsampwidth(), wav.getframerate()), (1, 2, 24000))
+
+    def test_reply_endpoint_rejects_unknown_persona(self):
+        import urllib.error
+        data = b'text=hello&persona=not-a-persona'
+        req = urllib.request.Request(self.base + '/reply-tts', data=data, headers={'X-Termant-Reply': '1'})
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)
+        self.assertEqual(e.exception.code, 400)
+
+    def test_reply_endpoint_accepts_long_hindi_without_truncating_form(self):
+        from urllib.parse import urlencode
+        text = 'नमस्ते ' * 1000
+        data = urlencode({'text': text, 'persona': 'friday'}).encode()
+        self.assertGreater(len(data), 8192)
+        req = urllib.request.Request(self.base + '/reply-tts', data=data, headers={'X-Termant-Reply': '1'})
+        with mock.patch.object(server, 'reply_tts_audio', return_value=b'RIFFtest') as generate:
+            with urllib.request.urlopen(req) as response:
+                self.assertEqual(response.read(), b'RIFFtest')
+            generate.assert_called_once_with(text.strip(), 'friday')
+
+    def test_reply_endpoint_requires_app_header(self):
+        import urllib.error
+        req = urllib.request.Request(self.base + '/reply-tts', data=b'text=hello')
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)
+        self.assertEqual(e.exception.code, 403)
 
     def test_config_has_no_wildcard_cors(self):
         result, headers = self.request('/config', headers={'Origin': 'https://other.example'})

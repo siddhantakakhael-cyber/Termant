@@ -24,6 +24,12 @@ make_apk test PreviewTest.java com/termant/previewfixture/PreviewTest
 adb install -r -g "$ROOT/android/Termant-debug.apk" >/dev/null
 adb install -r "$TMP/app/test.apk" >/dev/null
 adb install -r "$TMP/test/test.apk" >/dev/null
+# Supply deterministic local tone data only; never a key or real Gemini audio.
+python3 "$FIX/fake_reply_server.py" 18765 > "$OUT/ui-reply-audio-fixture.log" 2>&1 &
+audio_server=$!
+trap 'kill "$audio_server" 2>/dev/null || true; adb reverse --remove tcp:8765 >/dev/null 2>&1 || true' EXIT
+adb reverse tcp:8765 tcp:18765 >/dev/null
+sleep 1
 adb shell input keyevent 82
 adb logcat -c
 # Starting instrumentation restarts its target process. Enable accessibility
@@ -45,9 +51,11 @@ for _ in $(seq 1 150); do
   kill -0 "$pid" 2>/dev/null || break
   sleep 0.1
 done
-wait "$pid"
+wait "$pid" || true
 cat "$OUT/ui-voice-preview-fixture.log"
 adb logcat -d -s Termant:I AndroidRuntime:E > "$OUT/ui-voice-preview-logcat.txt" || true
 grep -q 'preview=PASS' "$OUT/ui-voice-preview-fixture.log" || exit 1
+grep -q 'persona=gf' "$OUT/ui-reply-audio-fixture.log" || { echo 'female persona not requested'; exit 1; }
+grep -q 'persona=ultron' "$OUT/ui-reply-audio-fixture.log" || { echo 'ultron persona not requested'; exit 1; }
 [ -n "$shot" ] || { echo 'actual pointer was not captured'; exit 1; }
 echo 'voice preview emulator fixture passed (synthetic speech, mock WhatsApp)'

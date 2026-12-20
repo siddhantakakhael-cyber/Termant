@@ -1037,17 +1037,18 @@ the files. The call keeps its own story: every conversation is transcribed,
 every call is logged, and the next call is told who rang last and what was
 said, so it can remember.
 
-**Voice.** In Settings → Voice the phone picks a speaking voice — Emma
-(English), Swara, Anaya, Arav and Rohan (Hindi) — and how fast it speaks
-(0.8 to 1.5). The names ask the phone's own text-to-speech engine for its
-voices in that language, so a phone without one simply stays quiet and the
-settings say so. With **Read replies aloud** on, every answer that finishes
-is read in the voice you picked, once. A finished answer also has a **Listen**
-chip that reads it, or stops it if it is speaking. And the voice can be
-changed by saying it, out loud or typed: "muze Arav ki awaaz do" or
-"use the Emma voice" switches the voice at once (the phone says the new voice
-back in that voice), and "awaaz band karo" turns it off; such words are kept
-for the phone and never reach the model.
+**Reply voice.** A finished answer has a **Listen** button. It uses the
+persona saved when that answer was generated: feminine-sounding Gemini voices
+for personas such as Friday or Lora, and a deeper, measured synthetic voice for
+Ultron. These are voice presets, not an exact impersonation. Older messages
+without a saved persona use the current selection. The message shows
+**Preparing voice**, then a **Pause** button on its right; pausing offers
+**Play**, and the control disappears when playback ends. The first 4,000
+characters are spoken for longer answers. The Gemini key, a connection and the
+local call server are required; reply text is sent to the configured Gemini TTS
+service. A failed request shows a message rather than pretending to play.
+The separate `phone say` voice path is unchanged. Automatic read-aloud in
+Settings continues to use its existing voice configuration.
 
 Under the chat are two chips: the **workspace folder** the agent works in and
 the **model** that answers. The gear button opens Settings, where you can also

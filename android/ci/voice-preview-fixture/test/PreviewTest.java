@@ -56,14 +56,72 @@ public final class PreviewTest extends Instrumentation {
                 SystemClock.sleep(200);
             }
             if (!text.contains("MOCK CHAT OPENED: Tiku")) throw new AssertionError("mock contact did not open: " + text);
+            // A named screen snapshot must be rejected after the mock changes.
+            describe.invoke(target, 80);
+            android.view.accessibility.AccessibilityNodeInfo root = ((android.accessibilityservice.AccessibilityService) target).getRootInActiveWindow();
+            java.util.List<android.view.accessibility.AccessibilityNodeInfo> changes = root.findAccessibilityNodeInfosByText("Change screen");
+            if (changes.size() != 1 || !changes.get(0).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+                throw new AssertionError("fixture could not change screen");
+            SystemClock.sleep(350);
+            Method tap = screen.getDeclaredMethod("tap", java.util.List.class); tap.setAccessible(true);
+            try { tap.invoke(target, java.util.Arrays.asList("1")); throw new AssertionError("stale tap was accepted"); }
+            catch (java.lang.reflect.InvocationTargetException expected) {
+                if (!String.valueOf(expected.getCause()).contains("screen changed")) throw expected;
+            }
+            Method typeText = screen.getDeclaredMethod("type", String.class); typeText.setAccessible(true);
+            try { typeText.invoke(target, "do not type"); throw new AssertionError("ambiguous input was accepted"); }
+            catch (java.lang.reflect.InvocationTargetException expected) {
+                if (!String.valueOf(expected.getCause()).contains("More than one text box")) throw expected;
+            }
             runOnMainSync(() -> invoke(finish, 1, "व्हाट्सएप पे टिकू को मैसेज करो"));
             runOnMainSync(() -> invoke(cancel));
-            result.putString("stream", "\npreview=PASS (synthetic partials; mock WhatsApp; no message sent)\n");
+            checkReplyAudio(loader);
+            result.putString("stream", "\npreview=PASS (synthetic partials; mock WhatsApp; no message sent; synthetic audio)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             result.putString("stream", "\npreview=FAIL " + e + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void checkReplyAudio(ClassLoader loader) throws Exception {
+        Class<?> voice = loader.loadClass("com.termant.app.ReplySpeech");
+        Method start = voice.getDeclaredMethod("start", android.content.Context.class, Object.class, String.class, String.class); start.setAccessible(true);
+        Method state = voice.getDeclaredMethod("state", Object.class); state.setAccessible(true);
+        Method toggle = voice.getDeclaredMethod("toggle", Object.class); toggle.setAccessible(true);
+        Method stop = voice.getDeclaredMethod("stop"); stop.setAccessible(true);
+        Object message = new Object();
+        runOnMainSync(() -> invokeStatic(start, getTargetContext(), message, "fixture voice", "gf"));
+        if (!"PROCESSING".equals(String.valueOf(state.invoke(null, message)))) throw new AssertionError("missing preparing state");
+        waitState(state, message, "PLAYING", 8000);
+        runOnMainSync(() -> invokeStatic(toggle, message));
+        waitState(state, message, "PAUSED", 2000);
+        SystemClock.sleep(400);
+        if (!"PAUSED".equals(String.valueOf(state.invoke(null, message)))) throw new AssertionError("pause did not persist");
+        runOnMainSync(() -> invokeStatic(toggle, message));
+        waitState(state, message, "PLAYING", 2000);
+        waitState(state, message, "IDLE", 8000);
+        runOnMainSync(() -> invokeStatic(start, getTargetContext(), message, "fixture voice", "ultron"));
+        waitState(state, message, "PLAYING", 8000);
+        runOnMainSync(() -> invokeStatic(stop));
+        waitState(state, message, "IDLE", 2000);
+        runOnMainSync(() -> invokeStatic(start, getTargetContext(), message, "fixture error", "gf"));
+        waitState(state, message, "IDLE", 8000);
+    }
+
+    private void waitState(Method state, Object message, String want, long millis) throws Exception {
+        long until = SystemClock.uptimeMillis() + millis;
+        String actual = "";
+        do {
+            actual = String.valueOf(state.invoke(null, message));
+            if (want.equals(actual)) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < until);
+        throw new AssertionError("wanted " + want + " but was " + actual);
+    }
+
+    private void invokeStatic(Method m, Object... args) {
+        try { m.invoke(null, args); } catch (Exception e) { throw new RuntimeException(e); }
     }
 
     private void invoke(Method m, Object... args) {

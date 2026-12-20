@@ -107,3 +107,23 @@ fi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
 adb pull /sdcard/ui.xml "$OUT/ui-last.xml" >/dev/null 2>&1 || true
 echo 'UI screenshot run finished. SIMULATED images do not show a live call.'
+
+# Real reply UI, fake saved chat and a local generated tone: this is not Gemini
+# and does not demonstrate a real persona voice or network request.
+kill "$SERVER" 2>/dev/null || true
+adb reverse --remove tcp:8765 >/dev/null 2>&1 || true
+REPLY_DELAY=3 AUDIO_SECONDS=12 python3 android/ci/voice-preview-fixture/fake_reply_server.py 18765 > "$OUT/ui-reply-ui-server.log" 2>&1 &
+SERVER=$!
+adb reverse tcp:8765 tcp:18765
+adb shell am force-stop "$PKG"
+printf '%s' '{"id":"c987654321","title":"Voice UI fixture","messages":[{"user":true,"text":"Please read this reply"},{"user":false,"text":"This is a simulated reply. The test audio is a tone, not a real voice.","persona":"friday","ms":1200}]}' | adb shell "run-as $PKG sh -c 'cat > files/chat.json'"
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+sleep 6
+tap 'text="Listen"' || { shot reply-voice-not-found-SIMULATED; echo 'Listen control missing'; exit 1; }
+sleep 0.5; shot reply-voice-preparing-SIMULATED
+sleep 4; shot reply-voice-playing-SIMULATED
+tap 'text="Pause"' || { echo 'Reply audio did not reach playing state'; exit 1; }
+sleep 1; shot reply-voice-paused-SIMULATED
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml | grep -q 'text="Play"' || { echo 'Paused reply did not offer Play'; exit 1; }
+tap 'text="Play"'; sleep 1

@@ -873,6 +873,8 @@ final class Chat {
     static final class Message {
         boolean user;
         String text = "";
+        /** Persona selected when this reply began; null for chats saved by older versions. */
+        String persona;
         /** The reply was begun by the agent itself (a check-in), with no message of the user before it. */
         boolean first;
         /** The agent could not answer; the text is what it got instead. */

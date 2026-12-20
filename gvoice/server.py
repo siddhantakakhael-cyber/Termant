@@ -152,6 +152,76 @@ def tts_audio(text):
     raise RuntimeError('the model gave no audio')
 
 
+# Reply playback is separate from /tts (the existing phone-say path). Voice IDs
+# are fixed here, not accepted from a page or user-provided text.
+REPLY_VOICES = {
+    'gf': ('Kore', 'warm, friendly and conversational'),
+    'friday': ('Aoede', 'clear, composed and friendly'),
+    'lora': ('Kore', 'warm and conversational'),
+    'secretary': ('Aoede', 'clear and professional'),
+    'jarvis': ('Charon', 'calm, clear and composed'),
+    'ultron': ('Charon', 'low, deliberate and slightly mechanical'),
+    'mark2': ('Fenrir', 'confident and measured'),
+    'sonic': ('Puck', 'energetic and upbeat'),
+    'employee': ('Puck', 'helpful and professional'),
+    'manager': ('Charon', 'steady and professional'),
+    '': ('Puck', 'natural and conversational'),
+}
+
+
+def reply_tts_audio(text, persona):
+    """Generate only reply audio; never mutate the configured call/phone voice."""
+    import io
+    import wave
+    key = read_key()
+    if not key:
+        raise RuntimeError('no api key')
+    voice, tone = REPLY_VOICES.get(persona, REPLY_VOICES[''])
+    body = json.dumps({
+        'contents': [{'role': 'user', 'parts': [{'text':
+            'Read the following text aloud in a %s tone. Do not say these instructions.\n\n%s' % (tone, text[:4000])}]}],
+        'generationConfig': {
+            'responseModalities': ['AUDIO'],
+            'speechConfig': {'voiceConfig': {'prebuiltVoiceConfig': {'voiceName': voice}}},
+        },
+    }).encode('utf-8')
+    url = 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % TTS_MODEL
+    req = urllib.request.Request(url, data=body, method='POST', headers={
+        'Content-Type': 'application/json', 'x-goog-api-key': key,
+    })
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = json.loads(r.read().decode('utf-8', 'replace'))
+    for cand in data.get('candidates', []):
+        for part in (cand.get('content') or {}).get('parts', []):
+            inline = part.get('inlineData') or part.get('inline_data')
+            if not inline or not inline.get('data'):
+                continue
+            audio = base64.b64decode(inline['data'], validate=True)
+            if not audio:
+                continue
+            if audio.startswith(b'RIFF'):
+                return audio
+            # Gemini returns mono 16-bit little-endian PCM at 24 kHz unless
+            # explicitly labelled otherwise. Android MediaPlayer needs a WAV.
+            mime = (inline.get('mimeType') or inline.get('mime_type') or '').lower()
+            if not mime.startswith('audio/l16'):
+                raise RuntimeError('unsupported audio format')
+            rate = 24000
+            for option in mime.split(';')[1:]:
+                if option.strip().startswith('rate='):
+                    rate = int(option.strip().split('=', 1)[1])
+            if not 8000 <= rate <= 48000 or len(audio) % 2:
+                raise RuntimeError('invalid audio format')
+            out = io.BytesIO()
+            with wave.open(out, 'wb') as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(rate)
+                wav.writeframes(audio)
+            return out.getvalue()
+    raise RuntimeError('the model gave no audio')
+
+
 def _text(path, n):
     try:
         with open(path, 'r', encoding='utf-8', errors='replace') as f:
@@ -385,12 +455,12 @@ class Handler(BaseHTTPRequestHandler):
         v = self._qs.get(name)
         return v[0] if v else default
 
-    def _body_form(self):
+    def _body_form(self, limit=8192):
         data = {}
         try:
             n = int(self.headers.get('Content-Length') or 0)
             if n:
-                raw = self.rfile.read(min(n, 8192)).decode('utf-8', 'replace')
+                raw = self.rfile.read(min(n, limit)).decode('utf-8', 'replace')
                 try:
                     j = json.loads(raw)
                     if isinstance(j, dict):
@@ -471,6 +541,23 @@ class Handler(BaseHTTPRequestHandler):
                 return
             audio = tts_audio(text)
             self._send(200, audio, 'audio/wav')
+        elif p == '/reply-tts':
+            if self.command != 'POST':
+                self._json({'ok': 0, 'err': 'POST required'}, 405)
+                return
+            if self.headers.get('X-Termant-Reply') != '1':
+                self._json({'ok': 0, 'err': 'app request required'}, 403)
+                return
+            if _int(self.headers.get('Content-Length'), 0) > 65536:
+                self._json({'ok': 0, 'err': 'request too large'}, 413)
+                return
+            form = self._body_form(65536)
+            text = (form.get('text') or '').strip()
+            persona = form.get('persona') or ''
+            if not text or persona not in REPLY_VOICES:
+                self._json({'ok': 0, 'err': 'invalid request'}, 400)
+                return
+            self._send(200, reply_tts_audio(text, persona), 'audio/wav')
         elif p == '/state':
             with _lock:
                 call = dict(_call) if _call else None

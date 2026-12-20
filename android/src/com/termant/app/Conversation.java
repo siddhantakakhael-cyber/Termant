@@ -173,6 +173,7 @@ final class Conversation {
         }
         final Chat.Message reply = new Chat.Message();
         reply.first = hidden;
+        reply.persona = Config.persona(context);
         quiet = hidden;
         messages.add(reply);
         // the conversation as turns, for the fast question (a snapshot: the thread must not
@@ -187,7 +188,7 @@ final class Conversation {
         doing(Chat.ACT_START, "");
         final int id = ++run;
         // Snapshot once per turn: switching personas while a task runs affects the next task.
-        final String personaInstruction = Chat.personaText(Config.persona(context));
+        final String personaInstruction = Chat.personaText(reply.persona);
         final String turnMode = Config.chatMode(context);
         final String workspace = Config.workspace(context);
         this.workspace = workspace;
@@ -1476,7 +1477,7 @@ final class Conversation {
                 list.put(new JSONObject().put("user", m.user).put("text", m.text).put("first", m.first)
                         .put("failed", m.failed).put("note", m.note).put("steps", new JSONArray(m.steps))
                         .put("pictures", new JSONArray(m.pictures)).put("approve", m.approve)
-                        .put("ms", m.ms));
+                        .put("ms", m.ms).put("persona", m.persona == null ? JSONObject.NULL : m.persona));
             }
             String json = new JSONObject().put("id", id).put("title", titleOf(messages))
                     .put("updated", System.currentTimeMillis()).put("session", session)
@@ -1499,6 +1500,7 @@ final class Conversation {
                 Chat.Message m = new Chat.Message();
                 m.user = j.optBoolean("user");
                 m.text = j.optString("text");
+                m.persona = !j.has("persona") || j.isNull("persona") ? null : Persona.valid(j.optString("persona"));
                 m.failed = j.optBoolean("failed");
                 m.note = j.optString("note");
                 m.first = j.optBoolean("first");

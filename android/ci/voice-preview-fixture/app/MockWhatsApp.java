@@ -43,6 +43,14 @@ public final class MockWhatsApp extends Activity {
             TextView opened = new TextView(MockWhatsApp.this);
             opened.setText("MOCK CHAT OPENED: Tiku — no message sent"); opened.setTextSize(20); opened.setTextColor(Color.BLACK);
             page.addView(opened);
+            Button change = new Button(MockWhatsApp.this);
+            change.setText("Change screen"); page.addView(change);
+            change.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+                v.setVisibility(View.GONE);
+                EditText first = new EditText(MockWhatsApp.this); first.setHint("First field"); page.addView(first);
+                EditText second = new EditText(MockWhatsApp.this); second.setHint("Second field"); page.addView(second);
+                page.setFocusableInTouchMode(true); page.requestFocus();
+            }});
         }});
         setContentView(page);
     }

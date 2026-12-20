@@ -32,6 +32,7 @@ final class Speak {
     private static MediaPlayer player;
     private static File playing;
     private static boolean speakingNow;
+    private static int generation;
     private static volatile Chime chime;
 
     private Speak() {
@@ -55,6 +56,8 @@ final class Speak {
         if (!speakable(text)) return;
         host = c.getApplicationContext();
         stop();
+        final int ticket;
+        synchronized (LOCK) { ticket = generation; }
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -63,12 +66,13 @@ final class Speak {
                         Log.i("Termant", "speak: the line did not answer");
                         return;
                     }
+                    synchronized (LOCK) { if (ticket != generation) return; }
                     File f = download(clean(text));
                     if (f == null) {
                         Log.i("Termant", "speak: the line gave no audio");
                         return;
                     }
-                    play(f);
+                    play(f, ticket);
                 } catch (Exception e) {
                     Log.i("Termant", "speak: " + e);
                 }
@@ -78,9 +82,11 @@ final class Speak {
 
     /** Stops whatever is speaking. A word of the user's own is a stop too. */
     static void stop() {
+        ReplySpeech.stop();
         File gone;
         boolean was;
         synchronized (LOCK) {
+            ++generation;
             was = speakingNow;
             if (player != null) {
                 try {
@@ -101,6 +107,7 @@ final class Speak {
 
     /** Whether a word is being read right now. */
     static boolean speaking() {
+        if (ReplySpeech.active()) return true;
         synchronized (LOCK) {
             return speakingNow;
         }
@@ -159,10 +166,10 @@ final class Speak {
      * thread cannot be trusted to call back when it is done — a watcher waits
      * for the end, and only it puts the voice to rest.
      */
-    private static void play(final File f) {
+    private static void play(final File f, int ticket) {
         final MediaPlayer mp;
         synchronized (LOCK) {
-            if (player != null) return; // a newer voice took over while the audio was on its way
+            if (ticket != generation || player != null) { delete(f); return; } // a newer voice took over
             try {
                 mp = new MediaPlayer();
                 mp.setDataSource(host, Uri.fromFile(f));

@@ -152,6 +152,11 @@
     <string name="speed_note">Awaaz kitni tez bolegi; tap karne par aglee tez par, 0.8 se 1.5 tak.</string>
     <string name="speak_title">Jawab padh ke sunao</string>
     <string name="speak_note">Agent ka har mukammal jawab upar wali awaaz mein padh ke sunaya jayega.</string>
+    <string name="reply_voice_preparing">Awaaz taiyaar ho rahi hai…</string>
+    <string name="reply_voice_pause">Roko</string>
+    <string name="reply_voice_play">Chalao</string>
+    <string name="reply_voice_long">Lamba jawab: pehle 4,000 akshar padhe jayenge.</string>
+    <string name="reply_voice_failed">Awaaz nahi chali. Gemini key aur connection check karein.</string>
     <string name="speak_listen">Suniye</string>
     <string name="voice_set">Awaaz: %1$s</string>
     <string name="voice_confirm">%1$s ki awaaz laga di gayi</string>

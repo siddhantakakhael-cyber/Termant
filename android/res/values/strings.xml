@@ -155,6 +155,11 @@
     <string name="speed_note">How fast the voice speaks; a tap goes to the next speed, from 0.8 to 1.5.</string>
     <string name="speak_title">Read replies aloud</string>
     <string name="speak_note">Every finished answer of the agent is read in the voice above.</string>
+    <string name="reply_voice_preparing">Preparing voice…</string>
+    <string name="reply_voice_pause">Pause</string>
+    <string name="reply_voice_play">Play</string>
+    <string name="reply_voice_long">Long reply: the first 4,000 characters will be read.</string>
+    <string name="reply_voice_failed">Voice could not be played. Check the Gemini key and connection.</string>
     <string name="speak_listen">Listen</string>
     <string name="voice_set">Voice: %1$s</string>
     <string name="voice_confirm">Voice set to %1$s</string>

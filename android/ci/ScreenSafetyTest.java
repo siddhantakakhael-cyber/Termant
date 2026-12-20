@@ -10,6 +10,12 @@ public final class ScreenSafetyTest {
         check(ScreenSafety.sameSnapshot(123, 123));
         check(!ScreenSafety.sameSnapshot(0, 0));
         check(!ScreenSafety.sameSnapshot(1, 2));
+        java.util.List<String> names = java.util.Arrays.asList("Alice", "Alice Smith", "Bob", "BOB");
+        check(ScreenSafety.uniqueLabel(names, "Alice") == 0);
+        check(ScreenSafety.uniqueLabel(names, "smith") == 1);
+        check(ScreenSafety.uniqueLabel(names, "Bob") == -2);
+        check(ScreenSafety.uniqueLabel(names, "Ali") == -2);
+        check(ScreenSafety.uniqueLabel(names, "Missing") == -1);
         System.out.println("Screen agent safety checks passed");
     }
 }

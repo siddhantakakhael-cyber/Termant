@@ -508,7 +508,7 @@ public final class ScreenService extends AccessibilityService {
     }
 
     private static AccessibilityNodeInfo findNode(AccessibilityNodeInfo n, String want, int depth) {
-        if (n == null || depth > 50) return null;
+        if (n == null || depth > 50 || !n.isVisibleToUser() || !n.isEnabled()) return null;
         String t = str(n.getText()).toLowerCase(Locale.ROOT);
         String d = str(n.getContentDescription()).toLowerCase(Locale.ROOT);
         if (!t.isEmpty() && (t.equals(want) || t.contains(want))) return n;
@@ -721,14 +721,14 @@ public final class ScreenService extends AccessibilityService {
         if (x < 0 || y < 0 || x >= size.x || y >= size.y) {
             throw new PhoneBridge.Refused("That point is outside the screen (" + size.x + "x" + size.y + ").");
         }
-        if (guard != null && !guard.allowed()) throw new PhoneBridge.Refused("The spoken preview was cancelled.");
+        if (guard != null && !guard.allowed()) throw new PhoneBridge.Refused("The target changed or the action was cancelled. Look again with: phone screen");
         if (pointer == null) pointer = new ScreenPointer(this);
         pointer.moveTo(x, y);
         try {
             Thread.sleep(360); // the cursor moves before the real tap, not a simulated click
             AccessibilityNodeInfo now = safeRoot();
             if (!pkg.equals(String.valueOf(now.getPackageName())) || (guard != null && !guard.allowed()))
-                throw new PhoneBridge.Refused("The screen changed or the spoken preview was cancelled.");
+                throw new PhoneBridge.Refused("The screen changed or the action was cancelled. Look again with: phone screen");
             Path p = new Path();
             p.moveTo(x, y);
             pointer.clicked();
@@ -751,6 +751,7 @@ public final class ScreenService extends AccessibilityService {
         if (words.isEmpty()) throw new PhoneBridge.Refused("usage: phone tap N | phone tap TEXT | phone tap X Y");
         Rect r;
         String what;
+        final int targetHash;
         synchronized (this) {
             if (words.matches("\\d+")) {
                 int n = Integer.parseInt(words);
@@ -766,14 +767,9 @@ public final class ScreenService extends AccessibilityService {
                 what = "item " + n + (labels.get(n - 1).isEmpty() ? "" : " \"" + shorten(labels.get(n - 1), 40) + "\"");
             } else {
                 describe(400);
-                String want = words.toLowerCase(Locale.ROOT);
-                int found = -1;
-                for (int i = 0; i < labels.size() && found < 0; i++) {
-                    if (labels.get(i).toLowerCase(Locale.ROOT).equals(want)) found = i;
-                }
-                for (int i = 0; i < labels.size() && found < 0; i++) {
-                    if (labels.get(i).toLowerCase(Locale.ROOT).contains(want)) found = i;
-                }
+                int found = ScreenSafety.uniqueLabel(labels, words);
+                if (found == -2) throw new PhoneBridge.Refused("More than one item matches \"" + words
+                        + "\". Look with phone screen and choose the correct number.");
                 if (found < 0) {
                     throw new PhoneBridge.Refused("Nothing on the screen says \"" + words
                             + "\". Look with: phone screen (it may need: phone swipe up)");
@@ -781,26 +777,33 @@ public final class ScreenService extends AccessibilityService {
                 r = items.get(found);
                 what = "\"" + shorten(labels.get(found), 40) + "\"";
             }
+            targetHash = itemsHash;
+            if (!ScreenSafety.sameSnapshot(targetHash, screenHash())) {
+                clearSnapshot();
+                throw new PhoneBridge.Refused("The screen changed since the last list. Look again with: phone screen");
+            }
+            r = new Rect(r);
         }
-        return tapAt(r.centerX(), r.centerY(), what);
+        return tapAt(r.centerX(), r.centerY(), what, new PreviewGuard() {
+            @Override public boolean allowed() { return ScreenSafety.sameSnapshot(targetHash, screenHash()); }
+        });
     }
 
-    private static AccessibilityNodeInfo firstEditable(AccessibilityNodeInfo n, int depth) {
-        if (n == null || depth > 50) return null;
-        if (n.isEditable() && n.isVisibleToUser()) return n;
-        for (int i = 0; i < n.getChildCount(); i++) {
-            AccessibilityNodeInfo found = firstEditable(n.getChild(i), depth + 1);
-            if (found != null) return found;
-        }
-        return null;
+    private static void editableBoxes(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
+        if (n == null || depth > 50 || !n.isVisibleToUser()) return;
+        if (n.isEditable() && n.isEnabled()) out.add(n);
+        for (int i = 0; i < n.getChildCount(); i++) editableBoxes(n.getChild(i), out, depth + 1);
     }
 
     private AccessibilityNodeInfo inputBox() throws Exception {
-        AccessibilityNodeInfo root = root();
-        AccessibilityNodeInfo box = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-        if (box == null || !box.isEditable()) box = firstEditable(root, 0);
-        if (box == null) throw new PhoneBridge.Refused("There is no text box on the screen. Tap one first.");
-        return box;
+        AccessibilityNodeInfo root = safeRoot();
+        AccessibilityNodeInfo box = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (box != null && box.isEditable() && box.isEnabled() && box.isVisibleToUser()) return box;
+        List<AccessibilityNodeInfo> boxes = new ArrayList<>();
+        editableBoxes(root, boxes, 0);
+        if (boxes.size() == 1) return boxes.get(0);
+        if (boxes.isEmpty()) throw new PhoneBridge.Refused("There is no text box on the screen. Tap one first.");
+        throw new PhoneBridge.Refused("More than one text box is visible. Tap the intended box first.");
     }
 
     /** Puts text into the box that has the cursor (or the only box there is). */

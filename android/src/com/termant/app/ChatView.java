@@ -30,7 +30,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** The chat screen: messages, suggestions when empty, and the message box. */
-final class ChatView extends LinearLayout implements Chat.Listener {
+final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.Listener {
     interface Host {
         void onOpenTerminal();
 
@@ -95,6 +95,9 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     private String shape = "";
     /** One word per row of the last build: the same word means the row is kept, not rebuilt. */
     private final java.util.List<String> rowSigs = new java.util.ArrayList<>();
+    /** The playback control belongs to one message, even when rows are reused. */
+    private final java.util.IdentityHashMap<Chat.Message, TextView> replyControls = new java.util.IdentityHashMap<>();
+
     /** The words of each row (its text, or its bubble): the row that is being written keeps it. */
     private final java.util.List<TextView> rowTexts = new java.util.ArrayList<>();
 
@@ -103,7 +106,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         // the who of a reply is the persona: a new speaker is a new row
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
                 + "|" + m.steps + "|" + m.pictures.size() + "|" + working + "|" + prompt
-                + "|" + Config.persona(getContext())
+                + "|" + (m.persona == null ? Config.persona(getContext()) : m.persona)
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
     }
     /** The tasks running behind this chat: one chip a task, above the messages. */
@@ -378,6 +381,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     }
 
     void attach(Chat chat) {
+        replyControls.clear();
+        ReplySpeech.listen(this);
         this.chat = chat;
         chat.setListener(this);
         statusRow.bind(chat);
@@ -386,6 +391,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
     }
 
     void detach() {
+        ReplySpeech.unlisten(this);
+        replyControls.clear();
         if (chat != null) chat.setListener(null);
         chat = null;
         statusRow.bind(null);
@@ -1142,11 +1149,13 @@ final class ChatView extends LinearLayout implements Chat.Listener {
             list.removeAllViews();
             rowSigs.clear();
             rowTexts.clear();
+            replyControls.clear();
             addWelcome();
             return;
         }
         // The rows whose words have not changed are kept, not rebuilt: a new step
         // or a new message costs one row, not the whole list.
+        replyControls.keySet().retainAll(chat.messages());
         final List<String> prevSigs = new ArrayList<String>(rowSigs);
         final List<TextView> prevTexts = new ArrayList<TextView>(rowTexts);
         final List<View> prevViews = new ArrayList<View>();
@@ -1163,6 +1172,8 @@ final class ChatView extends LinearLayout implements Chat.Listener {
                 list.addView(prevViews.get(i), new LayoutParams((LayoutParams) prevViews.get(i).getLayoutParams()));
                 rowSigs.add(sig);
                 rowTexts.add(i < prevTexts.size() ? prevTexts.get(i) : null);
+                TextView control = prevViews.get(i).findViewWithTag(m);
+                if (control != null) { replyControls.put(m, control); updateReplyControl(m, control); }
             } else if (m.user) {
                 addMine(m);
             } else {
@@ -1729,7 +1740,7 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         // who speaks; when nobody asked, that the agent wrote this of its own accord
         TextView who = new TextView(c);
         who.setText(m.first ? c.getString(R.string.care_own)
-                : c.getString(Chat.personaLabelRes(Config.persona(c), true)));
+                : c.getString(Chat.personaLabelRes(m.persona == null ? Config.persona(c) : m.persona, true)));
         who.setTextColor(m.first ? ACCENT : MUTED);
         who.setTextSize(Ui.CAPTION);
         who.setTypeface(Ui.medium());
@@ -1827,8 +1838,13 @@ final class ChatView extends LinearLayout implements Chat.Listener {
                 listen.setOnClickListener(new OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        if (Speak.speaking()) Speak.stop();
-                        else Speak.speak(c, words);
+                        ReplySpeech.State state = ReplySpeech.state(m);
+                        if (state == ReplySpeech.State.PROCESSING) ReplySpeech.stop();
+                        else if (state == ReplySpeech.State.PLAYING || state == ReplySpeech.State.PAUSED) ReplySpeech.toggle(m);
+                        else {
+                            if (words.length() > 4000) android.widget.Toast.makeText(c, R.string.reply_voice_long, android.widget.Toast.LENGTH_LONG).show();
+                            ReplySpeech.start(c, m, words, m.persona == null ? Config.persona(c) : m.persona);
+                        }
                     }
                 });
                 pressScale(listen);
@@ -1852,9 +1868,21 @@ final class ChatView extends LinearLayout implements Chat.Listener {
                 actions.addView(compare, new LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
             }
+            if (!m.failed && !m.text.isEmpty()) {
+                View spacer = new View(c);
+                actions.addView(spacer, new LayoutParams(0, 1, 1));
+                TextView control = chip("", R.drawable.ic_pause, 0);
+                control.setTag(m);
+                control.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+                    ReplySpeech.toggle(m);
+                }});
+                actions.addView(control, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+                replyControls.put(m, control);
+                updateReplyControl(m, control);
+            }
             if (actions.getChildCount() > 0) {
                 LayoutParams actionsSize = new LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (!m.text.isEmpty() || !m.steps.isEmpty() || !m.pictures.isEmpty() || !m.note.isEmpty()) {
                     actionsSize.topMargin = dp(10);
                 }
@@ -1870,6 +1898,27 @@ final class ChatView extends LinearLayout implements Chat.Listener {
         rowSigs.add(rowSig(m, working, prompt));
         rowTexts.add(text);
         refreshVoiceRow();
+    }
+
+    @Override public void replySpeechChanged(String error) {
+        for (java.util.Map.Entry<Chat.Message, TextView> e : replyControls.entrySet())
+            updateReplyControl(e.getKey(), e.getValue());
+        refreshVoiceRow();
+        if (error != null && chat != null)
+            android.widget.Toast.makeText(getContext(), R.string.reply_voice_failed, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    private void updateReplyControl(Chat.Message m, TextView control) {
+        ReplySpeech.State state = ReplySpeech.state(m);
+        if (state == ReplySpeech.State.IDLE) { control.setVisibility(GONE); return; }
+        control.setVisibility(VISIBLE);
+        boolean loading = state == ReplySpeech.State.PROCESSING;
+        boolean paused = state == ReplySpeech.State.PAUSED;
+        int label = loading ? R.string.reply_voice_preparing : paused ? R.string.reply_voice_play : R.string.reply_voice_pause;
+        control.setText(label);
+        control.setContentDescription(getContext().getString(label));
+        control.setEnabled(!loading);
+        Ui.leading(control, loading ? R.drawable.ic_refresh : paused ? R.drawable.ic_play : R.drawable.ic_pause, MUTED, 14, 6);
     }
 
     /** The question, to the clipboard, for wherever the phone is about to go. */
