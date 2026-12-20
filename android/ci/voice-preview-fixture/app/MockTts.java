@@ -18,7 +18,7 @@ public final class MockTts extends TextToSpeechService {
     }
     @Override protected void onStop() { }
     @Override protected void onSynthesizeText(SynthesisRequest request, SynthesisCallback callback) {
-        if (request.getCharSequenceText().toString().contains("fixture error")) { callback.error(); return; }
+        if (request.getCharSequenceText().toString().contains("fixture error")) { callback.error(); callback.done(); return; }
         callback.start(16000, AudioFormat.ENCODING_PCM_16BIT, 1);
         byte[] tone = new byte[3200];
         for (int i = 0; i < tone.length / 2; i++) {
