@@ -330,11 +330,13 @@ public final class ScreenService extends AccessibilityService {
     /** The items of the last description, so that "tap 7" finds item 7 again. */
     private final List<Rect> items = new ArrayList<>();
     private final List<String> labels = new ArrayList<>();
+    private final List<Boolean> editableItems = new ArrayList<>();
     private int itemsHash;
 
     private synchronized void clearSnapshot() {
         items.clear();
         labels.clear();
+        editableItems.clear();
         itemsHash = 0;
         previewJpeg = null;
         previewAt = 0;
@@ -579,6 +581,7 @@ public final class ScreenService extends AccessibilityService {
                 if (shown++ >= 120) break;
                 items.add(p.box);
                 labels.add(p.text);
+                editableItems.add(false);
                 out.append(items.size()).append(". [seen] \"").append(shorten(p.text, 140)).append("\" @")
                         .append(p.box.centerX()).append(',').append(p.box.centerY()).append('\n');
             }
@@ -647,6 +650,7 @@ public final class ScreenService extends AccessibilityService {
             if (!r.isEmpty()) {
                 items.add(r);
                 labels.add(label);
+                editableItems.add(n.isEditable());
                 String kind = n.isEditable() ? "input" : n.isCheckable() ? (n.isChecked() ? "switch, on" : "switch, off")
                         : n.isClickable() ? "button" : "text";
                 out.append(items.size()).append(". [").append(kind).append("] ");
@@ -796,7 +800,8 @@ public final class ScreenService extends AccessibilityService {
             throw new PhoneBridge.Refused("Unsafe or stale target; stopping.");
         int found = -1;
         for (int i = 0; i < labels.size(); i++) {
-            if (labels.get(i).equalsIgnoreCase(label.trim())) {
+            // A search input containing a name is not the matching contact row.
+            if (!editableItems.get(i) && labels.get(i).equalsIgnoreCase(label.trim())) {
                 if (found >= 0) throw new PhoneBridge.Refused("Ambiguous target; stopping.");
                 found = i;
             }

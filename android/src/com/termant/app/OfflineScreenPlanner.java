@@ -14,11 +14,15 @@ import java.util.Locale;
 /** A bounded local-only planner. Model output is untrusted and checked before every action. */
 final class OfflineScreenPlanner {
     interface Session { boolean active(); void status(String text); }
+    // Package-private seam for an emulator fixture. Production always uses the local server.
+    interface Backend { JSONObject decide(String task, String view) throws Exception; }
     private final Context context;
+    private final Backend testBackend;
     private final Session session;
     private volatile HttpURLConnection request;
-    OfflineScreenPlanner(Context context, Session session) {
-        this.context = context.getApplicationContext(); this.session = session;
+    OfflineScreenPlanner(Context context, Session session) { this(context, session, null); }
+    OfflineScreenPlanner(Context context, Session session, Backend testBackend) {
+        this.context = context.getApplicationContext(); this.session = session; this.testBackend = testBackend;
     }
     void cancel() {
         HttpURLConnection h = request;
@@ -31,10 +35,12 @@ final class OfflineScreenPlanner {
     String run(String task) throws Exception {
         check();
         if (!OfflinePlannerSafety.taskAllowed(task)) return "Unsafe or unclear request; no action taken.";
-        if (!LocalModel.isReady(context)) return "Local Qwen model is not installed; direct commands still work.";
-        session.status("Starting local screen planner…");
-        check();
-        if (!LocalModel.ensureServer(context, 90000)) return "Local Qwen unavailable; no cloud fallback.";
+        if (testBackend == null) {
+            if (!LocalModel.isReady(context)) return "Local Qwen model is not installed; direct commands still work.";
+            session.status("Starting local screen planner…");
+            check();
+            if (!LocalModel.ensureServer(context, 90000)) return "Local Qwen unavailable; no cloud fallback.";
+        }
         check();
         for (int step = 0; step < 6; step++) {
             check();
@@ -47,7 +53,7 @@ final class OfflineScreenPlanner {
             if (view.length() > 6000) view = view.substring(0, 6000);
             if (screen.screenHash() != hash) return "Screen changed; please try again.";
             session.status("Planning locally…");
-            JSONObject decision = decide(task, view);
+            JSONObject decision = testBackend == null ? decide(task, view) : testBackend.decide(task, view);
             check();
             if (ScreenService.get() != screen || screen.isScreenBlocked() || screen.screenHash() != hash
                     || MainActivity.isOnScreen() || screen.foregroundIs(context.getPackageName()))

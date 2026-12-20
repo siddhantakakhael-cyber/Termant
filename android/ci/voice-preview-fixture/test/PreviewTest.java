@@ -88,8 +88,9 @@ public final class PreviewTest extends Instrumentation {
             }
             runOnMainSync(() -> invoke(finish, 1, "व्हाट्सएप पे टिकू को मैसेज करो"));
             runOnMainSync(() -> invoke(cancel));
+            checkOfflinePlanner(loader, target);
             checkReplyAudio(loader);
-            result.putString("stream", "\npreview=PASS (synthetic partials and offline screen command; mock WhatsApp; no message sent; synthetic audio)\n"
+            result.putString("stream", "\npreview=PASS (synthetic partials and scripted local planner; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
@@ -205,6 +206,52 @@ public final class PreviewTest extends Instrumentation {
         }
         on.set(agent, false);
         if (!changed) throw new AssertionError("offline screen command did not click fixture button");
+    }
+
+    private void checkOfflinePlanner(ClassLoader loader, Object screen) throws Exception {
+        // Real Android accessibility actions and planner, but scripted model replies: no Qwen weights.
+        android.content.Intent i = new android.content.Intent();
+        i.setClassName("com.whatsapp", "com.whatsapp.MockWhatsApp");
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        getTargetContext().startActivity(i);
+        long until = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < until && !(Boolean) foreground.invoke(screen, "com.whatsapp")) SystemClock.sleep(100);
+        if (!(Boolean) foreground.invoke(screen, "com.whatsapp")) throw new AssertionError("mock app did not reopen");
+        Class<?> sessionType = loader.loadClass("com.termant.app.OfflineScreenPlanner$Session");
+        Class<?> backendType = loader.loadClass("com.termant.app.OfflineScreenPlanner$Backend");
+        Class<?> plannerType = loader.loadClass("com.termant.app.OfflineScreenPlanner");
+        Constructor<?> ctor = plannerType.getDeclaredConstructor(android.content.Context.class, sessionType, backendType);
+        ctor.setAccessible(true);
+        Method run = plannerType.getDeclaredMethod("run", String.class); run.setAccessible(true);
+        final boolean[] active = {true};
+        Object session = Proxy.newProxyInstance(loader, new Class<?>[]{sessionType}, (p, m, args) -> {
+            if (m.getName().equals("active")) return active[0];
+            return null;
+        });
+        Object cancelled = Proxy.newProxyInstance(loader, new Class<?>[]{backendType}, (p, m, args) -> {
+            active[0] = false;
+            return new org.json.JSONObject().put("action", "tap").put("target", "Search");
+        });
+        Object stoppedPlanner = ctor.newInstance(getTargetContext(), session, cancelled);
+        try { run.invoke(stoppedPlanner, "find Tiku"); throw new AssertionError("cancelled planner acted"); }
+        catch (java.lang.reflect.InvocationTargetException expected) {
+            if (!(expected.getCause() instanceof InterruptedException)) throw expected;
+        }
+        active[0] = true;
+        final int[] step = {0};
+        Object scripted = Proxy.newProxyInstance(loader, new Class<?>[]{backendType}, (p, m, args) -> {
+            switch (step[0]++) {
+                case 0: return new org.json.JSONObject().put("action", "tap").put("target", "Search");
+                case 1: return new org.json.JSONObject().put("action", "type").put("target", "Tiku");
+                case 2: return new org.json.JSONObject().put("action", "tap").put("target", "Tiku");
+                default: return new org.json.JSONObject().put("action", "done");
+            }
+        });
+        Object planner = ctor.newInstance(getTargetContext(), session, scripted);
+        String result = String.valueOf(run.invoke(planner, "find Tiku"));
+        String text = String.valueOf(describe.invoke(screen, 80));
+        if (!result.contains("check the result") || !text.contains("MOCK CHAT OPENED: Tiku"))
+            throw new AssertionError("scripted planner failed: " + result + " " + text);
     }
 
     private void checkReplyAudio(ClassLoader loader) throws Exception {
