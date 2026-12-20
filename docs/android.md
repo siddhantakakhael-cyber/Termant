@@ -173,7 +173,9 @@ also accepted). This is not a general-purpose AI planner and does not support
 general multi-step natural language tasks. A stable partial WhatsApp mention
 can open the app, and a recognised name can open an exact matching chat before
 the utterance ends; the partial preview does not send a message. It refuses send/delete/payment commands,
-protected screens, ambiguous targets and typing into Termant itself. A tap is
+protected screens, ambiguous targets and typing into Termant itself. Commands
+are queued while another screen action is running; stopping clears the queue.
+A temporary microphone suspension also clears queued actions. A tap is
 still capable of unintended effects if speech is misrecognized or the screen
 changes. Other voices and media can be mistaken for the user; stop the mic from
 the notification or chat mic. Android may restrict background launches.

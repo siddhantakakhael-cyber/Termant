@@ -20,6 +20,7 @@ public final class PreviewTest extends Instrumentation {
         try {
             ClassLoader loader = getTargetContext().getClassLoader();
             checkSherpaRuntime(loader);
+            checkOfflineEngineSelection(loader);
             Class<?> screen = loader.loadClass("com.termant.app.ScreenService");
             getScreen = screen.getDeclaredMethod("get"); getScreen.setAccessible(true);
             foreground = screen.getDeclaredMethod("foregroundIs", String.class); foreground.setAccessible(true);
@@ -87,6 +88,23 @@ public final class PreviewTest extends Instrumentation {
         Class.forName("com.k2fsa.sherpa.onnx.OnlineRecognizer", true, loader);
         loader.loadClass("com.k2fsa.sherpa.onnx.OnlineRecognizerConfig").getConstructor().newInstance();
         loader.loadClass("com.k2fsa.sherpa.onnx.OnlineModelConfig").getConstructor().newInstance();
+    }
+
+    private void checkOfflineEngineSelection(ClassLoader loader) throws Exception {
+        Class<?> config = loader.loadClass("com.termant.app.Config");
+        Method get = config.getDeclaredMethod("nemotronVoice", android.content.Context.class); get.setAccessible(true);
+        Method set = config.getDeclaredMethod("setNemotronVoice", android.content.Context.class, boolean.class); set.setAccessible(true);
+        boolean before = (Boolean) get.invoke(null, getTargetContext());
+        try {
+            set.invoke(null, getTargetContext(), true);
+            Class<?> voice = loader.loadClass("com.termant.app.Voice");
+            Method available = voice.getDeclaredMethod("available", android.content.Context.class); available.setAccessible(true);
+            if ((Boolean) available.invoke(null, getTargetContext())) throw new AssertionError("missing model appeared installed");
+            Class<?> mic = loader.loadClass("com.termant.app.Mic");
+            Method create = mic.getDeclaredMethod("create", android.content.Context.class, int.class); create.setAccessible(true);
+            Object chosen = create.invoke(null, getTargetContext(), 1000);
+            if (!chosen.getClass().getSimpleName().equals("NemotronMic")) throw new AssertionError("offline selection fell back");
+        } finally { set.invoke(null, getTargetContext(), before); }
     }
 
     private void checkOfflineScreenAction(ClassLoader loader, Object screen) throws Exception {

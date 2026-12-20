@@ -1207,6 +1207,11 @@ public class MainActivity extends Activity
 
     /** The speech service's own window; its result arrives in onActivityResult. */
     private void voiceWindow() {
+        // Explicit offline selection must never silently switch to a cloud speech service.
+        if (Config.nemotronVoice(this)) {
+            Toast.makeText(this, R.string.offline_screen_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
         try {
             startActivityForResult(Voice.request(this), REQUEST_VOICE);
         } catch (Exception e) {

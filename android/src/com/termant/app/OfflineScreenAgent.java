@@ -9,6 +9,7 @@ import android.speech.RecognitionListener;
 import android.speech.SpeechRecognizer;
 import android.widget.Toast;
 
+import java.util.ArrayDeque;
 import java.util.Arrays;
 
 /** A separate, explicit screen-only session: no chat or network agent is invoked. */
@@ -17,22 +18,36 @@ final class OfflineScreenAgent {
     private final Handler main = new Handler(Looper.getMainLooper());
     private NemotronMic mic;
     private volatile boolean on, paused;
-    private int generation;
+    private volatile int generation;
     private Thread action;
+    private final ArrayDeque<Pending> pending = new ArrayDeque<>();
     private int utterance;
+    private static final int MAX_PENDING = 16;
+    private static final class Pending {
+        final OfflineScreenCommand command;
+        final int turn;
+        final long ready;
+        Pending(OfflineScreenCommand command, int turn) {
+            this.command = command;
+            this.turn = turn;
+            this.ready = android.os.SystemClock.elapsedRealtime() + 1200;
+        }
+    }
     private final LiveVoicePreview preview;
 
     OfflineScreenAgent(TermService service) {
         this.service = service;
         preview = new LiveVoicePreview(new LiveVoicePreview.Host() {
             @Override public boolean mayAct() {
-                return on && !paused && !Speak.speaking() && !MainActivity.isOnScreen() && action == null;
+                return on && !paused && !Speak.speaking() && !MainActivity.isOnScreen()
+                        && action == null && pending.isEmpty();
             }
-            @Override public void previewDone() { }
+            @Override public void previewDone() { drain(); }
         });
     }
     boolean isOn() { return on; }
     boolean isPaused() { return paused; }
+    int queued() { return pending.size(); }
 
     boolean start() {
         if (on) return true;
@@ -56,6 +71,7 @@ final class OfflineScreenAgent {
         ++generation;
         main.removeCallbacksAndMessages(null);
         preview.cancel();
+        pending.clear();
         if (mic != null) { mic.destroy(); mic = null; }
         if (action != null) action.interrupt();
         Capsule.voice(false, "");
@@ -70,6 +86,7 @@ final class OfflineScreenAgent {
         ++generation;
         main.removeCallbacksAndMessages(null);
         preview.cancel();
+        pending.clear();
         if (mic != null) { mic.destroy(); mic = null; }
         if (value) {
             if (action != null) action.interrupt();
@@ -116,9 +133,10 @@ final class OfflineScreenAgent {
                 if (claimed && (command == null || command.kind == OfflineScreenCommand.Kind.OPEN_APP)) return;
                 if (command != null && command.kind == OfflineScreenCommand.Kind.STOP) { stop(); return; }
                 if (command == null) { status(R.string.offline_screen_unknown); return; }
-                if (action != null || preview.busy()) { status(R.string.offline_screen_busy); return; }
-                // Delay briefly so the transcript is visible; stop cancels this callback.
-                main.postDelayed(() -> { if (current()) execute(command, turn); }, 1200);
+                if (pending.size() >= MAX_PENDING) { stop(); status(R.string.handsfree_queue_full); return; }
+                pending.addLast(new Pending(command, turn));
+                service.refreshNotification();
+                drain();
             }
             @Override public void onError(int error) {
                 if (current()) { stop(); status(R.string.offline_screen_failed); }
@@ -130,6 +148,17 @@ final class OfflineScreenAgent {
             @Override public void onEndOfSpeech() { }
             @Override public void onEvent(int event, Bundle b) { }
         });
+    }
+
+    private void drain() {
+        if (!on || paused || action != null || pending.isEmpty()) return;
+        if (preview.busy()) { main.postDelayed(this::drain, 200); return; }
+        Pending next = pending.peekFirst();
+        long wait = next.ready - android.os.SystemClock.elapsedRealtime();
+        if (wait > 0) { main.postDelayed(this::drain, wait); return; }
+        pending.removeFirst();
+        service.refreshNotification();
+        execute(next.command, next.turn);
     }
 
     private void execute(OfflineScreenCommand command, int turn) {
@@ -161,7 +190,10 @@ final class OfflineScreenAgent {
                 message = e.getMessage() == null ? "Screen action failed" : e.getMessage();
             } finally {
                 final Thread finished = Thread.currentThread();
-                main.post(() -> { if (action == finished) action = null; });
+                main.post(() -> {
+                    if (action == finished) action = null;
+                    drain();
+                });
             }
             final String result = message;
             main.post(() -> { if (on && !paused && generation == turn) Capsule.voice(true, result); });

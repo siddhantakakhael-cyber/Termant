@@ -679,7 +679,8 @@ public class TermService extends Service implements TerminalSessionClient {
                 : Lang.of(this).getString(R.string.notification_text_many, count);
         if (offlineScreenOn()) {
             text = text + " · " + Lang.of(this).getString(offlineScreen.isPaused()
-                    ? R.string.offline_screen_paused : R.string.offline_screen_notification);
+                    ? R.string.offline_screen_paused : R.string.offline_screen_notification)
+                    + " · " + offlineScreen.queued();
         } else if (handsFreeOn()) {
             text = text + " · " + Lang.of(this).getString(
                     handsFree.isSuspended() ? R.string.handsfree_paused : R.string.handsfree_notification,
