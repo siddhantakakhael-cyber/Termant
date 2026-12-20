@@ -169,21 +169,28 @@ make chat or any other agent offline.
 Enable Android accessibility Screen control, open **Screen agent** from the
 chat menu, and explicitly start the offline session. It displays the transcript
 in the capsule outside Termant and acts directly on the current screen; it does
-not send its commands to the main chat. The supported grammar is deliberately
-limited to one command such as `open WhatsApp`, `click Settings`, `scroll down`,
-`type hello`, `back`, `home`, or `stop listening` (some Hindi equivalents are
-also accepted). This is not a general-purpose AI planner and does not support
-general multi-step natural language tasks. A stable partial WhatsApp mention
-can open the app, and a recognised name can open an exact matching chat before
-the utterance ends; the partial preview does not send a message. It refuses send/delete/payment commands,
-protected screens, ambiguous targets and typing into Termant itself. Commands
-are queued while another screen action is running; stopping clears the queue.
-A temporary microphone suspension also clears queued actions. A tap is
-still capable of unintended effects if speech is misrecognized or the screen
-changes. Other voices and media can be mistaken for the user; stop the mic from
-the notification or chat mic. Android may restrict background launches.
-Previously dispatched gestures can finish after stop. The real-device accuracy,
-latency and ability to run alongside other models have not been established.
+not send its commands to the main chat. Simple commands such as `open WhatsApp`,
+`click Settings`, `scroll down`, `type hello`, `back`, `home`, and `stop listening`
+use the direct grammar. For an unsupported completed request, the experimental
+planner can use the already-installed local Qwen model, connecting only to its
+loopback server (no cloud fallback). It passes a bounded accessibility-tree text
+snapshot and transcript to that local model; it does not send a screenshot or
+use the normal chat conversation. Its model output is untrusted: only bounded
+steps, explicit task text, unchanged screen snapshots, unique exact labels and
+specific safe operations are accepted. It checks the screen after each step and
+stops when it cannot verify a change. A stable partial WhatsApp mention can
+still open the app and an exact matching chat before the utterance ends.
+
+This is an experimental, limited text-only planner, **not** full Skydive. The
+send/delete/payment filters are incomplete and confirmation is not implemented:
+a misleading or translated label may still trigger an unintended action. Do not
+use it on sensitive apps or screens. Protected screens, secret fields, ambiguous
+labels and numeric/coordinate taps are refused by the planner. There is a bounded
+queue; stop or suspension clears it and cancels work, though Android gestures
+already dispatched may finish. Other people or media can trigger actions; stop
+the mic using the notification or chat mic. Model loading can be slow and both
+models together can exhaust memory; actual recognition, model compatibility,
+latency, and WhatsApp behavior on a physical phone have not been verified.
 
 ### Continuous Vosk commands in other apps
 

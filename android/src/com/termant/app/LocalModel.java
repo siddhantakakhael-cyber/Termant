@@ -333,7 +333,7 @@ final class LocalModel {
 
     private static boolean healthy() {
         try {
-            HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + PORT + "/v1/models").openConnection();
+            HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + PORT + "/v1/models").openConnection(java.net.Proxy.NO_PROXY);
             h.setConnectTimeout(1500);
             h.setReadTimeout(3000);
             int code = h.getResponseCode();

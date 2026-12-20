@@ -789,6 +789,27 @@ public final class ScreenService extends AccessibilityService {
         });
     }
 
+    /** Offline planner taps only an exact, unambiguous label from its unchanged snapshot. */
+    synchronized String offlinePlannerTap(String task, String label, int snapshot, PreviewGuard session) throws Exception {
+        if (!OfflinePlannerSafety.targetAllowed(task, label) || !ScreenSafety.sameSnapshot(snapshot, itemsHash)
+                || !ScreenSafety.sameSnapshot(snapshot, screenHash()) || !session.allowed())
+            throw new PhoneBridge.Refused("Unsafe or stale target; stopping.");
+        int found = -1;
+        for (int i = 0; i < labels.size(); i++) {
+            if (labels.get(i).equalsIgnoreCase(label.trim())) {
+                if (found >= 0) throw new PhoneBridge.Refused("Ambiguous target; stopping.");
+                found = i;
+            }
+        }
+        if (found < 0) throw new PhoneBridge.Refused("Target is not on the screen; stopping.");
+        Rect r = new Rect(items.get(found));
+        return tapAt(r.centerX(), r.centerY(), "offline target", new PreviewGuard() {
+            @Override public boolean allowed() {
+                return session.allowed() && ScreenSafety.sameSnapshot(snapshot, screenHash());
+            }
+        });
+    }
+
     private static void editableBoxes(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
         if (n == null || depth > 50 || !n.isVisibleToUser()) return;
         if (n.isEditable() && n.isEnabled()) out.add(n);

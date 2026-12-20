@@ -80,6 +80,8 @@ jobs:
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.VoskModelSpecTest
           javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/OfflineScreenCommand.java android/ci/OfflineScreenCommandTest.java
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.OfflineScreenCommandTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/OfflinePlannerSafety.java android/ci/OfflinePlannerSafetyTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.OfflinePlannerSafetyTest
 
       - name: Smoke test English Vosk model with a recorded sample
         continue-on-error: true

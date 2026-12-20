@@ -74,6 +74,8 @@ final class OfflineScreenCommand {
     private static OfflineScreenCommand named(Kind kind, String text) {
         String value = text.trim();
         if (value.isEmpty() || value.length() > 100 || SENSITIVE.matcher(value).find()) return null;
+        // A multi-step request must not be mistaken for one app name or label.
+        if (value.matches("(?iu).*(?:\\b(?:and|then|after|find|search|write|type|open)\\b|और|फिर|लिखो|खोजो).*")) return null;
         if (kind == Kind.OPEN_APP && value.matches(
                 "(?iu)^(?:whatsapp|what\\s*app|what's\\s*app|वॉट्सऐप|व्हाट्सएप|व्हाट्सऐप|वाट्सएप|व्हाट्स\\s*अप)$"))
             value = "com.whatsapp";

@@ -27,6 +27,8 @@ public final class OfflineScreenCommandTest {
         rejects("click send");
         rejects("click delete");
         rejects("scroll down then click send");
+        rejects("open WhatsApp and write hello");
+        rejects("click Settings then scroll down");
         rejects("please do something");
         rejects("click");
         System.out.println("Offline screen command parsing checks passed");

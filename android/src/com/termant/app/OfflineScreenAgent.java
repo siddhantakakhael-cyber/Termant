@@ -10,7 +10,6 @@ import android.speech.SpeechRecognizer;
 import android.widget.Toast;
 
 import java.util.ArrayDeque;
-import java.util.Arrays;
 
 /** A separate, explicit screen-only session: no chat or network agent is invoked. */
 final class OfflineScreenAgent {
@@ -20,15 +19,18 @@ final class OfflineScreenAgent {
     private volatile boolean on, paused;
     private volatile int generation;
     private Thread action;
+    private volatile OfflineScreenPlanner planner;
     private final ArrayDeque<Pending> pending = new ArrayDeque<>();
     private int utterance;
     private static final int MAX_PENDING = 16;
     private static final class Pending {
         final OfflineScreenCommand command;
         final int turn;
+        final String task;
         final long ready;
-        Pending(OfflineScreenCommand command, int turn) {
+        Pending(OfflineScreenCommand command, String task, int turn) {
             this.command = command;
+            this.task = task;
             this.turn = turn;
             this.ready = android.os.SystemClock.elapsedRealtime() + 1200;
         }
@@ -73,6 +75,7 @@ final class OfflineScreenAgent {
         preview.cancel();
         pending.clear();
         if (mic != null) { mic.destroy(); mic = null; }
+        if (planner != null) planner.cancel();
         if (action != null) action.interrupt();
         Capsule.voice(false, "");
         MainActivity.handsFreeChanged(false, "");
@@ -89,6 +92,7 @@ final class OfflineScreenAgent {
         pending.clear();
         if (mic != null) { mic.destroy(); mic = null; }
         if (value) {
+            if (planner != null) planner.cancel();
             if (action != null) action.interrupt();
             Capsule.voice(true, "");
         } else startMic();
@@ -130,11 +134,11 @@ final class OfflineScreenAgent {
                 Capsule.voice(true, words);
                 OfflineScreenCommand command = OfflineScreenCommand.parse(words);
                 // The partial preview already owns WhatsApp navigation for this utterance.
-                if (claimed && (command == null || command.kind == OfflineScreenCommand.Kind.OPEN_APP)) return;
+                if (claimed && command != null && command.kind == OfflineScreenCommand.Kind.OPEN_APP) return;
                 if (command != null && command.kind == OfflineScreenCommand.Kind.STOP) { stop(); return; }
-                if (command == null) { status(R.string.offline_screen_unknown); return; }
+                if (command == null && !OfflinePlannerSafety.taskAllowed(words)) { status(R.string.offline_screen_unknown); return; }
                 if (pending.size() >= MAX_PENDING) { stop(); status(R.string.handsfree_queue_full); return; }
-                pending.addLast(new Pending(command, turn));
+                pending.addLast(new Pending(command, words, turn));
                 service.refreshNotification();
                 drain();
             }
@@ -158,10 +162,10 @@ final class OfflineScreenAgent {
         if (wait > 0) { main.postDelayed(this::drain, wait); return; }
         pending.removeFirst();
         service.refreshNotification();
-        execute(next.command, next.turn);
+        execute(next.command, next.task, next.turn);
     }
 
-    private void execute(OfflineScreenCommand command, int turn) {
+    private void execute(OfflineScreenCommand command, String task, int turn) {
         if (!on || paused || generation != turn || action != null) return;
         action = new Thread(() -> {
             String message;
@@ -170,12 +174,26 @@ final class OfflineScreenAgent {
                 if (!on || paused || generation != turn || screen == null || screen.isScreenBlocked())
                     throw new IllegalStateException("Screen unavailable or protected");
                 // Screen voice must never type or tap in Termant's own chat.
-                if (command.kind != OfflineScreenCommand.Kind.OPEN_APP &&
+                if ((command == null || command.kind != OfflineScreenCommand.Kind.OPEN_APP) &&
                         (MainActivity.isOnScreen() || screen.foregroundIs(service.getPackageName())))
                     throw new IllegalStateException("Open another app before screen commands");
                 if (!on || paused || generation != turn || Thread.currentThread().isInterrupted()) return;
-                switch (command.kind) {
-                    case TAP: message = screen.tap(Arrays.asList(command.argument)); break;
+                if (command == null) {
+                    OfflineScreenPlanner local = new OfflineScreenPlanner(service, new OfflineScreenPlanner.Session() {
+                        @Override public boolean active() { return on && !paused && generation == turn && !Speak.speaking(); }
+                        @Override public void status(String text) {
+                            main.post(() -> { if (on && !paused && generation == turn) Capsule.voice(true, text); });
+                        }
+                    });
+                    planner = local;
+                    try { message = local.run(task); } finally { if (planner == local) planner = null; }
+                } else switch (command.kind) {
+                    case TAP:
+                        screen.describe(200);
+                        int snapshot = screen.screenHash();
+                        message = screen.offlinePlannerTap(task, command.argument, snapshot,
+                                () -> on && !paused && generation == turn && !Thread.currentThread().isInterrupted());
+                        break;
                     case SCROLL: message = screen.swipe(command.argument); break;
                     case TYPE: message = screen.type(command.argument); break;
                     case BACK: message = screen.key("back"); break;
