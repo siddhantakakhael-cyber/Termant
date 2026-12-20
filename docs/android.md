@@ -1038,17 +1038,20 @@ every call is logged, and the next call is told who rang last and what was
 said, so it can remember.
 
 **Reply voice.** A finished answer has a **Listen** button. It uses the
-persona saved when that answer was generated: feminine-sounding Gemini voices
-for personas such as Friday or Lora, and a deeper, measured synthetic voice for
-Ultron. These are voice presets, not an exact impersonation. Older messages
-without a saved persona use the current selection. The message shows
-**Preparing voice**, then a **Pause** button on its right; pausing offers
-**Play**, and the control disappears when playback ends. The first 4,000
-characters are spoken for longer answers. The Gemini key, a connection and the
-local call server are required; reply text is sent to the configured Gemini TTS
-service. A failed request shows a message rather than pretending to play.
-The separate `phone say` voice path is unchanged. Automatic read-aloud in
-Settings continues to use its existing voice configuration.
+persona currently selected when you tap it: feminine-sounding Gemini presets
+for personas such as Friday or Lora, and a deeper, measured synthetic preset for
+Ultron. These are approximate styles, not exact character impersonations. The
+message shows **Preparing voice**, then a **Pause** button on its right; pausing
+offers **Play**, and the control disappears when playback ends. The first 4,000
+characters are spoken for longer answers.
+
+For Gemini, Listen first uses the dedicated voice key if present, otherwise the
+Google Gemini key saved in Settings → API keys. Reply text is sent to Google,
+which may charge for use depending on account and quota. If Gemini cannot be
+used, Listen tries the phone's installed text-to-speech engine and announces the
+fallback. The phone engine's available voices, language, gender and tone vary;
+its TTS provider may use a network. Install a suitable Hindi voice on the phone
+if necessary. The separate `phone say` voice path and its key are unchanged.
 
 Under the chat are two chips: the **workspace folder** the agent works in and
 the **model** that answers. The gear button opens Settings, where you can also

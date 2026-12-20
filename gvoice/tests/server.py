@@ -6,6 +6,7 @@ import wave
 from unittest import mock
 import json
 import pathlib
+import tempfile
 import threading
 import unittest
 import urllib.request
@@ -61,6 +62,28 @@ class ServerTest(unittest.TestCase):
         self.assertIn('mechanical', bodies[0]['contents'][0]['parts'][0]['text'])
         with wave.open(io.BytesIO(audio), 'rb') as wav:
             self.assertEqual((wav.getnchannels(), wav.getsampwidth(), wav.getframerate()), (1, 2, 24000))
+
+    def test_reply_key_prefers_voice_key_then_google_settings_key(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(server, 'CFG', directory):
+            keys = pathlib.Path(directory) / 'keys.env'
+            keys.write_text("export OPENAI_API_KEY='other'\nexport GOOGLE_GENERATIVE_AI_API_KEY='settings-key'\n")
+            with mock.patch.object(server, 'read_key', return_value='voice-key'):
+                self.assertEqual(server.reply_tts_key(), 'voice-key')
+            with mock.patch.object(server, 'read_key', return_value=''):
+                self.assertEqual(server.reply_tts_key(), 'settings-key')
+                keys.write_text("export GOOGLE_GENERATIVE_AI_API_KEY='broken'garbage'\n")
+                self.assertEqual(server.reply_tts_key(), '')
+                keys.unlink()
+                self.assertEqual(server.reply_tts_key(), '')
+
+    def test_reply_endpoint_reports_missing_key_without_exposing_secrets(self):
+        import urllib.error
+        with mock.patch.object(server, 'reply_tts_key', return_value=''):
+            req = urllib.request.Request(self.base + '/reply-tts', data=b'text=hello&persona=gf', headers={'X-Termant-Reply': '1'})
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req)
+            self.assertEqual(e.exception.code, 503)
+            self.assertEqual(json.loads(e.exception.read())['err'], 'no_gemini_key')
 
     def test_reply_endpoint_rejects_unknown_persona(self):
         import urllib.error

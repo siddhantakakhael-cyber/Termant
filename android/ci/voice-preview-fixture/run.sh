@@ -12,8 +12,8 @@ make_apk() {
   local part=$1; local src=$2; local main=$3
   mkdir -p "$TMP/$part/classes" "$TMP/$part/dex"
   "$BT/aapt2" link -o "$TMP/$part/base.apk" -I "$JAR" --manifest "$FIX/$part/AndroidManifest.xml"
-  javac -source 8 -target 8 -nowarn -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d "$TMP/$part/classes" "$FIX/$part/$src"
-  "$BT/d8" --release --min-api 24 --lib "$JAR" --output "$TMP/$part/dex" "$TMP/$part/classes/$main"*.class
+  javac -source 8 -target 8 -nowarn -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d "$TMP/$part/classes" "$FIX/$part/"*.java
+  "$BT/d8" --release --min-api 24 --lib "$JAR" --output "$TMP/$part/dex" $(find "$TMP/$part/classes" -name '*.class')
   cp "$TMP/$part/base.apk" "$TMP/$part/unsigned.apk"
   ( cd "$TMP/$part/dex" && zip -q "$TMP/$part/unsigned.apk" classes.dex )
   "$BT/zipalign" -f -p 4 "$TMP/$part/unsigned.apk" "$TMP/$part/aligned.apk"
@@ -24,6 +24,8 @@ make_apk test PreviewTest.java com/termant/previewfixture/PreviewTest
 adb install -r -g "$ROOT/android/Termant-debug.apk" >/dev/null
 adb install -r "$TMP/app/test.apk" >/dev/null
 adb install -r "$TMP/test/test.apk" >/dev/null
+# Fake device TTS generates tones only; test the no-key fallback without Google.
+adb shell settings put secure tts_default_synth com.whatsapp
 # Supply deterministic local tone data only; never a key or real Gemini audio.
 python3 "$FIX/fake_reply_server.py" 18765 > "$OUT/ui-reply-audio-fixture.log" 2>&1 &
 audio_server=$!

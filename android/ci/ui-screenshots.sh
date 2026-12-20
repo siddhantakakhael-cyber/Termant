@@ -116,6 +116,19 @@ REPLY_DELAY=3 AUDIO_SECONDS=12 python3 android/ci/voice-preview-fixture/fake_rep
 SERVER=$!
 adb reverse tcp:8765 tcp:18765
 adb shell am force-stop "$PKG"
+# The message was written as Friday; changing the current picker to Ultron
+# must send Ultron to the reply voice endpoint when Listen is tapped.
+adb shell "run-as $PKG cat shared_prefs/termant.xml" > "$TMP/reply-prefs.xml"
+python3 - "$TMP/reply-prefs.xml" <<'PYPREF'
+import sys, xml.etree.ElementTree as ET
+path = sys.argv[1]
+tree = ET.parse(path); root = tree.getroot()
+for item in list(root):
+    if item.get('name') == 'persona': root.remove(item)
+node = ET.SubElement(root, 'string', {'name': 'persona'}); node.text = 'ultron'
+tree.write(path, encoding='utf-8', xml_declaration=True)
+PYPREF
+adb shell "run-as $PKG sh -c 'cat > shared_prefs/termant.xml'" < "$TMP/reply-prefs.xml"
 printf '%s' '{"id":"c987654321","title":"Voice UI fixture","messages":[{"user":true,"text":"Please read this reply"},{"user":false,"text":"This is a simulated reply. The test audio is a tone, not a real voice.","persona":"friday","ms":1200}]}' | adb shell "run-as $PKG sh -c 'cat > files/chat.json'"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 6
@@ -127,3 +140,5 @@ sleep 1; shot reply-voice-paused-SIMULATED
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell cat /sdcard/ui.xml | grep -q 'text="Play"' || { echo 'Paused reply did not offer Play'; exit 1; }
 tap 'text="Play"'; sleep 1
+
+grep -q '^persona=ultron$' "$OUT/ui-reply-ui-server.log" || { echo 'Listen did not use the selected persona'; exit 1; }

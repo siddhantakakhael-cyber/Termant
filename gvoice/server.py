@@ -169,11 +169,34 @@ REPLY_VOICES = {
 }
 
 
+def reply_tts_key():
+    """Only the reply voice can fall back to the Google key in app Settings.
+
+    Do not source the file: parse only the exact assignment that Config writes.
+    The existing call and phone-say key paths are unchanged.
+    """
+    dedicated = read_key()
+    if dedicated:
+        return dedicated
+    prefix = "export GOOGLE_GENERATIVE_AI_API_KEY='"
+    try:
+        with open(os.path.join(CFG, 'keys.env'), 'r', encoding='utf-8') as f:
+            for raw in f:
+                line = raw.strip()
+                if line.startswith(prefix) and line.endswith("'"):
+                    key = line[len(prefix):-1]
+                    if key and "'" not in key and not any(ch.isspace() for ch in key):
+                        return key
+    except (OSError, UnicodeError):
+        pass
+    return ''
+
+
 def reply_tts_audio(text, persona):
     """Generate only reply audio; never mutate the configured call/phone voice."""
     import io
     import wave
-    key = read_key()
+    key = reply_tts_key()
     if not key:
         raise RuntimeError('no api key')
     voice, tone = REPLY_VOICES.get(persona, REPLY_VOICES[''])
@@ -556,6 +579,9 @@ class Handler(BaseHTTPRequestHandler):
             persona = form.get('persona') or ''
             if not text or persona not in REPLY_VOICES:
                 self._json({'ok': 0, 'err': 'invalid request'}, 400)
+                return
+            if not reply_tts_key():
+                self._json({'ok': 0, 'err': 'no_gemini_key'}, 503)
                 return
             self._send(200, reply_tts_audio(text, persona), 'audio/wav')
         elif p == '/state':

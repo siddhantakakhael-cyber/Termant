@@ -42,6 +42,14 @@ final class ReplySpeech {
         }});
     }
 
+    private static void changedIfCurrent(final int ticket, final String message) {
+        MAIN.post(new Runnable() { @Override public void run() {
+            Listener l;
+            synchronized (LOCK) { if (ticket != generation) return; l = listener.get(); }
+            if (l != null) l.replySpeechChanged(message);
+        }});
+    }
+
     static void start(Context context, Object message, String text, String persona) {
         if (text == null || text.trim().isEmpty() || message == null) return;
         // Stops the old phone voice as well as a previous reply, without
@@ -59,9 +67,20 @@ final class ReplySpeech {
             File file = null;
             MediaPlayer mp = null;
             try {
-                if (!Gvoice.of(app).ensureRunning()) throw new java.io.IOException("voice server unavailable");
-                synchronized (LOCK) { if (ticket != generation) return; }
-                file = download(app, clean(text), Persona.valid(persona));
+                String words = clean(text);
+                String selected = Persona.valid(persona);
+                try {
+                    if (!Gvoice.of(app).ensureRunning()) throw new java.io.IOException("voice server unavailable");
+                    synchronized (LOCK) { if (ticket != generation) return; }
+                    file = download(app, words, selected);
+                } catch (Exception e) {
+                    synchronized (LOCK) { if (ticket != generation) return; }
+                    Log.i("Termant", "reply voice: using phone TTS (Gemini unavailable)");
+                    changedIfCurrent(ticket, "phone_voice");
+                    file = PhoneReplyVoice.synthesize(app, words, selected, new PhoneReplyVoice.Guard() {
+                        @Override public boolean current() { synchronized (LOCK) { return ticket == generation; } }
+                    });
+                }
                 synchronized (LOCK) { if (ticket != generation) return; }
                 mp = new MediaPlayer();
                 mp.setDataSource(app, Uri.fromFile(file));

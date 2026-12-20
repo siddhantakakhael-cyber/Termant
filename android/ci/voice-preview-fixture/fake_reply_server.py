@@ -25,7 +25,7 @@ class Handler(BaseHTTPRequestHandler):
         persona = args.get('persona', [''])[0]
         print('persona=' + persona, flush=True)
         time.sleep(float(os.environ.get('REPLY_DELAY', '0.5')))
-        if args.get('text', [''])[0] == 'fixture error':
+        if args.get('text', [''])[0] in ('fixture error', 'fixture no key'):
             self.send(503, b'{}', 'application/json')
             return
         out = io.BytesIO()

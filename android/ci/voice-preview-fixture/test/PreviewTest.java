@@ -105,6 +105,15 @@ public final class PreviewTest extends Instrumentation {
         waitState(state, message, "PLAYING", 8000);
         runOnMainSync(() -> invokeStatic(stop));
         waitState(state, message, "IDLE", 2000);
+        // A missing cloud key falls back to the installed mock phone TTS.
+        runOnMainSync(() -> invokeStatic(start, getTargetContext(), message, "fixture no key", "gf"));
+        waitState(state, message, "PLAYING", 15000);
+        runOnMainSync(() -> invokeStatic(toggle, message));
+        waitState(state, message, "PAUSED", 2000);
+        runOnMainSync(() -> invokeStatic(toggle, message));
+        waitState(state, message, "PLAYING", 2000);
+        runOnMainSync(() -> invokeStatic(stop));
+        waitState(state, message, "IDLE", 2000);
         runOnMainSync(() -> invokeStatic(start, getTargetContext(), message, "fixture error", "gf"));
         waitState(state, message, "IDLE", 8000);
     }

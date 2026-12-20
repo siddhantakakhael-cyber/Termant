@@ -1847,7 +1847,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                         else if (state == ReplySpeech.State.PLAYING || state == ReplySpeech.State.PAUSED) ReplySpeech.toggle(m);
                         else {
                             if (words.length() > 4000) android.widget.Toast.makeText(c, R.string.reply_voice_long, android.widget.Toast.LENGTH_LONG).show();
-                            ReplySpeech.start(c, m, words, m.persona == null ? Config.persona(c) : m.persona);
+                            ReplySpeech.start(c, m, words, Config.persona(c));
                         }
                     }
                 });
@@ -1911,7 +1911,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             updateReplyControl(e.getKey(), e.getValue());
         refreshVoiceRow();
         if (error != null && chat != null)
-            android.widget.Toast.makeText(getContext(), R.string.reply_voice_failed, android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(getContext(), "phone_voice".equals(error)
+                    ? R.string.reply_voice_phone : R.string.reply_voice_failed, android.widget.Toast.LENGTH_LONG).show();
     }
 
     private void updateReplyControl(Chat.Message m, TextView control) {

@@ -159,7 +159,8 @@
     <string name="reply_voice_pause">Pause</string>
     <string name="reply_voice_play">Play</string>
     <string name="reply_voice_long">Long reply: the first 4,000 characters will be read.</string>
-    <string name="reply_voice_failed">Voice could not be played. Check the Gemini key and connection.</string>
+    <string name="reply_voice_phone">Using phone voice; persona tone is approximate.</string>
+    <string name="reply_voice_failed">Voice unavailable. Install a phone TTS voice or add a Gemini key in Settings.</string>
     <string name="speak_listen">Listen</string>
     <string name="voice_set">Voice: %1$s</string>
     <string name="voice_confirm">Voice set to %1$s</string>
