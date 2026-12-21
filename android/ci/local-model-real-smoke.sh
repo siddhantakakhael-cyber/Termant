@@ -24,6 +24,12 @@ curl -fLsS --retry 2 --connect-timeout 30 --max-time 1200 \
   -o "$T/model.gguf"
 [ "$(wc -c < "$T/model.gguf")" -eq 2707514944 ]
 echo '7271e08993f5dbaf9c8fcdaf727c0fb2e42c21beea0d1f27e2a943bed4e81b64  '"$T/model.gguf" | sha256sum -c -
+phase='installer CLI inference'
+if ! timeout 300 "$T/llama.cpp/build/bin/llama-cli" -m "$T/model.gguf" -c 2048 --threads 2 \
+  -p 'Reply with exactly: OK' -n 24 --no-display-prompt --reasoning off </dev/null > "$T/cli.log" 2>&1; then
+  tail -35 "$T/cli.log"
+  exit 1
+fi
 phase='llama-server loading'
 "$T/llama.cpp/build/bin/llama-server" -m "$T/model.gguf" --alias qwen3.5-4b --jinja \
   --host 127.0.0.1 --port 18114 --ctx-size 2048 --threads 2 --reasoning off --parallel 1 > "$T/server.log" 2>&1 &
