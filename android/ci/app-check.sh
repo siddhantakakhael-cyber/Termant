@@ -36,7 +36,7 @@ check "screen agent makes the capsule pass gestures through" grep -q 'Capsule.le
 # The model that runs on the phone itself: downloaded from the settings, served by
 # llama.cpp built in the guest, and reached by OpenCode through the loopback.
 check "the local model keeps its own engine and weights" grep -q "/opt/llama.cpp" $A/src/com/termant/app/LocalModel.java
-check "the local weights are checked against their hash" grep -q "sha256sum" $A/src/com/termant/app/LocalModel.java
+check "the local weights are checked against their hash" grep -q "sha256sum" $A/src/com/termant/app/LocalModelInstallScript.java
 check "the local model answers on the loopback only" grep -q "127.0.0.1" $A/src/com/termant/app/LocalModel.java
 check "OpenCode is told how to reach the local model" grep -q "LocalModel.opencodeProvider" $A/src/com/termant/app/Config.java
 check "a message for the local model takes a fresh server" grep -q 'local/\*' $A/src/com/termant/app/Chat.java

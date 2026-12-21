@@ -428,6 +428,7 @@ public class TermService extends Service implements TerminalSessionClient {
         if (bridge != null) bridge.stop();
         if (handsFree != null) handsFree.stop();
         if (offlineScreen != null) offlineScreen.stop();
+        LocalModel.shutdown();
         if (wake != null) wake.destroy();
         super.onDestroy();
     }

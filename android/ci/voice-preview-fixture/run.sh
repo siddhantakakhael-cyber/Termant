@@ -46,8 +46,11 @@ adb shell settings put secure tts_default_synth com.whatsapp
 # Supply deterministic local tone data only; never a key or real Gemini audio.
 python3 "$FIX/fake_reply_server.py" 18765 > "$OUT/ui-reply-audio-fixture.log" 2>&1 &
 audio_server=$!
-trap 'kill "$audio_server" 2>/dev/null || true; adb reverse --remove tcp:8765 >/dev/null 2>&1 || true' EXIT
+python3 "$FIX/fake_local_model.py" 18766 > "$OUT/ui-local-planner-fixture.log" 2>&1 &
+local_server=$!
+trap 'kill "$audio_server" "$local_server" 2>/dev/null || true; adb reverse --remove tcp:8765 >/dev/null 2>&1 || true; adb reverse --remove tcp:18114 >/dev/null 2>&1 || true' EXIT
 adb reverse tcp:8765 tcp:18765 >/dev/null
+adb reverse tcp:18114 tcp:18766 >/dev/null
 sleep 1
 adb shell input keyevent 82
 adb logcat -c
@@ -74,6 +77,7 @@ wait "$pid" || true
 cat "$OUT/ui-voice-preview-fixture.log"
 adb logcat -d -s Termant:I AndroidRuntime:E > "$OUT/ui-voice-preview-logcat.txt" || true
 grep -q 'preview=PASS' "$OUT/ui-voice-preview-fixture.log" || exit 1
+grep -q 'local-action=done' "$OUT/ui-local-planner-fixture.log" || { echo 'local planner loopback not exercised'; exit 1; }
 grep -q 'persona=gf' "$OUT/ui-reply-audio-fixture.log" || { echo 'female persona not requested'; exit 1; }
 grep -q 'persona=ultron' "$OUT/ui-reply-audio-fixture.log" || { echo 'ultron persona not requested'; exit 1; }
 [ -n "$shot" ] || { echo 'actual pointer was not captured'; exit 1; }

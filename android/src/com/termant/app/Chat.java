@@ -619,6 +619,8 @@ final class Chat {
                     // when a model that can take it is there, and that model is asked; see `termant-kit attach`.
                     + "model=$4; files=(); told=\n"
                     + "case \"$1\" in *'[file: '*)\n"
+                    // Never silently send an attachment to an online vision model when local was selected.
+                    + "  case \"$4\" in local/*) echo " + MARKER + "; echo 'Attachments are not supported by the local text model. Remove the attachment or choose another model.'; exit 1 ;; esac\n"
                     + "  picked=$(termant-kit attach \"$4\" \"$1\" 2>/dev/null)\n"
                     + "  case \"$picked\" in model=*) model=$(printf '%s\\n' \"$picked\" | sed -n 's/^model=//p' | head -n 1) ;; esac\n"
                     + "  while IFS= read -r f; do [ -n \"$f\" ] && files+=(--file \"$f\"); done"

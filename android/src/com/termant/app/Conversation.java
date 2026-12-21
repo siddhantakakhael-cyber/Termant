@@ -136,6 +136,9 @@ final class Conversation {
         if (!busy) return;
         Ask.close(Ask.pending()); // nobody is waiting for that answer any more
         run++;
+        Thread waiting = workerThread;
+        workerThread = null;
+        if (waiting != null) waiting.interrupt();
         busy = false;
         Capsule.idle();
         status = "";
@@ -199,23 +202,11 @@ final class Conversation {
         final String wantSession = session.isEmpty() ? "1" : "";
         final String known = session;
         List<String> models = new java.util.ArrayList<>(Config.attempts(context));
-        // The model that runs on the phone itself loads its weights before it can answer;
-        // when it cannot be up in time, the next model takes its place in the order. When
-        // the user has not chosen it, it is still the last model in the line (auto-switch
-        // on): the online free allowances run out — at night most of all — and the phone's
-        // own model does not. Its server is then started only when the line reaches it.
-        if (models.indexOf(Config.LOCAL_MODEL_ID) >= 0) {
-            int at = models.indexOf(Config.LOCAL_MODEL_ID);
-            doing(Chat.ACT_WAIT, Lang.of(context).getString(R.string.local_starting));
-            // When another model stands behind it in the line, the message is not held
-            // up to 150 seconds for the local model to wake: a few seconds tell whether
-            // it will answer, and the rest of the line takes the message meanwhile.
-            if (!LocalModel.ensureServer(context, at + 1 < models.size() ? 4000 : 150000)
-                    && at + 1 < models.size()) {
-                models.remove(Config.LOCAL_MODEL_ID);
-                android.util.Log.i("Termant", "local model: not up within 4 s, the other models take over");
-            }
-        } else if (LocalModel.isReady(context) && Config.autoSwitch(context)) {
+        // A model selected explicitly as local must never be bypassed by Gemini
+        // or by the online auto-switch list. Server startup happens on the worker.
+        final boolean selectedLocal = Config.LOCAL_MODEL_ID.equals(Config.model(context));
+        if (!selectedLocal && !models.contains(Config.LOCAL_MODEL_ID)
+                && LocalModel.isReady(context) && Config.autoSwitch(context)) {
             models.add(Config.LOCAL_MODEL_ID);
         }
         carried.clear();
@@ -242,14 +233,14 @@ final class Conversation {
         save();
         host.changed();
 
-        new Thread("termant-chat") {
+        Thread worker = new Thread("termant-chat") {
             @Override
             public void run() {
                 // The fast answer: a plain question goes straight to the model — no
                 // Ubuntu, no agent, the words begin sooner; a work request or any
                 // stumble takes the sure way through the agent.
                 boolean fastDone = false;
-                if (!hidden) {
+                if (!hidden && !selectedLocal) {
                     final String key = Fast.geminiKey(new File(Ubuntu.rootfs(context), Config.KEYS_FILE.substring(1)));
                     if (key.length() >= 20 && Fast.eligibleForTurn(request, Config.fast(context), turnMode, handsFree)) {
                         doing(Chat.ACT_FAST, "");
@@ -301,7 +292,14 @@ final class Conversation {
                     // cannot be up and another model stands behind it, that model takes
                     // the message; only when it is the last word in the line does the
                     // turn end with the same words as a model that gave no answer.
-                    if (model.equals(Config.LOCAL_MODEL_ID) && !LocalModel.ensureServer(context)) {
+                    if (id != run || Thread.currentThread().isInterrupted()) return;
+                    if (model.equals(Config.LOCAL_MODEL_ID)) {
+                        doing(Chat.ACT_WAIT, Lang.of(context).getString(R.string.local_starting));
+                        host.main().post(() -> { if (id == run) host.changed(); });
+                    }
+                    boolean localReady = !model.equals(Config.LOCAL_MODEL_ID) || LocalModel.ensureServer(context);
+                    if (id != run || Thread.currentThread().isInterrupted()) return;
+                    if (!localReady) {
                         if (attempt + 1 < models.size()) {
                             final String to = models.get(attempt + 1);
                             android.util.Log.i("Termant", "local model: not up when its turn came, switching to " + to);
@@ -319,7 +317,7 @@ final class Conversation {
                             continue;
                         }
                         android.util.Log.i("Termant", "local model: the server is not up when its turn came, the turn ends");
-                        publish(id, reply, Chat.MARKER, 1, Lang.of(context).getString(R.string.chat_all_failed), false);
+                        publish(id, reply, Chat.MARKER + "\n" + Lang.of(context).getString(R.string.local_start_failed), 1, null, false);
                         return;
                     }
                     int exit = -1;
@@ -545,13 +543,16 @@ final class Conversation {
                 }
                 }
             }
-        }.start();
+        };
+        workerThread = worker;
+        worker.start();
     }
 
     /** What the run leaves in the state when it is done (called on the main thread). */
     private void finishRun() {
         busy = false;
         process = null;
+        workerThread = null;
         status = "";
     }
 
@@ -1234,7 +1235,8 @@ final class Conversation {
     final List<String> ran = java.util.Collections.synchronizedList(new ArrayList<String>());
     /** The run this chat is in, if any; the words and the process it went with. */
     Process process;
-    int run; // identifies the current request; stale threads are ignored
+    volatile int run; // identifies the current request; stale threads are ignored
+    private volatile Thread workerThread;
     boolean busy;
     /** The run may take the kept OpenCode server: no other conversation is working. */
     boolean solo;

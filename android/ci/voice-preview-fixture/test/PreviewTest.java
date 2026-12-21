@@ -23,6 +23,7 @@ public final class PreviewTest extends Instrumentation {
             checkSherpaRuntime(loader);
             realModelPassed = checkAndroidNemotron(loader);
             checkOfflineEngineSelection(loader);
+            checkLocalRouting(loader);
             Class<?> screen = loader.loadClass("com.termant.app.ScreenService");
             getScreen = screen.getDeclaredMethod("get"); getScreen.setAccessible(true);
             foreground = screen.getDeclaredMethod("foregroundIs", String.class); foreground.setAccessible(true);
@@ -89,8 +90,9 @@ public final class PreviewTest extends Instrumentation {
             runOnMainSync(() -> invoke(finish, 1, "व्हाट्सएप पे टिकू को मैसेज करो"));
             runOnMainSync(() -> invoke(cancel));
             checkOfflinePlanner(loader, target);
+            checkLocalLoopbackPlanner(loader, target);
             checkReplyAudio(loader);
-            result.putString("stream", "\npreview=PASS (synthetic partials and scripted local planner; mock WhatsApp; no message sent; synthetic audio)\n"
+            result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
@@ -178,6 +180,28 @@ public final class PreviewTest extends Instrumentation {
         } finally { set.invoke(null, getTargetContext(), before); }
     }
 
+    private void checkLocalRouting(ClassLoader loader) throws Exception {
+        Class<?> config = loader.loadClass("com.termant.app.Config");
+        Method get = config.getDeclaredMethod("model", android.content.Context.class); get.setAccessible(true);
+        Method set = config.getDeclaredMethod("setModel", android.content.Context.class, String.class); set.setAccessible(true);
+        Method autoGet = config.getDeclaredMethod("autoSwitch", android.content.Context.class); autoGet.setAccessible(true);
+        Method autoSet = config.getDeclaredMethod("setAutoSwitch", android.content.Context.class, boolean.class); autoSet.setAccessible(true);
+        Method attempts = config.getDeclaredMethod("attempts", android.content.Context.class); attempts.setAccessible(true);
+        android.content.Context c = getTargetContext();
+        String old = (String) get.invoke(null, c);
+        boolean oldAuto = (Boolean) autoGet.invoke(null, c);
+        try {
+            set.invoke(null, c, "local/qwen3.5-4b");
+            autoSet.invoke(null, c, true);
+            java.util.List<?> result = (java.util.List<?>) attempts.invoke(null, c);
+            if (result.size() != 1 || !"local/qwen3.5-4b".equals(result.get(0)))
+                throw new AssertionError("selected local model may fall back online: " + result);
+        } finally {
+            set.invoke(null, c, old);
+            autoSet.invoke(null, c, oldAuto);
+        }
+    }
+
     private void checkOfflineScreenAction(ClassLoader loader, Object screen) throws Exception {
         Class<?> serviceClass = loader.loadClass("com.termant.app.TermService");
         Method getService = serviceClass.getDeclaredMethod("get"); getService.setAccessible(true);
@@ -252,6 +276,52 @@ public final class PreviewTest extends Instrumentation {
         String text = String.valueOf(describe.invoke(screen, 80));
         if (!result.contains("check the result") || !text.contains("MOCK CHAT OPENED: Tiku"))
             throw new AssertionError("scripted planner failed: " + result + " " + text);
+    }
+
+    private void checkLocalLoopbackPlanner(ClassLoader loader, Object screen) throws Exception {
+        // Exercise the real /health and OpenAI-compatible loopback client against a fake model.
+        // Sparse placeholder files satisfy installation checks; no real weights or AI are used.
+        android.content.Context c = getTargetContext();
+        java.io.File root = new java.io.File(c.getFilesDir(), "rootfs");
+        java.io.File weights = new java.io.File(root, "root/models/Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf");
+        java.io.File server = new java.io.File(root, "opt/llama.cpp/build/bin/llama-server");
+        if (weights.exists() || server.exists()) throw new AssertionError("fixture must not overwrite a model");
+        Class<?> local = loader.loadClass("com.termant.app.LocalModel");
+        java.lang.reflect.Field stateField = local.getDeclaredField("state"); stateField.setAccessible(true);
+        int oldState = stateField.getInt(null);
+        android.content.SharedPreferences prefs = c.getSharedPreferences("termant", 0);
+        int oldPref = prefs.getInt("local_state", 0);
+        try {
+            if (!weights.getParentFile().mkdirs() && !weights.getParentFile().isDirectory()) throw new AssertionError("model folder");
+            if (!server.getParentFile().mkdirs() && !server.getParentFile().isDirectory()) throw new AssertionError("server folder");
+            try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(weights, "rw")) { f.setLength(2707514944L); }
+            if (!server.createNewFile()) throw new AssertionError("server file");
+            stateField.setInt(null, 2);
+            prefs.edit().putInt("local_state", 2).commit();
+            android.content.Intent i = new android.content.Intent();
+            i.setClassName("com.whatsapp", "com.whatsapp.MockWhatsApp");
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            c.startActivity(i);
+            long until = SystemClock.uptimeMillis() + 10000;
+            while (SystemClock.uptimeMillis() < until && !(Boolean) foreground.invoke(screen, "com.whatsapp")) SystemClock.sleep(100);
+            SystemClock.sleep(500);
+            Class<?> sessionType = loader.loadClass("com.termant.app.OfflineScreenPlanner$Session");
+            Class<?> plannerType = loader.loadClass("com.termant.app.OfflineScreenPlanner");
+            Object session = Proxy.newProxyInstance(loader, new Class<?>[]{sessionType}, (p, m, args) -> {
+                if (m.getName().equals("active")) return true;
+                return null;
+            });
+            Constructor<?> ctor = plannerType.getDeclaredConstructor(android.content.Context.class, sessionType); ctor.setAccessible(true);
+            Method run = plannerType.getDeclaredMethod("run", String.class); run.setAccessible(true);
+            String result = String.valueOf(run.invoke(ctor.newInstance(c, session), "find Tiku"));
+            String screenText = String.valueOf(describe.invoke(screen, 80));
+            if (!result.contains("check the result") || !screenText.contains("MOCK CHAT OPENED: Tiku"))
+                throw new AssertionError("fake loopback planner failed: " + result + " " + screenText);
+        } finally {
+            stateField.setInt(null, oldState);
+            prefs.edit().putInt("local_state", oldPref).commit();
+            weights.delete(); server.delete();
+        }
     }
 
     private void checkReplyAudio(ClassLoader loader) throws Exception {

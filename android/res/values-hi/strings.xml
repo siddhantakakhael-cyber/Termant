@@ -71,11 +71,11 @@
     <string name="settings_agent">AI agent</string>
     <string name="settings_model_note">Chat mein kaunsa AI model jawab dega.</string>
     <string name="settings_local">Local model</string>
-    <string name="settings_local_note">Ek model jo sirf is phone par chalta hai: na internet chahiye, na koi tumhari baat padhta hai, aur wo mana nahi karta. Online models se dheema hai.</string>
+    <string name="settings_local_note">Language model is phone par chalta hai. Chat ke doosre tools ya connected services internet istemal kar sakte hain.</string>
     <string name="local_title">Local model</string>
     <string name="local_note">Qwen 3.5 4B, refusals hata kar, sirf is phone par. Private aur offline, par dheema.</string>
     <string name="ctx_title">Local model ka memory</string>
-    <string name="ctx_note">Pichhli chat mein se kitna phone ka model samne rakhta hai. Zyada = zyada yaad, par dheela chalu hota hai aur battery jyada jaati hai.</string>
+    <string name="ctx_note">Context size se memory badalti hai. Chal rahe local server par naya size restart ke baad lagega.</string>
     <string name="clean_title">Ubuntu shelf</string>
     <string name="clean_new">—</string>
     <string name="clean_note">Jis jagah apt aur khatam hue kaam chhod gaye: shelf ke packages, index aur scratch. Ek tap par wapas aati hai.</string>
@@ -92,16 +92,20 @@
     <string name="local_step_download">Model aa raha hai</string>
     <string name="local_step_test">Pehle shabd</string>
     <string name="local_step_done">Aakhri kaam</string>
+    <string name="local_start_failed">Local model shuru nahi hua. Settings → Local model, khali memory aur storage dekhein. Online model istemal nahi hua.</string>
     <string name="local_starting">Local model suru ho raha hai…</string>
-    <string name="local_none_msg">Isse Qwen 3.5 4B (2.7 GB) download hoga aur uska engine Termant ke apne Ubuntu mein banega. Lagbhag 5 GB khali jagah chahiye. Ye sirf is phone par chalta hai: na internet jaata hai, na koi kuchh padhta hai, aur wo mana nahi karta. Online models se dheema hai, ek jawab mein ek minute lag sakta hai. Phone beech mein so bhi jaaye toh download wahi se aage badhta hai.</string>
-    <string name="local_ready_msg">Model phone par hai aur kaam karta hai. Use chat ka model banao, ya phir wapas hata do.</string>
+    <string name="local_none_msg">Qwen 3.5 4B (2.7 GB) download aur Termant ke Ubuntu mein engine build hoga. Naye install ke liye lagbhag 5 GB khali jagah chahiye; resume ke liye kam. Model phone par chalta hai, par optional chat tools internet istemal kar sakte hain. Shuru hone aur jawab dene mein samay lag sakta hai.</string>
+    <string name="local_ready_msg">Model aur engine installed hain. Chat ke liye use chunein; pehli baar shuru hone mein samay lag sakta hai. Chat tools internet istemal kar sakte hain.</string>
     <string name="local_paused">Download beech mein ruk gaya (phone so gaya, ya app band hua). Woh wahi se aage badhega.</string>
     <string name="local_use">Yahi model chalu karo</string>
     <string name="local_remove">Hatao</string>
     <string name="local_remove_msg">Isse model aur uska engine (2.7 GB) phone se hategi. Chats aur baaki models par asar nahi hoga.</string>
     <string name="local_download_btn">Download</string>
     <string name="local_cancel_install">Download roko</string>
-    <string name="local_no_room">Itni khali jagah nahi hai: lagbhag 5 GB chahiye.</string>
+    <string name="local_install_failed_short">Local model install shuru nahi hua. Dobara koshish karein.</string>
+    <string name="local_install_failed">Local model install %1$s par ruk gaya. Continue se dobara koshish karein; downloaded file rakhi jayegi. Phir ruke to khali storage, memory aur internet dekhein.</string>
+    <string name="local_repair_msg">Model ya uska engine adhoora ya gayab hai. Continue se repair karein; poori model file bina delete kiye rakhi jayegi.</string>
+    <string name="local_no_room">Baaki download, engine aur zaroori khali jagah ke liye storage kam hai.</string>
     <string name="local_needs_ubuntu">Local model ke liye pehle Termant ka Ubuntu chahiye: setup poora karo, phir yahan wapas aao.</string>
     <string name="persona_title">Chat persona</string>
     <string name="persona_note">Agent chat mein kaunsa role khelta hai: ye sirf uski baat badalta hai, na ki uski taakat.</string>

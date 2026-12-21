@@ -101,7 +101,7 @@ final class OfflineScreenPlanner {
         JSONArray messages = new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", instructions))
                 .put(new JSONObject().put("role", "user").put("content", "Task: " + task + "\nScreen data:\n" + view));
-        JSONObject body = new JSONObject().put("model", LocalModel.MODEL_ID).put("messages", messages)
+        JSONObject body = new JSONObject().put("model", "qwen3.5-4b").put("messages", messages)
                 .put("temperature", 0).put("max_tokens", 160).put("stream", false);
         HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + LocalModel.PORT + "/v1/chat/completions").openConnection(java.net.Proxy.NO_PROXY);
         request = h;

@@ -9,6 +9,17 @@ permissions:
   contents: write
 
 jobs:
+  # Manual only: downloads 2.7 GB and compiles llama.cpp. No large files are published.
+  local-model-real-smoke:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Real Qwen inference on ARM host (not Android)
+        run: bash android/ci/local-model-real-smoke.sh
+
   # Phones have ARM processors and the emulator below does not, so the reader of
   # pictures is also built and run on an ARM machine: it must read a real screenshot
   # and find the dog in a photo. Then the lines `phone look` makes are checked.
@@ -82,6 +93,8 @@ jobs:
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.OfflineScreenCommandTest
           javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/OfflinePlannerSafety.java android/ci/OfflinePlannerSafetyTest.java
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.OfflinePlannerSafetyTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/LocalModelInstallScript.java android/ci/LocalModelInstallScriptTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.LocalModelInstallScriptTest
 
       - name: Smoke test English Vosk model with a recorded sample
         continue-on-error: true

@@ -597,7 +597,6 @@ public class MainActivity extends Activity
             VoskVoice.removeListener(voskWatcher);
             NemotronModel.removeListener(voskWatcher);
         }
-        LocalModel.shutdown();
         Installer.detach(this);
         chatPanel.detach();
         settingsPanel.detach();
@@ -1587,11 +1586,11 @@ public class MainActivity extends Activity
     private void pickModel(boolean reloaded) {
         if (service == null) return;
         final List<String> models = Config.cachedModels(this);
-        if (models.isEmpty() && !reloaded) {
+        final boolean hasLocal = LocalModel.isReady(this) && !models.contains(Config.LOCAL_MODEL_ID);
+        if (models.isEmpty() && !reloaded && !hasLocal) {
             loadModels();
             return;
         }
-        final boolean hasLocal = LocalModel.isReady(this) && !models.contains(Config.LOCAL_MODEL_ID);
         String[] names = new String[models.size() + 2 + (hasLocal ? 1 : 0)];
         names[0] = getString(R.string.model_auto_long);
         int current = Config.model(this).isEmpty() ? 0 : -1;
@@ -1634,15 +1633,21 @@ public class MainActivity extends Activity
             Toast.makeText(this, R.string.local_needs_ubuntu, Toast.LENGTH_LONG).show();
             return;
         }
-        if (!LocalModel.start(this)) {
+        if (!LocalModel.hasRoom(this)) {
             Toast.makeText(this, R.string.local_no_room, Toast.LENGTH_LONG).show();
+        } else if (!LocalModel.start(this)) {
+            Toast.makeText(this, R.string.local_install_failed_short, Toast.LENGTH_LONG).show();
         }
     }
 
     private void localModelDialog() {
         int s = LocalModel.state(this);
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.local_title);
-        if (s == LocalModel.READY) {
+        if (s == LocalModel.READY && !LocalModel.isReady(this)) {
+            b.setMessage(R.string.local_repair_msg);
+            b.setPositiveButton(R.string.local_continue, (d, w) -> startLocalDownload());
+            b.setNeutralButton(R.string.local_remove, (d, w) -> confirmLocalRemove());
+        } else if (s == LocalModel.READY) {
             b.setMessage(R.string.local_ready_msg);
             b.setPositiveButton(R.string.local_use, new DialogInterface.OnClickListener() {
                 @Override
@@ -1667,7 +1672,10 @@ public class MainActivity extends Activity
             });
         } else if (s == LocalModel.INSTALLING) {
             // the phone went to sleep or the app closed in the middle of it; the script goes on from there
-            b.setMessage(R.string.local_paused);
+            b.setMessage(LocalModel.installFailed(this)
+                    ? getString(R.string.local_install_failed, LocalModel.progressText(this))
+                    : getString(R.string.local_paused));
+            b.setNeutralButton(R.string.local_remove, (d, w) -> confirmLocalRemove());
             b.setPositiveButton(R.string.local_continue, new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface d, int w) {

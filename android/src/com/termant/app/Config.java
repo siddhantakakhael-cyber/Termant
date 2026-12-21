@@ -362,6 +362,8 @@ final class Config {
 
     /** Models to try for one message, in order: the active one, then the backups. */
     static List<String> attempts(Context c) {
+        // An explicitly selected local model must not silently fall back online.
+        if (LOCAL_MODEL_ID.equals(model(c))) return java.util.Collections.singletonList(LOCAL_MODEL_ID);
         String first = activeModel(c);
         // With a key saved, OpenCode's own choice could be a model that costs
         // money; "Automatic" must stay free, so name the free default.
