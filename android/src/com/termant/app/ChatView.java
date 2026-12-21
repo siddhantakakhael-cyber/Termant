@@ -785,12 +785,12 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
 
     /** The ear's own line: it says so while it listens or the line speaks, and stays quiet otherwise. */
     private void refreshVoiceRow() {
-        voiceOrb.setActive(earOpen || Speak.speaking());
+        voiceOrb.setActive(earOpen || Speak.speaking() || ReplySpeech.active());
         if (ReplySpeech.processing()) {
             voiceState.setText(R.string.reply_voice_preparing);
             voiceState.setTextColor(ACCENT);
             voiceState.setVisibility(VISIBLE);
-        } else if (Speak.speaking()) {
+        } else if (Speak.speaking() || ReplySpeech.active()) {
             voiceState.setText(R.string.voice_speaking);
             voiceState.setTextColor(ACCENT);
             voiceState.setVisibility(VISIBLE);
@@ -819,6 +819,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         String existing = draft().trim();
         if (!existing.isEmpty() || !attached.isEmpty() || chat == null || chat.isBusy()) {
             setDraft(existing.isEmpty() ? text.trim() : existing + " " + text.trim());
+            android.widget.Toast.makeText(getContext(), R.string.voice_saved_draft, android.widget.Toast.LENGTH_LONG).show();
             return;
         }
         submit(text.trim());

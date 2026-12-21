@@ -523,4 +523,5 @@
     <string name="capsule_review">Review the full command before allowing</string>
     <string name="capsule_short_note">Camera-cutout overlay</string>
     <string name="approvals_short_note">Ask before destructive commands</string>
+    <string name="voice_saved_draft">Speech saved as a draft. Review and tap send.</string>
 </resources>

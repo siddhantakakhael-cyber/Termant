@@ -521,4 +521,5 @@
     <string name="capsule_review">Allow karne se pehle poora command dekhein</string>
     <string name="capsule_short_note">Camera ke paas capsule</string>
     <string name="approvals_short_note">Nuksaan waale command se pehle poochein</string>
+    <string name="voice_saved_draft">Baat draft mein rakhi hai. Check karke send dabayein.</string>
 </resources>
