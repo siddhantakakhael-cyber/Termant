@@ -96,7 +96,9 @@ public final class PreviewTest extends Instrumentation {
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
-            result.putString("stream", "\npreview=FAIL " + e + "\n");
+            java.io.StringWriter details = new java.io.StringWriter();
+            e.printStackTrace(new java.io.PrintWriter(details));
+            result.putString("stream", "\npreview=FAIL " + details + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
     }
@@ -302,9 +304,17 @@ public final class PreviewTest extends Instrumentation {
             i.setClassName("com.whatsapp", "com.whatsapp.MockWhatsApp");
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
             c.startActivity(i);
-            long until = SystemClock.uptimeMillis() + 10000;
-            while (SystemClock.uptimeMillis() < until && !(Boolean) foreground.invoke(screen, "com.whatsapp")) SystemClock.sleep(100);
-            SystemClock.sleep(500);
+            long until = SystemClock.uptimeMillis() + 15000;
+            String fresh = "";
+            while (SystemClock.uptimeMillis() < until) {
+                if ((Boolean) foreground.invoke(screen, "com.whatsapp")) {
+                    fresh = String.valueOf(describe.invoke(screen, 80));
+                    if (fresh.contains("\"Search\"") && !fresh.contains("MOCK CHAT OPENED")) break;
+                }
+                SystemClock.sleep(200);
+            }
+            if (!fresh.contains("\"Search\"") || fresh.contains("MOCK CHAT OPENED"))
+                throw new AssertionError("mock app did not return to search: " + fresh);
             Class<?> sessionType = loader.loadClass("com.termant.app.OfflineScreenPlanner$Session");
             Class<?> plannerType = loader.loadClass("com.termant.app.OfflineScreenPlanner");
             Object session = Proxy.newProxyInstance(loader, new Class<?>[]{sessionType}, (p, m, args) -> {

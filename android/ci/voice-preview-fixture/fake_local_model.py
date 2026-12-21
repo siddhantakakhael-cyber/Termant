@@ -21,6 +21,7 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         assert body.get('model') == 'qwen3.5-4b'
         view = body['messages'][-1]['content']
+        print('mock-screen=' + repr(view[:1200]), flush=True)
         if 'MOCK CHAT OPENED' in view:
             answer = {'action': 'done'}
         elif '"Tiku"' in view:
