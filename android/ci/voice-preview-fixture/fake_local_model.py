@@ -24,9 +24,9 @@ class Handler(BaseHTTPRequestHandler):
         print('mock-screen=' + repr(view[:1200]), flush=True)
         if 'MOCK CHAT OPENED' in view:
             answer = {'action': 'done'}
-        elif '"Tiku"' in view:
+        elif '"TIKU"' in view.upper():
             answer = {'action': 'tap', 'target': 'Tiku'}
-        elif '"Search"' in view:
+        elif '"SEARCH"' in view.upper():
             answer = {'action': 'tap', 'target': 'Search'}
         else:
             answer = {'action': 'type', 'target': 'Tiku'}

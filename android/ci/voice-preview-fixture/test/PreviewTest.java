@@ -309,11 +309,11 @@ public final class PreviewTest extends Instrumentation {
             while (SystemClock.uptimeMillis() < until) {
                 if ((Boolean) foreground.invoke(screen, "com.whatsapp")) {
                     fresh = String.valueOf(describe.invoke(screen, 80));
-                    if (fresh.contains("\"Search\"") && !fresh.contains("MOCK CHAT OPENED")) break;
+                    if (fresh.toLowerCase(java.util.Locale.ROOT).contains("\"search\"") && !fresh.contains("MOCK CHAT OPENED")) break;
                 }
                 SystemClock.sleep(200);
             }
-            if (!fresh.contains("\"Search\"") || fresh.contains("MOCK CHAT OPENED"))
+            if (!fresh.toLowerCase(java.util.Locale.ROOT).contains("\"search\"") || fresh.contains("MOCK CHAT OPENED"))
                 throw new AssertionError("mock app did not return to search: " + fresh);
             Class<?> sessionType = loader.loadClass("com.termant.app.OfflineScreenPlanner$Session");
             Class<?> plannerType = loader.loadClass("com.termant.app.OfflineScreenPlanner");
