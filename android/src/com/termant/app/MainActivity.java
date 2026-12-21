@@ -229,28 +229,8 @@ public class MainActivity extends Activity
 
             @Override
             public void onScreenAgent() {
-                if (service != null && service.offlineScreenOn()) {
-                    service.stopOfflineScreen();
-                    return;
-                }
-                new AlertDialog.Builder(MainActivity.this)
-                        .setTitle(R.string.screen_agent_title)
-                        .setMessage(R.string.offline_screen_intro)
-                        .setNegativeButton(R.string.cancel, null)
-                        .setPositiveButton(R.string.offline_screen_start, new DialogInterface.OnClickListener() {
-                            @Override public void onClick(DialogInterface dialog, int which) {
-                                if (!ScreenService.isOn(MainActivity.this)) {
-                                    showSettings();
-                                    settingsPanel.showScreenControl();
-                                } else if (!NemotronModel.installed(MainActivity.this)) {
-                                    Toast.makeText(MainActivity.this, R.string.offline_screen_missing, Toast.LENGTH_LONG).show();
-                                    showSettings();
-                                } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                    startOfflineScreenAfterPermission = true;
-                                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
-                                } else startOfflineScreen();
-                            }
-                        }).show();
+                showSettings();
+                settingsPanel.showScreenControl();
             }
 
             @Override
@@ -419,8 +399,7 @@ public class MainActivity extends Activity
                 });
             }
         };
-        VoskVoice.addListener(voskWatcher);
-        NemotronModel.addListener(voskWatcher);
+
         // One face for the app: the chat, with the voice a tap away. The terminal and
         // the settings open from the chat; the people and the calls once had tabs,
         // and the tabs are gone now.
@@ -1059,27 +1038,11 @@ public class MainActivity extends Activity
             service.stopHandsFree();
             return;
         }
-        if (!Config.nemotronVoice(this) && VoskVoice.usable(this) && !voiceWanted && (voice == null || !voice.isListening())) {
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle(R.string.handsfree_title)
-                    .setMessage(R.string.handsfree_confirm)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.handsfree_start, new android.content.DialogInterface.OnClickListener() {
-                        @Override public void onClick(android.content.DialogInterface d, int which) {
-                            Speak.stop();
-                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                startHandsFreeAfterPermission = true;
-                                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
-                            } else startHandsFree();
-                        }
-                    }).show();
-            return;
-        }
         if (Speak.speaking()) {
             // a tap while the voice speaks: the voice stops, and the ear opens — speak now
             Speak.stop();
             if (voice != null && voice.isListening()) return; // the ear is already open
-            openEar(true);
+            openEar(false);
             return;
         }
         if (voiceWanted || (voice != null && voice.isListening())) {
@@ -1087,7 +1050,7 @@ public class MainActivity extends Activity
             if (voice != null) voice.stop();
             return;
         }
-        openEar(true);
+        openEar(false);
     }
 
     private void startOfflineScreen() {
@@ -1155,6 +1118,7 @@ public class MainActivity extends Activity
                         // the words still coming: the box shows them as they come
                         String words = voiceBefore.isEmpty() ? text : voiceBefore + " " + text;
                         if (voiceInVoicePanel) voicePanel.setHeard(words);
+                        else if (voiceInChat) chatPanel.setHandsFreeWords(words);
                         else heard(words);
                         return;
                     }
@@ -1172,8 +1136,8 @@ public class MainActivity extends Activity
                 public void onProblem(int message, String detail) {
                     android.util.Log.i("Termant", "voice: " + (message == 0 ? "using the speech window, " : "") + detail);
                     if (message == R.string.voice_nothing) {
-                        // a pause, not a goodbye: the ear the user left open stays open
                         keepEarOpen();
+                        Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show();
                         return;
                     }
                     voiceWanted = false;
@@ -1206,13 +1170,10 @@ public class MainActivity extends Activity
 
     /** The speech service's own window; its result arrives in onActivityResult. */
     private void voiceWindow() {
-        // Explicit offline selection must never silently switch to a cloud speech service.
-        if (Config.nemotronVoice(this)) {
-            Toast.makeText(this, R.string.offline_screen_failed, Toast.LENGTH_LONG).show();
-            return;
-        }
+
         try {
-            startActivityForResult(Voice.request(this), REQUEST_VOICE);
+            Intent request = Voice.request(this).setPackage("com.google.android.googlequicksearchbox");
+            startActivityForResult(request, REQUEST_VOICE);
         } catch (Exception e) {
             Toast.makeText(this, R.string.voice_missing, Toast.LENGTH_LONG).show();
         }
@@ -1335,7 +1296,8 @@ public class MainActivity extends Activity
         java.util.ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (heard == null || heard.isEmpty()) return;
         voiceInChat = chatPanel.getVisibility() == View.VISIBLE;
-        heard(heard.get(0));
+        if (voiceInChat) chatPanel.sendSpoken(heard.get(0));
+        else heard(heard.get(0));
     }
 
     private TextView label(String text, String description) {
@@ -1586,7 +1548,7 @@ public class MainActivity extends Activity
     private void pickModel(boolean reloaded) {
         if (service == null) return;
         final List<String> models = Config.cachedModels(this);
-        final boolean hasLocal = LocalModel.isReady(this) && !models.contains(Config.LOCAL_MODEL_ID);
+        final boolean hasLocal = false;
         if (models.isEmpty() && !reloaded && !hasLocal) {
             loadModels();
             return;
@@ -1760,6 +1722,7 @@ public class MainActivity extends Activity
     private void pickBackups(boolean reloaded) {
         if (service == null) return;
         final List<String> models = Config.cachedModels(this);
+        for (java.util.Iterator<String> it = models.iterator(); it.hasNext();) if (!Config.isFree(it.next())) it.remove();
         if (models.isEmpty()) {
             if (reloaded) return;
             Toast.makeText(this, R.string.model_loading, Toast.LENGTH_SHORT).show();
@@ -2026,8 +1989,7 @@ public class MainActivity extends Activity
             }
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
                 // the ask was only a pause; the ear the user left open opens now
-                voiceWanted = true;
-                openEar(true);
+                openEar(voiceWanted);
             } else {
                 voiceWanted = false;
                 Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();

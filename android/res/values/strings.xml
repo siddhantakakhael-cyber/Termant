@@ -56,7 +56,7 @@
     <string name="call_noline_note">The call server is not responding right now. Give it a moment — or try again.</string>
     <string name="call_retry">Try again</string>
     <string name="call_live">live</string>
-    <string name="voice_missing">This phone has no voice typing app. Use the microphone key on your keyboard instead.</string>
+    <string name="voice_missing">Google speech recognition is unavailable. Install or enable the Google app and try again.</string>
     <string name="rule_failed">Rule failed: %1$s</string>
     <string name="model_auto">Auto</string>
     <string name="model_title">Model</string>
@@ -222,7 +222,7 @@
     <string name="chat_switched">Switched to %1$s: %2$s did not answer (limit reached or not available).</string>
     <string name="chat_all_failed">Other models were tried too; none answered.</string>
     <string name="chat_switched_midway">Switched to %1$s in the middle of the work: %2$s reached its limit. The work carried on from where it was.</string>
-    <string name="chat_free_limit">OpenCode\'s free limit is used up until about %1$s. It counts for all of OpenCode\'s free models together, and no model of another service is set up to take over. To keep working without this stop: Settings → add a key of another service (OpenRouter has free models, their names end in :free). The app then moves to it by itself, also in the middle of a task.</string>
+    <string name="chat_free_limit">OpenCode free usage is limited until about %1$s. Add an OpenRouter key in Settings for its free models. Quotas are limited. If a tool already ran, review the work before continuing.</string>
     <string name="model_switched_now">%1$s (switched automatically)</string>
     <string name="on">On</string>
     <string name="off">Off</string>
@@ -240,7 +240,7 @@
     <string name="switch_off_short">Auto-fallback off</string>
     <string name="backups_title">Backup models</string>
     <string name="backups_all_free">All free</string>
-    <string name="backups_note">Models to switch to, tried from the top of the list. Tick none to use all free models. Models from a provider with your key may cost money unless that key is on a free plan.</string>
+    <string name="backups_note">Automatic backups use free models only. OpenRouter free models require your OpenRouter key; free quotas and availability are limited.</string>
     <string name="arena_title">Arena.ai</string>
     <string name="compare_arena">Compare on Arena</string>
     <string name="arena_description">Open Arena.ai in the browser</string>

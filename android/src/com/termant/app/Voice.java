@@ -42,13 +42,7 @@ final class Voice implements RecognitionListener {
 
     /** Whether some engine can hear here: the offline ear, or a speech service. */
     static boolean available(Context c) {
-        if (Config.nemotronVoice(c)) return NemotronModel.installed(c);
-        if (VoskVoice.usable(c)) return true;
-        try {
-            return SpeechRecognizer.isRecognitionAvailable(c);
-        } catch (Exception e) {
-            return false;
-        }
+        return PhoneMic.googleService(c) != null;
     }
 
     /** What to ask the speech service for; also used for its pop-up window. */
@@ -71,7 +65,7 @@ final class Voice implements RecognitionListener {
         if (listening) return;
         try {
             if (mic != null) mic.destroy();
-            mic = Mic.create(context, 60_000);
+            mic = new PhoneMic(context, true);
             cancelled = false;
             stopping = false;
             mic.listen(this);
@@ -147,7 +141,7 @@ final class Voice implements RecognitionListener {
 
     @Override
     public void onResults(Bundle results) {
-        if (cancelled) return;
+        if (cancelled || !listening) return;
         setListening(false);
         String text = words(results);
         if (text.isEmpty()) listener.onProblem(R.string.voice_nothing, "");

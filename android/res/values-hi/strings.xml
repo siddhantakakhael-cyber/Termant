@@ -53,7 +53,7 @@
     <string name="call_noline_note">Call ka server abhi jawab nahi de raha. Ek pal do — ya phir se koshish karo.</string>
     <string name="call_retry">Phir se koshish karo</string>
     <string name="call_live">live</string>
-    <string name="voice_missing">Is phone mein voice typing app nahi hai. Keyboard ka microphone button istemal karein.</string>
+    <string name="voice_missing">Google speech recognition nahi mila. Google app install ya enable karke dobara koshish karein.</string>
     <string name="rule_failed">Rule fail hua: %1$s</string>
     <string name="model_auto">Auto</string>
     <string name="model_title">AI model</string>
@@ -218,7 +218,7 @@
     <string name="chat_switched">%1$s par switch kiya: %2$s ne jawab nahi diya (limit khatam ya model uplabdh nahi).</string>
     <string name="chat_all_failed">Doosre models bhi try kiye; kisi ne jawab nahi diya.</string>
     <string name="chat_switched_midway">Kaam ke beech mein %1$s par switch kiya: %2$s ki limit khatam ho gayi. Kaam wahin se aage badha.</string>
-    <string name="chat_free_limit">OpenCode ki free limit lagbhag %1$s tak khatam hai. Yeh limit OpenCode ke sabhi free models ki ek saath hoti hai, aur kisi doosri service ka model juda nahi hai jo kaam sambhal le. Bina ruke kaam chalta rahe, iske liye: Settings → kisi doosri service ki key jodein (OpenRouter par free models hain, unke naam ke aakhir mein :free hota hai). Phir app khud us par chala jayega, kaam ke beech mein bhi.</string>
+    <string name="chat_free_limit">OpenCode ki free limit lagbhag %1$s tak hai. Settings mein OpenRouter key jodein. Free quota simit hai. Agar tool chal chuka hai to aage badhne se pehle kaam check karein.</string>
     <string name="model_switched_now">%1$s (apne aap switch hua)</string>
     <string name="on">Chalu</string>
     <string name="off">Band</string>
@@ -236,7 +236,7 @@
     <string name="switch_off_short">Auto-fallback off</string>
     <string name="backups_title">Backup ke models</string>
     <string name="backups_all_free">Sabhi free</string>
-    <string name="backups_note">Jin models par switch karna hai; list mein upar se neeche try hote hain. Kuch bhi tick na karein to sabhi free models istemal honge. Jis provider ki key aapne daali hai uske models ka paisa lag sakta hai, agar woh key free plan par na ho.</string>
+    <string name="backups_note">Automatic backup sirf free model use karta hai. OpenRouter ki key zaroori hai; free quota aur availability simit hain.</string>
     <string name="arena_title">Arena.ai</string>
     <string name="compare_arena">Arena pe compare karo</string>
     <string name="arena_description">Arena.ai browser mein kholein</string>

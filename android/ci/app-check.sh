@@ -33,18 +33,11 @@ check "screen agent checks the screen before actions" grep -q 'AccessibilityNode
 check "hands-free tasks use the tool-capable agent" grep -q 'sendHandsFree(text)' $A/src/com/termant/app/ContinuousVoice.java
 check "screen agent makes the capsule pass gestures through" grep -q 'Capsule.letThrough(aside)' $A/src/com/termant/app/ScreenService.java
 
-# The model that runs on the phone itself: downloaded from the settings, served by
-# llama.cpp built in the guest, and reached by OpenCode through the loopback.
-check "the local model keeps its own engine and weights" grep -q "/opt/llama.cpp" $A/src/com/termant/app/LocalModel.java
-check "the local weights are checked against their hash" grep -q "sha256sum" $A/src/com/termant/app/LocalModelInstallScript.java
-check "the local model answers on the loopback only" grep -q "127.0.0.1" $A/src/com/termant/app/LocalModel.java
-check "OpenCode is told how to reach the local model" grep -q "LocalModel.opencodeProvider" $A/src/com/termant/app/Config.java
-check "a message for the local model takes a fresh server" grep -q 'local/\*' $A/src/com/termant/app/Chat.java
-check "the local model can be chosen (English)" grep -q "local_title" $A/res/values/strings.xml
-check "the local model can be chosen (Hindi)" grep -q "local_title" $A/res/values-hi/strings.xml
-check "the local model is in the settings" grep -q "onLocalModel" $A/src/com/termant/app/SettingsView.java
-check "a message that is for the local model waits for it" grep -q "LocalModel.ensureServer" $A/src/com/termant/app/Conversation.java
-check "the local model is the last model in the line" grep -q "models.add(Config.LOCAL_MODEL_ID)" $A/src/com/termant/app/Conversation.java
+# Removed options remain hidden, but downloaded data is left alone.
+check "local model row is hidden" bash -c "! grep -q 'row(c.getString(R.string.local_title)' android/src/com/termant/app/SettingsView.java"
+check "fallback does not append the local model" bash -c "! grep -q 'models.add(Config.LOCAL_MODEL_ID)' android/src/com/termant/app/Conversation.java"
+check "free backup excludes paid model endpoints" grep -q 'isFree(m) && !all.contains(m)' $A/src/com/termant/app/Config.java
+check "tool work is not automatically replayed" grep -q '!done.isEmpty() || !ran.isEmpty()' $A/src/com/termant/app/Conversation.java
 
 # The earlier chats can be found by their words, and one of them can leave
 # the app as a note; the agent's face sits on the home screen.
@@ -125,8 +118,9 @@ check "the offline model comes with its checked digest" grep -q "20663dcac4d5cb7
 check "the build fetches Vosk's native libraries" grep -q "libvosk.so" $A/tools/fetch_vosk.py
 check "the build dexes Vosk's classes" grep -q "vosk.jar" $A/build.sh
 check "the wake word can hear through Vosk" grep -q "Mic.create" $A/src/com/termant/app/Wake.java
-check "the dictation can hear through Vosk" grep -q "Mic.create" $A/src/com/termant/app/Voice.java
-check "the offline speech row exists" grep -q "offline_title" $A/res/values/strings.xml
+check "dictation uses the Google speech service" grep -q "new PhoneMic(context, true)" $A/src/com/termant/app/Voice.java
+check "offline speech row is hidden" bash -c "! grep -q 'row(c.getString(R.string.offline_title)' android/src/com/termant/app/SettingsView.java"
+check "voice orb is present" grep -q "class VoiceOrb" $A/src/com/termant/app/VoiceOrb.java
 check "the call page stays inside the app" grep -q "127.0.0.1" $A/src/com/termant/app/CallActivity.java
 check "the call's end is the page's own close" grep -q "window.termant" gvoice/index.html
 check "the call has accessible mute and end buttons" grep -q 'id="mute" type="button" aria-label="Mute"' gvoice/index.html

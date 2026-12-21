@@ -237,15 +237,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                             host.onPickBackups();
                         }
                     });
-            row(c.getString(R.string.keys_free_title),
-                    c.getString(Config.keysOnFreeLimit(c) ? R.string.on : R.string.off),
-                    c.getString(R.string.keys_free_note), new OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            Config.setKeysOnFreeLimit(c, !Config.keysOnFreeLimit(c));
-                            refresh();
-                        }
-                    });
         }
         final String fastMode = Config.fast(c);
         row(c.getString(R.string.fast_title),
@@ -282,33 +273,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         refresh();
                     }
                 });
-        // Vosk: the model first, then the switch on it
-        row(c.getString(R.string.offline_title), offlineValue(c),
-                c.getString(R.string.offline_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        int now = VoskVoice.state(c);
-                        if (now == VoskVoice.READY) {
-                            Config.setOfflineVoice(c, !Config.offlineVoice(c));
-                        } else if (now == VoskVoice.NONE) {
-                            VoskVoice.download(c);
-                        }
-                        refresh();
-                    }
-                });
-
-        row(c.getString(R.string.nemotron_title), nemotronValue(c),
-                c.getString(R.string.nemotron_note), new OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (NemotronModel.installed(c)) {
-                            Config.setNemotronVoice(c, !Config.nemotronVoice(c));
-                            TermService running = TermService.get();
-                            if (running != null) running.speechEngineChanged();
-                        } else if (!NemotronModel.downloading()) NemotronModel.download(c);
-                        refresh();
-                    }
-                });
-
         heading(R.string.settings_voice, 0);
         // there is one voice: the line's own Gemini voice; the row says who speaks
         row(c.getString(R.string.voice_title), c.getString(R.string.voice_gemini),
@@ -333,24 +297,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     }
                 });
 
-        heading(R.string.settings_local, R.string.settings_local_note);
-        row(c.getString(R.string.local_title), localValue(c),
-                c.getString(R.string.local_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        host.onLocalModel();
-                    }
-                });
-        // How much of the earlier chat the phone's model keeps in front of it.
-        final int ctx = Config.localCtx(c);
-        row(c.getString(R.string.ctx_title), String.valueOf(ctx),
-                c.getString(R.string.ctx_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        Config.setLocalCtx(c, nextCtx(ctx));
-                        refresh();
-                    }
-                });
         // The one-tap cleaner: what apt and the finished jobs left behind.
         row(c.getString(R.string.clean_title),
                 cleanResult == null ? c.getString(R.string.clean_new) : cleanResult,
@@ -674,16 +620,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         @Override
                         public void onClick(View v) {
                             host.onPickBackups();
-                        }
-                    });
-            row(c.getString(R.string.keys_free_title),
-                    c.getString(Config.keysOnFreeLimit(c) ? R.string.on : R.string.off),
-                    c.getString(R.string.keys_free_note), new OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            Config.setKeysOnFreeLimit(c, !Config.keysOnFreeLimit(c));
-                            refresh();
-                            toTop();
                         }
                     });
         }

@@ -202,13 +202,6 @@ final class Conversation {
         final String wantSession = session.isEmpty() ? "1" : "";
         final String known = session;
         List<String> models = new java.util.ArrayList<>(Config.attempts(context));
-        // A model selected explicitly as local must never be bypassed by Gemini
-        // or by the online auto-switch list. Server startup happens on the worker.
-        final boolean selectedLocal = Config.LOCAL_MODEL_ID.equals(Config.model(context));
-        if (!selectedLocal && !models.contains(Config.LOCAL_MODEL_ID)
-                && LocalModel.isReady(context) && Config.autoSwitch(context)) {
-            models.add(Config.LOCAL_MODEL_ID);
-        }
         carried.clear();
         // Every message is one "turn": its number names the things that go with it
         // (`safe` keeps it, `draw` lists its pictures in it)
@@ -240,7 +233,7 @@ final class Conversation {
                 // Ubuntu, no agent, the words begin sooner; a work request or any
                 // stumble takes the sure way through the agent.
                 boolean fastDone = false;
-                if (!hidden && !selectedLocal) {
+                if (!hidden) {
                     final String key = Fast.geminiKey(new File(Ubuntu.rootfs(context), Config.KEYS_FILE.substring(1)));
                     if (key.length() >= 20 && Fast.eligibleForTurn(request, Config.fast(context), turnMode, handsFree)) {
                         doing(Chat.ACT_FAST, "");
@@ -479,18 +472,12 @@ final class Conversation {
                     }
                     int next = attempt + 1;
                     if (freeLimit) {
-                        if (Config.keysOnFreeLimit(context)) {
-                            // the user's own keys come next, even when the selector says "Automatic"
-                            while (next < models.size() && Config.onFreeAllowance(models.get(next))) next++;
-                        } else {
-                            // the keys stay untouched: the free allowance comes back on its own
-                            next = models.size();
-                        }
+                        while (next < models.size() && Config.onFreeAllowance(models.get(next))) next++;
                     }
                     final List<String> done = stepsOf(parse(body(raw)));
-                    final boolean worked = !done.isEmpty();
+                    final boolean worked = !done.isEmpty() || !ran.isEmpty();
                     final boolean midway = worked && limitHit(raw, exit, failure);
-                    if (next < models.size() && (midway || (!worked && modelGaveUp(raw, exit, failure)))) {
+                    if (next < models.size() && !worked && modelGaveUp(raw, exit, failure)) {
                         final String to = models.get(next);
                         if (midway) {
                             // The work so far is in the OpenCode session: the next model carries on there.

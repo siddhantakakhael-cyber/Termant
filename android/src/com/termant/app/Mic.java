@@ -32,15 +32,6 @@ interface Mic {
      * service has its own timeouts and ignores it.
      */
     static Mic create(Context c, int utteranceMs) {
-        if (Config.nemotronVoice(c)) return new NemotronMic(c, false);
-        if (VoskVoice.usable(c)) {
-            try {
-                return new VoskMic(c, utteranceMs);
-            } catch (Throwable t) {
-                // no native library, or the model will not open: the phone's ear still works
-                Log.i("Termant", "vosk: falling back to the speech service: " + t);
-            }
-        }
         return new PhoneMic(c);
     }
 }

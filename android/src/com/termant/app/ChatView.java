@@ -75,6 +75,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private final ImageView voiceMic;
     /** The ear's own line: listening, or the line speaking. */
     private final TextView voiceState;
+    private final VoiceOrb voiceOrb;
     /** Everything that used to fill the screen, now one tap deep. */
     private LinearLayout menuPanel;
     private boolean menuOpen;
@@ -249,12 +250,18 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         // the ear's own line: it says so only while it listens or the line speaks
+        LinearLayout voiceLine = new LinearLayout(context);
+        voiceLine.setGravity(Gravity.CENTER_VERTICAL);
+        voiceOrb = new VoiceOrb(context);
+        voiceOrb.setVisibility(GONE);
+        voiceLine.addView(voiceOrb, new LayoutParams(dp(48), dp(48)));
         voiceState = new TextView(context);
         voiceState.setTextSize(Ui.CAPTION);
         voiceState.setTextColor(MUTED);
         voiceState.setSingleLine(true);
         voiceState.setPadding(dp(14), 0, dp(14), dp(2));
-        addView(voiceState);
+        voiceLine.addView(voiceState);
+        addView(voiceLine);
         voiceState.setVisibility(GONE);
         refreshVoiceRow();
         // the voice says when it begins and ends; the line shows it
@@ -778,6 +785,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
 
     /** The ear's own line: it says so while it listens or the line speaks, and stays quiet otherwise. */
     private void refreshVoiceRow() {
+        voiceOrb.setActive(earOpen || Speak.speaking());
         if (ReplySpeech.processing()) {
             voiceState.setText(R.string.reply_voice_preparing);
             voiceState.setTextColor(ACCENT);
@@ -808,8 +816,11 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
      */
     void sendSpoken(String text) {
         if (text == null || text.trim().isEmpty()) return;
-        setDraft(text.trim());
-        if (chat == null || chat.isBusy()) return;
+        String existing = draft().trim();
+        if (!existing.isEmpty() || !attached.isEmpty() || chat == null || chat.isBusy()) {
+            setDraft(existing.isEmpty() ? text.trim() : existing + " " + text.trim());
+            return;
+        }
         submit(text.trim());
     }
 

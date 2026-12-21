@@ -14,15 +14,33 @@ final class PhoneMic implements Mic {
 
     private final Context context;
     private SpeechRecognizer recognizer;
+    private final boolean googleOnly;
+    static android.content.ComponentName googleService(Context c) {
+        android.content.Intent intent = new android.content.Intent(android.speech.RecognitionService.SERVICE_INTERFACE)
+                .setPackage("com.google.android.googlequicksearchbox");
+        java.util.List<android.content.pm.ResolveInfo> services = c.getPackageManager().queryIntentServices(intent, 0);
+        for (android.content.pm.ResolveInfo info : services) if (info.serviceInfo != null && info.serviceInfo.exported)
+            return new android.content.ComponentName(info.serviceInfo.packageName, info.serviceInfo.name);
+        return null;
+    }
 
     PhoneMic(Context context) {
+        this(context, false);
+    }
+
+    PhoneMic(Context context, boolean googleOnly) {
         this.context = context;
+        this.googleOnly = googleOnly;
     }
 
     @Override
     public void listen(RecognitionListener listener) {
         if (recognizer == null) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(context);
+            if (googleOnly) {
+                android.content.ComponentName service = googleService(context);
+                if (service == null) throw new IllegalStateException("Google speech service unavailable");
+                recognizer = SpeechRecognizer.createSpeechRecognizer(context, service);
+            } else recognizer = SpeechRecognizer.createSpeechRecognizer(context);
         }
         recognizer.setRecognitionListener(listener);
         recognizer.startListening(Voice.request(context));
