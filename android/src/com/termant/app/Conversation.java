@@ -368,6 +368,8 @@ final class Conversation {
                         pb.redirectErrorStream(true);
                         final Process p = pb.start();
                         attemptProcess.set(p);
+                        // A retry event or user stop can race a slow process start.
+                        if (watchdog.fired() || id != run) p.destroyForcibly();
                         p.getOutputStream().close();
                         host.main().post(new Runnable() {
                             @Override
@@ -480,7 +482,9 @@ final class Conversation {
                         while (next < models.size() && Config.onFreeAllowance(models.get(next))) next++;
                     }
                     final List<String> done = stepsOf(parse(body(raw)));
-                    final boolean worked = !done.isEmpty() || !ran.isEmpty() || watchdog.hasProgress();
+                    // If the event reader could not drain completely, we cannot prove that
+                    // an unseen tool has not already acted; do not replay on another model.
+                    final boolean worked = !stream.drained || !done.isEmpty() || !ran.isEmpty() || watchdog.hasProgress();
                     if (next < models.size() && !worked && modelGaveUp(raw, exit, failure)) {
                         final String to = models.get(next);
                         android.util.Log.i("Termant", "model '" + model + "' gave no answer, switching to " + to);
@@ -724,6 +728,9 @@ final class Conversation {
         private final File file = new File(Ubuntu.rootfs(context), eventsName);
         private final long began = android.os.SystemClock.elapsedRealtime();
         private volatile boolean done;
+        /** False unless the reader stopped and its final complete events were consumed. */
+        private boolean drained;
+        private boolean lastReadOk;
         private final StringBuilder text = new StringBuilder();
         private String part = "";
         /** The OpenCode session this reply belongs to, once the feed has named it. */
@@ -770,7 +777,10 @@ final class Conversation {
             // The last lines say how the run ended; they may have arrived since the thread last looked.
             try {
                 join(1500);
-                if (!isAlive()) read();
+                if (!isAlive()) {
+                    read();
+                    drained = lastReadOk && line.size() == 0;
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -800,7 +810,9 @@ final class Conversation {
         private boolean read() {
             boolean changed = false;
             byte[] buf = new byte[8192];
+            lastReadOk = false;
             try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(file, "r")) {
+                if (in.length() < offset) return false; // feed was truncated; events may be missing
                 if (in.length() > offset) {
                     in.seek(offset);
                     int n;
@@ -816,6 +828,7 @@ final class Conversation {
                         }
                     }
                 }
+                lastReadOk = true;
             } catch (Exception e) {
                 // not there yet, or being written: look again in a moment
             }

@@ -503,8 +503,8 @@ ask() { # <text with %s for spaces>
 }
 
 echo "Simulated busy model: a silent retry switches to a free backup"
-# OpenCode's "Free usage limit reached" cannot be caused on purpose, so a stand-in
-# (ci/fake-limit.sh) ends the first model's run that way after the first half of the work.
+# A local stand-in simulates a silent retry and a free-limit error after a tool.
+# The named free backup is simulated too; no provider or paid endpoint is contacted.
 change_prefs() { # <name=value, or name= to remove it> ...: stops the app and changes its settings
   sleep 2
   adb shell am force-stop "$PKG"
