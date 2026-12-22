@@ -399,17 +399,19 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'content-desc=\\\"Read replies aloud\\\"' /sdcard/ui.xml" \
     || { shot 15c-voice; finish "FAIL the voice settings are missing their reading"; }
 shot 15c-voice
-# The model that runs on the phone itself: the settings offer its download
-# (the download itself is not run in the test: it is 2.7 GB).
-scroll_to 'Local model' || finish "FAIL the Local model row is not in Settings"
-# the row's card can be in the dump with only its top edge on screen: the dump keeps
-# the card and drops the words inside it, so one more small scroll puts the row's
-# words on screen before reading them
-adb shell input swipe 160 450 160 250 400; sleep 1
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'text=\"Download (2.7 GB)\"' /sdcard/ui.xml" || { shot 14b-local-model; finish "FAIL the local model row does not offer the download"; }
-shot 14b-local-model
-scroll_to GitHub || finish "FAIL GitHub row not found in Settings"
+# The removed local-model row must not reappear while navigating Settings.
+scroll_to_without_local() {
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    if adb shell "grep -q 'content-desc=.Local model.' /sdcard/ui.xml"; then
+      finish "FAIL removed Local model row is visible"
+    fi
+    adb shell "grep -q 'content-desc=.$1.' /sdcard/ui.xml" && return 0
+    adb shell input swipe 160 450 160 250 400; sleep 1
+  done
+  return 1
+}
+scroll_to_without_local GitHub || finish "FAIL GitHub row not found in Settings"
 shot 14-settings-tools
 scroll_to 'Web search' || finish "FAIL Web search row not found in Settings"
 scroll_to 'Screen control' || finish "FAIL Screen control row not found in Settings"

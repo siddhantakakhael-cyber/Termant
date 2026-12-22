@@ -166,20 +166,18 @@ public final class PreviewTest extends Instrumentation {
     }
 
     private void checkOfflineEngineSelection(ClassLoader loader) throws Exception {
+        // Legacy offline preference must not divert the main chat mic.
         Class<?> config = loader.loadClass("com.termant.app.Config");
         Method get = config.getDeclaredMethod("nemotronVoice", android.content.Context.class); get.setAccessible(true);
         Method set = config.getDeclaredMethod("setNemotronVoice", android.content.Context.class, boolean.class); set.setAccessible(true);
-        boolean before = (Boolean) get.invoke(null, getTargetContext());
         try {
             set.invoke(null, getTargetContext(), true);
-            Class<?> voice = loader.loadClass("com.termant.app.Voice");
-            Method available = voice.getDeclaredMethod("available", android.content.Context.class); available.setAccessible(true);
-            if ((Boolean) available.invoke(null, getTargetContext())) throw new AssertionError("missing model appeared installed");
+            if ((Boolean) get.invoke(null, getTargetContext())) throw new AssertionError("old offline preference re-enabled");
             Class<?> mic = loader.loadClass("com.termant.app.Mic");
             Method create = mic.getDeclaredMethod("create", android.content.Context.class, int.class); create.setAccessible(true);
             Object chosen = create.invoke(null, getTargetContext(), 1000);
-            if (!chosen.getClass().getSimpleName().equals("NemotronMic")) throw new AssertionError("offline selection fell back");
-        } finally { set.invoke(null, getTargetContext(), before); }
+            if (!chosen.getClass().getSimpleName().equals("PhoneMic")) throw new AssertionError("old offline engine selected");
+        } finally { set.invoke(null, getTargetContext(), false); }
     }
 
     private void checkLocalRouting(ClassLoader loader) throws Exception {
@@ -196,8 +194,8 @@ public final class PreviewTest extends Instrumentation {
             set.invoke(null, c, "local/qwen3.5-4b");
             autoSet.invoke(null, c, true);
             java.util.List<?> result = (java.util.List<?>) attempts.invoke(null, c);
-            if (result.size() != 1 || !"local/qwen3.5-4b".equals(result.get(0)))
-                throw new AssertionError("selected local model may fall back online: " + result);
+            for (Object model : result) if (String.valueOf(model).startsWith("local/"))
+                throw new AssertionError("removed local model reappeared: " + result);
         } finally {
             set.invoke(null, c, old);
             autoSet.invoke(null, c, oldAuto);
@@ -205,33 +203,22 @@ public final class PreviewTest extends Instrumentation {
     }
 
     private void checkOfflineScreenAction(ClassLoader loader, Object screen) throws Exception {
-        Class<?> serviceClass = loader.loadClass("com.termant.app.TermService");
-        Method getService = serviceClass.getDeclaredMethod("get"); getService.setAccessible(true);
-        Object service = null;
+        // Real Android accessibility path with a synthetic, safe target; no microphone or Vosk.
+        Class<?> guardType = loader.loadClass("com.termant.app.ScreenService$PreviewGuard");
+        Object guard = Proxy.newProxyInstance(loader, new Class<?>[]{guardType}, (p, m, a) -> true);
+        Method tap = screen.getClass().getDeclaredMethod("voiceTap", String.class, String.class, guardType);
+        tap.setAccessible(true);
+        tap.invoke(screen, "click Change screen", "Change screen", guard);
         long until = SystemClock.uptimeMillis() + 10000;
-        while (service == null && SystemClock.uptimeMillis() < until) {
-            service = getService.invoke(null); SystemClock.sleep(100);
-        }
-        if (service == null) throw new AssertionError("term service missing");
-        Class<?> agentClass = loader.loadClass("com.termant.app.OfflineScreenAgent");
-        Constructor<?> ctor = agentClass.getDeclaredConstructor(serviceClass); ctor.setAccessible(true);
-        Object agent = ctor.newInstance(service);
-        java.lang.reflect.Field on = agentClass.getDeclaredField("on"); on.setAccessible(true); on.set(agent, true);
-        java.lang.reflect.Field generation = agentClass.getDeclaredField("generation"); generation.setAccessible(true); generation.setInt(agent, 42);
-        Class<?> commandClass = loader.loadClass("com.termant.app.OfflineScreenCommand");
-        Method parse = commandClass.getDeclaredMethod("parse", String.class); parse.setAccessible(true);
-        Object command = parse.invoke(null, "click Change screen");
-        Method execute = agentClass.getDeclaredMethod("execute", commandClass, String.class, int.class); execute.setAccessible(true);
-        runOnMainSync(() -> { try { execute.invoke(agent, command, "click Change screen", 42); } catch (Exception e) { throw new RuntimeException(e); } });
-        until = SystemClock.uptimeMillis() + 10000;
         boolean changed = false;
         while (SystemClock.uptimeMillis() < until) {
             android.view.accessibility.AccessibilityNodeInfo root = ((android.accessibilityservice.AccessibilityService) screen).getRootInActiveWindow();
             if (root != null && root.findAccessibilityNodeInfosByText("Change screen").isEmpty()) { changed = true; break; }
             SystemClock.sleep(100);
         }
-        on.set(agent, false);
-        if (!changed) throw new AssertionError("offline screen command did not click fixture button");
+        if (!changed) throw new AssertionError("voice target did not click fixture button");
+        try { tap.invoke(screen, "click Send", "Send", guard); throw new AssertionError("unsafe voice target accepted"); }
+        catch (java.lang.reflect.InvocationTargetException expected) { }
     }
 
     private void checkOfflinePlanner(ClassLoader loader, Object screen) throws Exception {
