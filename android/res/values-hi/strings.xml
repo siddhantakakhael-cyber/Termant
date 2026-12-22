@@ -215,7 +215,8 @@
     <string name="sms_allow">SMS ki ijazat dein</string>
     <string name="sms_note">Sirf un rules ya requests ke liye chahiye jo text message bhejte hain.</string>
     <string name="chat_provider_error">Model ke provider ne request mana kar di. OpenRouter key ke saath iska matlab aksar yeh hota hai: model free nahi hai aur account mein credit nahi hai, aaj ki free limit khatam ho gayi hai, ya OpenRouter ki privacy settings mein free models band hain. Aisa model chunein jiske naam ke aakhir mein :free ho, ya koi doosra provider.</string>
-    <string name="chat_switched">%1$s par switch kiya: %2$s ne jawab nahi diya (limit khatam ya model uplabdh nahi).</string>
+    <string name="chat_switched">%1$s par switch kiya: %2$s ne jawab nahi diya.</string>
+    <string name="chat_retry_timeout">Model baar-baar koshish ke baad bhi jawab nahi de saka. Connection check karein, baad mein dobara koshish karein ya doosra free model chunein. Agar koi tool chala ho, dobara koshish se pehle uska kaam check karein.</string>
     <string name="chat_all_failed">Doosre models bhi try kiye; kisi ne jawab nahi diya.</string>
     <string name="chat_switched_midway">Kaam ke beech mein %1$s par switch kiya: %2$s ki limit khatam ho gayi. Kaam wahin se aage badha.</string>
     <string name="chat_free_limit">OpenCode ki free limit lagbhag %1$s tak hai. Settings mein OpenRouter key jodein. Free quota simit hai. Agar tool chal chuka hai to aage badhne se pehle kaam check karein.</string>
@@ -373,7 +374,7 @@
         <item>Kaam ke steps bana raha hoon</item>
         <item>Sahayak agent kaam kar raha hai</item>
         <item>Tool chala raha hoon</item>
-        <item>Model busy hai, dobara koshish kar raha hoon</item>
+        <item>Connection ya model dobara koshish kar raha hai</item>
         <item>Nateeja dekh raha hoon</item>
         <item>Aapke jawab ka intezaar hai</item>
         <item>Tez se soch raha hoon</item>

@@ -72,6 +72,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Test bounded model retry watchdog
+        run: |
+          mkdir -p "$RUNNER_TEMP/retry-tests"
+          javac -d "$RUNNER_TEMP/retry-tests" android/src/com/termant/app/RetryWatchdog.java android/ci/RetryWatchdogTest.java
+          java -cp "$RUNNER_TEMP/retry-tests" com.termant.app.RetryWatchdogTest
+
       - name: Test screen voice command gate
         run: |
           python3 android/tools/fetch_kotlin.py "$RUNNER_TEMP/termant-kotlin"

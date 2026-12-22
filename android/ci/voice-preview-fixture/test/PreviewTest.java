@@ -93,10 +93,12 @@ public final class PreviewTest extends Instrumentation {
             checkOfflinePlanner(loader, target);
             checkLocalLoopbackPlanner(loader, target);
             checkReplyAudio(loader);
+            checkModelRetry(loader);
             continuousVoskPassed = checkContinuousVosk(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
-                    + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n");
+                    + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n"
+                    + "model-retry=PASS (synthetic provider events; no real service)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -104,6 +106,61 @@ public final class PreviewTest extends Instrumentation {
             result.putString("stream", "\npreview=FAIL " + details + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    /** Fake event feed and provider messages exercise the installed Android retry path. */
+    private void checkModelRetry(ClassLoader loader) throws Exception {
+        Class<?> conversation = loader.loadClass("com.termant.app.Conversation");
+        Class<?> chatType = loader.loadClass("com.termant.app.Chat");
+        java.lang.reflect.Field marker = chatType.getDeclaredField("MARKER"); marker.setAccessible(true);
+        String prefix = String.valueOf(marker.get(null)) + "\n";
+        Method gaveUp = conversation.getDeclaredMethod("modelGaveUp", String.class, int.class, String.class); gaveUp.setAccessible(true);
+        if (!(Boolean) gaveUp.invoke(null, prefix + "Error: Model is busy\n", 0, null)) throw new AssertionError("busy error not routed");
+        if (!(Boolean) gaveUp.invoke(null, prefix + "Error: HTTP 503\n", 0, null)) throw new AssertionError("503 not routed");
+        if ((Boolean) gaveUp.invoke(null, prefix + "An error can mean the model is busy.\n", 0, null)) throw new AssertionError("ordinary answer retried");
+        if ((Boolean) gaveUp.invoke(null, prefix + "$ touch file\nError: Model is busy\n", 1, null)) throw new AssertionError("tool work was retried");
+        Method answer = conversation.getDeclaredMethod("stdoutHasAnswer", String.class); answer.setAccessible(true);
+        if ((Boolean) answer.invoke(null, "! retrying (attempt 1)\n")) throw new AssertionError("retry mistaken for answer");
+        if (!(Boolean) answer.invoke(null, "\n> agent · test\nHello\n")) throw new AssertionError("answer not detected");
+
+        Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+        Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+        Object service = get.invoke(null);
+        if (service == null) throw new AssertionError("TermService unavailable for retry test");
+        java.lang.reflect.Field chatField = serviceType.getDeclaredField("chat"); chatField.setAccessible(true);
+        Object chat = chatField.get(service);
+        Method current = chatType.getDeclaredMethod("onScreen"); current.setAccessible(true);
+        Object conv = current.invoke(chat);
+        Class<?> msgType = loader.loadClass("com.termant.app.Chat$Message");
+        Constructor<?> msgCtor = msgType.getDeclaredConstructor(); msgCtor.setAccessible(true);
+        Class<?> watchdog = loader.loadClass("com.termant.app.RetryWatchdog");
+        Class<?> clock = loader.loadClass("com.termant.app.RetryWatchdog$Clock");
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1);
+        Object clockObj = Proxy.newProxyInstance(loader, new Class<?>[]{clock}, (p, m, args) -> now.get());
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        Constructor<?> watchCtor = watchdog.getDeclaredConstructor(long.class, clock, Runnable.class); watchCtor.setAccessible(true);
+        Method close = watchdog.getDeclaredMethod("close"); close.setAccessible(true);
+        Class<?> stream = loader.loadClass("com.termant.app.Conversation$Stream");
+        Constructor<?> streamCtor = stream.getDeclaredConstructor(conversation, int.class, msgType, watchdog); streamCtor.setAccessible(true);
+        Method take = stream.getDeclaredMethod("take", String.class); take.setAccessible(true);
+        Object w = watchCtor.newInstance(100L, clockObj, (Runnable) calls::incrementAndGet);
+        try {
+            Object target = streamCtor.newInstance(conv, 0, msgCtor.newInstance(), w);
+            take.invoke(target, "data: {\"type\":\"session.retry.scheduled\",\"data\":{\"sessionID\":\"ses_fixture\"}}");
+            now.set(200);
+            long until = SystemClock.uptimeMillis() + 3000;
+            while (calls.get() == 0 && SystemClock.uptimeMillis() < until) SystemClock.sleep(20);
+            if (calls.get() != 1) throw new AssertionError("event-only retry did not time out");
+        } finally { close.invoke(w); }
+        now.set(1); calls.set(0);
+        Object safe = watchCtor.newInstance(100L, clockObj, (Runnable) calls::incrementAndGet);
+        try {
+            Object target = streamCtor.newInstance(conv, 0, msgCtor.newInstance(), safe);
+            take.invoke(target, "data: {\"type\":\"session.retry.scheduled\",\"data\":{\"sessionID\":\"ses_fixture\"}}");
+            take.invoke(target, "data: {\"type\":\"session.tool.input.started\",\"data\":{\"sessionID\":\"ses_fixture\",\"id\":\"tool1\",\"name\":\"bash\"}}");
+            now.set(200); SystemClock.sleep(250);
+            if (calls.get() != 0) throw new AssertionError("tool-start was interrupted/replayed");
+        } finally { close.invoke(safe); }
     }
 
     private boolean checkContinuousVosk(ClassLoader loader) throws Exception {

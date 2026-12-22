@@ -219,7 +219,8 @@
     <string name="sms_allow">Allow SMS</string>
     <string name="sms_note">Needed only for rules or requests that send a text message.</string>
     <string name="chat_provider_error">The model\'s provider refused the request. With an OpenRouter key this usually means: the model is not free and the account has no credit, the free daily limit is used up, or free models are blocked in OpenRouter\'s privacy settings. Pick a model whose name ends in :free, or another provider.</string>
-    <string name="chat_switched">Switched to %1$s: %2$s did not answer (limit reached or not available).</string>
+    <string name="chat_switched">Switched to %1$s: %2$s did not answer.</string>
+    <string name="chat_retry_timeout">The model kept retrying without answering. Check your connection, try again later or choose another free model. If any tool ran, review its work before retrying.</string>
     <string name="chat_all_failed">Other models were tried too; none answered.</string>
     <string name="chat_switched_midway">Switched to %1$s in the middle of the work: %2$s reached its limit. The work carried on from where it was.</string>
     <string name="chat_free_limit">OpenCode free usage is limited until about %1$s. Add an OpenRouter key in Settings for its free models. Quotas are limited. If a tool already ran, review the work before continuing.</string>
@@ -384,7 +385,7 @@
         <item>Planning the steps</item>
         <item>A helper agent is working</item>
         <item>Using a tool</item>
-        <item>The model is busy, trying again</item>
+        <item>Connection or model is retrying</item>
         <item>Looking at the result</item>
         <item>Waiting for your answer</item>
         <item>Thinking fast</item>

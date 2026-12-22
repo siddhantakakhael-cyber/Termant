@@ -200,7 +200,6 @@ final class Conversation {
         final String cont = !session.isEmpty() ? "--session " + session
                 : continues && this.id.equals(Config.lastChat(context)) ? "--continue" : "";
         final String wantSession = session.isEmpty() ? "1" : "";
-        final String known = session;
         List<String> models = new java.util.ArrayList<>(Config.attempts(context));
         carried.clear();
         // Every message is one "turn": its number names the things that go with it
@@ -277,7 +276,7 @@ final class Conversation {
                 if (!fastDone) {
                 // Make the user's MCP servers available to OpenCode this run.
                 Config.writeOpencodeConfig(context);
-                String prompt = request, how = cont;
+                final String prompt = request, how = cont;
                 boolean moved = false;
                 for (int attempt = 0; ; ) {
                     final String model = models.get(attempt);
@@ -320,7 +319,17 @@ final class Conversation {
                     live = "";
                     trail(true);
                     doing(Chat.ACT_START, "");
-                    final Stream stream = new Stream(id, reply);
+                    final java.util.concurrent.atomic.AtomicReference<Process> attemptProcess = new java.util.concurrent.atomic.AtomicReference<>();
+                    final RetryWatchdog watchdog = new RetryWatchdog(Config.retryTimeoutMs(context),
+                            android.os.SystemClock::elapsedRealtime, () -> {
+                        if (id != run) return;
+                        Process running = attemptProcess.get();
+                        if (running == null) return;
+                        android.util.Log.i("Termant", "model retry timed out; stopping this attempt");
+                        running.destroyForcibly();
+                        if (solo) host.dropServer();
+                    });
+                    final Stream stream = new Stream(id, reply, watchdog);
                     try {
                         Ubuntu.prepareHost(context);
                         if (attempt == 0 && !moved) host.keepServer();
@@ -358,6 +367,7 @@ final class Conversation {
                         }
                         pb.redirectErrorStream(true);
                         final Process p = pb.start();
+                        attemptProcess.set(p);
                         p.getOutputStream().close();
                         host.main().post(new Runnable() {
                             @Override
@@ -375,11 +385,8 @@ final class Conversation {
                         int n;
                         long shown = 0;
                         boolean asked = false;
-                        // With another model to move to, do not sit through OpenCode's own
-                        // retries: the retry timeout (the countdown the pill shows) is the
-                        // whole line's wait on one model before it gives the message over.
-                        int patience = attempt + 1 < models.size() ? RETRIES_BEFORE_SWITCH : RETRIES_BEFORE_GIVING_UP;
-                        long waitSince = 0;
+                        int lastRetry = 0;
+                        boolean stdoutProgressSeen = false;
                         while ((n = in.read(buf)) > 0) {
                             out.append(buf, 0, n);
                             if (!asked && out.indexOf(Chat.MODEL_MARKER) >= 0) {
@@ -401,34 +408,24 @@ final class Conversation {
                                     break;
                                 }
                             }
-                            if (!stuck && retries(out.toString()) > 0) {
-                                // the pill's countdown and this wait share one clock: since boot
-                                long now = android.os.SystemClock.elapsedRealtime();
-                                if (waitSince == 0) waitSince = now;
-                                long wait = Config.retryTimeoutMs(context);
-                                long deadline = waitSince + wait;
-                                // the pill counts down to the moment the line moves on
-                                Capsule.retrying(deadline, Conversation.this.id);
-                                if (retries(out.toString()) >= patience) {
-                                    // the line moves on; with no model left it ends here,
-                                    // and the reply says so in words
-                                    stuck = true;
-                                    p.destroyForcibly();
-                                    if (solo) host.dropServer();
-                                    break;
-                                }
-                                // one "retrying" is OpenCode's own doing; wait out the timeout
-                                // in short pieces, waking at once on fresh words or a stop
-                                long left = deadline - android.os.SystemClock.elapsedRealtime();
-                                while (left > 0 && id == run && !in.ready()) {
-                                    try {
-                                        Thread.sleep(Math.min(left, 200));
-                                    } catch (InterruptedException ie) {
-                                        break;
-                                    }
-                                    left = deadline - android.os.SystemClock.elapsedRealtime();
-                                }
-                                waitSince = 0;
+                            // The reader can block indefinitely after a retry line. The watchdog
+                            // uses a separate clock/thread and also follows event-feed retries.
+                            String soFar = out.toString();
+                            String complete = body(soFar);
+                            int lastNewline = complete.lastIndexOf('\n');
+                            complete = lastNewline < 0 ? "" : complete.substring(0, lastNewline + 1);
+                            Parsed observed = parse(complete);
+                            // Only process the first visible progress once: old stdout must not
+                            // repeatedly clear a retry that happened after that progress.
+                            if (!stdoutProgressSeen && (!observed.steps.isEmpty() || stdoutHasAnswer(complete))) {
+                                stdoutProgressSeen = true;
+                                watchdog.progress();
+                            }
+                            int currentRetry = retries(soFar);
+                            if (currentRetry > lastRetry) {
+                                lastRetry = currentRetry;
+                                long deadline = watchdog.retry();
+                                if (deadline > 0) Capsule.retrying(deadline, Conversation.this.id);
                             }
                             long now2 = System.currentTimeMillis();
                             if (now2 - shown > 150) { // do not redraw for every few bytes
@@ -441,14 +438,22 @@ final class Conversation {
                     } catch (Exception e) {
                         // the run broke under us (the Ubuntu process died, the stream closed):
                         // keep the stack for the log, show the user a line, not the class name
-                        android.util.Log.e("Termant", "the model run broke", e);
-                        out.append('\n').append(Lang.of(context).getString(R.string.chat_run_broke));
+                        if (!watchdog.fired() && id == run) {
+                            android.util.Log.e("Termant", "the model run broke", e);
+                            out.append('\n').append(Lang.of(context).getString(R.string.chat_run_broke));
+                        }
                     } finally {
+                        watchdog.close();
                         stream.finish();
                     }
+                    if (watchdog.fired()) exit = STUCK;
                     if (id != run) return; // stopped by the user
                     final String raw = out.toString();
                     final String failure = stream.failure;
+                    // Some provider/CLI combinations print a failure but exit zero.
+                    // Do not treat that as a successful answer or remember it as a working model.
+                    if (exit == 0 && !watchdog.hasProgress() && ran.isEmpty()
+                            && modelGaveUp(raw, 0, failure)) exit = STUCK;
                     if (exit == STUCK && !reply.approve.isEmpty()) {
                         // the agent asked before running a command that destroys things;
                         // the reply carries the command until the user taps Allow or Deny
@@ -475,31 +480,19 @@ final class Conversation {
                         while (next < models.size() && Config.onFreeAllowance(models.get(next))) next++;
                     }
                     final List<String> done = stepsOf(parse(body(raw)));
-                    final boolean worked = !done.isEmpty() || !ran.isEmpty();
-                    final boolean midway = worked && limitHit(raw, exit, failure);
+                    final boolean worked = !done.isEmpty() || !ran.isEmpty() || watchdog.hasProgress();
                     if (next < models.size() && !worked && modelGaveUp(raw, exit, failure)) {
                         final String to = models.get(next);
-                        if (midway) {
-                            // The work so far is in the OpenCode session: the next model carries on there.
-                            String at = stream.session != null ? stream.session : known;
-                            how = at.isEmpty() ? "--continue" : "--session " + at;
-                            prompt = CARRY_ON + request;
-                            android.util.Log.i("Termant", "model '" + model + "' stopped in the middle of the work ("
-                                    + (failure == null ? "error" : failure) + ") after " + done.size()
-                                    + " steps, carrying on in " + (at.isEmpty() ? "the last session" : at) + " with " + to);
-                        } else {
-                            android.util.Log.i("Termant", "model '" + model + "' gave no answer, switching to " + to);
-                        }
+                        android.util.Log.i("Termant", "model '" + model + "' gave no answer, switching to " + to);
                         host.main().post(new Runnable() {
                             @Override
                             public void run() {
                                 if (id != run) return;
-                                if (midway) carried.addAll(done);
                                 reply.steps.clear();
                                 reply.steps.addAll(carried);
                                 reply.text = "";
                                 reply.note = Lang.of(context).getString(
-                                        midway ? R.string.chat_switched_midway : R.string.chat_switched, shortName(to),
+                                        R.string.chat_switched, shortName(to),
                                         model.isEmpty() ? Lang.of(context).getString(R.string.model_auto) : shortName(model));
                                 host.changed();
                             }
@@ -521,6 +514,8 @@ final class Conversation {
                         note = Lang.of(context).getString(R.string.chat_free_limit, android.text.format.DateUtils
                                 .formatDateTime(context, until, android.text.format.DateUtils.FORMAT_SHOW_TIME
                                         | (today ? 0 : android.text.format.DateUtils.FORMAT_SHOW_DATE)));
+                    } else if (watchdog.fired()) {
+                        note = Lang.of(context).getString(R.string.chat_retry_timeout);
                     } else if (moved && exit != 0) {
                         note = Lang.of(context).getString(R.string.chat_all_failed);
                     }
@@ -663,6 +658,7 @@ final class Conversation {
         // shows the command, not the marker
         output = output.replaceAll("(?m)^.*TERMANT_APPROVE:[^\n]*\n?", "");
         Parsed parsed = parse(output.substring(start + Chat.MARKER.length()));
+        if (exit != null) reply.failed = exit != 0;
         reply.steps.clear();
         reply.steps.addAll(carried);
         reply.steps.addAll(stepsOf(parsed));
@@ -724,6 +720,7 @@ final class Conversation {
     private final class Stream extends Thread {
         private final int id;
         private final Chat.Message reply;
+        private final RetryWatchdog watchdog;
         private final File file = new File(Ubuntu.rootfs(context), eventsName);
         private final long began = android.os.SystemClock.elapsedRealtime();
         private volatile boolean done;
@@ -754,10 +751,11 @@ final class Conversation {
         private String lastPrinted = "";
         private int printedLines;
 
-        Stream(int id, Chat.Message reply) {
+        Stream(int id, Chat.Message reply, RetryWatchdog watchdog) {
             super("termant-stream");
             this.id = id;
             this.reply = reply;
+            this.watchdog = watchdog;
             ran.clear();
             try {
                 Installer.write(file, ""); // nothing left over from the reply before
@@ -924,11 +922,13 @@ final class Conversation {
                 String type = o.optString("type");
                 if (session == null) session = of;
                 if (!of.equals(session)) {
+                    watchdog.toolStarted(""); // helper work is not reliably tracked; fail closed
                     helperEvent(of, type, d);
                     return false;
                 }
                 switch (type) {
                     case "session.step.started":
+                        watchdog.attempting();
                         failure = null; // a step that failed is being tried again
                         doing(Chat.ACT_THINK, "");
                         return false;
@@ -951,6 +951,7 @@ final class Conversation {
                         doing(Chat.ACT_THINK, "");
                         return false;
                     case "session.reasoning.delta": {
+                        if (!d.optString("delta").isEmpty()) watchdog.reasoning();
                         thought.append(d.optString("delta"));
                         if (thought.length() > 4000) thought.delete(0, thought.length() - 2000);
                         // the sentence being thought right now
@@ -960,10 +961,12 @@ final class Conversation {
                         return false;
                     }
                     case "session.tool.input.started":
+                        watchdog.toolStarted(d.optString("id"));
                         tools.put(d.optString("id"), d.optString("name"));
                         doing(kindOf(d.optString("name"), null), aboutOf(d.optString("name"), null));
                         return false;
                     case "session.tool.called": {
+                        watchdog.toolStarted(d.optString("id"));
                         String name = tools.get(d.optString("id"));
                         JSONObject input = d.optJSONObject("input");
                         doing(kindOf(name, input), aboutOf(name, input));
@@ -979,11 +982,15 @@ final class Conversation {
                     }
                     case "session.tool.success":
                     case "session.tool.failed":
+                        watchdog.toolFinished(d.optString("id"));
                         doing(Chat.ACT_RESULT, "");
                         return false;
-                    case "session.retry.scheduled":
+                    case "session.retry.scheduled": {
+                        long deadline = watchdog.retry();
+                        if (deadline > 0) Capsule.retrying(deadline, Conversation.this.id);
                         doing(Chat.ACT_RETRY, "");
                         return false;
+                    }
                     case "session.text.started":
                     case "session.text.delta":
                         break;
@@ -998,6 +1005,7 @@ final class Conversation {
                 }
                 String delta = d.optString("delta");
                 if (delta.isEmpty()) return true;
+                watchdog.progress();
                 text.append(delta);
                 pieces++;
                 if (firstAfter < 0) firstAfter = android.os.SystemClock.elapsedRealtime() - began;
@@ -1084,6 +1092,14 @@ final class Conversation {
         return end < 0 ? output : output.substring(0, end);
     }
 
+    /** A completed assistant block, not a startup line or a partial retry marker. */
+    static boolean stdoutHasAnswer(String complete) {
+        boolean header = false;
+        for (String line : complete.split("\n")) if (HEADER.matcher(line).matches()) { header = true; break; }
+        String answer = parse(complete).text.trim();
+        return header && !answer.isEmpty() && !answer.startsWith("Error:");
+    }
+
     /** The "Error: ..." line OpenCode ends a failed run with, or null. */
     static String lastError(String raw) {
         String[] lines = body(raw).split("\n");
@@ -1122,8 +1138,6 @@ final class Conversation {
     }
 
     private static final int STUCK = 75;
-    private static final int RETRIES_BEFORE_SWITCH = 3;
-    private static final int RETRIES_BEFORE_GIVING_UP = 6;
     /** OpenCode prints this each time the model's service fails and it asks again. */
     private static final Pattern RETRYING = Pattern.compile("(?m)^! retrying \\(attempt (\\d+)\\)");
 
@@ -1150,7 +1164,7 @@ final class Conversation {
 
     private static final Pattern LIMIT = Pattern.compile(
             "(?i)rate.?limit|quota|\\b429\\b|too many requests|usage limit|spend limit|limit (reached|exceeded)|switch models|"
-                    + "insufficient|out of credits|overloaded|unavailable|not found|unauthorized|invalid api key");
+                    + "insufficient|out of credits|overloaded|\\bbusy\\b|\\b50[234]\\b|unavailable|not found|unauthorized|invalid api key");
 
     /** The model itself is gone: retired, renamed, or not there under this name. That model is out of the line. */
     private static final Pattern UNAVAILABLE = Pattern.compile(
@@ -1184,8 +1198,8 @@ final class Conversation {
         if (!parsed.steps.isEmpty()) return false;
         if (exit != 0 || parsed.text.isEmpty()) return true;
         if (UNAVAILABLE.matcher(said).find()) return true; // the model is gone, whatever it wrapped it in
-        return said.length() < 800 && said.toLowerCase(java.util.Locale.US).contains("error")
-                && LIMIT.matcher(said).find();
+        String error = lastError(raw);
+        return error != null && error.length() < 800 && LIMIT.matcher(error).find();
     }
 
     static boolean modelGaveUp(String raw, int exit) {
@@ -1247,12 +1261,6 @@ final class Conversation {
     private static final Pattern HEADER = Pattern.compile("^> \\S+ \u00b7 \\S.*$");
     private static final Pattern HELPER_LINE = Pattern.compile("^[\\u2713\\u2714\\u2717\\u2715\\u00d7] \\S.* Agent$");
     private static final Pattern WAITS_FOR_HELPERS = Pattern.compile("^waiting for \\d+ background jobs?$");
-    /** Sent in the same OpenCode session when a model stops in the middle of the work and another one takes over. */
-    private static final String CARRY_ON = "The model that was working on this request stopped in the middle "
-            + "because its usage limit was reached. You are taking over in the same conversation. Look at what has "
-            + "already been done above and carry on from exactly there: do not repeat steps that are already done, "
-            + "do only what is still missing, then answer. The request was:\n\n";
-
     /** Do not overwrite real tool progress that arrived before stdout's launch marker. */
     private synchronized void askingIfStarting() {
         if (activity == Chat.ACT_START) doing(Chat.ACT_ASK, "");

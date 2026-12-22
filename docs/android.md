@@ -1009,10 +1009,19 @@ stays on the model that worked for 3 hours. Backups are all free models unless
 you pick your own in Settings; with models of several services, they are tried
 in turn (one of each).
 
-If the model stops **in the middle of the work** (after it has already run
-commands), nothing is started again: the next model is put into the same
-OpenCode conversation, told that the one before stopped, and carries on from
-there. The steps of both models stay listed under the reply.
+When a provider reports a retry and then stalls, a separate watchdog applies
+the **Retry timeout** (9 seconds by default, adjustable in Settings), even if
+the process stops producing output. If a permitted free backup is available,
+Termant tries it; if none answers, it reports the failure instead of remaining
+on the retry status forever. The timeout applies to a retry, not to every slow
+answer; real reasoning resets the retry budget. Trying several models may
+take longer than one timeout. This cannot fix a provider outage or add quota.
+
+If an answer or tool has already started, Termant does **not** automatically
+replay that work on another model. It will not interrupt a known running tool;
+a later stalled retry can end with the partial work preserved. Review the
+visible output and changes before deciding whether to retry manually. This
+helps avoid repeating a screen action, command or message.
 
 **OpenCode's "Free usage limit reached".** OpenCode counts free use per
 network, for all of its free models (`opencode/...`) together, so another
@@ -1027,8 +1036,9 @@ OpenCode model cannot help. Termant therefore
 
 So to keep working without a stop, save a key of a second service in Settings.
 OpenRouter has free models (names ending in `:free`), which are used as
-backups automatically; models of other services have to be ticked under
-"Backup models". Termant cannot see how much free use is left, so the switch
+backups automatically when their key is configured. Automatic backups are
+restricted to the explicitly free endpoints; paid services are not silently
+selected. Termant cannot see how much free use is left, so the switch
 happens at the moment OpenCode refuses, not earlier. Picking an OpenCode model
 by hand makes Termant try it again at once.
 

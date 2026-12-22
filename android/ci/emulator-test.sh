@@ -502,7 +502,7 @@ ask() { # <text with %s for spaces>
   sleep 3
 }
 
-echo "Free limit in the middle of the work: a model of another service carries on"
+echo "Simulated busy model: a silent retry switches to a free backup"
 # OpenCode's "Free usage limit reached" cannot be caused on purpose, so a stand-in
 # (ci/fake-limit.sh) ends the first model's run that way after the first half of the work.
 change_prefs() { # <name=value, or name= to remove it> ...: stops the app and changes its settings
@@ -526,6 +526,28 @@ open(path, "w").write(x)
 PY
   adb shell "run-as $PKG sh -c 'cat > shared_prefs/termant.xml'" < "$OUT/prefs-now.xml"
 }
+# Unlike wait_for_reply, wait until the send button has actually returned: a
+# streamed partial can otherwise look like a finished reply in chat.json.
+wait_for_idle_reply() {
+  for _ in $(seq 1 "$1"); do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'content-desc="Send"'; then
+      run_as cat files/chat.json > "$OUT/chat.json" 2>/dev/null || true
+      if python3 - "$OUT/chat.json" <<'PYIDLE'
+import json, sys
+try:
+    messages = json.load(open(sys.argv[1]))['messages']
+    m = messages[-1]
+    sys.exit(0 if not m.get('user') and m.get('text', '').strip() else 1)
+except Exception:
+    sys.exit(1)
+PYIDLE
+      then return 0; fi
+    fi
+    sleep 2
+  done
+  return 1
+}
 limit_check() { # <calls expected, space separated> <python condition on the last message "m">
   run_as cat "$CACHE/ci-calls.txt" > "$OUT/limit-calls.txt"
   python3 - "$OUT/chat.json" "$OUT/limit-calls.txt" "$1" "$2" <<'PY'
@@ -544,69 +566,70 @@ sleep 2
 adb shell am force-stop "$PKG"
 run_as cat shared_prefs/termant.xml > "$OUT/prefs-before-limit.xml"
 grep -q '</map>' "$OUT/prefs-before-limit.xml" || finish "FAIL free limit: could not read the settings"
-change_prefs model=opencode/big-pickle switched= switched_at= free_limit_until= backups=ci/other-free || finish "FAIL free limit: could not prepare the settings"
-run_as mv "$BIN/opencode" "$BIN/opencode-real" || finish "FAIL free limit: OpenCode is not where the test expects it"
+change_prefs model=opencode/big-pickle switched= switched_at= free_limit_until= backups=openrouter/recursive/flint-v1.1:free || finish "FAIL busy: could not prepare settings"
+run_as mv "$BIN/opencode" "$BIN/opencode-real" || finish "FAIL busy: OpenCode is not where the test expects it"
 adb shell "run-as $PKG sh -c 'cat > $BIN/opencode'" < android/ci/fake-limit.sh
 run_as chmod 755 "$BIN/opencode"
 run_as rm -f "$CACHE/ci-calls.txt" files/rootfs/root/limit-one files/rootfs/root/limit-two
+run_as touch "$CACHE/ci-busy"
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+sleep 8
+tap_on 'content-desc="Start a new chat"' || finish "FAIL busy: New chat button not found"
+sleep 2
+ask 'Reply%swith%sa%sgreeting' || finish "FAIL busy: could not send request"
+wait_for_idle_reply 60 || { shot 17b-busy-timeout; finish "FAIL busy: silent retry did not end"; }
+adb logcat -d -s Termant:I > "$OUT/phone-log.txt"
+grep -q 'model retry timed out; stopping this attempt' "$OUT/phone-log.txt" || finish "FAIL busy: watchdog did not stop the stalled attempt"
+limit_check "opencode/big-pickle openrouter/recursive/flint-v1.1:free" \
+  'not m["failed"] and "BUSY_BACKUP_OK" in m["text"] and "Switched to" in m["note"]' \
+  || finish "FAIL busy: the simulated backup did not answer"
+echo 'busy-retry=PASS (silent fake provider; simulated free backup)'
+
+# A prior tool action must not be repeated when the provider limit is reached.
+echo "Free limit after a tool: preserve work and never replay it"
+run_as rm -f "$CACHE/ci-busy" "$CACHE/ci-calls.txt"
+change_prefs model=opencode/big-pickle switched= switched_at= free_limit_until= backups=openrouter/recursive/flint-v1.1:free || finish "FAIL free limit: could not prepare settings"
 run_as touch "$CACHE/ci-limit" "$CACHE/ci-limit-first"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
 tap_on 'content-desc="Start a new chat"' || finish "FAIL free limit: New chat button not found"
 sleep 2
-ask 'First%srun%sthe%scommand:%stouch%s/root/limit-one%s%s%sThen%srun%sthe%scommand:%stouch%s/root/limit-two%s%s%sThen%sreply%swith%sthe%sword%sFINISHED' || finish "FAIL free limit: could not send the request"
-wait_for_reply 120 || { shot 17b-limit-timeout; adb logcat -d -s Termant:I | tail -30; finish "FAIL free limit: no reply"; }
-sleep 2
-shot 17b-limit-midway
+ask 'First%srun%sthe%scommand:%stouch%s/root/limit-one%sThen%srun%sthe%scommand:%stouch%s/root/limit-two' || finish "FAIL free limit: could not send request"
+wait_for_idle_reply 80 || { shot 17b-limit-timeout; finish "FAIL free limit: no reply"; }
 adb logcat -d -s Termant:I > "$OUT/phone-log.txt"
-cp "$OUT/chat.json" "$OUT/chat-limit.json"
-grep 'free limit:\|in the middle of the work\|gave no answer\| session: ' "$OUT/phone-log.txt" | tail -6
-grep -q "free limit: OpenCode refused 'opencode/big-pickle'" "$OUT/phone-log.txt" || finish "FAIL free limit: the app did not recognise the refusal"
-grep -q "stopped in the middle of the work .* with ci/other-free" "$OUT/phone-log.txt" || finish "FAIL free limit: the work was not handed on in the middle"
-limit_check "opencode/big-pickle ci/other-free" \
-  'not m["failed"] and m["text"].strip() and "Free usage limit" not in m["text"] and "in the middle of the work" in m["note"] and "limit-one" in " ".join(m["steps"]) and "limit-two" in " ".join(m["steps"])' \
-  || finish "FAIL free limit: the reply after the switch is not right"
-run_as test -e files/rootfs/root/limit-one || finish "FAIL free limit: the first half of the work was not done"
-run_as test -e files/rootfs/root/limit-two || finish "FAIL free limit: the second model did not finish the work"
-python3 - "$OUT/phone-log.txt" <<'PY' || finish "FAIL free limit: the second model did not carry on in the same conversation"
-import re, sys
-log = open(sys.argv[1], errors="replace").read()
-handed = re.findall(r"carrying on in (ses_\w+)", log)
-ended = re.findall(r" session: (ses_\w+)", log)
-print("free limit: handed on in", handed[-1:], "and the chat ended in", ended[-1:])
-sys.exit(0 if handed and ended and handed[-1] == ended[-1] else 1)
-PY
+grep -q "free limit: OpenCode refused 'opencode/big-pickle'" "$OUT/phone-log.txt" || finish "FAIL free limit: refusal not recognised"
+limit_check "opencode/big-pickle" \
+  'm["failed"] and "limit-one" in " ".join(m["steps"]) and "free usage is limited" in m["note"].lower()' \
+  || finish "FAIL free limit: tool work was replayed or lost"
+run_as test -e files/rootfs/root/limit-one || finish "FAIL free limit: first action not performed"
+if run_as test -e files/rootfs/root/limit-two; then finish "FAIL free limit: second action unexpectedly performed"; fi
 
-echo "Free limit known: the next message starts with the other service, no error first"
-change_prefs switched= switched_at= || finish "FAIL free limit: could not change the settings"
-grep -q 'name="free_limit_until"' "$OUT/prefs-now.xml" || finish "FAIL free limit: how long it lasts was not remembered"
+echo "Free limit known: next new message starts with the other free service"
+change_prefs switched= switched_at= || finish "FAIL free limit: could not change settings"
+grep -q 'name="free_limit_until"' "$OUT/prefs-now.xml" || finish "FAIL free limit: reset time not remembered"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
-ask 'Reply%sonly%swith%sthe%sword%sAGAIN' || finish "FAIL free limit: could not send the second message"
-wait_for_reply 80 || finish "FAIL free limit: no reply to the second message"
-adb logcat -d -s Termant:I > "$OUT/phone-log.txt"
-grep -q "free limit: OpenCode's free models wait until .* starting with ci/other-free" "$OUT/phone-log.txt" || finish "FAIL free limit: the app did not start with the other service"
-limit_check "opencode/big-pickle ci/other-free ci/other-free" \
-  'not m["failed"] and "AGAIN" in m["text"].upper() and "Free usage limit" not in m["text"]' \
-  || finish "FAIL free limit: the second message was not answered by the other service straight away"
+ask 'Reply%sonly%swith%sthe%sword%sAGAIN' || finish "FAIL free limit: could not send second message"
+wait_for_idle_reply 60 || finish "FAIL free limit: no second reply"
+limit_check "opencode/big-pickle openrouter/recursive/flint-v1.1:free" \
+  'not m["failed"] and "AGAIN" in m["text"].upper()' \
+  || finish "FAIL free limit: simulated free backup did not answer"
 
-echo "Free limit with no other service: one clear message, the other free models are not tried"
-change_prefs switched= switched_at= backups=opencode/glm-5.3-flash-free || finish "FAIL free limit: could not change the settings"
+echo "Free limit without another service: one clear failure"
+change_prefs model=opencode/big-pickle switched= switched_at= backups=opencode/big-pickle || finish "FAIL free limit: could not change settings"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
-ask 'Reply%sonly%swith%sthe%sword%sLAST' || finish "FAIL free limit: could not send the third message"
-wait_for_reply 60 || finish "FAIL free limit: no message when nothing can take over"
-sleep 2
-shot 17c-limit-message
-limit_check "opencode/big-pickle ci/other-free ci/other-free opencode/big-pickle" \
-  'm["failed"] and "free limit is used up until" in m["text"] and "Free usage limit reached" not in m["text"]' \
-  || finish "FAIL free limit: the message when nothing can take over is not right"
+ask 'Reply%sonly%swith%sthe%sword%sLAST' || finish "FAIL free limit: could not send third message"
+wait_for_idle_reply 60 || finish "FAIL free limit: no final reply"
+limit_check "opencode/big-pickle openrouter/recursive/flint-v1.1:free opencode/big-pickle" \
+  'm["failed"] and "free usage is limited" in m["text"].lower()' \
+  || finish "FAIL free limit: missing clear failure"
 cp "$OUT/chat.json" "$OUT/chat-limit-end.json"
 
 # Back to the real OpenCode and the settings from before.
 sleep 2
 adb shell am force-stop "$PKG"
-run_as rm -f "$CACHE/ci-limit" "$CACHE/ci-limit-first"
+run_as rm -f "$CACHE/ci-limit" "$CACHE/ci-limit-first" "$CACHE/ci-busy"
 run_as mv "$BIN/opencode-real" "$BIN/opencode" || finish "FAIL free limit: could not put OpenCode back"
 adb shell "run-as $PKG sh -c 'cat > shared_prefs/termant.xml'" < "$OUT/prefs-before-limit.xml"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
