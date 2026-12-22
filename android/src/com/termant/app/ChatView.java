@@ -41,6 +41,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
 
         void onScreenAgent();
 
+        void onDiveLog();
+
         void onPickWorkspace();
 
         void onPickModel();
@@ -455,6 +457,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         popup.getMenu().add(0, 5, 4, R.string.settings);
         popup.getMenu().add(0, 6, 5, R.string.chat_clear);
         popup.getMenu().add(0, 7, 4, R.string.screen_agent_title);
+        popup.getMenu().add(0, 8, 5, R.string.dive_log_title);
         popup.setOnMenuItemClickListener(new android.widget.PopupMenu.OnMenuItemClickListener() {
             @Override public boolean onMenuItemClick(android.view.MenuItem item) {
                 switch (item.getItemId()) {
@@ -464,6 +467,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                     case 4: if (chat != null) shareChat(chat.storeFile()); return true;
                     case 5: host.onSettings(); return true;
                     case 7: host.onScreenAgent(); return true;
+                    case 8: host.onDiveLog(); return true;
                     case 6:
                         if (chat != null) new android.app.AlertDialog.Builder(c)
                                 .setMessage(R.string.chat_clear_confirm)

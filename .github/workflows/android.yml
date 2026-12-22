@@ -72,6 +72,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Test Suunto dive XML import
+        run: |
+          mkdir -p "$RUNNER_TEMP/dive-tests"
+          javac -d "$RUNNER_TEMP/dive-tests" android/src/com/termant/app/dive/DiveData.java android/ci/DiveDataTest.java
+          java -cp "$RUNNER_TEMP/dive-tests" com.termant.app.dive.DiveDataTest
+
       - name: Test screen voice command gate
         run: |
           python3 android/tools/fetch_kotlin.py "$RUNNER_TEMP/termant-kotlin"

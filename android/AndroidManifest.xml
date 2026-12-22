@@ -69,6 +69,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".DiveActivity" android:exported="false" />
+
         <!-- The voice call: its own place, so the phone's mic and speakers
              point at it. The config changes keep its WebView from being
              recreated mid-call; singleTop lets a new ring reuse the screen.
