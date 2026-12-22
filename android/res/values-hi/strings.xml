@@ -312,8 +312,15 @@
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
     <string name="lang_note">App ke buttons aur messages ki bhasha. Agent se aap dono mein se kisi bhi bhasha mein pooch sakte hain.</string>
+    <string name="handsfree_menu_start">Continuous Vosk: ON</string>
+    <string name="handsfree_menu_stop">Continuous Vosk: OFF</string>
+    <string name="handsfree_model_title">Vosk model download karein?</string>
+    <string name="handsfree_model_note">Offline Indian-English Vosk model download hoga (lagbhag 36 MiB). Yeh Hindi model nahi hai; Hindi ya Hinglish samajhne mein galti ho sakti hai. Download ke baad Continuous Vosk dobara kholein.</string>
+    <string name="handsfree_downloading">Download ho raha hai. Poora hone par Continuous Vosk dobara kholein.</string>
+    <string name="handsfree_font_changed">Reply overlay font: %1$d sp</string>
+    <string name="handsfree_no_overlay_reply">Doosri app ke upar dikhane ke liye reply nahi mila. Chat kholein ya overlay ki permission dein.</string>
     <string name="handsfree_title">Lagataar Vosk sunna</string>
-    <string name="handsfree_confirm">Mic doosri apps mein bhi chalu rahega jab tak aap band na karein. Screen control on ho to poori baat khatam hone se pehle WhatsApp khul sakta hai aur pehchana naam ka exact chat bhi khul sakta hai. Awaaz galat pehchani ya baad mein badal sakti hai. Preview se message nahi bheja jata. Har poori baat agent ko bheji ja sakti hai, doosre logon ya media ki awaaz bhi; Vosk bolne wale ko nahi pehchanta. Pehchane shabd aapke chune hue AI provider tak ja sakte hain. Agent vyast ho ya approval maange to naye kaam intezar karenge. Mic button ya notification se sunna band karein. Doosri app kholne ke liye Screen control ki zaroorat ho sakti hai.</string>
+    <string name="handsfree_confirm">Yeh normal chat mic aur screen-only mode se alag hai. Mic band karne tak doosri apps mein bhi sunega. Indian-English model Hindi, Hinglish, doosre logon ya media ko galat sun sakta hai; bolne wale ko nahi pehchanta. Kuch filler awaazon ke alawa poori baatein apne aap chat agent aur aapke chune hue AI provider tak ja sakti hain. Screen actions galat ho sakte hain. Screen control on ho to baat khatam hone se pehle WhatsApp ya ek exact visible chat khul sakta hai; preview message nahi bhejta. Agent vyast ho ya approval maange to kaam intezar karenge. Chat badalne ya sunna rokne par na bheje kaam hatenge. Yeh mode shuru karne se alag screen-only mic band hoga. Chat mic, menu ya notification se band karein.</string>
     <string name="handsfree_start">Sunna shuru karein</string>
     <string name="handsfree_notification">Vosk mic chalu · %1$d intezar mein</string>
     <string name="handsfree_paused">Vosk mic ruka hai · %1$d intezar mein</string>
@@ -321,7 +328,7 @@
     <string name="handsfree_chat_changed">Voice chat ab nahi hai. Sunna aur pending kaam band hue.</string>
     <string name="handsfree_dropped">Sunna band hua; %1$d intezar karte kaam hata diye gaye.</string>
     <string name="handsfree_queue_full">Voice queue bhar gayi. Sunna band hua; na bheje kaam dobara bolein.</string>
-    <string name="handsfree_start_failed">Pehle Settings mein Vosk model aur mic permission chalu karein.</string>
+    <string name="handsfree_start_failed">Vosk shuru nahi hua. Model, mic permission aur doosre voice modes check karein.</string>
     <string name="voice_listening">Sun raha hoon… boliye</string>
     <string name="voice_stop">Sunna band karein</string>
     <string name="voice_denied">Microphone ki ijazat nahi mili, isliye bolkar likhna kaam nahi karega.</string>

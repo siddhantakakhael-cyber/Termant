@@ -24,6 +24,20 @@ make_apk test PreviewTest.java com/termant/previewfixture/PreviewTest
 adb install -r -g "$ROOT/android/Termant-debug.apk" >/dev/null
 adb install -r "$TMP/app/test.apk" >/dev/null
 adb install -r "$TMP/test/test.apk" >/dev/null
+# If the pinned host Vosk smoke download is available, copy the verified model
+# into this disposable emulator for a real start/stop lifecycle check. No speech
+# is fed into the microphone by this test.
+VOSK_ZIP="${RUNNER_TEMP:-/nonexistent}/vosk-english.zip"
+if [ -f "$VOSK_ZIP" ] && echo "20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7  $VOSK_ZIP" | sha256sum -c - >/dev/null 2>&1; then
+  mkdir -p "$TMP/vosk-model"
+  python3 - "$VOSK_ZIP" "$TMP/vosk-model" <<'PYVOSK'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    z.extractall(sys.argv[2])  # archive is pinned by SHA-256 above
+PYVOSK
+  adb shell run-as com.termant.app mkdir -p files/vosk-en-in-0.4
+  tar -C "$TMP/vosk-model/vosk-model-small-en-in-0.4" -cf - . | adb shell 'run-as com.termant.app tar -xf - -C files/vosk-en-in-0.4'
+fi
 # If the real-model host smoke passed, also try the same model and public WAV on
 # Android's x86_64 JNI runtime. This does not use a real microphone.
 if [ -f "${RUNNER_TEMP:-/nonexistent}/nemotron-extracted/tokens.txt" ] &&

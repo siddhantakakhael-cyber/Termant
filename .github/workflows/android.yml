@@ -88,6 +88,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/voice-tests"
           javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/HandsFreeQueue.java android/ci/HandsFreeQueueTest.java android/src/com/termant/app/Persona.java android/ci/PersonaTest.java android/src/com/termant/app/ScreenSafety.java android/ci/ScreenSafetyTest.java android/src/com/termant/app/IncrementalSpeech.java android/ci/IncrementalSpeechTest.java android/src/com/termant/app/IncrementalSession.java android/ci/IncrementalSessionTest.java android/src/com/termant/app/PersonaVoice.java android/ci/PersonaVoiceTest.java
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.HandsFreeQueueTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/HandsFreeUtterance.java android/ci/HandsFreeUtteranceTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.HandsFreeUtteranceTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.PersonaTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.ScreenSafetyTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.IncrementalSpeechTest

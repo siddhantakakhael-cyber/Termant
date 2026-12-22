@@ -16,8 +16,8 @@ final class ContinuousVoice {
     private final HandsFreeQueue pending = new HandsFreeQueue();
     private Mic mic;
     private volatile Conversation target;
-    private volatile boolean enabled, suspended, recording;
-    private int errors, generation;
+    private volatile boolean enabled, suspended, recording, loading;
+    private int errors, generation, modelGeneration;
     private String heard = "";
     private long readyAfter, retryAfter;
     private final LiveVoicePreview preview;
@@ -27,7 +27,7 @@ final class ContinuousVoice {
         preview = new LiveVoicePreview(new LiveVoicePreview.Host() {
             @Override public boolean mayAct() {
                 Conversation c = target;
-                if (!enabled || suspended || c == null || c.isBusy() || Speak.speaking()
+                if (!enabled || suspended || c == null || c.isBusy() || audioPlaying()
                         || service.chat == null || !service.chat.isLive(c)
                         || service.chat.onScreen() != c || Ask.pending() != null) return false;
                 Chat.Message last = c.lastMessage();
@@ -39,12 +39,13 @@ final class ContinuousVoice {
         });
     }
     boolean isOn() { return enabled; }
-    boolean isSuspended() { return suspended; }
+    boolean isSuspended() { return suspended || loading || audioPlaying(); }
+    private boolean audioPlaying() { return Speak.speaking() || ReplySpeech.active(); }
     int queued() { return pending.size(); }
 
     boolean start() {
         if (enabled) return true;
-        if (!VoskVoice.usable(service) || service.chat == null ||
+        if (!VoskVoice.installed(service) || service.chat == null ||
                 service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             return false;
         target = service.chat.onScreen();
@@ -53,8 +54,22 @@ final class ContinuousVoice {
         errors = 0;
         service.handsFreeStarted();
         Capsule.voice(true, "");
+        loading = true;
+        final int modelTicket = ++modelGeneration;
         update();
-        main.post(listen);
+        // Model loading can take seconds; do not block the Android UI thread.
+        new Thread(() -> {
+            Throwable problem = null;
+            try { VoskVoice.model(service); } catch (Throwable error) { problem = error; }
+            final boolean failed = problem != null;
+            main.post(() -> {
+                if (!enabled || modelGeneration != modelTicket) return;
+                loading = false;
+                if (failed) { stop(R.string.handsfree_unavailable); return; }
+                update();
+                if (!suspended) main.post(listen);
+            });
+        }, "handsfree-vosk-model").start();
         main.post(monitor);
         return true;
     }
@@ -69,6 +84,8 @@ final class ContinuousVoice {
         if (!enabled) return;
         enabled = false;
         suspended = false;
+        loading = false;
+        ++modelGeneration;
         ++generation;
         preview.cancel();
         main.removeCallbacksAndMessages(null);
@@ -114,24 +131,24 @@ final class ContinuousVoice {
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
             if (!enabled) return;
-            if (!VoskVoice.usable(service) ||
+            if (!VoskVoice.installed(service) ||
                     service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 stop(R.string.handsfree_unavailable);
                 return;
             }
-            if (!service.chat.isLive(target)) {
+            if (service.chat == null || !service.chat.isLive(target) || service.chat.onScreen() != target) {
                 stop(R.string.handsfree_chat_changed);
                 return;
             }
             // Do not turn the assistant's own spoken answer into a new task.
-            if (Speak.speaking() && recording) {
+            if (audioPlaying() && recording) {
                 ++generation;
                 preview.cancel();
                 release();
                 heard = "";
                 Capsule.voice(true, "");
                 update();
-            } else if (!Speak.speaking() && !suspended && !recording &&
+            } else if (!audioPlaying() && !suspended && !loading && !recording &&
                     android.os.SystemClock.elapsedRealtime() >= retryAfter) {
                 main.removeCallbacks(listen);
                 main.postDelayed(listen, 300);
@@ -144,14 +161,15 @@ final class ContinuousVoice {
 
     private final Runnable listen = new Runnable() {
         @Override public void run() {
-            if (!enabled || suspended || recording || Speak.speaking()) return;
+            if (!enabled || suspended || loading || recording || audioPlaying()) return;
             final int turn = ++generation;
             mic = new VoskMic(service, 60_000);
             recording = true;
+            update();
             mic.listen(new RecognitionListener() {
                 private boolean current() { return enabled && !suspended && generation == turn; }
                 @Override public void onPartialResults(Bundle b) {
-                    if (!current() || Speak.speaking()) return;
+                    if (!current() || audioPlaying()) return;
                     String words = Voice.words(b);
                     if (words.isEmpty()) return;
                     heard = words;
@@ -161,11 +179,21 @@ final class ContinuousVoice {
                 }
                 @Override public void onResults(Bundle b) {
                     if (!current()) return;
-                    String text = Speak.speaking() ? "" : Voice.words(b);
-                    if (text.isEmpty()) preview.cancel(); else preview.finish(turn, text);
+                    String text = audioPlaying() ? "" : Voice.words(b);
+                    HandsFreeUtterance.Kind kind = HandsFreeUtterance.classify(text);
+                    if (kind == HandsFreeUtterance.Kind.SEND) preview.finish(turn, text);
+                    else preview.cancel();
                     release();
                     errors = 0;
-                    if (!text.isEmpty()) {
+                    if (kind != HandsFreeUtterance.Kind.SEND) {
+                        heard = ""; Capsule.voice(true, ""); update();
+                    }
+                    if (kind == HandsFreeUtterance.Kind.STOP) { stop(); return; }
+                    if (kind == HandsFreeUtterance.Kind.REPLY_BIGGER || kind == HandsFreeUtterance.Kind.REPLY_SMALLER) {
+                        Overlay.adjustReplyFont(service, kind == HandsFreeUtterance.Kind.REPLY_BIGGER ? 2 : -2);
+                    } else if (kind == HandsFreeUtterance.Kind.SHOW_REPLY) {
+                        Overlay.showLastAnswer(service);
+                    } else if (kind == HandsFreeUtterance.Kind.SEND) {
                         if (!pending.offer(text)) { stop(R.string.handsfree_queue_full); return; }
                         heard = text;
                         Capsule.voice(true, text);
@@ -217,11 +245,11 @@ final class ContinuousVoice {
 
     private final Runnable drain = new Runnable() {
         @Override public void run() {
-            if (!enabled || suspended || target == null) return;
+            if (!enabled || suspended || loading || audioPlaying() || target == null) return;
             if (preview.busy()) { main.postDelayed(drain, 200); return; }
             long delay = readyAfter - android.os.SystemClock.elapsedRealtime();
             if (delay > 0) { main.postDelayed(drain, delay); return; }
-            if (!service.chat.isLive(target)) { stop(R.string.handsfree_chat_changed); return; }
+            if (service.chat == null || !service.chat.isLive(target) || service.chat.onScreen() != target) { stop(R.string.handsfree_chat_changed); return; }
             Chat.Message last = target.lastMessage();
             boolean approval = last != null && last.approve != null && !last.approve.isEmpty();
             boolean waiting = approval || Ask.pending() != null;

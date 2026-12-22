@@ -323,8 +323,15 @@
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
     <string name="lang_note">Bhasha badlein / the language of the app\'s buttons and messages. You can ask the agent in Hindi or English either way.</string>
+    <string name="handsfree_menu_start">Continuous Vosk: ON</string>
+    <string name="handsfree_menu_stop">Continuous Vosk: OFF</string>
+    <string name="handsfree_model_title">Download Vosk model?</string>
+    <string name="handsfree_model_note">Downloads the offline Indian-English Vosk model (about 36 MiB). It is not a Hindi model and Hindi or Hinglish recognition may be poor. After download, open Continuous Vosk again.</string>
+    <string name="handsfree_downloading">Downloading. When finished, open Continuous Vosk again.</string>
+    <string name="handsfree_font_changed">Reply overlay font: %1$d sp</string>
+    <string name="handsfree_no_overlay_reply">No reply available over other apps. Open the chat or allow the overlay.</string>
     <string name="handsfree_title">Continuous Vosk listening</string>
-    <string name="handsfree_confirm">The microphone stays on in other apps until you stop it. With Screen control on, a stable partial mention of WhatsApp can open it before you finish speaking; a recognised name after WhatsApp may open an exact matching chat. Speech can be misheard or corrected after that happens. No message is sent by this preview. Every completed phrase can be sent to the chat agent automatically, including speech from other people or media; Vosk does not identify speakers. Recognised text may be sent to your selected AI provider. Pending commands wait while the agent works or asks for approval. Stop listening from the mic button or notification. Android may restrict background app launches; Screen control may be needed.</string>
+    <string name="handsfree_confirm">This is separate from the normal chat mic and screen-only mode. The microphone stays on in other apps until stopped. The Indian-English model can mishear Hindi, Hinglish, other people or media; it does not identify speakers. Apart from a few filler sounds, completed phrases are automatically sent to the chat agent and may go to your selected AI provider. Screen actions can be triggered and may be wrong. With Screen control on, a stable partial mention of WhatsApp can open the app or an exact visible chat before the sentence ends; preview never sends a message. Pending commands wait while the agent is busy or needs approval. Switching chats or stopping listening discards unsent commands. Starting this mode stops the separate screen-only mic. Stop with the chat mic, menu or notification.</string>
     <string name="handsfree_start">Start listening</string>
     <string name="handsfree_notification">Vosk mic on · %1$d queued</string>
     <string name="handsfree_paused">Vosk mic paused · %1$d queued</string>
@@ -332,7 +339,7 @@
     <string name="handsfree_chat_changed">Voice chat is no longer available. Listening and pending commands stopped.</string>
     <string name="handsfree_dropped">Listening stopped; %1$d queued requests were discarded.</string>
     <string name="handsfree_queue_full">Voice queue is full. Listening stopped; please repeat any unsent requests.</string>
-    <string name="handsfree_start_failed">Enable the downloaded Vosk model and microphone permission in Settings first.</string>
+    <string name="handsfree_start_failed">Vosk could not start. Check the model, microphone permission and other voice modes.</string>
     <string name="voice_listening">Listening… speak now</string>
     <string name="voice_stop">Stop listening</string>
     <string name="voice_denied">The microphone was not allowed, so voice input cannot listen.</string>

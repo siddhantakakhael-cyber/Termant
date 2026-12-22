@@ -184,7 +184,11 @@ public class TermService extends Service implements TerminalSessionClient {
     void stopOfflineScreen() { if (offlineScreen != null) offlineScreen.stop(); }
 
     boolean handsFreeOn() { return handsFree != null && handsFree.isOn(); }
-    boolean startHandsFree() { return handsFree != null && handsFree.start(); }
+    boolean startHandsFree() {
+        if (micHeldByOther) return false;
+        if (offlineScreenOn()) stopOfflineScreen();
+        return handsFree != null && handsFree.start();
+    }
     void stopHandsFree() { if (handsFree != null) handsFree.stop(); }
     void handsFreeTaskStopped(Conversation c) { if (handsFree != null) handsFree.taskStopped(c); }
     void handsFreeStarted() { if (wake != null) wake.suspend(true); }

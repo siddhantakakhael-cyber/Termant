@@ -232,6 +232,9 @@ public class MainActivity extends Activity
                 screenVoiceDialog();
             }
 
+            @Override public void onHandsFreeToggle() { handsFreeDialog(); }
+            @Override public boolean isHandsFreeOn() { return service != null && service.handsFreeOn(); }
+
             @Override
             public void onPickWorkspace() {
                 pickWorkspace();
@@ -1108,6 +1111,40 @@ public class MainActivity extends Activity
         if (voice != null && voice.isListening()) voice.cancel();
         if (service == null || !service.startOfflineScreen())
             Toast.makeText(this, R.string.offline_screen_failed, Toast.LENGTH_LONG).show();
+    }
+
+    /** A separate opt-in from the normal Google chat mic and screen-only voice mode. */
+    private void handsFreeDialog() {
+        if (service != null && service.handsFreeOn()) { service.stopHandsFree(); return; }
+        if (service == null) { Toast.makeText(this, R.string.screen_voice_not_ready, Toast.LENGTH_LONG).show(); return; }
+        new AlertDialog.Builder(this).setTitle(R.string.handsfree_title)
+                .setMessage(R.string.handsfree_confirm)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.handsfree_start, (dialog, which) -> prepareHandsFree())
+                .show();
+    }
+
+    private void prepareHandsFree() {
+        if (!VoskVoice.installed(this)) {
+            if (VoskVoice.state(this) == VoskVoice.DOWNLOADING) {
+                Toast.makeText(this, VoskVoice.progressText(this), Toast.LENGTH_LONG).show(); return;
+            }
+            new AlertDialog.Builder(this).setTitle(R.string.handsfree_model_title)
+                    .setMessage(R.string.handsfree_model_note)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.screen_voice_download, (dialog, which) -> {
+                        VoskVoice.download(this);
+                        Toast.makeText(this, R.string.handsfree_downloading, Toast.LENGTH_LONG).show();
+                    }).show();
+            return;
+        }
+        voiceWanted = false;
+        if (voice != null && voice.isListening()) voice.cancel();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            startHandsFreeAfterPermission = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC); return;
+        }
+        startHandsFree();
     }
 
     private void startHandsFree() {

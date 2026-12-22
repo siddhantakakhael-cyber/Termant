@@ -192,41 +192,44 @@ the mic using the notification or chat mic. Model loading can be slow and both
 models together can exhaust memory; actual recognition, model compatibility,
 latency, and WhatsApp behavior on a physical phone have not been verified.
 
-### Continuous Vosk commands in other apps
+### Continuous Vosk chat commands
 
-Download and enable **Settings → Offline speech (Vosk)**, then tap the chat
-microphone and accept the continuous-listening notice. Vosk listens on-device
-until the microphone button or the foreground notification's **Stop listening**
-action is pressed. The notification always indicates when it is on or paused.
-There is no wake word in this explicitly enabled mode: other people or media may
-be recognised as commands. Recognised text is sent to the configured chat agent
-and may leave the phone with that request. The mode is not automatically resumed
-after the service or phone restarts.
+In chat, open **More options → Continuous Vosk: ON** and accept the warning.
+If requested, download the Indian-English Vosk model (about 36 MiB), then open
+the menu again and grant microphone permission. The regular Google chat mic
+remains separate. Stop continuous listening with the chat mic, **Continuous
+Vosk: OFF**, or the foreground notification. Starting this mode stops the
+separate screen-only voice mode; the two cannot use the microphone together.
 
-When Vosk produces stable partial words and Screen control is enabled, an
-optional early preview built into this explicitly started listening session can
-open WhatsApp as soon as it recognises the app name. For “WhatsApp pe Tiku …”
-it can also search and open a **unique exact** visible match before the sentence
-ends. It does not send or type the message during this preview. Recognition can
-change or be wrong; an already opened app/chat cannot always be undone. If the
-screen or recognition changes, a match is ambiguous, WhatsApp changes its UI,
-or permission is missing, the preview stops and the completed request uses the
-normal agent. Other apps are not yet supported by the early-preview grammar.
-An animated pointer marks real accessibility taps, not launches made by Android
-intents. It does not act as an input device. Stop listening from the capsule or
-notification; a tap already dispatched may still finish.
+Vosk recognition runs on the phone until stopped, but the recognized text goes
+to the configured chat agent and may leave the phone for its model provider.
+The current model is **Indian English, not a Hindi model**; Hindi and Hinglish
+accuracy is not established. Apart from a few exact filler sounds, completed
+phrases are automatically sent. This simple filter cannot distinguish an
+intentional request from other people, television or recognition errors. Do
+not leave it running near private or sensitive conversations. There is no wake
+word or speaker verification. Commands wait while the agent is busy or an
+approval is pending. Switching chats or stopping listening discards unsent
+commands. It does not restart automatically after service/phone restart.
 
-In other apps, the capsule shows the recognised words first, then the agent's
-current activity. It needs screen-control accessibility or Android's display-over-
-other-apps permission and the capsule setting. It is hidden while Termant itself
-is visible. New phrases are queued for the same conversation while it works;
-waiting questions and destructive-action approvals still need the user's answer.
-Stopping listening or stopping its active task discards any queued (not yet sent) phrases. Vosk pauses while
-the call or Termant's spoken reply uses audio. Android and the phone's battery
-settings can still restrict background microphone access or opening other apps;
-Screen control may be needed for `phone app WhatsApp` from another app.
-Speech recognition is local; the agent and its model can require network access.
-Test with a real phone: an emulator without a microphone cannot verify recognition.
+With screen control, the existing experimental partial-speech preview can open
+WhatsApp and a unique exact visible matching chat before a sentence ends; it
+does not send or type a message. Recognition can change and opening a chat
+cannot always be undone. Other early-preview app grammars are not supported.
+Agent tasks can still request screen actions, with existing guards and approval
+rules; no fixed response time or safe understanding of arbitrary commands is
+guaranteed. Vosk pauses while a call or spoken reply holds the audio.
+
+Outside Termant, its capsule and translucent reply card require screen control
+or Android overlay permission and the capsule setting. The card shows the
+completed reply for a short time. Say **show reply** to show the current chat's
+last answer again, or **reply font bigger** / **reply font smaller** to change
+only this card's font (12–28 sp). The exact phrases **font bada karo** and
+**font chhota karo** also change the reply card, not the device font; the
+English model may not recognize them. Ambiguous phrases such as “ye dikhao”
+are sent to the agent, not interpreted as a tap. In the separate screen-only
+mode, its own Vosk/cursor rules still apply and no voice output is produced.
+Real recognition, timing and background behavior require a physical-phone test.
 
 On an iPhone there is no Termant app; the same "hey Termant" voice works on
 the **web chat page** of the Windows app, opened in Safari on the same Wi-Fi
