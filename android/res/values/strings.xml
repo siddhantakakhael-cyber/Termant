@@ -538,5 +538,4 @@
     <string name="screen_voice_model_note">Download the offline Indian-English Vosk model (about 36 MiB). Hindi recognition is not supported by this model. Return to Screen agent after the download finishes.</string>
     <string name="screen_voice_download">Download</string>
     <string name="screen_voice_downloading">Downloading. Reopen Screen agent after the download finishes.</string>
-    <string name="dive_log_title">Dive log</string>
 </resources>

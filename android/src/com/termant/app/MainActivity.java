@@ -232,10 +232,6 @@ public class MainActivity extends Activity
                 screenVoiceDialog();
             }
 
-            @Override public void onDiveLog() {
-                startActivity(new Intent(MainActivity.this, DiveActivity.class));
-            }
-
             @Override
             public void onPickWorkspace() {
                 pickWorkspace();

@@ -36,18 +36,6 @@ adb shell input keyevent 4; sleep 1
 # Back may have closed a speech/permission window, or the activity itself.
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
 shot composer-after-mic
-# Synthetic Suunto XML verifies the real Android parser and chart screen; it
-# does not exercise the system file picker or use personal dive data.
-adb shell "run-as $PKG mkdir -p files/dive-log"
-printf '%s' '<Dive xmlns="http://schemas.datacontract.org/2004/07/Suunto.Diving.Dal"><DiveSamples><Dive.Sample><Time>0</Time><Depth>0</Depth><Temperature>20</Temperature></Dive.Sample><Dive.Sample><Time>5</Time><Depth>2</Depth><Temperature>19</Temperature></Dive.Sample></DiveSamples><StartTime>2024-01-01T12:00:00</StartTime><Duration>8</Duration><MaxDepth>2</MaxDepth><Mode>1</Mode></Dive>' | adb shell "run-as $PKG sh -c 'cat > files/dive-log/fixture.xml'"
-tap 'content-desc="More options"'; sleep 1
-tap 'text="Dive log"'; sleep 4
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell cat /sdcard/ui.xml | grep -q 'Depth profile' || { shot dive-log-error; echo 'Dive chart screen did not load the synthetic XML'; exit 1; }
-adb shell cat /sdcard/ui.xml | grep -q 'Mode 1' || { echo 'Shallow non-mode-3 dive was filtered'; exit 1; }
-shot dive-log-SYNTHETIC
-adb shell input keyevent 4; sleep 2
-run_as rm files/dive-log/fixture.xml
 tap 'content-desc="More options"'; sleep 2; shot three-dot
 tap 'text="Screen agent"'; sleep 2; shot screen-agent-consent
 # Explicit choice must select tool-capable Agent mode, then show Android permission guidance.
