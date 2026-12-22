@@ -522,4 +522,18 @@
     <string name="capsule_short_note">Camera ke paas capsule</string>
     <string name="approvals_short_note">Nuksaan waale command se pehle poochein</string>
     <string name="voice_saved_draft">Baat draft mein rakhi hai. Check karke send dabayein.</string>
+    <string name="screen_voice_stop">Screen voice control band karein</string>
+    <string name="screen_voice_tap_stop">Screen voice sun raha hai · band karne ke liye dabayein</string>
+    <string name="screen_voice_executed">Ho gaya</string>
+    <string name="screen_voice_not_executed">Nahi hua — check karke dobara bolein</string>
+    <string name="screen_voice_stopped">Screen voice band hai.</string>
+    <string name="screen_voice_consent">Yeh experimental mode doosri apps mein lagataar sunta hai jab tak aap band na karein. Offline Indian-English Vosk model se tap, scroll aur type kar sakta hai. Doosre logon ya media ki awaaz ko bhi command samajh sakta hai. Yeh jawab nahi bolta aur commands chat mein nahi bhejta. Sensitive screen par use na karein. Send, delete aur payment ke pehchane gaye actions roke jaate hain; har action check karein. Floating button ya notification se band karein. Termant par lautne par sunna rukta hai.</string>
+    <string name="screen_voice_enable">Aage badhein</string>
+    <string name="screen_voice_not_ready">Service taiyar nahi hai. Dobara koshish karein.</string>
+    <string name="screen_voice_accessibility">Screen control on karein, phir Screen agent dobara kholein.</string>
+    <string name="screen_voice_overlay">Doosri apps ke upar dikhane ki permission dein, phir Screen agent dobara kholein.</string>
+    <string name="screen_voice_model_title">Screen voice model download karein?</string>
+    <string name="screen_voice_model_note">Offline Indian-English Vosk model download hoga (lagbhag 36 MiB). Is model mein Hindi recognition support nahi hai. Download ke baad Screen agent dobara kholein.</string>
+    <string name="screen_voice_download">Download</string>
+    <string name="screen_voice_downloading">Download ho raha hai. Poora hone ke baad Screen agent dobara kholein.</string>
 </resources>

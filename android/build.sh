@@ -59,12 +59,18 @@ cp ../gvoice/server.py ../gvoice/index.html ../gvoice/build-memory.py ../gvoice/
 echo "== resources"
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 
+echo "== Kotlin command gate"
+python3 tools/fetch_kotlin.py "$OUT/kotlinc"
+"$OUT/kotlinc/package/bin/kotlinc" -jvm-target 1.8 -no-stdlib \
+  -classpath "$OUT/sherpa/kotlin.jar" -d "$OUT/classes" \
+  $(find src -name '*.kt')
+
 echo "== java"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" --manifest AndroidManifest.xml \
   --java "$OUT/gen" --extra-packages com.termux.view -A assets "$OUT/res.zip"
 javac -source 8 -target 8 -nowarn -Xlint:-options \
   -bootclasspath "$ANDROID_JAR:$BT/core-lambda-stubs.jar" \
-  -cp "$OUT/vosk/vosk.jar:$OUT/vosk/jna.jar:$OUT/sherpa/sherpa.jar:$OUT/sherpa/kotlin.jar:$OUT/sherpa/compress.jar" -d "$OUT/classes" \
+  -cp "$OUT/classes:$OUT/vosk/vosk.jar:$OUT/vosk/jna.jar:$OUT/sherpa/sherpa.jar:$OUT/sherpa/kotlin.jar:$OUT/sherpa/compress.jar" -d "$OUT/classes" \
   $(find src vendor/termux/java stubs "$OUT/gen" -name '*.java')
 
 echo "== dex"

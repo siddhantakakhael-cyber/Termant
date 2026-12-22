@@ -99,7 +99,7 @@ public class MainActivity extends Activity
         return Theme.keyText();
     }
 
-    private static boolean onScreen;
+    private static volatile boolean onScreen;
 
     /** Android only lets an app open other apps (Clock, browser) while it is visible. */
     static boolean isOnScreen() {
@@ -229,8 +229,7 @@ public class MainActivity extends Activity
 
             @Override
             public void onScreenAgent() {
-                showSettings();
-                settingsPanel.showScreenControl();
+                screenVoiceDialog();
             }
 
             @Override
@@ -434,7 +433,10 @@ public class MainActivity extends Activity
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
-        if (service != null) handsFreeChanged(service.handsFreeOn() || service.offlineScreenOn(), "");
+        if (service != null) {
+            service.screenVoiceForegroundChanged(true);
+            handsFreeChanged(service.handsFreeOn(), "");
+        }
         finishOpenChat();
         // the capsule asked for Settings while Termant was behind: land there
         if (openSettingsOnce && service != null) {
@@ -477,6 +479,7 @@ public class MainActivity extends Activity
         if (voice != null) voice.cancel(); // never listen from the background
         onScreen = false;
         if (visible == this) visible = null;
+        if (service != null) service.screenVoiceForegroundChanged(false);
         TermService.pokeSurfaces(); // the agent's work and questions now show over the other app
         super.onStop();
     }
@@ -596,7 +599,8 @@ public class MainActivity extends Activity
         service = ((TermService.LocalBinder) binder).service();
         service.setScreen(this);
         finishOpenChat(); // the notification may have pointed at a chat while the service was unbound
-        handsFreeChanged(service.handsFreeOn() || service.offlineScreenOn(), "");
+        service.screenVoiceForegroundChanged(true);
+        handsFreeChanged(service.handsFreeOn(), "");
         if (Ubuntu.isInstalled(this) && !Installer.isRunning()) {
             showReady();
         } else {
@@ -1030,10 +1034,6 @@ public class MainActivity extends Activity
      * A tap while it is open closes it.
      */
     private void onVoiceToggle() {
-        if (service != null && service.offlineScreenOn()) {
-            service.stopOfflineScreen();
-            return;
-        }
         if (service != null && service.handsFreeOn()) {
             service.stopHandsFree();
             return;
@@ -1051,6 +1051,56 @@ public class MainActivity extends Activity
             return;
         }
         openEar(false);
+    }
+
+    /** Separate screen-only mode. Never starts from the chat microphone button. */
+    private void screenVoiceDialog() {
+        if (service != null && service.offlineScreenOn()) {
+            service.stopOfflineScreen();
+            Toast.makeText(this, R.string.screen_voice_stopped, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.screen_agent_title)
+                .setMessage(R.string.screen_voice_consent)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.screen_voice_enable, (dialog, which) -> prepareScreenVoice())
+                .show();
+    }
+
+    private void prepareScreenVoice() {
+        if (service == null) { Toast.makeText(this, R.string.screen_voice_not_ready, Toast.LENGTH_LONG).show(); return; }
+        if (ScreenService.get() == null) {
+            Toast.makeText(this, R.string.screen_voice_accessibility, Toast.LENGTH_LONG).show();
+            showSettings(); settingsPanel.showScreenControl(); return;
+        }
+        if (!ScreenVoiceOverlay.permitted(this)) {
+            Toast.makeText(this, R.string.screen_voice_overlay, Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) { Toast.makeText(this, R.string.overlay_no_settings, Toast.LENGTH_LONG).show(); }
+            return;
+        }
+        if (!VoskVoice.installed(this)) {
+            if (VoskVoice.state(this) == VoskVoice.DOWNLOADING) {
+                Toast.makeText(this, VoskVoice.progressText(this), Toast.LENGTH_LONG).show();
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle(R.string.screen_voice_model_title)
+                    .setMessage(R.string.screen_voice_model_note)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.screen_voice_download, (dialog, which) -> {
+                        VoskVoice.download(this);
+                        Toast.makeText(this, R.string.screen_voice_downloading, Toast.LENGTH_LONG).show();
+                    }).show();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            startOfflineScreenAfterPermission = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
+            return;
+        }
+        startOfflineScreen();
     }
 
     private void startOfflineScreen() {

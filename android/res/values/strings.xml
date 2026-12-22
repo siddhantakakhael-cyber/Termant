@@ -524,4 +524,18 @@
     <string name="capsule_short_note">Camera-cutout overlay</string>
     <string name="approvals_short_note">Ask before destructive commands</string>
     <string name="voice_saved_draft">Speech saved as a draft. Review and tap send.</string>
+    <string name="screen_voice_stop">Stop screen voice control</string>
+    <string name="screen_voice_tap_stop">Screen voice listening · tap to stop</string>
+    <string name="screen_voice_executed">Done</string>
+    <string name="screen_voice_not_executed">Not done — check and repeat</string>
+    <string name="screen_voice_stopped">Screen voice stopped.</string>
+    <string name="screen_voice_consent">This experimental mode listens continuously in other apps, until stopped. It uses an offline Indian-English Vosk model and can tap, scroll and type. Other voices or media may be mistaken for commands. It does not speak or send commands to chat. Do not use around sensitive information. Sending, deleting and payments are blocked where recognised; check every action. Stop from the floating control or notification. Return to Termant to pause listening.</string>
+    <string name="screen_voice_enable">Continue</string>
+    <string name="screen_voice_not_ready">Service is not ready. Try again.</string>
+    <string name="screen_voice_accessibility">Turn on Screen control, then open Screen agent again.</string>
+    <string name="screen_voice_overlay">Allow display over other apps, then open Screen agent again.</string>
+    <string name="screen_voice_model_title">Download screen-voice model?</string>
+    <string name="screen_voice_model_note">Download the offline Indian-English Vosk model (about 36 MiB). Hindi recognition is not supported by this model. Return to Screen agent after the download finishes.</string>
+    <string name="screen_voice_download">Download</string>
+    <string name="screen_voice_downloading">Downloading. Reopen Screen agent after the download finishes.</string>
 </resources>

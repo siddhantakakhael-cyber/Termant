@@ -2,224 +2,238 @@ package com.termant.app;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.speech.RecognitionListener;
-import android.speech.SpeechRecognizer;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.widget.Toast;
 
+import com.termant.app.screenvoice.CommandDispatcher;
+import org.json.JSONObject;
+import org.vosk.Recognizer;
+import org.vosk.android.SpeechService;
 import java.util.ArrayDeque;
 
-/** A separate, explicit screen-only session: no chat or network agent is invoked. */
+/** Screen-only, opt-in voice session. No speech, chat or online model is invoked here. */
 final class OfflineScreenAgent {
     private final TermService service;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private NemotronMic mic;
+    private final CommandDispatcher gate = new CommandDispatcher(250, 800);
+    private final ScreenVoiceOverlay overlay;
+    private final ArrayDeque<Pending> queue = new ArrayDeque<>();
     private volatile boolean on, paused;
     private volatile int generation;
+    private long utterance;
+    private SpeechService speech;
+    private Recognizer recognizer;
     private Thread action;
-    private volatile OfflineScreenPlanner planner;
-    private final ArrayDeque<Pending> pending = new ArrayDeque<>();
-    private int utterance;
-    private static final int MAX_PENDING = 16;
+    private String preview = "";
+
     private static final class Pending {
-        final OfflineScreenCommand command;
-        final int turn;
-        final String task;
-        final long ready;
-        Pending(OfflineScreenCommand command, String task, int turn) {
-            this.command = command;
-            this.task = task;
-            this.turn = turn;
-            this.ready = android.os.SystemClock.elapsedRealtime() + 1200;
+        final CommandDispatcher.Action action;
+        final String words;
+        final int generation;
+        Pending(CommandDispatcher.Action action, String words, int generation) {
+            this.action = action; this.words = words; this.generation = generation;
         }
     }
-    private final LiveVoicePreview preview;
 
     OfflineScreenAgent(TermService service) {
         this.service = service;
-        preview = new LiveVoicePreview(new LiveVoicePreview.Host() {
-            @Override public boolean mayAct() {
-                return on && !paused && !Speak.speaking() && !MainActivity.isOnScreen()
-                        && action == null && pending.isEmpty();
-            }
-            @Override public void previewDone() { drain(); }
-        });
+        overlay = new ScreenVoiceOverlay(service, this::stop);
     }
     boolean isOn() { return on; }
     boolean isPaused() { return paused; }
-    int queued() { return pending.size(); }
+    int queued() { return queue.size(); }
 
     boolean start() {
         if (on) return true;
-        if (!NemotronModel.installed(service) || ScreenService.get() == null ||
-                service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
+        if (!VoskVoice.installed(service) || ScreenService.get() == null ||
+                !ScreenVoiceOverlay.permitted(service) ||
+                service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            return false;
         on = true;
-        paused = false;
+        paused = MainActivity.isOnScreen();
+        gate.start();
         service.handsFreeStarted();
-        Capsule.voice(true, "");
-        MainActivity.handsFreeChanged(true, "");
         service.refreshNotification();
-        startMic();
+        if (!paused) startMic();
         main.post(monitor);
+        update(false);
         return true;
     }
 
     void stop() {
         if (!on) return;
-        on = false;
-        paused = false;
-        ++generation;
+        on = false; paused = false; ++generation;
+        gate.cancel(); queue.clear();
         main.removeCallbacksAndMessages(null);
-        preview.cancel();
-        pending.clear();
-        if (mic != null) { mic.destroy(); mic = null; }
-        if (planner != null) planner.cancel();
+        release();
         if (action != null) action.interrupt();
-        Capsule.voice(false, "");
-        MainActivity.handsFreeChanged(false, "");
+        ScreenService screen = ScreenService.get();
+        if (screen != null) screen.voicePointer(false);
+        overlay.close();
         service.handsFreeStopped();
         service.refreshNotification();
     }
 
     void suspend(boolean value) {
         if (!on || paused == value) return;
-        paused = value;
-        ++generation;
-        main.removeCallbacksAndMessages(null);
-        preview.cancel();
-        pending.clear();
-        if (mic != null) { mic.destroy(); mic = null; }
-        if (value) {
-            if (planner != null) planner.cancel();
-            if (action != null) action.interrupt();
-            Capsule.voice(true, "");
-        } else startMic();
-        if (on) main.post(monitor);
+        paused = value; ++generation; queue.clear();
+        gate.cancel(); release(); preview = "";
+        if (action != null) action.interrupt();
+        ScreenService screen = ScreenService.get();
+        if (screen != null) screen.voicePointer(!value && !MainActivity.isOnScreen());
+        if (!value) { gate.start(); startMic(); }
+        update(false);
         service.refreshNotification();
     }
 
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
             if (!on) return;
-            if (ScreenService.get() == null || service.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                    != PackageManager.PERMISSION_GRANTED) { stop(); status(R.string.offline_screen_failed); return; }
-            // Do not turn Termant's own spoken output into screen actions.
-            if (Speak.speaking()) { stop(); return; }
-            main.postDelayed(this, 300);
+            if (ScreenService.get() == null || !ScreenVoiceOverlay.permitted(service) ||
+                    service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                stop(); status(R.string.offline_screen_failed); return;
+            }
+            // Never interpret Termant's own spoken output as a screen command.
+            if (Speak.speaking() && !paused) { stop(); return; }
+            main.postDelayed(this, 400);
         }
     };
 
     private void startMic() {
         if (!on || paused) return;
-        final int turn = ++generation;
-        mic = new NemotronMic(service, true);
-        mic.listen(new RecognitionListener() {
-            boolean current() { return on && !paused && generation == turn; }
-            @Override public void onPartialResults(Bundle b) {
-                if (current() && !Speak.speaking()) {
-                    String text = Voice.words(b);
-                    Capsule.voice(true, text);
-                    preview.partial(utterance, text);
-                }
+        final int ticket = ++generation;
+        // Loading a model can take seconds; never block the main thread.
+        new Thread(() -> {
+            try {
+                final org.vosk.Model model = VoskVoice.model(service);
+                main.post(() -> {
+                    if (!current(ticket)) return;
+                    try {
+                        recognizer = new Recognizer(model, 16000f);
+                        recognizer.setEndpointerDelays(5f, 0.4f, 25f);
+                        speech = new SpeechService(recognizer, 16000f);
+                        if (!speech.startListening(listener(ticket))) throw new IllegalStateException("mic busy");
+                        ScreenService screen = ScreenService.get();
+                        if (screen != null) screen.voicePointer(true);
+                        update(false);
+                    } catch (Throwable error) { stop(); status(R.string.offline_screen_failed); }
+                });
+            } catch (Throwable error) {
+                main.post(() -> { if (current(ticket)) { stop(); status(R.string.offline_screen_failed); } });
             }
-            @Override public void onResults(Bundle b) {
-                if (!current() || Speak.speaking()) return;
-                String words = Voice.words(b);
-                int segment = utterance++;
-                boolean claimed = preview.claimedApp(segment);
-                if (words.isEmpty()) { preview.cancel(); return; }
-                preview.finish(segment, words);
-                Capsule.voice(true, words);
-                OfflineScreenCommand command = OfflineScreenCommand.parse(words);
-                // The partial preview already owns WhatsApp navigation for this utterance.
-                if (claimed && command != null && command.kind == OfflineScreenCommand.Kind.OPEN_APP) return;
-                if (command != null && command.kind == OfflineScreenCommand.Kind.STOP) { stop(); return; }
-                if (command == null && !OfflinePlannerSafety.taskAllowed(words)) { status(R.string.offline_screen_unknown); return; }
-                if (pending.size() >= MAX_PENDING) { stop(); status(R.string.handsfree_queue_full); return; }
-                pending.addLast(new Pending(command, words, turn));
-                service.refreshNotification();
-                drain();
+        }, "screen-voice-model").start();
+    }
+
+    private boolean current(int ticket) { return on && !paused && generation == ticket; }
+    private org.vosk.android.RecognitionListener listener(final int ticket) {
+        return new org.vosk.android.RecognitionListener() {
+            @Override public void onPartialResult(String json) {
+                if (!current(ticket)) return;
+                String text = result(json, "partial");
+                preview = text; update(false);
+                accept(gate.onPartial(utterance, text, SystemClock.elapsedRealtime()), text, ticket);
             }
-            @Override public void onError(int error) {
-                if (current()) { stop(); status(R.string.offline_screen_failed); }
+            @Override public void onResult(String json) {
+                if (!current(ticket)) return;
+                String text = result(json, "text");
+                preview = text; update(false);
+                accept(gate.onFinal(utterance++, text, SystemClock.elapsedRealtime()), text, ticket);
             }
-            @Override public void onReadyForSpeech(Bundle b) { }
-            @Override public void onBeginningOfSpeech() { }
-            @Override public void onRmsChanged(float rms) { }
-            @Override public void onBufferReceived(byte[] data) { }
-            @Override public void onEndOfSpeech() { }
-            @Override public void onEvent(int event, Bundle b) { }
-        });
+            @Override public void onFinalResult(String json) { }
+            @Override public void onError(Exception error) {
+                if (current(ticket)) { stop(); status(R.string.offline_screen_failed); }
+            }
+            @Override public void onTimeout() {
+                if (current(ticket)) { stop(); status(R.string.offline_screen_failed); }
+            }
+        };
+    }
+
+    private static String result(String json, String key) {
+        try { return new JSONObject(json).optString(key, "").trim(); }
+        catch (Exception ignored) { return ""; }
+    }
+
+    private void accept(CommandDispatcher.Action proposed, String text, int ticket) {
+        if (proposed == null || !current(ticket)) return;
+        if (proposed instanceof CommandDispatcher.Action.Stop) { stop(); return; }
+        // Never replay a command on a later, different screen after an earlier action.
+        if (action != null || !queue.isEmpty()) {
+            preview = service.getString(R.string.offline_screen_busy);
+            update(false);
+            return;
+        }
+        queue.addLast(new Pending(proposed, text, ticket));
+        service.refreshNotification();
+        drain();
     }
 
     private void drain() {
-        if (!on || paused || action != null || pending.isEmpty()) return;
-        if (preview.busy()) { main.postDelayed(this::drain, 200); return; }
-        Pending next = pending.peekFirst();
-        long wait = next.ready - android.os.SystemClock.elapsedRealtime();
-        if (wait > 0) { main.postDelayed(this::drain, wait); return; }
-        pending.removeFirst();
-        service.refreshNotification();
-        execute(next.command, next.task, next.turn);
-    }
-
-    private void execute(OfflineScreenCommand command, String task, int turn) {
-        if (!on || paused || generation != turn || action != null) return;
+        if (!on || paused || action != null || queue.isEmpty()) return;
+        Pending next = queue.removeFirst();
         action = new Thread(() -> {
-            String message;
+            boolean ok = false;
             try {
                 ScreenService screen = ScreenService.get();
-                if (!on || paused || generation != turn || screen == null || screen.isScreenBlocked())
-                    throw new IllegalStateException("Screen unavailable or protected");
-                // Screen voice must never type or tap in Termant's own chat.
-                if ((command == null || command.kind != OfflineScreenCommand.Kind.OPEN_APP) &&
-                        (MainActivity.isOnScreen() || screen.foregroundIs(service.getPackageName())))
-                    throw new IllegalStateException("Open another app before screen commands");
-                if (!on || paused || generation != turn || Thread.currentThread().isInterrupted()) return;
-                if (command == null) {
-                    OfflineScreenPlanner local = new OfflineScreenPlanner(service, new OfflineScreenPlanner.Session() {
-                        @Override public boolean active() { return on && !paused && generation == turn && !Speak.speaking(); }
-                        @Override public void status(String text) {
-                            main.post(() -> { if (on && !paused && generation == turn) Capsule.voice(true, text); });
-                        }
-                    });
-                    planner = local;
-                    try { message = local.run(task); } finally { if (planner == local) planner = null; }
-                } else switch (command.kind) {
-                    case TAP:
-                        screen.describe(200);
-                        int snapshot = screen.screenHash();
-                        message = screen.offlinePlannerTap(task, command.argument, snapshot,
-                                () -> on && !paused && generation == turn && !Thread.currentThread().isInterrupted());
-                        break;
-                    case SCROLL: message = screen.swipe(command.argument); break;
-                    case TYPE: message = screen.type(command.argument); break;
-                    case BACK: message = screen.key("back"); break;
-                    case HOME: message = screen.key("home"); break;
-                    case OPEN_APP: message = ScreenService.openAppExact(screen, command.argument)[0]; break;
-                    default: return;
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            } catch (Exception e) {
-                message = e.getMessage() == null ? "Screen action failed" : e.getMessage();
+                ScreenService.PreviewGuard guard = () -> current(next.generation)
+                        && !Thread.currentThread().isInterrupted() && !MainActivity.isOnScreen()
+                        && ScreenService.get() == screen && !screen.isScreenBlocked();
+                if (screen == null || !guard.allowed() || screen.foregroundIs(service.getPackageName())) return;
+                CommandDispatcher.Action what = next.action;
+                if (what instanceof CommandDispatcher.Action.Tap) {
+                    screen.voiceTap(next.words, ((CommandDispatcher.Action.Tap) what).getLabel(), guard);
+                } else if (what instanceof CommandDispatcher.Action.Type) {
+                    screen.voiceType(((CommandDispatcher.Action.Type) what).getText(), guard);
+                } else if (what instanceof CommandDispatcher.Action.Scroll) {
+                    if (!guard.allowed()) return;
+                    String direction = ((CommandDispatcher.Action.Scroll) what).getDirection();
+                    // Scroll down means move the finger up.
+                    screen.voiceScroll("down".equals(direction) ? "up" : "down", guard);
+                } else if (what instanceof CommandDispatcher.Action.SystemKey) {
+                    if (!guard.allowed()) return;
+                    screen.key(((CommandDispatcher.Action.SystemKey) what).getName());
+                } else return;
+                ok = true;
+            } catch (Exception ignored) {
+                // Unknown, stale, sensitive and ambiguous targets fail closed.
             } finally {
+                final boolean executed = ok;
                 final Thread finished = Thread.currentThread();
                 main.post(() -> {
                     if (action == finished) action = null;
+                    if (current(next.generation)) {
+                        preview = executed ? service.getString(R.string.screen_voice_executed)
+                                : service.getString(R.string.screen_voice_not_executed);
+                        update(executed);
+                        if (executed) vibrate();
+                    }
                     drain();
                 });
             }
-            final String result = message;
-            main.post(() -> { if (on && !paused && generation == turn) Capsule.voice(true, result); });
-        }, "offline-screen-action");
+        }, "screen-voice-action");
         action.start();
     }
 
-    private void status(int message) {
-        Toast.makeText(service, Lang.of(service).getString(message), Toast.LENGTH_LONG).show();
+    private void vibrate() {
+        try {
+            Vibrator v = (Vibrator) service.getSystemService(android.content.Context.VIBRATOR_SERVICE);
+            if (v != null && v.hasVibrator()) {
+                if (android.os.Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE));
+                else v.vibrate(20);
+            }
+        } catch (Exception ignored) { }
     }
+    private void release() {
+        SpeechService old = speech; speech = null;
+        Recognizer r = recognizer; recognizer = null;
+        if (old != null) { try { old.cancel(); } catch (Exception ignored) { }
+            try { old.shutdown(); } catch (Exception ignored) { } }
+        if (r != null) try { r.close(); } catch (Exception ignored) { }
+    }
+    private void update(boolean executed) { overlay.update(on, paused, preview, executed); }
+    private void status(int message) { Toast.makeText(service, message, Toast.LENGTH_LONG).show(); }
 }

@@ -72,6 +72,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Test screen voice command gate
+        run: |
+          python3 android/tools/fetch_kotlin.py "$RUNNER_TEMP/termant-kotlin"
+          export PATH="$RUNNER_TEMP/termant-kotlin/package/bin:$PATH"
+          bash android/ci/screenvoice/check.sh
+
       - name: Test Gemini Live call protocol and lifecycle
         run: |
           node gvoice/tests/live.js

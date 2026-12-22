@@ -229,11 +229,16 @@ public class TermService extends Service implements TerminalSessionClient {
         micHeldByOther = false;
         if (offlineScreenOn()) {
             if (wake != null) wake.suspend(true);
-            offlineScreen.suspend(false);
+            offlineScreen.suspend(MainActivity.isOnScreen());
         } else if (handsFreeOn()) {
             if (wake != null) wake.suspend(true);
             handsFree.suspend(false);
         } else if (wake != null) wake.suspend(false);
+    }
+
+    /** Chat and screen-only listening must never own the mic at the same time. */
+    void screenVoiceForegroundChanged(boolean foreground) {
+        if (offlineScreenOn()) offlineScreen.suspend(foreground || micHeldByOther);
     }
 
     /** Shown for a moment when the wake word is heard: now the task is wanted. */

@@ -408,9 +408,9 @@ public final class ScreenService extends AccessibilityService {
     private boolean isCard(AccessibilityNodeInfo root) {
         if (MainActivity.isOnScreen() || !getPackageName().contentEquals(
                 root.getPackageName() == null ? "" : root.getPackageName())) return false;
-        android.view.accessibility.AccessibilityWindowInfo w = root.getWindow();
-        return (w != null && w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY)
-                || Overlay.isShown();
+        // Termant may own an accessibility cursor or an application-overlay stop
+        // button. Neither is the other app that screen voice is allowed to control.
+        return true;
     }
 
     /** The same, waiting a moment when a screen is just changing over. */
@@ -712,6 +712,22 @@ public final class ScreenService extends AccessibilityService {
         return ok[0];
     }
 
+    /** Persistent pointer belongs only to the separately enabled screen-voice session. */
+    void voicePointer(boolean show) {
+        if (!show) {
+            if (pointer != null) pointer.close();
+            return;
+        }
+        if (pointer == null) pointer = new ScreenPointer(this);
+        pointer.setPinned(true);
+        Point screen = size();
+        pointer.moveTo(screen.x / 2, screen.y / 2);
+    }
+
+    void voicePointerAt(int x, int y) {
+        if (pointer != null) { pointer.moveTo(x, y); pointer.clicked(); }
+    }
+
     interface PreviewGuard { boolean allowed(); }
 
     private String tapAt(int x, int y, String what) throws Exception {
@@ -832,6 +848,53 @@ public final class ScreenService extends AccessibilityService {
         throw new PhoneBridge.Refused("More than one text box is visible. Tap the intended box first.");
     }
 
+    /** A voice target must still be on the same safe screen immediately before tapping. */
+    synchronized String voiceTap(String utterance, String requested, PreviewGuard session) throws Exception {
+        if (!OfflinePlannerSafety.taskAllowed(utterance) || !session.allowed())
+            throw new PhoneBridge.Refused("Unsafe voice request");
+        describe(200);
+        final int snapshot = itemsHash;
+        if (!ScreenSafety.sameSnapshot(snapshot, screenHash()))
+            throw new PhoneBridge.Refused("Screen changed; repeat the command");
+        List<String> candidates = new ArrayList<>();
+        for (int i = 0; i < labels.size(); i++) {
+            String label = labels.get(i);
+            candidates.add(!editableItems.get(i) && OfflinePlannerSafety.safeLabel(label) ? label : "");
+        }
+        Integer index = com.termant.app.screenvoice.CommandDispatcher.Companion.fuzzyMatch(requested, candidates);
+        if (index == null) throw new PhoneBridge.Refused("No unique safe target; repeat the command");
+        final Rect target = new Rect(items.get(index));
+        return tapAt(target.centerX(), target.centerY(), "voice target", new PreviewGuard() {
+            @Override public boolean allowed() {
+                return session.allowed() && ScreenSafety.sameSnapshot(snapshot, screenHash());
+            }
+        });
+    }
+
+    /** Append final speech only; never clear an existing draft or type into a secret field. */
+    synchronized String voiceType(String text, PreviewGuard session) throws Exception {
+        AccessibilityNodeInfo root = safeRoot();
+        String pkg = String.valueOf(root.getPackageName());
+        int snapshot = screenHash();
+        AccessibilityNodeInfo box = inputBox();
+        if (box.isPassword() || !session.allowed()) throw new PhoneBridge.Refused("Input unavailable");
+        Rect bounds = new Rect();
+        box.getBoundsInScreen(bounds);
+        voicePointerAt(bounds.centerX(), bounds.centerY());
+        CharSequence existing = box.getText();
+        String before = existing == null ? "" : existing.toString();
+        if (before.length() > 5000 || text.length() > 240) throw new PhoneBridge.Refused("Input is too long");
+        if (!session.allowed() || !pkg.equals(String.valueOf(safeRoot().getPackageName()))
+                || !ScreenSafety.sameSnapshot(snapshot, screenHash()) || !box.refresh())
+            throw new PhoneBridge.Refused("Screen changed or cancelled");
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                before.isEmpty() ? text : before + " " + text);
+        if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+            throw new PhoneBridge.Refused("This box did not take the text");
+        return "Typed";
+    }
+
     /** Puts text into the box that has the cursor (or the only box there is). */
     String type(String text) throws Exception {
         safeRoot();
@@ -848,6 +911,14 @@ public final class ScreenService extends AccessibilityService {
             throw new PhoneBridge.Refused("This box did not take the text.");
         }
         return "Typed.";
+    }
+
+    String voiceScroll(String direction, PreviewGuard guard) throws Exception {
+        if (!guard.allowed()) throw new PhoneBridge.Refused("Screen changed or cancelled");
+        Point size = size();
+        voicePointerAt(size.x / 2, size.y / 2);
+        if (!guard.allowed()) throw new PhoneBridge.Refused("Screen changed or cancelled");
+        return swipe(direction);
     }
 
     /** up = the finger moves up, so the page moves on to what is below. */

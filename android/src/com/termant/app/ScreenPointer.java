@@ -24,6 +24,7 @@ final class ScreenPointer {
     private ValueAnimator animation;
     private float lastX = -1, lastY = -1;
     private volatile int serial;
+    private volatile boolean pinned;
 
     ScreenPointer(Context context) { this.context = context; }
 
@@ -94,12 +95,16 @@ final class ScreenPointer {
         }});
     }
 
+    void setPinned(boolean value) { pinned = value; }
+
     void finish() {
+        if (pinned) return;
         final int id = serial;
         main.postDelayed(new Runnable() { @Override public void run() { if (id == serial) remove(); }}, 1100);
     }
 
     void close() {
+        pinned = false;
         ++serial;
         main.post(new Runnable() { @Override public void run() { remove(); }});
     }
