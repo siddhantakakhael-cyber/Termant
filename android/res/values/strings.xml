@@ -228,11 +228,11 @@
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="switch_title">Auto-switch</string>
-    <string name="switch_note">When a model stops answering, usually because its free limit is used up, try the next backup model by itself. In the middle of a task the next model carries on from where the work stopped. It stays on the model that worked for 3 hours. OpenCode\'s free models share one limit: add a key of another service below to have somewhere to switch to.</string>
+    <string name="switch_note">When a model stops answering, usually because its free limit is used up, try the next backup model by itself. If an answer or tool already started, it does not replay the work automatically. It stays on the model that worked for 3 hours. OpenCode\'s free models share one limit: add a key of another service below to have somewhere to switch to.</string>
     <string name="retry_timeout_title">Retry timeout</string>
     <string name="retry_timeout_note">How long a failing model may keep retrying before the line moves to the next one. The countdown stands in the status bar capsule. Tap to change.</string>
     <string name="settings_fallback">Fallback</string>
-    <string name="settings_fallback_note">What the line does when one model stops: it waits a little, then moves on to the next.</string>
+    <string name="settings_fallback_note">Model lists refresh about daily when Android permits and internet is available. Your selected model is kept; automatic backups remain free only.</string>
     <string name="api_models_title">API &amp; Models</string>
     <string name="api_models_note">Which model answers, the keys behind it, and how the line falls over when one stops.</string>
     <string name="api_status_paid">Paid API active · %1$d restarts</string>
@@ -537,13 +537,19 @@
     <string name="screen_voice_executed">Done</string>
     <string name="screen_voice_not_executed">Not done — check and repeat</string>
     <string name="screen_voice_stopped">Screen voice stopped.</string>
-    <string name="screen_voice_consent">This experimental mode listens continuously in other apps, until stopped. It uses an offline Indian-English Vosk model and can tap, scroll and type. Other voices or media may be mistaken for commands. It does not speak or send commands to chat. Do not use around sensitive information. Sending, deleting and payments are blocked where recognised; check every action. Stop from the floating control or notification. Return to Termant to pause listening.</string>
+    <string name="screen_voice_consent">This experimental mode listens continuously in other apps, until stopped. It uses an offline Indian-English Vosk model and can tap, scroll and type. Other voices or media may be mistaken for commands. It does not speak or send commands to chat. If installed, the small local model may receive the command and a compact list of visible labels for one tap decision; no screenshot or XML is sent. Do not use around sensitive information. Sending, deleting and payments are blocked where recognised; check every action. Stop from the floating control or notification. Return to Termant to pause listening.</string>
     <string name="screen_voice_enable">Continue</string>
     <string name="screen_voice_not_ready">Service is not ready. Try again.</string>
     <string name="screen_voice_accessibility">Turn on Screen control, then open Screen agent again.</string>
     <string name="screen_voice_overlay">Allow display over other apps, then open Screen agent again.</string>
     <string name="screen_voice_model_title">Download screen-voice model?</string>
     <string name="screen_voice_model_note">Download the offline Indian-English Vosk model (about 36 MiB). Hindi recognition is not supported by this model. Return to Screen agent after the download finishes.</string>
+    <string name="screen_small_title">Optional small local tap model</string>
+    <string name="screen_small_note">Download Qwen2.5 0.5B (469 MiB) for short local JSON tap decisions. The model and engine stay on this phone. If the engine is not installed, building it also needs extra storage, internet and time. Existing models are kept. Direct commands work without it. Only one safe, visible item may be tapped; no guarantee of speed or accuracy.</string>
+    <string name="screen_small_direct">Direct commands only</string>
+    <string name="screen_small_installing">Small model installation started; direct commands work meanwhile.</string>
+    <string name="screen_small_ready">Small screen model installed. Reopen Screen agent if needed.</string>
+    <string name="screen_small_failed">Small screen model could not be installed. Finish Ubuntu setup and check storage and internet; partial files are kept.</string>
     <string name="screen_voice_download">Download</string>
     <string name="screen_voice_downloading">Downloading. Reopen Screen agent after the download finishes.</string>
 </resources>

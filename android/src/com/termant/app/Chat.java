@@ -792,32 +792,7 @@ final class Chat {
         new Thread("termant-models") {
             @Override
             public void run() {
-                List<String> found = null;
-                try {
-                    Ubuntu.prepareHost(context);
-                    ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(context,
-                            "/bin/bash", "-c", MODELS_SCRIPT, "termant-models", workspace));
-                    Map<String, String> env = pb.environment();
-                    env.clear();
-                    for (String e : Ubuntu.hostEnvironment(context)) {
-                        int eq = e.indexOf('=');
-                        env.put(e.substring(0, eq), e.substring(eq + 1));
-                    }
-                    pb.redirectErrorStream(true);
-                    Process p = pb.start();
-                    p.getOutputStream().close();
-                    BufferedReader in = new BufferedReader(
-                            new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
-                    List<String> lines = new ArrayList<>();
-                    String line;
-                    while ((line = in.readLine()) != null) {
-                        line = ANSI.matcher(line).replaceAll("").trim();
-                        if (MODEL.matcher(line).matches()) lines.add(line);
-                    }
-                    if (p.waitFor() == 0 && !lines.isEmpty()) found = lines;
-                } catch (Exception e) {
-                    android.util.Log.e("Termant", "cannot list models", e);
-                }
+                final List<String> found = fetchModels(context);
                 final List<String> result = found;
                 main.post(new Runnable() {
                     @Override
@@ -828,6 +803,57 @@ final class Chat {
                 });
             }
         }.start();
+    }
+
+    /** Shared with the daily job. Failure or timeout must leave the existing list intact. */
+    static List<String> fetchModels(Context context) {
+        Process p = null;
+        Thread killer = null;
+        try {
+            Ubuntu.prepareHost(context);
+            ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(context,
+                    "/bin/bash", "-c", MODELS_SCRIPT, "termant-models", Config.workspace(context)));
+            Map<String, String> env = pb.environment();
+            env.clear();
+            for (String e : Ubuntu.hostEnvironment(context)) {
+                int eq = e.indexOf('=');
+                env.put(e.substring(0, eq), e.substring(eq + 1));
+            }
+            pb.redirectErrorStream(true);
+            p = pb.start();
+            final Process child = p;
+            final Thread owner = Thread.currentThread();
+            killer = new Thread(() -> {
+                long deadline = android.os.SystemClock.elapsedRealtime() + 45000;
+                try {
+                    while (!owner.isInterrupted() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(200);
+                    child.destroyForcibly();
+                } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            }, "termant-models-timeout");
+            killer.setDaemon(true);
+            killer.start();
+            p.getOutputStream().close();
+            List<String> lines = new ArrayList<>();
+            int chars = 0;
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    if (Thread.currentThread().isInterrupted()) return null;
+                    chars += line.length();
+                    if (chars > 2_000_000 || lines.size() > 20000) return null;
+                    line = ANSI.matcher(line).replaceAll("").trim();
+                    if (MODEL.matcher(line).matches()) lines.add(line);
+                }
+            }
+            return p.waitFor() == 0 && !lines.isEmpty() ? lines : null;
+        } catch (Exception e) {
+            android.util.Log.i("Termant", "cannot refresh model list: " + e.getMessage());
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            return null;
+        } finally {
+            if (killer != null) killer.interrupt();
+            if (p != null) p.destroyForcibly();
+        }
     }
 
     /** Colours and cursor moves that programs print for a terminal. */

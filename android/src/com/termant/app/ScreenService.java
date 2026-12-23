@@ -809,6 +809,34 @@ public final class ScreenService extends AccessibilityService {
         });
     }
 
+    /** A small, local-only list: no XML, screenshot, coordinates or editable text. */
+    static final class TapSnapshot {
+        final int hash;
+        final java.util.List<String> labels;
+        final String json;
+        TapSnapshot(int hash, java.util.List<String> labels, String json) {
+            this.hash = hash; this.labels = labels; this.json = json;
+        }
+    }
+
+    synchronized TapSnapshot compactTapSnapshot() throws Exception {
+        describe(80);
+        int hash = itemsHash;
+        if (hash == 0 || !ScreenSafety.sameSnapshot(hash, screenHash()))
+            throw new PhoneBridge.Refused("Screen changed or is unavailable");
+        java.util.List<String> targets = new java.util.ArrayList<>();
+        org.json.JSONArray data = new org.json.JSONArray();
+        for (int i = 0; i < labels.size() && targets.size() < 20; i++) {
+            String label = labels.get(i).trim();
+            if (editableItems.get(i) || label.length() > 48 || !OfflinePlannerSafety.safeLabel(label)) continue;
+            if (ScreenSafety.uniqueLabel(labels, label) < 0) continue; // no ambiguous duplicate
+            targets.add(label);
+            data.put(new org.json.JSONObject().put("id", targets.size()).put("label", label));
+        }
+        if (!ScreenSafety.sameSnapshot(hash, screenHash())) throw new PhoneBridge.Refused("Screen changed");
+        return new TapSnapshot(hash, targets, data.toString());
+    }
+
     /** Offline planner taps only an exact, unambiguous label from its unchanged snapshot. */
     synchronized String offlinePlannerTap(String task, String label, int snapshot, PreviewGuard session) throws Exception {
         if (!OfflinePlannerSafety.targetAllowed(task, label) || !ScreenSafety.sameSnapshot(snapshot, itemsHash)

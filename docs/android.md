@@ -1002,6 +1002,15 @@ phone care on | off
 
 ## Settings: model, workspace, your own API key
 
+**Daily model catalog:** after setup, Termant asks OpenCode for its supported
+model list in the background about once a day, when Android schedules the job
+and a network is available. Android battery restrictions, force-stop, network
+failure, or a provider cache can delay updates; a failed fetch leaves the old
+list intact. New eligible models can enter the automatic free-backup list; the
+chosen primary model, a hand-picked backup list, API keys, and quotas are not
+changed. OpenRouter free backups still need the user's own key. This is not a
+live availability or speed benchmark, and free limits may change.
+
 **Auto-switch** (on by default): when a model ends with an error or says
 nothing, usually because its free limit is used up, Termant tries the next
 backup model by itself (up to 5 per message) and says so under the reply. It
@@ -1230,3 +1239,22 @@ permission, and must be enabled in Settings. When the agent asks a question
 while Termant is in the background, a notification opens the app to answer it;
 there is no separate question card. Inside Termant the question appears as a
 dialog. The command waits up to four minutes for an answer.
+
+### Small local screen tap planner
+
+In the separate screen-only voice mode, direct tap/type/scroll commands still
+work without an AI model. An optional consent dialog offers Qwen2.5 0.5B
+Q4_K_M (469 MiB, checksum checked); if no compatible llama-server is installed,
+the separate engine also requires a build, internet, additional storage and
+time. Existing models and partial downloads are retained. Nothing is downloaded
+without the user choosing Download. The model remains on the phone.
+
+Only final, explicit navigation phrases may use this fallback. It sends the
+local server the phrase and at most 20 short accessible non-editable labels as
+JSON, without coordinates, XML or screenshots. The response is one item ID or
+zero. The app independently checks the command, exact target, foreground and
+unchanged screen before at most one tap; ambiguous, protected or dangerous
+targets fail closed. This is not a multi-step agent or a guarantee that every
+unsafe control is identified. Accuracy, cold start, speed, memory and Hindi
+speech recognition depend on the phone and have not been established by mock
+tests. Direct commands do not need the model; no online fallback is used.

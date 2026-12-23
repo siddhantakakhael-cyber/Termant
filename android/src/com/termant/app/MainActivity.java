@@ -1107,6 +1107,22 @@ public class MainActivity extends Activity
     }
 
     private void startOfflineScreen() {
+        if (!SmallScreenModel.ready(this) && !SmallScreenModel.installing()) {
+            new AlertDialog.Builder(this).setTitle(R.string.screen_small_title)
+                    .setMessage(R.string.screen_small_note)
+                    .setNegativeButton(R.string.screen_small_direct, (dialog, which) -> startScreenVoiceNow())
+                    .setPositiveButton(R.string.screen_voice_download, (dialog, which) -> {
+                        if (SmallScreenModel.install(this, null)) {
+                            Toast.makeText(this, R.string.screen_small_installing, Toast.LENGTH_LONG).show();
+                            startScreenVoiceNow();
+                        } else Toast.makeText(this, R.string.screen_small_failed, Toast.LENGTH_LONG).show();
+                    }).show();
+            return;
+        }
+        startScreenVoiceNow();
+    }
+
+    private void startScreenVoiceNow() {
         voiceWanted = false;
         if (voice != null && voice.isListening()) voice.cancel();
         if (service == null || !service.startOfflineScreen())

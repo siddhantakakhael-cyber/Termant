@@ -91,6 +91,7 @@ public final class PreviewTest extends Instrumentation {
             runOnMainSync(() -> invoke(finish, 1, "व्हाट्सएप पे टिकू को मैसेज करो"));
             runOnMainSync(() -> invoke(cancel));
             checkOfflinePlanner(loader, target);
+            checkCompactTapPlanner(loader, target);
             checkLocalLoopbackPlanner(loader, target);
             checkReplyAudio(loader);
             checkModelRetry(loader);
@@ -98,7 +99,8 @@ public final class PreviewTest extends Instrumentation {
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n"
-                    + "model-retry=PASS (synthetic provider events; no real service)\n");
+                    + "model-retry=PASS (synthetic provider events; no real service)\n"
+                    + "compact-tap=PASS (mock decision and mock app; no real model)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -361,6 +363,59 @@ public final class PreviewTest extends Instrumentation {
         String text = String.valueOf(describe.invoke(screen, 80));
         if (!result.contains("check the result") || !text.contains("MOCK CHAT OPENED: Tiku"))
             throw new AssertionError("scripted planner failed: " + result + " " + text);
+    }
+
+    private void checkCompactTapPlanner(ClassLoader loader, Object screen) throws Exception {
+        android.content.Intent i = new android.content.Intent();
+        i.setClassName("com.whatsapp", "com.whatsapp.MockWhatsApp");
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        getTargetContext().startActivity(i);
+        long until = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < until) {
+            if ((Boolean) foreground.invoke(screen, "com.whatsapp") && String.valueOf(describe.invoke(screen, 80)).contains("Search")) break;
+            SystemClock.sleep(100);
+        }
+        Class<?> guardType = loader.loadClass("com.termant.app.ScreenService$PreviewGuard");
+        final boolean[] active = {true};
+        Object guard = Proxy.newProxyInstance(loader, new Class<?>[]{guardType}, (p, m, a) -> active[0]);
+        Class<?> plannerType = loader.loadClass("com.termant.app.SmallTapPlanner");
+        Class<?> backendType = loader.loadClass("com.termant.app.SmallTapPlanner$Backend");
+        Constructor<?> ctor = plannerType.getDeclaredConstructor(backendType); ctor.setAccessible(true);
+        Method run = plannerType.getDeclaredMethod("run", android.content.Context.class, String.class, screen.getClass(), guardType);
+        run.setAccessible(true);
+        final int[] mode = {0};
+        Object backend = Proxy.newProxyInstance(loader, new Class<?>[]{backendType}, (p, m, a) -> {
+            org.json.JSONArray items = new org.json.JSONArray(String.valueOf(a[1]));
+            if (items.length() > 20) throw new AssertionError("unbounded screen JSON");
+            int search = 0;
+            for (int n = 0; n < items.length(); n++) {
+                org.json.JSONObject item = items.getJSONObject(n);
+                if (item.length() != 2 || !item.has("id") || !item.has("label")) throw new AssertionError("unexpected screen data");
+                if ("Search".equalsIgnoreCase(item.getString("label"))) search = item.getInt("id");
+            }
+            if (search == 0) throw new AssertionError("search missing from screen JSON");
+            if (mode[0] == 0) return new org.json.JSONObject().put("tap", 999);
+            if (mode[0] == 1) return new org.json.JSONObject().put("tap", search).put("extra", "not allowed");
+            if (mode[0] == 2) { active[0] = false; return new org.json.JSONObject().put("tap", search); }
+            return new org.json.JSONObject().put("tap", search);
+        });
+        Object planner = ctor.newInstance(backend);
+        if ((Boolean) run.invoke(planner, getTargetContext(), "find Tiku", screen, guard)) throw new AssertionError("bad index accepted");
+        mode[0] = 1;
+        if ((Boolean) run.invoke(planner, getTargetContext(), "find Tiku", screen, guard)) throw new AssertionError("extra action accepted");
+        mode[0] = 2;
+        if ((Boolean) run.invoke(planner, getTargetContext(), "find Tiku", screen, guard)) throw new AssertionError("cancelled action accepted");
+        active[0] = true; mode[0] = 3;
+        if ((Boolean) run.invoke(planner, getTargetContext(), "delete Tiku", screen, guard)) throw new AssertionError("dangerous task accepted");
+        if (!(Boolean) run.invoke(planner, getTargetContext(), "find Tiku", screen, guard)) throw new AssertionError("safe search was not tapped");
+        until = SystemClock.uptimeMillis() + 5000;
+        String view = "";
+        while (SystemClock.uptimeMillis() < until) {
+            view = String.valueOf(describe.invoke(screen, 80));
+            if (!view.contains("[button] \"Search\"")) break;
+            SystemClock.sleep(100);
+        }
+        if (view.contains("[button] \"Search\"")) throw new AssertionError("mock search did not open");
     }
 
     private void checkLocalLoopbackPlanner(ClassLoader loader, Object screen) throws Exception {

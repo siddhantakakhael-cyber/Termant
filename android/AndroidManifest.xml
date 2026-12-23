@@ -123,6 +123,10 @@
                 android:resource="@xml/screen_service" />
         </service>
 
+        <!-- Android schedules an approximate daily refresh when network is available. -->
+        <service android:name=".ModelCatalogJob" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Brings automation rules back after the phone restarts. -->
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

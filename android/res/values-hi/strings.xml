@@ -224,11 +224,11 @@
     <string name="on">Chalu</string>
     <string name="off">Band</string>
     <string name="switch_title">Model apne aap badlein</string>
-    <string name="switch_note">Jab koi model jawab dena band kar de, aksar free limit khatam hone par, app khud agla backup model try karta hai. Kaam ke beech mein ho to agla model wahin se kaam aage badhata hai. Jo model chal jaye, 3 ghante tak wahi rehta hai. OpenCode ke sabhi free models ki limit ek hi hai: switch hone ke liye neeche kisi doosri service ki key jodein.</string>
+    <string name="switch_note">Jab koi model jawab dena band kar de, aksar free limit khatam hone par, app khud agla backup model try karta hai. Agar jawab ya tool shuru ho chuka ho toh kaam automatically dobara nahi chalaya jaata. Jo model chal jaye, 3 ghante tak wahi rehta hai. OpenCode ke sabhi free models ki limit ek hi hai: switch hone ke liye neeche kisi doosri service ki key jodein.</string>
     <string name="retry_timeout_title">Retry timeout</string>
     <string name="retry_timeout_note">Koi bhi fail hota model kitna retry kar sakta hai, agle model par jaane se pehle. Yeh countdown status bar ke capsule mein dikhta hai. Badalne ke liye dabayein.</string>
     <string name="settings_fallback">Fallback</string>
-    <string name="settings_fallback_note">Jab ek model ruk jaaye toh line kya karta hai: thoda intezaar karta hai, phir agle model par badh jaata hai.</string>
+    <string name="settings_fallback_note">Internet aur Android ki ijazat par model list lagbhag roz update hoti hai. Aapka chuna model rehta hai; automatic backup sirf free hote hain.</string>
     <string name="api_models_title">API &amp; Models</string>
     <string name="api_models_note">Kaun sa model jawab deta hai, uske peeche ki keys, aur jab ek model ruke toh line kaise aage badhti hai.</string>
     <string name="api_status_paid">Paid API active · %1$d restarts</string>
@@ -535,13 +535,19 @@
     <string name="screen_voice_executed">Ho gaya</string>
     <string name="screen_voice_not_executed">Nahi hua — check karke dobara bolein</string>
     <string name="screen_voice_stopped">Screen voice band hai.</string>
-    <string name="screen_voice_consent">Yeh experimental mode doosri apps mein lagataar sunta hai jab tak aap band na karein. Offline Indian-English Vosk model se tap, scroll aur type kar sakta hai. Doosre logon ya media ki awaaz ko bhi command samajh sakta hai. Yeh jawab nahi bolta aur commands chat mein nahi bhejta. Sensitive screen par use na karein. Send, delete aur payment ke pehchane gaye actions roke jaate hain; har action check karein. Floating button ya notification se band karein. Termant par lautne par sunna rukta hai.</string>
+    <string name="screen_voice_consent">Yeh experimental mode doosri apps mein lagataar sunta hai jab tak aap band na karein. Offline Indian-English Vosk model se tap, scroll aur type kar sakta hai. Doosre logon ya media ki awaaz ko bhi command samajh sakta hai. Yeh jawab nahi bolta aur commands chat mein nahi bhejta. Chhota local model installed ho toh ek tap chunne ke liye use command aur visible labels ki chhoti list mil sakti hai; screenshot ya XML nahi bheja jaata. Sensitive screen par use na karein. Send, delete aur payment ke pehchane gaye actions roke jaate hain; har action check karein. Floating button ya notification se band karein. Termant par lautne par sunna rukta hai.</string>
     <string name="screen_voice_enable">Aage badhein</string>
     <string name="screen_voice_not_ready">Service taiyar nahi hai. Dobara koshish karein.</string>
     <string name="screen_voice_accessibility">Screen control on karein, phir Screen agent dobara kholein.</string>
     <string name="screen_voice_overlay">Doosri apps ke upar dikhane ki permission dein, phir Screen agent dobara kholein.</string>
     <string name="screen_voice_model_title">Screen voice model download karein?</string>
     <string name="screen_voice_model_note">Offline Indian-English Vosk model download hoga (lagbhag 36 MiB). Is model mein Hindi recognition support nahi hai. Download ke baad Screen agent dobara kholein.</string>
+    <string name="screen_small_title">Chhota local tap model (optional)</string>
+    <string name="screen_small_note">Chhote local JSON tap faisle ke liye Qwen2.5 0.5B (469 MiB) download karein. Model aur engine phone par rahenge. Engine na ho toh use banane mein extra storage, internet aur waqt lagega. Purane models rahenge. Iske bina direct commands chalenge. Ek baar mein sirf ek safe visible item tap hoga; speed aur accuracy ki guarantee nahi hai.</string>
+    <string name="screen_small_direct">Sirf direct commands</string>
+    <string name="screen_small_installing">Chhota model install ho raha hai; direct commands abhi bhi chalenge.</string>
+    <string name="screen_small_ready">Chhota screen model install ho gaya. Zarurat ho toh Screen agent dobara kholein.</string>
+    <string name="screen_small_failed">Chhota model install nahi hua. Ubuntu setup, storage aur internet check karein; partial files rakhi gayi hain.</string>
     <string name="screen_voice_download">Download</string>
     <string name="screen_voice_downloading">Download ho raha hai. Poora hone ke baad Screen agent dobara kholein.</string>
 </resources>

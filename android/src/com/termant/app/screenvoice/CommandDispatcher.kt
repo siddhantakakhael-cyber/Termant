@@ -17,6 +17,7 @@ class CommandDispatcher(
         data class SystemKey(val name: String) : Action()
         data class Tap(val label: String) : Action()
         data class Type(val text: String) : Action()
+        data class Plan(val task: String) : Action()
         object Stop : Action()
     }
 
@@ -64,7 +65,7 @@ class CommandDispatcher(
             consumed = true
             return Action.Stop
         }
-        val action = navigation(normalized) ?: parseFinal(transcript)
+        val action = navigation(normalized) ?: parseFinal(transcript) ?: planFinal(transcript)
         if (action == null) { consumed = true; return null }
         return emit(action, clockMs)
     }
@@ -134,6 +135,15 @@ class CommandDispatcher(
         val label = tap.groupValues[1].trim()
         if (!safeTarget(label)) return null
         return Action.Tap(label)
+    }
+
+    /** Model fallback is limited to final explicit navigation requests, never speech partials. */
+    private fun planFinal(raw: String): Action? {
+        val s = raw.trim().trimEnd('.', '!', '?', '।').trim()
+        if (s.length !in 4..240 || s.any { it.isISOControl() } || negative.containsMatchIn(s)
+            || sensitive.containsMatchIn(s) || secret.containsMatchIn(s)) return null
+        if (!Regex("(?iu)(?:^|[^\\p{L}\\p{N}])(?:open|find|search|select|show|खोलो|खोलें|ढूंढो|खोजो|chalo|kholo|dhundo)(?:$|[^\\p{L}\\p{N}])").containsMatchIn(s)) return null
+        return Action.Plan(s)
     }
 
     companion object {

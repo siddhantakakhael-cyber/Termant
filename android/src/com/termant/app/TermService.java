@@ -118,6 +118,7 @@ public class TermService extends Service implements TerminalSessionClient {
         }
         startForeground(NOTIFICATION_ID, buildNotification());
         chat = new Chat(this);
+        ModelCatalogJob.schedule(this);
         chat.setWatcher(new Runnable() {
             @Override
             public void run() {

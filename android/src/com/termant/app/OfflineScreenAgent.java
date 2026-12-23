@@ -21,6 +21,7 @@ final class OfflineScreenAgent {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CommandDispatcher gate = new CommandDispatcher(250, 800);
     private final ScreenVoiceOverlay overlay;
+    private final SmallTapPlanner planner = new SmallTapPlanner();
     private final ArrayDeque<Pending> queue = new ArrayDeque<>();
     private volatile boolean on, paused;
     private volatile int generation;
@@ -70,7 +71,9 @@ final class OfflineScreenAgent {
         gate.cancel(); queue.clear();
         main.removeCallbacksAndMessages(null);
         release();
+        planner.cancel();
         if (action != null) action.interrupt();
+        SmallScreenModel.stop();
         ScreenService screen = ScreenService.get();
         if (screen != null) screen.voicePointer(false);
         overlay.close();
@@ -82,6 +85,7 @@ final class OfflineScreenAgent {
         if (!on || paused == value) return;
         paused = value; ++generation; queue.clear();
         gate.cancel(); release(); preview = "";
+        planner.cancel();
         if (action != null) action.interrupt();
         ScreenService screen = ScreenService.get();
         if (screen != null) screen.voicePointer(!value && !MainActivity.isOnScreen());
@@ -193,6 +197,9 @@ final class OfflineScreenAgent {
                     String direction = ((CommandDispatcher.Action.Scroll) what).getDirection();
                     // Scroll down means move the finger up.
                     screen.voiceScroll("down".equals(direction) ? "up" : "down", guard);
+                } else if (what instanceof CommandDispatcher.Action.Plan) {
+                    ok = planner.run(service, ((CommandDispatcher.Action.Plan) what).getTask(), screen, guard);
+                    return;
                 } else if (what instanceof CommandDispatcher.Action.SystemKey) {
                     if (!guard.allowed()) return;
                     screen.key(((CommandDispatcher.Action.SystemKey) what).getName());
