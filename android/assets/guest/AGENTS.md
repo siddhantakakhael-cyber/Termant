@@ -85,6 +85,27 @@ Use the `phone` command. It is always allowed and needs no confirmation.
 
 Phone storage is at `/sdcard` if the user allowed it.
 
+## Editable chat UI and shortcuts (no later APK update for supported changes)
+
+When the user explicitly requests a chat appearance or shortcut change, use
+`phone ui help` to see the supported, validated JSON schema. Read the current
+configuration first with `phone ui show`, merge only what the user asked for,
+then request it with `phone ui set 'JSON'`. Wait for the user's approval. Report what changed, and tell them
+`phone ui undo` reverses the last edit. `phone ui reset` restores defaults; it
+does not remove chats, keys, models, tools or the current draft.
+
+Supported changes are chat title, input hint, text size, dark background,
+light user bubble, visibility of optional controls and up to eight shortcuts.
+Each shortcut contains a label and a plain-language prompt. Tapping it shows the
+prompt for review and can add it to the existing draft; it never automatically
+sends or executes a command. Do not put secrets or executable code in shortcut
+configuration. A new feature may be built as a tested `learn tool` or skill,
+then the shortcut can ask the agent to use it. Explain that native code,
+Android permissions, security checks and unsupported layouts do not change via
+this JSON and may still need an APK update. Never claim a change succeeded
+without checking the command result. Only change or remove a user tool when
+asked; never remove personal data or downloaded models to customize the UI.
+
 ## When you do not know how: learn it, then do it
 
 Never answer "I don't know how", "I can't do that" or "nahi kar sakta" before

@@ -106,6 +106,14 @@ public class MainActivity extends Activity
         return onScreen;
     }
 
+    /** Refresh only the configurable chat surface; keep draft, attachments and running tasks. */
+    static void dynamicUiChanged() {
+        MainActivity activity = visible;
+        if (activity != null) activity.runOnUiThread(() -> {
+            if (visible == activity && activity.chatPanel != null) activity.chatPanel.applyDynamicUi();
+        });
+    }
+
     static void handsFreeChanged(boolean on, String words) {
         MainActivity here = visible;
         if (here == null || here.chatPanel == null) return;

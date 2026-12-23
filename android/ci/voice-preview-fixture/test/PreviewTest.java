@@ -95,12 +95,14 @@ public final class PreviewTest extends Instrumentation {
             checkLocalLoopbackPlanner(loader, target);
             checkReplyAudio(loader);
             checkModelRetry(loader);
+            checkDynamicChatUi(loader);
             continuousVoskPassed = checkContinuousVosk(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
-                    + "compact-tap=PASS (mock decision and mock app; no real model)\n");
+                    + "compact-tap=PASS (mock decision and mock app; no real model)\n"
+                    + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -108,6 +110,104 @@ public final class PreviewTest extends Instrumentation {
             result.putString("stream", "\npreview=FAIL " + details + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    /** Tests the installed renderer and consent path; never runs shortcut commands. */
+    private void checkDynamicChatUi(ClassLoader loader) throws Exception {
+        android.content.Context c = getTargetContext();
+        android.content.SharedPreferences prefs = c.getSharedPreferences("termant_dynamic_ui", 0);
+        final java.util.Map<String, ?> old = prefs.getAll();
+        Class<?> ui = loader.loadClass("com.termant.app.DynamicUi");
+        Method validate = ui.getDeclaredMethod("validate", String.class); validate.setAccessible(true);
+        Method set = ui.getDeclaredMethod("set", android.content.Context.class, String.class); set.setAccessible(true);
+        Method undo = ui.getDeclaredMethod("undo", android.content.Context.class); undo.setAccessible(true);
+        Method reset = ui.getDeclaredMethod("reset", android.content.Context.class); reset.setAccessible(true);
+        Method current = ui.getDeclaredMethod("current", android.content.Context.class); current.setAccessible(true);
+        String valid = "{\"title\":\"My Chat\",\"hint\":\"Ask here\",\"body_sp\":18,"
+                + "\"background\":\"#101820\",\"bubble\":\"#A0BEEE\",\"show\":{\"call\":false},"
+                + "\"shortcuts\":[{\"id\":\"timer\",\"label\":\"Timer\",\"prompt\":\"Set a timer\"}]}";
+        try {
+            prefs.edit().clear().commit();
+            validate.invoke(null, valid);
+            String[] invalid = {"{\"native_code\":\"bad\"}", "{\"body_sp\":99}", "{\"background\":\"#ffffff\"}",
+                    "{\"show\":{\"settings\":false}}",
+                    "{\"shortcuts\":[{\"id\":\"xx\",\"label\":\"X\",\"prompt\":\"A\",\"command\":\"rm\"}]}"};
+            for (String value : invalid) {
+                try { validate.invoke(null, value); throw new AssertionError("invalid UI config accepted: " + value); }
+                catch (java.lang.reflect.InvocationTargetException expected) { }
+            }
+            Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+            Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+            Object service = get.invoke(null);
+            if (service == null) throw new AssertionError("service missing for UI consent");
+            Method command = ui.getDeclaredMethod("command", serviceType, java.util.List.class); command.setAccessible(true);
+            String refused = runUiConsent(loader, command, service, valid, "Cancel");
+            if (!refused.contains("not approved") || !"{}".equals(current.invoke(null, c)))
+                throw new AssertionError("cancelled UI change was applied: " + refused);
+            String accepted = runUiConsent(loader, command, service, valid, "Apply");
+            if (!accepted.contains("updated") || !String.valueOf(current.invoke(null, c)).contains("My Chat"))
+                throw new AssertionError("approved UI change missing: " + accepted);
+            Class<?> chatView = loader.loadClass("com.termant.app.ChatView");
+            Class<?> host = loader.loadClass("com.termant.app.ChatView$Host");
+            Constructor<?> ctor = chatView.getDeclaredConstructor(android.content.Context.class, host); ctor.setAccessible(true);
+            Method apply = chatView.getDeclaredMethod("applyDynamicUi"); apply.setAccessible(true);
+            java.lang.reflect.Field input = chatView.getDeclaredField("input"); input.setAccessible(true);
+            java.lang.reflect.Field title = chatView.getDeclaredField("dynamicTitle"); title.setAccessible(true);
+            java.lang.reflect.Field call = chatView.getDeclaredField("dynamicCall"); call.setAccessible(true);
+            java.lang.reflect.Field shortcuts = chatView.getDeclaredField("dynamicShortcuts"); shortcuts.setAccessible(true);
+            java.lang.reflect.Field attached = chatView.getDeclaredField("attached"); attached.setAccessible(true);
+            Object callback = Proxy.newProxyInstance(loader, new Class<?>[]{host}, (p, m, a) -> {
+                if (m.getReturnType() == boolean.class) return false;
+                return null;
+            });
+            final Throwable[] error = {null};
+            runOnMainSync(() -> {
+                try {
+                    Object view = ctor.newInstance(c, callback);
+                    android.widget.EditText edit = (android.widget.EditText) input.get(view);
+                    edit.setText("existing draft");
+                    ((java.util.List) attached.get(view)).add("/root/uploads/fixture.txt");
+                    apply.invoke(view);
+                    if (!"existing draft".equals(edit.getText().toString())) throw new AssertionError("draft lost");
+                    if (((java.util.List) attached.get(view)).size() != 1) throw new AssertionError("attachment lost");
+                    if (!"My Chat".contentEquals(((android.widget.TextView) title.get(view)).getText())) throw new AssertionError("title not applied");
+                    if (((android.view.View) call.get(view)).getVisibility() != android.view.View.GONE) throw new AssertionError("call visibility");
+                    if (((android.widget.LinearLayout) shortcuts.get(view)).getChildCount() != 1) throw new AssertionError("shortcut missing");
+                } catch (Throwable e) { error[0] = e; }
+            });
+            if (error[0] != null) throw new AssertionError("renderer: " + error[0]);
+            if (!(Boolean) undo.invoke(null, c) || !"{}".equals(current.invoke(null, c))) throw new AssertionError("undo failed");
+            if (!(Boolean) undo.invoke(null, c) || !String.valueOf(current.invoke(null, c)).contains("My Chat")) throw new AssertionError("redo failed");
+            reset.invoke(null, c);
+            if (!"{}".equals(current.invoke(null, c))) throw new AssertionError("reset failed");
+            if (!(Boolean) undo.invoke(null, c) || !String.valueOf(current.invoke(null, c)).contains("My Chat")) throw new AssertionError("reset recovery failed");
+        } finally {
+            android.content.SharedPreferences.Editor e = prefs.edit().clear();
+            for (java.util.Map.Entry<String, ?> v : old.entrySet()) if (v.getValue() instanceof String) e.putString(v.getKey(), (String)v.getValue());
+            e.commit();
+        }
+    }
+
+    private String runUiConsent(ClassLoader loader, Method command, Object service, String json, String answer) throws Exception {
+        Class<?> ask = loader.loadClass("com.termant.app.Ask");
+        Class<?> question = loader.loadClass("com.termant.app.Ask$Question");
+        Method pending = ask.getDeclaredMethod("pending"); pending.setAccessible(true);
+        Method reply = ask.getDeclaredMethod("answer", question, String.class); reply.setAccessible(true);
+        final String[] result = {""};
+        Thread worker = new Thread(() -> {
+            try { result[0] = String.valueOf(command.invoke(null, service, java.util.Arrays.asList("ui", "set", json))); }
+            catch (java.lang.reflect.InvocationTargetException e) { result[0] = String.valueOf(e.getCause().getMessage()); }
+            catch (Exception e) { result[0] = String.valueOf(e); }
+        });
+        worker.start();
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        Object pendingQuestion = null;
+        while (SystemClock.uptimeMillis() < deadline && (pendingQuestion = pending.invoke(null)) == null) SystemClock.sleep(50);
+        if (pendingQuestion == null) { worker.interrupt(); throw new AssertionError("UI approval did not appear: " + result[0]); }
+        reply.invoke(null, pendingQuestion, answer);
+        worker.join(5000);
+        if (worker.isAlive()) { worker.interrupt(); throw new AssertionError("UI consent did not finish"); }
+        return result[0];
     }
 
     /** Fake event feed and provider messages exercise the installed Android retry path. */

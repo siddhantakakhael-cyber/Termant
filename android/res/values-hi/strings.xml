@@ -412,6 +412,11 @@
     <string name="github_rejected">GitHub ne yeh token nahi maana. Dobara copy karein ya naya banayein.</string>
     <string name="github_saved">GitHub se jud gaya: @%1$s</string>
     <string name="github_saved_unchecked">Token save ho gaya. Jaanch ke liye GitHub tak pahunch nahi hui.</string>
+    <string name="dynamic_ui_preview">Shortcut check karein</string>
+    <string name="dynamic_ui_add_draft">Draft mein jodein</string>
+    <string name="dynamic_ui_reset">Custom chat UI reset karein</string>
+    <string name="dynamic_ui_reset_confirm">Default chat look laakar custom shortcuts hatayein? Chats, draft, attachments, keys aur installed models delete nahi honge. Phone ui undo se wapas la sakte hain.</string>
+    <string name="dynamic_ui_save_failed">Chat UI ka badlav save nahi hua.</string>
     <string name="fast_title">Tez jawab</string>
     <string name="fast_note">Sade sawaal seedha model ko jaate hain, bina agent ke aur bina download ke. Kaam phir bhi agent se hota hai.</string>
     <string name="idle_title">Agent taiyaar rakhna</string>

@@ -381,7 +381,38 @@ PINs or OTPs, but nothing can check every sentence: look at the list now and
 then. Notes stay on the phone, yet they are sent to the model's service with
 each message, like the message itself. Whether something gets saved is the
 model's decision; weaker free models may need to be told ("yaad rakho"). This
-does not change the app itself: the app only changes with a new version.
+does not change native app code. After the dynamic chat layer is installed,
+supported chat styling and shortcut changes can be applied without another APK;
+unsupported native features or permissions still require an app update.
+
+## Editable chat UI and shortcuts
+
+After installing this version once, ask Termant to customize the chat. The agent
+can use `phone ui show` and `phone ui set 'JSON'` to change the chat title,
+input hint, text size, dark background, light user bubbles, and visibility of
+optional new-chat, terminal, attachment, voice and call buttons. The permanent
+menu, settings access, chat history, input, send/stop and recovery remain.
+The phone asks for approval before agent-requested changes. The change takes
+effect without rebuilding the APK and does not recreate the
+chat, clear its draft or remove attachments. A currently listening mic remains
+visible so it can be stopped.
+
+Up to eight shortcuts can hold a label and a plain-language prompt. A tap shows
+the full prompt for review, then adds it to the existing draft only if approved;
+it never sends, executes a script, or grants a permission. A shortcut may ask
+the agent to run a separately learned tool. Learned scripts are executable and
+should be reviewed before use. JSON is strictly validated and has no raw HTML,
+JavaScript, arbitrary native code or silent operations. Chat UI changes must be
+explicitly requested; screen-control, voice, protected-screen and confirmation
+safeguards are not relaxed. On the More menu, **Reset custom chat UI** restores
+defaults. `phone ui undo` swaps with the previous configuration; reset also
+keeps the previous configuration for undo. Chats, keys, models and tools are
+not erased. Don't store passwords or sensitive information in shortcut prompts.
+
+Example: `phone ui set '{"title":"My Termant","body_sp":18,"shortcuts":[{"id":"timer","label":"Timer","prompt":"Set a timer for five minutes"}]}'`.
+This is a bounded renderer, not unrestricted replacement of the entire native
+app: new Android permissions, underlying native capabilities and unsupported
+UI layouts still require an APK update.
 
 ## Learning by itself: YouTube, skills, "aaj kya seekha?"
 

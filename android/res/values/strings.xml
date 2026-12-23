@@ -423,6 +423,11 @@
     <string name="github_rejected">GitHub did not accept this token. Copy it again, or make a new one.</string>
     <string name="github_saved">Connected to GitHub as @%1$s</string>
     <string name="github_saved_unchecked">Token saved. GitHub could not be reached to check it.</string>
+    <string name="dynamic_ui_preview">Review shortcut</string>
+    <string name="dynamic_ui_add_draft">Add to draft</string>
+    <string name="dynamic_ui_reset">Reset custom chat UI</string>
+    <string name="dynamic_ui_reset_confirm">Restore the default chat appearance and remove custom shortcuts? Chats, drafts, attachments, keys and installed models are not deleted. You can undo with phone ui undo.</string>
+    <string name="dynamic_ui_save_failed">Could not save the chat UI change.</string>
     <string name="fast_title">Fast answers</string>
     <string name="fast_note">Simple questions go straight to the model, without the agent or a download. Work still goes to the agent.</string>
     <string name="idle_title">Keep agent ready</string>

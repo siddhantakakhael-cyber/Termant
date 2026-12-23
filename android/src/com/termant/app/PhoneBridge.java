@@ -107,6 +107,7 @@ final class PhoneBridge {
                     + "                              press send (the user is the one who sends)\n"
                     + "  phone call NUMBER|NAME      the dialer with that number ready; the user presses the\n"
                     + "                              green button (the call goes out from this phone's SIM)\n"
+                    + "  phone ui ...                configure reversible chat UI and draft shortcuts (phone ui help)\n"
                     + "  phone rule ...              automation: run a command when something happens (phone rule help)\n"
                     + "  phone care ...              write to the user first, now or later (phone care help)\n"
                     + "  phone job TASK              the agent does TASK by itself now and reports as a notification\n"
@@ -355,6 +356,9 @@ final class PhoneBridge {
             }
             case "torch":
                 return torch(args);
+            case "ui":
+                // UI changes may require the user's answer; never block the main thread.
+                return DynamicUi.command(service, args);
             case "rule":
                 return onMain(new Action() {
                     @Override
