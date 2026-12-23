@@ -14,7 +14,7 @@ import java.util.Set;
 /** Validated, reversible data for the chat's optional runtime UI. No executable code. */
 final class DynamicUi {
     private static final String PREFS = "termant_dynamic_ui";
-    private static final Set<String> ROOT = names("title", "hint", "body_sp", "background", "bubble", "show", "shortcuts");
+    private static final Set<String> ROOT = names("title", "hint", "body_sp", "background", "bubble", "density", "bubble_side", "show", "shortcuts");
     private static final Set<String> SHOW = names("new_chat", "terminal", "attachment", "voice", "call");
     private static final Set<String> SHORTCUT = names("id", "label", "prompt");
     private DynamicUi() { }
@@ -57,6 +57,10 @@ final class DynamicUi {
             if (!(n instanceof Integer || n instanceof Long) || ((Number)n).longValue() < 13 || ((Number)n).longValue() > 24)
                 throw new Exception("body_sp must be an integer from 13 to 24");
         }
+        if (root.has("density") && !names("comfortable", "compact").contains(text(root, "density", 16)))
+            throw new Exception("density must be comfortable or compact");
+        if (root.has("bubble_side") && !names("left", "right").contains(text(root, "bubble_side", 8)))
+            throw new Exception("bubble_side must be left or right");
         color(root, "background", true); color(root, "bubble", false);
         if (root.has("show")) {
             JSONObject show = root.getJSONObject("show"); keys(show, SHOW);
@@ -111,7 +115,7 @@ final class DynamicUi {
         if (args.size() < 2 || "help".equals(args.get(1))) return
                 "phone ui show | set 'JSON' | undo | reset\n"
                 + "JSON keys: title, hint, body_sp (13-24), background (dark #RRGGBB), bubble (light #RRGGBB), "
-                + "show {new_chat,terminal,attachment,voice,call}, shortcuts [{id,label,prompt}]. "
+                + "density (comfortable|compact), bubble_side (left|right), show {new_chat,terminal,attachment,voice,call}, shortcuts [{id,label,prompt}]. "
                 + "A shortcut only adds its prompt to the draft after the user reviews it; it never runs code or sends automatically. "
                 + "Changes require the user's approval. Chat history, menu, settings, send/stop and recovery cannot be removed.\n"
                 + "Example: phone ui set '{\"title\":\"My Termant\",\"body_sp\":18,\"shortcuts\":[{\"id\":\"timer\",\"label\":\"Timer\",\"prompt\":\"Set a timer for five minutes\"}]}'";

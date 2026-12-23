@@ -72,6 +72,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private android.widget.HorizontalScrollView dynamicShortcutsScroll;
     private float dynamicBodySize = Ui.BODY;
     private int dynamicBubbleColor = Theme.accent();
+    private boolean dynamicCompact, dynamicBubbleLeft;
 
     private final Host host;
     private final float density;
@@ -422,6 +423,10 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         input.setTextSize(config.has("body_sp") ? dynamicBodySize : 16);
         setBackgroundColor(config.has("background") ? android.graphics.Color.parseColor(config.optString("background")) : BG);
         dynamicBubbleColor = config.has("bubble") ? android.graphics.Color.parseColor(config.optString("bubble")) : ACCENT;
+        dynamicCompact = "compact".equals(config.optString("density"));
+        dynamicBubbleLeft = "left".equals(config.optString("bubble_side"));
+        list.setPadding(dp(dynamicCompact ? 8 : 14), dp(dynamicCompact ? 4 : 8),
+                dp(dynamicCompact ? 8 : 14), dp(dynamicCompact ? 6 : 10));
         org.json.JSONObject show = config.optJSONObject("show");
         if (show == null) show = new org.json.JSONObject();
         dynamicNewChat.setVisibility(show.optBoolean("new_chat", true) ? VISIBLE : GONE);
@@ -1826,13 +1831,14 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         android.graphics.drawable.GradientDrawable back = new android.graphics.drawable.GradientDrawable();
         back.setColor(dynamicBubbleColor);
         float r = dp(20), tip = dp(6);
-        back.setCornerRadii(new float[]{r, r, r, r, tip, tip, r, r});
+        back.setCornerRadii(dynamicBubbleLeft ? new float[]{r, r, r, r, r, r, tip, tip}
+                : new float[]{r, r, r, r, tip, tip, r, r});
         bubble.setBackground(back);
         LayoutParams size = new LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        size.gravity = Gravity.END;
-        size.topMargin = dp(18);
-        size.leftMargin = dp(48);
+        size.gravity = dynamicBubbleLeft ? Gravity.START : Gravity.END;
+        size.topMargin = dp(dynamicCompact ? 8 : 18);
+        if (dynamicBubbleLeft) size.rightMargin = dp(48); else size.leftMargin = dp(48);
         list.addView(bubble, size);
         rowSigs.add(rowSig(m, false, ""));
         rowTexts.add(bubble);
@@ -2002,7 +2008,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         // as wide as the page: the words then wrap at the page's edge, whatever else the answer shows
         LayoutParams size = new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        size.topMargin = dp(18);
+        size.topMargin = dp(dynamicCompact ? 8 : 18);
         size.rightMargin = dp(8);
         list.addView(bubble, size);
         rowSigs.add(rowSig(m, working, prompt));

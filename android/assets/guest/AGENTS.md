@@ -95,7 +95,8 @@ then request it with `phone ui set 'JSON'`. Wait for the user's approval. Report
 does not remove chats, keys, models, tools or the current draft.
 
 Supported changes are chat title, input hint, text size, dark background,
-light user bubble, visibility of optional controls and up to eight shortcuts.
+light user bubble, compact/comfortable spacing, left/right user bubble alignment,
+visibility of optional controls and up to eight shortcuts.
 Each shortcut contains a label and a plain-language prompt. Tapping it shows the
 prompt for review and can add it to the existing draft; it never automatically
 sends or executes a command. Do not put secrets or executable code in shortcut

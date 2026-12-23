@@ -124,13 +124,13 @@ public final class PreviewTest extends Instrumentation {
         Method reset = ui.getDeclaredMethod("reset", android.content.Context.class); reset.setAccessible(true);
         Method current = ui.getDeclaredMethod("current", android.content.Context.class); current.setAccessible(true);
         String valid = "{\"title\":\"My Chat\",\"hint\":\"Ask here\",\"body_sp\":18,"
-                + "\"background\":\"#101820\",\"bubble\":\"#A0BEEE\",\"show\":{\"call\":false},"
+                + "\"background\":\"#101820\",\"bubble\":\"#A0BEEE\",\"density\":\"compact\",\"bubble_side\":\"left\",\"show\":{\"call\":false},"
                 + "\"shortcuts\":[{\"id\":\"timer\",\"label\":\"Timer\",\"prompt\":\"Set a timer\"}]}";
         try {
             prefs.edit().clear().commit();
             validate.invoke(null, valid);
             String[] invalid = {"{\"native_code\":\"bad\"}", "{\"body_sp\":99}", "{\"background\":\"#ffffff\"}",
-                    "{\"show\":{\"settings\":false}}",
+                    "{\"show\":{\"settings\":false}}", "{\"density\":\"unknown\"}",
                     "{\"shortcuts\":[{\"id\":\"xx\",\"label\":\"X\",\"prompt\":\"A\",\"command\":\"rm\"}]}"};
             for (String value : invalid) {
                 try { validate.invoke(null, value); throw new AssertionError("invalid UI config accepted: " + value); }
@@ -156,6 +156,8 @@ public final class PreviewTest extends Instrumentation {
             java.lang.reflect.Field call = chatView.getDeclaredField("dynamicCall"); call.setAccessible(true);
             java.lang.reflect.Field shortcuts = chatView.getDeclaredField("dynamicShortcuts"); shortcuts.setAccessible(true);
             java.lang.reflect.Field attached = chatView.getDeclaredField("attached"); attached.setAccessible(true);
+            java.lang.reflect.Field compact = chatView.getDeclaredField("dynamicCompact"); compact.setAccessible(true);
+            java.lang.reflect.Field bubbleLeft = chatView.getDeclaredField("dynamicBubbleLeft"); bubbleLeft.setAccessible(true);
             Object callback = Proxy.newProxyInstance(loader, new Class<?>[]{host}, (p, m, a) -> {
                 if (m.getReturnType() == boolean.class) return false;
                 return null;
@@ -173,6 +175,7 @@ public final class PreviewTest extends Instrumentation {
                     if (!"My Chat".contentEquals(((android.widget.TextView) title.get(view)).getText())) throw new AssertionError("title not applied");
                     if (((android.view.View) call.get(view)).getVisibility() != android.view.View.GONE) throw new AssertionError("call visibility");
                     if (((android.widget.LinearLayout) shortcuts.get(view)).getChildCount() != 1) throw new AssertionError("shortcut missing");
+                    if (!(Boolean) compact.get(view) || !(Boolean) bubbleLeft.get(view)) throw new AssertionError("layout was not applied");
                 } catch (Throwable e) { error[0] = e; }
             });
             if (error[0] != null) throw new AssertionError("renderer: " + error[0]);

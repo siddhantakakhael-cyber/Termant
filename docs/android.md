@@ -389,7 +389,8 @@ unsupported native features or permissions still require an app update.
 
 After installing this version once, ask Termant to customize the chat. The agent
 can use `phone ui show` and `phone ui set 'JSON'` to change the chat title,
-input hint, text size, dark background, light user bubbles, and visibility of
+input hint, text size, dark background, light user bubbles, compact spacing,
+left/right bubble alignment, and visibility of
 optional new-chat, terminal, attachment, voice and call buttons. The permanent
 menu, settings access, chat history, input, send/stop and recovery remain.
 The phone asks for approval before agent-requested changes. The change takes
