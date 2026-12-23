@@ -543,7 +543,7 @@
     <string name="screen_voice_model_title">Screen voice model download karein?</string>
     <string name="screen_voice_model_note">Offline Indian-English Vosk model download hoga (lagbhag 36 MiB). Is model mein Hindi recognition support nahi hai. Download ke baad Screen agent dobara kholein.</string>
     <string name="screen_small_title">Chhota local tap model (optional)</string>
-    <string name="screen_small_note">Chhote local JSON tap faisle ke liye Qwen2.5 0.5B (469 MiB) download karein. Model aur engine phone par rahenge. Engine na ho toh use banane mein extra storage, internet aur waqt lagega. Purane models rahenge. Iske bina direct commands chalenge. Ek baar mein sirf ek safe visible item tap hoga; speed aur accuracy ki guarantee nahi hai.</string>
+    <string name="screen_small_note">Chhote local JSON tap faisle ke liye Qwen2.5 0.5B (469 MiB) download karein. Model aur engine phone par rahenge aur screen voice ON hone par background mein load ho sakte hain. Engine na ho toh use banane mein extra storage, internet aur waqt lagega. Purane models rahenge. Iske bina direct commands chalenge. Ek baar mein sirf ek safe visible item tap hoga; speed aur accuracy ki guarantee nahi hai.</string>
     <string name="screen_small_direct">Sirf direct commands</string>
     <string name="screen_small_installing">Chhota model install ho raha hai; direct commands abhi bhi chalenge.</string>
     <string name="screen_small_ready">Chhota screen model install ho gaya. Zarurat ho toh Screen agent dobara kholein.</string>

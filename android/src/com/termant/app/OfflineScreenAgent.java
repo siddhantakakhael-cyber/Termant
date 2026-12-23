@@ -110,6 +110,13 @@ final class OfflineScreenAgent {
     private void startMic() {
         if (!on || paused) return;
         final int ticket = ++generation;
+        // Warm the optional local model in parallel so the first final command
+        // need not pay the whole cold-start cost. Stop/cancellation invalidates it.
+        if (SmallScreenModel.ready(service)) {
+            new Thread(() -> SmallScreenModel.ensure(service, () -> current(ticket)
+                    && !MainActivity.isOnScreen() && !Thread.currentThread().isInterrupted()),
+                    "screen-small-warmup").start();
+        }
         // Loading a model can take seconds; never block the main thread.
         new Thread(() -> {
             try {
