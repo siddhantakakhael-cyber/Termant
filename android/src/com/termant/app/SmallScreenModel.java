@@ -45,7 +45,7 @@ final class SmallScreenModel {
                         + "if [ ! -x " + LocalModel.SERVER + " ] && [ ! -x " + SERVER + " ]; then\n"
                         + " apt-get update -qq 2>/dev/null || true\n"
                         + " for t in git cmake g++ make curl ca-certificates; do command -v \"$t\" >/dev/null 2>&1 || apt-get install -y -qq \"$t\"; done\n"
-                        + " if [ ! -d " + SRC + "/.git ]; then [ ! -e " + SRC + " ] || exit 1; git clone --no-checkout https://github.com/ggml-org/llama.cpp " + SRC + "; fi\n"
+                        + " if [ ! -d " + SRC + "/.git ]; then [ ! -e " + SRC + " ] || exit 1; git clone --depth 1 --no-checkout https://github.com/ggml-org/llama.cpp " + SRC + "; fi\n"
                         + " cd " + SRC + "; git fetch --depth 1 origin " + COMMIT + "; git checkout --detach " + COMMIT + "\n"
                         + " cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=on -DLLAMA_CURL=off\n"
                         + " cmake --build build --config Release -j\"$(nproc)\" --target llama-server\nfi\n"
