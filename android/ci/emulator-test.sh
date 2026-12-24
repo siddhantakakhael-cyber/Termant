@@ -1719,7 +1719,9 @@ sleep 5
 shot 29-settings-hindi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'Bhasha (Language)' /sdcard/ui.xml" || finish "FAIL Language row is not in Hindi"
-adb shell "grep -q 'Kaam' /sdcard/ui.xml" || finish "FAIL Settings sections are not in Hindi"
+# Section headings are rendered in uppercase; match the exact localized label,
+# case-insensitively, rather than accepting an unrelated occurrence of "kaam".
+adb shell "grep -iq 'text=\"kaam\"' /sdcard/ui.xml" || finish "FAIL Settings sections are not in Hindi"
 tap_on 'content-desc="Chat par wapas jayein"' || finish "FAIL Hindi back button not found"
 sleep 2
 shot 30-chat-hindi
