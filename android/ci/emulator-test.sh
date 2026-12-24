@@ -1571,9 +1571,9 @@ wait_for_question 'CI: type a word' 30 || finish "FAIL the typed question was no
 tap_on 'class="android.widget.EditText"' || finish "FAIL no answer field on the typed question"
 adb shell input text 'hello'
 adb shell input keyevent 4 # hide keyboard if it obscures Send
-wait_for_tap 'text="Send"' 10 || wait_for_tap 'text="SEND"' 5 || finish "FAIL no send button on typed question"
+wait_for_tap 'resource-id="android:id/button1"' 15 || finish "FAIL no send button on typed question"
 wait_for_question 'CI: skip this one' 30 || finish "FAIL the third question did not appear"
-wait_for_tap 'text="Close"' 10 || wait_for_tap 'text="CLOSE"' 5 || finish "FAIL no close button on the third question"
+wait_for_tap 'resource-id="android:id/button2"' 15 || finish "FAIL no skip button on the third question"
 wait_for_tap 'text="One"' 30 || finish "FAIL the inside-Termant question did not appear"
 wait_for_end files/rootfs/root/result6.txt 20 || { run_as cat files/rootfs/root/result6.txt > "$OUT/result6.txt"; finish "FAIL the questions test did not finish"; }
 run_as cat files/rootfs/root/result6.txt > "$OUT/result6.txt"
