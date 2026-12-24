@@ -1215,7 +1215,11 @@ agent is instructed to ask before spending money, sending a message, deleting
 something or changing an account. **This is not a guaranteed runtime approval
 gate for every screen control**: review sensitive actions yourself. Numbered
 targets are refused if the screen changes after the last description, and taps
-are not automatically repeated. It is also told to work the screen the fast way: a direct
+are not automatically repeated. After an action, the bridge waits on accessibility
+window/content events, with a 250 ms quiet interval and a bounded timeout; a blank
+transition may be re-read, but the action itself is never repeated. Cancellation
+interrupts this wait. This does not establish an end-to-end latency guarantee.
+It is also told to work the screen the fast way: a direct
 command or a key before a tap, and several known steps in one `phone seq`,
 which reads the screen once after them all. `phone key copy` and `paste` act
 on the text box that has the cursor (Android 13 or newer). Limits: Android's

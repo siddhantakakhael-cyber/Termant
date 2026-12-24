@@ -78,6 +78,12 @@ jobs:
           javac -d "$RUNNER_TEMP/retry-tests" android/src/com/termant/app/RetryWatchdog.java android/ci/RetryWatchdogTest.java
           java -cp "$RUNNER_TEMP/retry-tests" com.termant.app.RetryWatchdogTest
 
+      - name: Test screen event waits
+        run: |
+          mkdir -p "$RUNNER_TEMP/screen-event-tests"
+          javac -d "$RUNNER_TEMP/screen-event-tests" android/src/com/termant/app/ScreenEventMonitor.java android/ci/ScreenEventMonitorTest.java
+          java -cp "$RUNNER_TEMP/screen-event-tests" com.termant.app.ScreenEventMonitorTest
+
       - name: Test screen voice command gate
         run: |
           python3 android/tools/fetch_kotlin.py "$RUNNER_TEMP/termant-kotlin"

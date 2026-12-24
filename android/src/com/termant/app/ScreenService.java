@@ -238,25 +238,14 @@ public final class ScreenService extends AccessibilityService {
         }
     }
 
-    /** The moment the screen last changed on its own; a wait for settling counts from here. */
-    private volatile long lastMotion = 0;
-    private final Object screenEvents = new Object();
-    private long screenEventGeneration;
+    // Only event timing/generation is retained, never screen contents.
+    private final ScreenEventMonitor screenEvents =
+            new ScreenEventMonitor(android.os.SystemClock::uptimeMillis);
 
-    long screenEventGeneration() {
-        synchronized (screenEvents) { return screenEventGeneration; }
-    }
+    long screenEventGeneration() { return screenEvents.generation(); }
 
-    /** Wait for a newer accessibility event, without missing one between read and wait. */
     boolean awaitScreenEvent(long generation, long deadline) throws InterruptedException {
-        synchronized (screenEvents) {
-            while (screenEventGeneration == generation) {
-                long remaining = deadline - android.os.SystemClock.uptimeMillis();
-                if (remaining <= 0) return false;
-                screenEvents.wait(remaining);
-            }
-            return true;
-        }
+        return screenEvents.await(generation, deadline);
     }
 
     // The newest small picture of the screen, as the agent last saw it: the chat
@@ -303,11 +292,7 @@ public final class ScreenService extends AccessibilityService {
         if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 || t == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            synchronized (screenEvents) {
-                lastMotion = android.os.SystemClock.uptimeMillis();
-                screenEventGeneration++;
-                screenEvents.notifyAll();
-            }
+            screenEvents.signal();
         }
     }
 
@@ -316,26 +301,11 @@ public final class ScreenService extends AccessibilityService {
      * delay either guesses the screen wrong or waits past it; a moving screen
      * says so itself.
      */
-    String settle(long capMs) {
-        long from = android.os.SystemClock.uptimeMillis();
-        long motionBefore = lastMotion;
-        long until = from + capMs;
-        while (android.os.SystemClock.uptimeMillis() < until) {
-            // The screen may still show what was there before the action: the
-            // action's own change has not started yet. Only a motion newer than
-            // this call is the action's; if none comes, the cap is the answer.
-            long ref = lastMotion > motionBefore ? lastMotion : from;
-            if (android.os.SystemClock.uptimeMillis() - ref >= 250)
-                return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
-            try {
-                Thread.sleep(60);
-            } catch (InterruptedException e) {
-                return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
-            }
-        }
-        return lastMotion > motionBefore
-                ? "still moving after " + capMs + " ms"
-                : "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
+    String settle(long capMs) throws InterruptedException {
+        ScreenEventMonitor.Result result = screenEvents.settle(capMs, 250);
+        return !result.quiet && result.changed
+                ? "still moving after " + Math.max(0, capMs) + " ms"
+                : "settled in " + result.elapsed + " ms";
     }
 
     @Override
