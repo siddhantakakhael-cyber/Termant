@@ -221,13 +221,20 @@ final class Wake implements RecognitionListener {
         sink.onCommand(text);
     }
 
+    /** Combining vowel signs and virama are essential parts of Devanagari words. */
+    private static boolean isWordChar(char c) {
+        int type = Character.getType(c);
+        return Character.isLetterOrDigit(c) || type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK || type == Character.ENCLOSING_MARK;
+    }
+
     private static String norm(String s) {
         // Any script's letters and digits count: the offline Hindi model
         // writes what it hears in Devanagari, and that is words too.
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = Character.toLowerCase(s.charAt(i));
-            if (Character.isLetterOrDigit(c)) out.append(c);
+            if (isWordChar(c)) out.append(c);
         }
         return out.toString();
     }
@@ -237,7 +244,7 @@ final class Wake implements RecognitionListener {
         int seen = 0;
         for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);
-            if (Character.isLetterOrDigit(c)) {
+            if (isWordChar(c)) {
                 if (seen == counted) return raw.substring(i);
                 seen++;
             }

@@ -144,7 +144,6 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Exercise partial preview and pointer on an emulator
-        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

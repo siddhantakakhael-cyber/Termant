@@ -96,19 +96,49 @@ public final class PreviewTest extends Instrumentation {
             checkReplyAudio(loader);
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
+            checkWakeAndCapsule(loader);
             continuousVoskPassed = checkContinuousVosk(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
-                    + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n");
+                    + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
+                    + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
             e.printStackTrace(new java.io.PrintWriter(details));
             result.putString("stream", "\npreview=FAIL " + details + "\n");
             finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+
+    private void checkWakeAndCapsule(ClassLoader loader) throws Exception {
+        Class<?> wake = loader.loadClass("com.termant.app.Wake");
+        Method norm = wake.getDeclaredMethod("norm", String.class); norm.setAccessible(true);
+        Method tail = wake.getDeclaredMethod("tailAfter", String.class, int.class); tail.setAccessible(true);
+        java.lang.reflect.Field wf = wake.getDeclaredField("WAKE"); wf.setAccessible(true);
+        java.util.regex.Pattern pattern = (java.util.regex.Pattern) wf.get(null);
+        for (String[] example : new String[][]{{"हे टर्मेंट नीचे स्क्रॉल करो", "नीचे स्क्रॉल करो"},
+                {"Hey Termant open settings", "open settings"}, {"टर्मेंट", ""}}) {
+            String normalized = (String) norm.invoke(null, example[0]);
+            java.util.regex.Matcher match = pattern.matcher(normalized);
+            if (!match.find()) throw new AssertionError("wake word not recognized: " + example[0]);
+            String command = (String) tail.invoke(null, example[0], match.end());
+            if (!command.equals(example[1])) throw new AssertionError("wake tail: " + command);
+        }
+        Class<?> capsule = loader.loadClass("com.termant.app.Capsule");
+        Method idle = capsule.getDeclaredMethod("idle"); idle.setAccessible(true);
+        Method running = capsule.getDeclaredMethod("running", String.class, String.class); running.setAccessible(true);
+        java.lang.reflect.Field watching = capsule.getDeclaredField("watching"); watching.setAccessible(true);
+        for (int cycle = 0; cycle < 2; cycle++) {
+            runOnMainSync(() -> invokeStatic(running, "fixture", "fixture"));
+            SystemClock.sleep(400);
+            if (!watching.getBoolean(null)) throw new AssertionError("capsule watcher did not start");
+            runOnMainSync(() -> invokeStatic(idle));
+            SystemClock.sleep(700);
+            if (watching.getBoolean(null)) throw new AssertionError("capsule watcher did not stop");
         }
     }
 

@@ -236,6 +236,7 @@ final class Capsule {
         if (window == null) return;
         window.destroy();
         window = null;
+        Log.i("Termant", "capsule: hidden");
     }
 
     /** The screen agent temporarily lets gestures reach the app below the capsule. Main thread only. */

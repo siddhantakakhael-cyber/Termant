@@ -1282,108 +1282,34 @@ sleep 1
 tap_on 'content-desc="Back to the chat"' || finish "FAIL Back arrow not found after the tools rows"
 sleep 2
 
-echo "Over other apps: a card says what the agent is doing while Termant is not on screen"
-wait_log() { # <text in the app's log> <how many such lines there must be> <tries of 1 s>: prints "X Y" from the last one
+echo "Over other apps: the capsule survives two separate work cycles"
+count_log() { adb logcat -d -s Termant:I | grep -c "$1"; }
+wait_count() { # <log text> <minimum number of lines> <seconds>
   for _ in $(seq 1 "$3"); do
-    if [ "$(adb logcat -d -s Termant:I | grep -c "$1")" -ge "$2" ]; then
-      adb logcat -d -s Termant:I | grep "$1" | tail -n 1 | grep -o '[0-9]*,[0-9]*$' | tr ',' ' '
-      return 0
-    fi
+    [ "$(count_log "$1")" -ge "$2" ] && return 0
     sleep 1
   done
   return 1
 }
-count_log() { adb logcat -d -s Termant:I | grep -c "$1"; }
-ask_and_leave() { # <text with %s for spaces>: sends it and goes to the home screen at once, as someone who does not wait would
-  tap_on 'class="android.widget.EditText"' || return 1
-  sleep 2
-  adb shell input text "$1"
-  sleep 1
-  tap_on 'content-desc="Send"' || return 1
-  adb shell input keyevent 3
-}
-last_overlay_line() { adb logcat -d -s Termant:I | grep 'overlay:' | tail -n 1; }
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
-tap_on 'content-desc="Start a new chat"'
-sleep 2
-tap_on 'class="android.widget.EditText"' || finish "FAIL message box not found for the card test"
-sleep 2
-adb shell input text 'Write%sa%sstory%sof%sabout%s400%swords%sabout%sa%sriver.%sDo%snot%srun%sany%scommand'
-sleep 1
-tap_on 'content-desc="Send"' || finish "FAIL Send button not found for the card test"
-adb shell input keyevent 3 # Home: the user goes elsewhere while the agent works
-sleep 3
-shot 42-card-over-home
-adb logcat -d -s Termant:I | grep 'overlay:' > "$OUT/overlay.txt"
-grep -q 'overlay: over other apps' "$OUT/overlay.txt" || finish "FAIL no card over other apps while the agent works"
-grep -q 'overlay: status shown' "$OUT/overlay.txt" || finish "FAIL the card does not show what the agent is doing"
-if stop=$(wait_log 'overlay: stop at' 1 5); then adb shell input tap $stop; fi
-sleep 3
-shot 43-card-stopped
-adb logcat -d -s Termant:I | grep 'overlay:' > "$OUT/overlay.txt"
-if grep -q 'overlay: stopped by the user' "$OUT/overlay.txt"; then echo "stop button on the card: worked"; else echo "stop button on the card: not reached (the reply may have ended first)"; fi | tee "$OUT/overlay-stop.txt"
-grep -q 'overlay: hidden' "$OUT/overlay.txt" || finish "FAIL the card stayed after the agent had stopped"
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-sleep 3
-wait_for_reply 20 || finish "FAIL the chat did not end after the card's stop button"
-shot 43b-after-stop
+for cycle in 1 2; do
+  shown=$(count_log 'capsule: shown')
+  hidden=$(count_log 'capsule: hidden')
+  tap_on 'content-desc="Start a new chat"' || finish "FAIL could not start capsule test chat $cycle"
+  sleep 2
+  tap_on 'class="android.widget.EditText"' || finish "FAIL message box not found for capsule test $cycle"
+  adb shell input text 'Write%sa%sshort%sstory%sabout%sa%sriver.%sDo%snot%srun%sany%scommand'
+  tap_on 'content-desc="Send"' || finish "FAIL send not found for capsule test $cycle"
+  adb shell input keyevent 3
+  wait_count 'capsule: shown' $((shown + 1)) 25 || { shot "42-no-capsule-$cycle"; finish "FAIL capsule was not shown in cycle $cycle"; }
+  shot "42-capsule-$cycle"
+  adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+  wait_count 'capsule: hidden' $((hidden + 1)) 15 || finish "FAIL capsule did not hide when returning to chat in cycle $cycle"
+  wait_for_reply 40 || finish "FAIL capsule test chat did not finish in cycle $cycle"
+  # Let the result expire and the scheduler become idle before starting again.
+  sleep 12
+done
 
-echo "Over other apps: the answer stays for 10 seconds, takes the next message, and can be swiped away"
-tap_on 'content-desc="Start a new chat"'
-sleep 2
-results=$(count_log 'overlay: result shown')
-ask_and_leave 'Reply%sonly%swith%sthe%sword%sOK' || finish "FAIL could not send the request for the answer card"
-wait_log 'overlay: result shown' $((results + 1)) 80 >/dev/null || { shot 48-no-result; finish "FAIL the answer did not appear over the other app"; }
-sleep 2
-shot 48-result-card
-sleep 12
-adb logcat -d -s Termant:I | grep 'overlay:' > "$OUT/overlay-result.txt"
-python3 - "$OUT/overlay-result.txt" <<'PY' || finish "FAIL the answer did not stay for about 10 seconds"
-import datetime, sys
-lines = open(sys.argv[1]).read().splitlines()
-at = lambda line: datetime.datetime.strptime(line[:18], "%m-%d %H:%M:%S.%f")
-shown = max(i for i, line in enumerate(lines) if "overlay: result shown" in line)
-gone = [line for line in lines[shown + 1:] if "overlay: hidden" in line]
-if not gone:
-    print("the answer card is still there after 14 seconds")
-    sys.exit(1)
-stayed = (at(gone[0]) - at(lines[shown])).total_seconds()
-print("the answer stayed for %.1f seconds" % stayed)
-sys.exit(0 if 9.5 <= stayed <= 12 else 1)
-PY
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-sleep 3
-results=$(count_log 'overlay: result shown'); replies=$(count_log 'overlay: reply at')
-boxes=$(count_log 'overlay: box at'); sends=$(count_log 'overlay: send at')
-ask_and_leave 'Reply%sonly%swith%sthe%sword%sYES' || finish "FAIL could not send the second request for the answer card"
-wait_log 'overlay: result shown' $((results + 1)) 80 >/dev/null || finish "FAIL the second answer did not appear over the other app"
-at=$(wait_log 'overlay: reply at' $((replies + 1)) 5) || finish "FAIL the answer card has no place to type the next message"
-adb shell input tap $at
-at=$(wait_log 'overlay: box at' $((boxes + 1)) 10) || { shot 49-no-box; finish "FAIL the box for the next message did not open on the card"; }
-adb shell input tap $at
-sleep 1
-adb shell input text 'Reply%sonly%swith%sthe%sword%sBYE'
-sleep 12 # longer than the 10 seconds: a card someone is typing on must stay
-shot 49-result-typing
-last_overlay_line | grep -q 'overlay: hidden' && finish "FAIL the card went away while a message was being typed on it"
-at=$(wait_log 'overlay: send at' $((sends + 1)) 5) || finish "FAIL no send button on the answer card"
-adb shell input tap $at
-wait_log 'overlay: sent from the card' 1 10 >/dev/null || finish "FAIL the message typed on the card was not sent"
-wait_log 'overlay: result shown' $((results + 2)) 80 >/dev/null || { shot 50-no-answer; finish "FAIL no answer came to the message typed on the card"; }
-sleep 1
-shot 50-result-after-card-message
-at=$(wait_log 'overlay: reply at' $((replies + 2)) 5) || finish "FAIL the last answer card was not laid out"
-set -- $at
-adb shell input swipe "$1" "$2" "$1" $(( $2 > 130 ? $2 - 120 : 5 )) 150
-wait_log 'overlay: swiped away' 1 5 >/dev/null || { shot 51-not-swiped; finish "FAIL swiping the card up did not take it away"; }
-sleep 1
-shot 51-after-swipe
-last_overlay_line | grep -q 'overlay: hidden' || finish "FAIL the card is still there after the swipe"
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-sleep 3
-run_as cat files/chat.json > "$OUT/chat-card.json" 2>/dev/null
-grep -q 'only with the word BYE' "$OUT/chat-card.json" || finish "FAIL the message typed on the card is not in the chat"
-shot 52-chat-after-card
 echo "gvoice: the voice call inside the app — the server in Ubuntu, the ring, the miss, the retry"
 tap_on 'content-desc="Call Termant"' || finish "FAIL the Call button is not on the chat screen"
 # the server starts inside Ubuntu, the screen waits for its answer, and the page opens in the
@@ -1618,40 +1544,42 @@ grep -q '"provider": *"exa"' "$OUT/result5.txt" || finish "FAIL web search has n
 grep -q '^persona-file=kept' "$OUT/result5.txt" || finish "FAIL the persona file was not written before the agent"
 grep -q '^persona-bytes=0' "$OUT/result5.txt" || finish "FAIL the persona file is not empty though no persona is chosen"
 
-echo "Questions from the agent: over another app, then inside Termant"
-choices=$(count_log 'overlay: choice 1 at'); boxes=$(count_log 'overlay: box at')
-sends=$(count_log 'overlay: send at'); closes=$(count_log 'overlay: close at')
+echo "Questions from the agent: notification outside, answers inside Termant"
+notices=$(count_log 'ask: shown as a notification')
 type_line 'sh%st6.sh'
-at=$(wait_log 'overlay: choice 1 at' $((choices + 1)) 40) || { shot 44-no-question; finish "FAIL the question did not appear over the other app"; }
-sleep 1
-shot 44-question-choices
-adb shell input tap $at
-at=$(wait_log 'overlay: box at' $((boxes + 1)) 30) || { shot 45-no-box; finish "FAIL the question with a box to type in did not appear"; }
-sleep 1
-adb shell input tap $at
-sleep 1
+wait_count 'ask: shown as a notification' $((notices + 1)) 40 || finish "FAIL no notification for the background question"
+adb shell dumpsys notification --noredact > "$OUT/ask-notification.txt" 2>&1
+grep -q 'CI: which one?' "$OUT/ask-notification.txt" || finish "FAIL background question notification missing text"
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+wait_for_tap() { # <UI selector> <seconds>
+  for _ in $(seq 1 "$2"); do
+    tap_on "$1" && return 0
+    sleep 1
+  done
+  return 1
+}
+wait_for_tap 'text="Alpha"' 30 || finish "FAIL the first question was not shown in Termant"
+wait_for_question() { # <question text> <seconds>
+  for _ in $(seq 1 "$2"); do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb shell "grep -Fq '$1' /sdcard/ui.xml" && return 0
+    sleep 1
+  done
+  return 1
+}
+wait_for_question 'CI: type a word' 30 || finish "FAIL the typed question was not shown"
+tap_on 'class="android.widget.EditText"' || finish "FAIL no answer field on the typed question"
 adb shell input text 'hello'
-sleep 1
-shot 45-question-typing
-at=$(wait_log 'overlay: send at' $((sends + 1)) 5) || finish "FAIL no send button on the question"
-adb shell input tap $at
-at=$(wait_log 'overlay: close at' $((closes + 3)) 30) || { shot 46-no-third; finish "FAIL the third question did not appear"; }
-sleep 1
-shot 46-question-to-skip
-adb shell input tap $at
-# the last question is asked with Termant on screen: a dialog there
-answered=
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  sleep 2
-  if tap_on 'text="One"'; then answered=1; break; fi
-done
-shot 47-question-in-termant
-[ -n "$answered" ] || finish "FAIL the question did not appear inside Termant"
+adb shell input keyevent 4 # hide keyboard if it obscures Send
+wait_for_tap 'text="Send"' 10 || wait_for_tap 'text="SEND"' 5 || finish "FAIL no send button on typed question"
+wait_for_question 'CI: skip this one' 30 || finish "FAIL the third question did not appear"
+wait_for_tap 'text="Close"' 10 || wait_for_tap 'text="CLOSE"' 5 || finish "FAIL no close button on the third question"
+wait_for_tap 'text="One"' 30 || finish "FAIL the inside-Termant question did not appear"
 wait_for_end files/rootfs/root/result6.txt 20 || { run_as cat files/rootfs/root/result6.txt > "$OUT/result6.txt"; finish "FAIL the questions test did not finish"; }
 run_as cat files/rootfs/root/result6.txt > "$OUT/result6.txt"
 cat "$OUT/result6.txt"
-adb logcat -d -s Termant:I | grep 'overlay:\|ask:' > "$OUT/overlay.txt"
-grep -q 'overlay: with screen control' "$OUT/overlay.txt" || finish "FAIL the card was not shown through screen control"
+adb logcat -d -s Termant:I | grep 'capsule:\|ask:' > "$OUT/overlay.txt"
+grep -q 'ask: shown as a notification' "$OUT/overlay.txt" || finish "FAIL no background question notification"
 grep -q '^ask1-exit=0 answer=Alpha$' "$OUT/result6.txt" || finish "FAIL the chosen answer did not come back"
 grep -q '^ask2-exit=0 answer=hello$' "$OUT/result6.txt" || finish "FAIL the typed answer did not come back"
 grep -q '^ask3-exit=1' "$OUT/result6.txt" || finish "FAIL a skipped question still gave an answer"
