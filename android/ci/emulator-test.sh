@@ -638,16 +638,16 @@ sleep 8
 echo "Chat history: an earlier chat can be reopened and continued"
 tap_on 'content-desc="Start a new chat"' || finish "FAIL New chat button not found"
 sleep 2
-ask 'Remember%sthis%ssecret%sword:%smango.%sReply%sonly%sOK' || finish "FAIL could not send in a new chat"
+ask 'Remember%sthis%sfruit:%smango.%sReply%sonly%sOK' || finish "FAIL could not send in a new chat"
 shot 18-thinking
-wait_for_reply 80 || finish "FAIL history: no reply in chat one"
+wait_for_idle_reply 80 || finish "FAIL history: no completed reply in chat one"
 tap_on 'content-desc="Start a new chat"'
 sleep 2
 shot 19-new-chat-with-recent
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'Remember this secret' /sdcard/ui.xml" || finish "FAIL the earlier chat is not shown after New chat"
+adb shell "grep -q 'Remember this fruit' /sdcard/ui.xml" || finish "FAIL the earlier chat is not shown after New chat"
 ask 'Say%shi%sin%sone%sword' || finish "FAIL could not send in chat two"
-wait_for_reply 80 || finish "FAIL history: no reply in chat two"
+wait_for_idle_reply 80 || finish "FAIL history: no completed reply in chat two"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the history"
 sleep 1
 # The redesigned Menu button directly opens the history drawer.
@@ -655,27 +655,34 @@ sleep 2
 shot 20-history
 # the search finds the earlier chat by its own words, and the list comes back when it is cleared
 tap_on 'content-desc="Search chats"' || finish "FAIL the search box is not in the history"
-adb shell input text 'secret'
+adb shell input text 'fruit'
 sleep 2
 shot 20b-history-search
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'Remember this secret' /sdcard/ui.xml" || { shot 20c-history-search-fail; finish "FAIL the search did not find the earlier chat"; }
-for _ in 1 2 3 4 5 6 7 8; do adb shell input keyevent 67; sleep 0.2; done
+adb shell "grep -q 'Remember this fruit' /sdcard/ui.xml" || { shot 20c-history-search-fail; finish "FAIL the search did not find the earlier chat"; }
+for _ in 1 2 3 4 5; do adb shell input keyevent 67; sleep 0.2; done
 sleep 1
-tap_on 'Remember this secret' || finish "FAIL the earlier chat is not in the history list"
+tap_on 'Remember this fruit' || finish "FAIL the earlier chat is not in the history list"
 sleep 3
 run_as cat files/chat.json > "$OUT/chat-reopened.json"
-grep -q 'secret word: mango' "$OUT/chat-reopened.json" || finish "FAIL the earlier chat did not reopen"
-ask 'Which%ssecret%sword%sdid%sI%stell%syou?%sAnswer%swith%sthat%sword%sonly' || finish "FAIL could not send in the reopened chat"
-wait_for_reply 80 || finish "FAIL history: no reply in the reopened chat"
+grep -q 'fruit: mango' "$OUT/chat-reopened.json" || finish "FAIL the earlier chat did not reopen"
+ask 'Which%sfruit%sdid%sI%stell%syou%sin%sthis%sconversation?%sAnswer%swith%sthat%sfruit%sonly' || finish "FAIL could not send in the reopened chat"
+wait_for_idle_reply 80 || finish "FAIL history: no completed reply in the reopened chat"
 sleep 2
 shot 21-reopened
 adb logcat -d -s Termant:I | grep 'session:' > "$OUT/sessions.txt"
-python3 - "$OUT/chat.json" <<'PY' || finish "FAIL the reopened chat did not remember what was said in it"
+python3 - "$OUT/chat.json" "$OUT/chat-reopened.json" <<'PY' || finish "FAIL the reopened chat did not continue its previous session"
 import json, sys
-m = json.load(open(sys.argv[1]))["messages"]
+current = json.load(open(sys.argv[1]))
+reopened = json.load(open(sys.argv[2]))
+m = current["messages"]
 print("reopened chat:", len(m), "messages; last:", m[-1]["text"])
-sys.exit(0 if len(m) == 4 and "mango" in m[-1]["text"].lower() else 1)
+# Verify session continuity and retained messages as well as the live model's
+# response. The fruit is an ordinary test fact, not a password or secret.
+ok = (bool(reopened.get("session")) and current.get("session") == reopened["session"]
+      and len(m) == 4 and m[:2] == reopened["messages"] and not m[-1]["failed"]
+      and "mango" in m[-1]["text"].lower())
+sys.exit(0 if ok else 1)
 PY
 
 echo "Learning: notes and own tools are kept across chats"
