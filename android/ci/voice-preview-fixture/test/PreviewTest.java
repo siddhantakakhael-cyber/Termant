@@ -93,6 +93,7 @@ public final class PreviewTest extends Instrumentation {
             checkOfflinePlanner(loader, target);
             checkCompactTapPlanner(loader, target);
             checkLocalLoopbackPlanner(loader, target);
+            checkDelayedScreen(loader, target);
             checkReplyAudio(loader);
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
@@ -104,7 +105,8 @@ public final class PreviewTest extends Instrumentation {
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
                     + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
-                    + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n");
+                    + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
+                    + "delayed-screen=PASS (mock accessibility transition, one tap)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -112,6 +114,28 @@ public final class PreviewTest extends Instrumentation {
             result.putString("stream", "\npreview=FAIL " + details + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void checkDelayedScreen(ClassLoader loader, Object service) throws Exception {
+        android.content.Intent intent = new android.content.Intent();
+        intent.setClassName("com.whatsapp", "com.whatsapp.MockWhatsApp");
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        intent.putExtra("fixture_slow_screen", true);
+        getTargetContext().startActivity(intent);
+        String snapshot = "";
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < deadline) {
+            snapshot = String.valueOf(describe.invoke(service, 80));
+            if (snapshot.contains("SLOW TRANSITION")) break;
+            SystemClock.sleep(100);
+        }
+        if (!snapshot.contains("SLOW TRANSITION")) throw new AssertionError("mock transition screen unavailable");
+        Method tap = service.getClass().getDeclaredMethod("tap", java.util.List.class); tap.setAccessible(true);
+        tap.invoke(service, java.util.Arrays.asList("SLOW TRANSITION"));
+        Class<?> bridge = loader.loadClass("com.termant.app.PhoneBridge");
+        Method after = bridge.getDeclaredMethod("after", service.getClass(), long.class); after.setAccessible(true);
+        String reply = String.valueOf(after.invoke(null, service, 900L));
+        if (!reply.contains("DELAYED SCREEN READY")) throw new AssertionError("delayed screen not observed: " + reply);
     }
 
     private void checkWakeAndCapsule(ClassLoader loader) throws Exception {

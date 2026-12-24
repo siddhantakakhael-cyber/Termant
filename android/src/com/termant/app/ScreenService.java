@@ -240,6 +240,24 @@ public final class ScreenService extends AccessibilityService {
 
     /** The moment the screen last changed on its own; a wait for settling counts from here. */
     private volatile long lastMotion = 0;
+    private final Object screenEvents = new Object();
+    private long screenEventGeneration;
+
+    long screenEventGeneration() {
+        synchronized (screenEvents) { return screenEventGeneration; }
+    }
+
+    /** Wait for a newer accessibility event, without missing one between read and wait. */
+    boolean awaitScreenEvent(long generation, long deadline) throws InterruptedException {
+        synchronized (screenEvents) {
+            while (screenEventGeneration == generation) {
+                long remaining = deadline - android.os.SystemClock.uptimeMillis();
+                if (remaining <= 0) return false;
+                screenEvents.wait(remaining);
+            }
+            return true;
+        }
+    }
 
     // The newest small picture of the screen, as the agent last saw it: the chat
     // shows it while the screen is worked. It never adds a picture of its own —
@@ -285,7 +303,11 @@ public final class ScreenService extends AccessibilityService {
         if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 || t == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            lastMotion = android.os.SystemClock.uptimeMillis();
+            synchronized (screenEvents) {
+                lastMotion = android.os.SystemClock.uptimeMillis();
+                screenEventGeneration++;
+                screenEvents.notifyAll();
+            }
         }
     }
 

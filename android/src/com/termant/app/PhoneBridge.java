@@ -1002,8 +1002,19 @@ final class PhoneBridge {
 
     /** What the screen shows once an action has had time to take effect, so the agent need not ask. */
     private static String after(ScreenService screen, long ms) throws InterruptedException {
-        // the screen says when it is done moving; the delay is only the longest it may take
-        return "\nThe screen now (" + screen.settle(ms) + "):\n" + screen.describe(80);
+        // A transition can briefly expose an empty accessibility tree after the
+        // first quiet period. Wait for a later event within the original budget;
+        // never repeat the gesture, and never bypass protected-screen checks.
+        long deadline = android.os.SystemClock.uptimeMillis() + ms;
+        String status = screen.settle(ms);
+        String description;
+        while (true) {
+            long generation = screen.screenEventGeneration();
+            description = screen.describe(80);
+            if (!description.contains("(nothing readable here;")
+                    || !screen.awaitScreenEvent(generation, deadline)) break;
+        }
+        return "\nThe screen now (" + status + "):\n" + description;
     }
 
     private String open(final String url) throws Exception {

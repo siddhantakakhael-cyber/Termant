@@ -15,6 +15,23 @@ import android.widget.TextView;
 public final class MockWhatsApp extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra("fixture_slow_screen", false)) {
+            final LinearLayout loading = new LinearLayout(this);
+            loading.setOrientation(LinearLayout.VERTICAL);
+            Button start = new Button(this);
+            start.setText("SLOW TRANSITION");
+            loading.addView(start);
+            start.setOnClickListener(v -> {
+                loading.removeAllViews();
+                loading.postDelayed(() -> {
+                    TextView done = new TextView(this);
+                    done.setText("DELAYED SCREEN READY");
+                    loading.addView(done);
+                }, 500);
+            });
+            setContentView(loading);
+            return;
+        }
         final LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(18, 24, 18, 24);
