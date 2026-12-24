@@ -870,19 +870,32 @@ public final class ScreenService extends AccessibilityService {
 
     /** A voice target must still be on the same safe screen immediately before tapping. */
     synchronized String voiceTap(String utterance, String requested, PreviewGuard session) throws Exception {
+        String result = matchedVoiceTap(utterance, requested, session);
+        if (result == null) throw new PhoneBridge.Refused("No unique safe target; repeat the command");
+        return result;
+    }
+
+    /** False means no unique target was found; never fall back after a tap or error. */
+    synchronized boolean tryVoiceNavigation(String utterance, PreviewGuard session) throws Exception {
+        String requested = com.termant.app.screenvoice.CommandDispatcher.Companion.directNavigationTarget(utterance);
+        return requested != null && matchedVoiceTap(utterance, requested, session) != null;
+    }
+
+    private String matchedVoiceTap(String utterance, String requested, PreviewGuard session) throws Exception {
         if (!OfflinePlannerSafety.taskAllowed(utterance) || !session.allowed())
             throw new PhoneBridge.Refused("Unsafe voice request");
         describe(200);
         final int snapshot = itemsHash;
-        if (!ScreenSafety.sameSnapshot(snapshot, screenHash()))
+        if (!ScreenSafety.sameSnapshot(snapshot, screenHash()) || !session.allowed())
             throw new PhoneBridge.Refused("Screen changed; repeat the command");
         List<String> candidates = new ArrayList<>();
         for (int i = 0; i < labels.size(); i++) {
             String label = labels.get(i);
             candidates.add(!editableItems.get(i) && OfflinePlannerSafety.safeLabel(label) ? label : "");
         }
-        Integer index = com.termant.app.screenvoice.CommandDispatcher.Companion.fuzzyMatch(requested, candidates);
-        if (index == null) throw new PhoneBridge.Refused("No unique safe target; repeat the command");
+        int index = com.termant.app.screenvoice.CommandDispatcher.Companion.fuzzyMatchIndex(requested, candidates);
+        if (index == -2) throw new PhoneBridge.Refused("Ambiguous target; repeat the command");
+        if (index < 0) return null;
         final Rect target = new Rect(items.get(index));
         return tapAt(target.centerX(), target.centerY(), "voice target", new PreviewGuard() {
             @Override public boolean allowed() {

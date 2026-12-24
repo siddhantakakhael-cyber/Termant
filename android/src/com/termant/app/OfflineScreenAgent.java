@@ -205,7 +205,10 @@ final class OfflineScreenAgent {
                     // Scroll down means move the finger up.
                     screen.voiceScroll("down".equals(direction) ? "up" : "down", guard);
                 } else if (what instanceof CommandDispatcher.Action.Plan) {
-                    ok = planner.run(service, ((CommandDispatcher.Action.Plan) what).getTask(), screen, guard);
+                    String task = ((CommandDispatcher.Action.Plan) what).getTask();
+                    // A unique visible label needs no model. Only a clean miss may
+                    // reach the planner; cancellation or action errors never replay.
+                    ok = screen.tryVoiceNavigation(task, guard) || planner.run(service, task, screen, guard);
                     return;
                 } else if (what instanceof CommandDispatcher.Action.SystemKey) {
                     if (!guard.allowed()) return;

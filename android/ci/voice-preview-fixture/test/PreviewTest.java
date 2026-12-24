@@ -104,6 +104,7 @@ public final class PreviewTest extends Instrumentation {
                     + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
+                    + "direct-navigation=PASS (mock app; no model or microphone)\n"
                     + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "delayed-screen=PASS (mock accessibility transition, one tap)\n");
@@ -463,7 +464,17 @@ public final class PreviewTest extends Instrumentation {
         Object guard = Proxy.newProxyInstance(loader, new Class<?>[]{guardType}, (p, m, a) -> true);
         Method tap = screen.getClass().getDeclaredMethod("voiceTap", String.class, String.class, guardType);
         tap.setAccessible(true);
-        tap.invoke(screen, "click Change screen", "Change screen", guard);
+        Method direct = screen.getClass().getDeclaredMethod("tryVoiceNavigation", String.class, guardType);
+        direct.setAccessible(true);
+        if ((Boolean) direct.invoke(screen, "open Missing fixture item", guard))
+            throw new AssertionError("missing target was tapped");
+        if ((Boolean) direct.invoke(screen, "open Send", guard))
+            throw new AssertionError("unsafe target was tapped");
+        Object cancelled = Proxy.newProxyInstance(loader, new Class<?>[]{guardType}, (p, m, a) -> false);
+        try { direct.invoke(screen, "open Change screen", cancelled); throw new AssertionError("cancelled direct tap"); }
+        catch (java.lang.reflect.InvocationTargetException expected) { }
+        if (!(Boolean) direct.invoke(screen, "open Change screen", guard))
+            throw new AssertionError("direct navigation did not tap the fixture");
         long until = SystemClock.uptimeMillis() + 10000;
         boolean changed = false;
         while (SystemClock.uptimeMillis() < until) {

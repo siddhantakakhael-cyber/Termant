@@ -1285,6 +1285,13 @@ the separate engine also requires a build, internet, additional storage and
 time. Existing models and partial downloads are retained. Nothing is downloaded
 without the user choosing Download. The model remains on the phone.
 
+For final, single-label navigation such as “open Settings” or “सेटिंग्स खोलो”,
+the screen-only router first looks for one safe exact or close label locally.
+A matched target is checked again against the safe foreground screen before the
+tap. Ambiguous matches and cancellation stop the action; only a clean miss can
+fall back to the model. Screen data still has to be read and verified, and no
+latency target is guaranteed.
+
 Only final, explicit navigation phrases may use this fallback. It sends the
 local server the phrase and at most 20 short accessible non-editable labels as
 JSON, without coordinates, XML or screenshots. The response is one item ID or

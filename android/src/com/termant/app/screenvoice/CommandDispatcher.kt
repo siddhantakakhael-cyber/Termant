@@ -142,7 +142,7 @@ class CommandDispatcher(
         val s = raw.trim().trimEnd('.', '!', '?', '।').trim()
         if (s.length !in 4..240 || s.any { it.isISOControl() } || negative.containsMatchIn(s)
             || sensitive.containsMatchIn(s) || secret.containsMatchIn(s)) return null
-        if (!Regex("(?iu)(?:^|[^\\p{L}\\p{N}])(?:open|find|search|select|show|खोलो|खोलें|ढूंढो|खोजो|chalo|kholo|dhundo)(?:$|[^\\p{L}\\p{N}])").containsMatchIn(s)) return null
+        if (!Regex("(?iu)(?:^|[^\\p{L}\\p{N}])(?:open|find|search|select|show|खोलो|खोलें|चुनो|चुनें|ढूंढो|खोजो|chalo|kholo|dhundo)(?:$|[^\\p{L}\\p{N}])").containsMatchIn(s)) return null
         return Action.Plan(s)
     }
 
@@ -166,24 +166,43 @@ class CommandDispatcher(
             return true
         }
 
+        /** Extract only a single explicit navigation label for the local fast path. */
+        fun directNavigationTarget(raw: String): String? {
+            val s = raw.trim().trimEnd('.', '!', '?', '।').trim()
+            if (s.length !in 4..240 || s.any { it.isISOControl() } ||
+                negative.containsMatchIn(s) || sensitive.containsMatchIn(s) || secret.containsMatchIn(s)) return null
+            val prefix = Regex("(?iu)^(?:open|select|show|खोलो|खोलें|चुनो|चुनें|kholo)\\s+(.+)$").matchEntire(s)
+            val suffix = Regex("(?iu)^(.+?)\\s+(?:खोलो|खोलें|चुनो|चुनें|kholo)$").matchEntire(s)
+            val label = (prefix ?: suffix)?.groupValues?.get(1)?.trim() ?: return null
+            return if (safeTarget(label)) label else null
+        }
+
         /** Unique low-edit-distance match only; ambiguity is never guessed. */
         fun fuzzyMatch(request: String, labels: List<String>): Int? {
+            val index = fuzzyMatchIndex(request, labels)
+            return if (index >= 0) index else null
+        }
+
+        /** -1 means no match; -2 means ambiguity and must not trigger a model fallback. */
+        fun fuzzyMatchIndex(request: String, labels: List<String>): Int {
             val wanted = normalize(request)
-            if (!safeTarget(wanted) || wanted.length < 4) return null
+            if (!safeTarget(wanted)) return -1
             var best = Int.MAX_VALUE
             var bestIndex: Int? = null
             var ambiguous = false
             for ((i, label) in labels.withIndex()) {
                 val value = normalize(label)
-                if (!safeTarget(value) || value.length < 4) continue
-                val maxDistance = if (min(value.length, wanted.length) >= 8) 2 else 1
+                if (!safeTarget(value)) continue
+                val shorter = min(value.length, wanted.length)
+                // Short names are exact-only: one wrong letter could be another control.
+                val maxDistance = if (shorter < 4) 0 else if (shorter >= 8) 2 else 1
                 if (kotlin.math.abs(value.length - wanted.length) > maxDistance) continue
                 val distance = editDistance(wanted, value)
                 if (distance > maxDistance) continue
                 if (distance < best) { best = distance; bestIndex = i; ambiguous = false }
                 else if (distance == best) ambiguous = true
             }
-            return if (ambiguous) null else bestIndex
+            return if (ambiguous) -2 else bestIndex ?: -1
         }
 
         private fun editDistance(a: String, b: String): Int {
