@@ -77,16 +77,22 @@ public final class ScreenVoiceLoopTest {
 
         CountDownLatch result = new CountDownLatch(1), finished = new CountDownLatch(1);
         AtomicInteger opened = new AtomicInteger();
+        AtomicInteger screenGeneration = new AtomicInteger();
         ScreenVoiceLoop good = new ScreenVoiceLoop(new ScreenVoiceLoop.Factory() {
             @Override public ScreenVoiceLoop.Input openInput() {
-                return opened.getAndIncrement() == 0 ? new FakeInput() : new FakeInput() {
+                return opened.getAndIncrement() == 0 ? new FakeInput() {
+                    @Override public int read(short[] out, int offset, int count) throws Exception {
+                        if (cursor >= 3 * ScreenVoiceEndpoint.FRAME_SAMPLES) screenGeneration.set(1);
+                        return super.read(out, offset, count);
+                    }
+                } : new FakeInput() {
                     @Override public int read(short[] out, int offset, int count) throws Exception {
                         while (!cancelled.get()) Thread.sleep(10);
                         return -1;
                     }
                 };
             }
-            @Override public Object captureScreen() { return "screen-marker"; }
+            @Override public Object captureScreen() { return "screen-" + screenGeneration.get(); }
             @Override public ScreenVoiceLoop.Decoder openDecoder() {
                 return new ScreenVoiceLoop.Decoder() {
                     @Override public String decode(short[] audio) { return "  सेटिंग्स खोलो  "; }
@@ -95,7 +101,8 @@ public final class ScreenVoiceLoopTest {
             }
         }, Runnable::run, new ScreenVoiceLoop.Listener() {
             @Override public void onText(String text, Object marker) {
-                check(text.equals("सेटिंग्स खोलो") && marker.equals("screen-marker"), "result or marker changed");
+                check(text.equals("सेटिंग्स खोलो") && marker.equals("screen-0") && screenGeneration.get() == 1,
+                        "marker must describe speech onset, not the later screen");
                 result.countDown();
             }
             @Override public void onError(String type) { throw new AssertionError("unexpected error: " + type); }

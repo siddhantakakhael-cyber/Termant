@@ -74,6 +74,8 @@ final class ScreenVoiceLoop {
                     input = opened;
                 }
                 short[] audio = null;
+                Object utteranceScreen = null;
+                boolean hadCandidate = false;
                 try {
                     opened.start();
                     int filled = 0;
@@ -84,6 +86,15 @@ final class ScreenVoiceLoop {
                         if (filled != frame.length) continue;
                         filled = 0;
                         audio = endpoint.accept(frame);
+                        boolean candidate = endpoint.hasSpeechCandidate();
+                        if (!hadCandidate && candidate) {
+                            // Bind at speech onset, not after the user has finished:
+                            // a screen transition during an utterance must invalidate it.
+                            utteranceScreen = factory.captureScreen();
+                        } else if (audio == null && !candidate) {
+                            utteranceScreen = null; // transient or discarded long utterance
+                        }
+                        hadCandidate = candidate;
                         if (audio != null) break;
                     }
                 } finally {
@@ -95,8 +106,7 @@ final class ScreenVoiceLoop {
                 // into a later screen command. A stop always invalidates the result.
                 try {
                     if (!stopped) {
-                        Object screen = factory.captureScreen();
-                        if (stopped) continue;
+                        Object screen = utteranceScreen;
                         String text = decoder.decode(audio);
                         if (text != null && !text.trim().isEmpty()) {
                             String result = text.trim();

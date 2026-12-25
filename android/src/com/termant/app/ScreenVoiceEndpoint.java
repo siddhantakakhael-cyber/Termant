@@ -61,6 +61,9 @@ final class ScreenVoiceEndpoint {
         return null;
     }
 
+    /** True from the first voiced onset candidate until endpoint or discard. */
+    boolean hasSpeechCandidate() { return !discarding && (active || onset > 0); }
+
     /** Drop an unfinished utterance when a session is cancelled or paused. */
     void reset() {
         historyNext = historyFrames = onset = silence = usedFrames = 0;

@@ -32,8 +32,12 @@ existing model directory. Its host test uses small synthetic bytes, not the real
 model or network. `ScreenVoiceEndpoint` provides
 20 ms RMS frames, 200 ms pre-roll and a 380 ms quiet endpoint. It discards long
 utterances rather than splitting them into potentially executable commands.
-Its fixed threshold, microphone behavior and recognition accuracy have not
-been validated on phones.
+The screen marker is captured at the first voiced onset candidate; a screen
+change during the utterance, decode or execution rejects the stale command.
+This is a fail-closed best effort based on observed accessibility events and
+screen snapshots, not a guarantee against every transition. Its fixed
+threshold, microphone behavior and recognition accuracy have not been
+validated on phones.
 
 The download has a progress notification and a cancel action when the user
 reopens Screen agent. Cancellation can take up to the network timeout; partial
