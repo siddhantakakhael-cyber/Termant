@@ -518,6 +518,12 @@ public final class PreviewTest extends Instrumentation {
         Object cancelled = Proxy.newProxyInstance(loader, new Class<?>[]{guardType}, (p, m, a) -> false);
         try { direct.invoke(screen, "open Change screen", cancelled); throw new AssertionError("cancelled direct tap"); }
         catch (java.lang.reflect.InvocationTargetException expected) { }
+        // A Hindi session pins the cursor before capturing its screen marker.
+        // Exercise the real marker guard during the cursor's move and tap, not
+        // merely a guard that always returns true.
+        Method pointer = screen.getClass().getDeclaredMethod("voicePointer", boolean.class); pointer.setAccessible(true);
+        pointer.invoke(screen, true);
+        SystemClock.sleep(600);
         Class<?> hindi = loader.loadClass("com.termant.app.HindiScreenVoice");
         Constructor<?> hindiCtor = hindi.getDeclaredConstructor(android.content.Context.class); hindiCtor.setAccessible(true);
         Object hindiFactory = hindiCtor.newInstance(getTargetContext());
@@ -532,8 +538,11 @@ public final class PreviewTest extends Instrumentation {
             marker = null; SystemClock.sleep(150);
         }
         if (marker == null) throw new AssertionError("safe Hindi screen marker unavailable");
-        if (!(Boolean) direct.invoke(screen, "open Change screen", guard))
-            throw new AssertionError("direct navigation did not tap the fixture");
+        final Object stableMarker = marker;
+        Object markerGuard = Proxy.newProxyInstance(loader, new Class<?>[]{guardType},
+                (p, m, a) -> matches.invoke(stableMarker, screen));
+        if (!(Boolean) direct.invoke(screen, "open Change screen", markerGuard))
+            throw new AssertionError("marker-guarded navigation did not tap the fixture");
         long until = SystemClock.uptimeMillis() + 10000;
         boolean changed = false;
         while (SystemClock.uptimeMillis() < until) {
@@ -543,6 +552,7 @@ public final class PreviewTest extends Instrumentation {
         }
         if (!changed) throw new AssertionError("voice target did not click fixture button");
         if ((Boolean) matches.invoke(marker, screen)) throw new AssertionError("Hindi screen marker survived a screen change");
+        pointer.invoke(screen, false);
         try { tap.invoke(screen, "click Send", "Send", guard); throw new AssertionError("unsafe voice target accepted"); }
         catch (java.lang.reflect.InvocationTargetException expected) { }
     }
