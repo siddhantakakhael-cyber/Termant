@@ -50,7 +50,11 @@ for n, (task, labels, expected) in enumerate(CASES, 1):
     except (ValueError, TypeError):
         pass
     print(f"case {n}: task={task!r} expected={expected} output={text!r} valid={choice is not None} host_seconds={elapsed:.2f}", flush=True)
+    # GitHub check annotations keep the non-sensitive outcome inspectable even
+    # when the Actions log archive cannot be fetched; full text stays in logs.
+    print(f"::notice title=Screen model case {n}::expected={expected}, parsed={choice}, host_seconds={elapsed:.2f}", flush=True)
 print(f"synthetic-model-results: valid-json={valid}/10 expected-item={correct}/10 (host text only, not phone/voice performance)")
+print(f"::notice title=Screen model host summary::valid JSON {valid}/10, expected item {correct}/10; synthetic text only")
 if valid == 0:
     raise SystemExit("screen model smoke failed: no usable JSON responses")
 print("small-screen-real-smoke=PASS (host inference completed; individual outcomes above)")
