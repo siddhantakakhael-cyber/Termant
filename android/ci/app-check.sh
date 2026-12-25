@@ -15,6 +15,8 @@ check "the reference dark palette is used" grep -q 'current = DARK' $A/src/com/t
 check "the chat has a three-dot menu" grep -q 'showMore(View anchor)' $A/src/com/termant/app/ChatView.java
 check "the top chat and voice tabs stay hidden" grep -q 'segmentWrap.setVisibility(View.GONE)' $A/src/com/termant/app/MainActivity.java
 check "the floating card is not shown" grep -q 'Overlay.hide();' $A/src/com/termant/app/TermService.java
+check "agent startup is not always called an installation" grep -q 'name="activity_setup">Preparing the AI agent' $A/res/values/strings.xml
+check "the Hindi startup label describes preparation" grep -q 'name="activity_setup">AI agent taiyaar ho raha hai' $A/res/values-hi/strings.xml
 check "the fast answer speaks to the model" grep -q "streamGenerateContent" $A/src/com/termant/app/Fast.java
 check "the fast answer keeps a work smell" grep -q "WORK" $A/src/com/termant/app/Fast.java
 check "the chat may take the fast road" grep -q "Fast.eligible" $A/src/com/termant/app/Conversation.java

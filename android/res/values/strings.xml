@@ -396,7 +396,7 @@
         <item>Waiting for your answer</item>
         <item>Thinking fast</item>
     </string-array>
-    <string name="activity_setup">Installing the AI agent (once only)</string>
+    <string name="activity_setup">Preparing the AI agent</string>
     <string-array name="tips">
         <item>💡 You can tap the microphone and say it</item>
         <item>☕ Time for a sip of tea</item>

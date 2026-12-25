@@ -662,7 +662,8 @@ final class Conversation {
         String output = Chat.ANSI.matcher(raw).replaceAll("");
         int start = output.indexOf(Chat.MARKER);
         if (start < 0) {
-            // still installing the agent: show the latest line as progress (a bar that redraws itself too)
+            // The agent is preparing; it may be installing or doing ordinary startup work.
+            // Show its latest line, including real download progress when it is installing.
             status = newestLine(raw.length() > 4096 ? raw.substring(raw.length() - 4096) : raw);
             if (exit != null) {
                 reply.failed = true;

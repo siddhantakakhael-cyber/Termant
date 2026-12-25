@@ -385,7 +385,7 @@
         <item>Aapke jawab ka intezaar hai</item>
         <item>Tez se soch raha hoon</item>
     </string-array>
-    <string name="activity_setup">AI agent install ho raha hai (sirf ek baar)</string>
+    <string name="activity_setup">AI agent taiyaar ho raha hai</string>
     <string-array name="tips">
         <item>💡 Mic dabakar bol bhi sakte hain</item>
         <item>☕ Chai pee lo tab tak</item>

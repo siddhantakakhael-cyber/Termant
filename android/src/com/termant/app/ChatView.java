@@ -2392,7 +2392,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             long waited = Math.max(0, now - chat.startedAt());
             int w = getWidth();
 
-            // what is going on: the agent being installed, or one of the kinds of work
+            // What is going on: agent preparation (which can include installation), or active work.
             String status = chat.status();
             int kind = Math.max(0, Math.min(titles.length - 1, chat.activity()));
             String name = status.isEmpty() ? titles[kind] : setupTitle;
