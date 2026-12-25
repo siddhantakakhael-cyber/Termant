@@ -3,6 +3,7 @@ package com.termant.app;
 /** Bounded, interruptible wait for screen events. Stores no screen content. */
 final class ScreenEventMonitor {
     interface Clock { long now(); }
+    interface Probe { int screenHash(); }
     static final class Result {
         final long elapsed;
         final boolean quiet, changed;
@@ -34,6 +35,28 @@ final class ScreenEventMonitor {
         }
         if (Thread.interrupted()) throw new InterruptedException();
         return clock.now() < deadline;
+    }
+
+    /**
+     * Observe a changed screen before settling. An event may arrive before or
+     * during the probe, so snapshot its generation first. Never wait beyond the
+     * action's budget; no event or an unavailable baseline is not a transition.
+     */
+    Result settleAfter(int before, long capMs, long quietMs, Probe probe) throws InterruptedException {
+        final long start = clock.now();
+        final long deadline = start + Math.max(0, capMs);
+        while (true) {
+            if (Thread.interrupted()) throw new InterruptedException();
+            long seen = generation();
+            int current = probe.screenHash();
+            long now = clock.now();
+            if (before != 0 && current != before) {
+                Result settled = settle(Math.max(0, deadline - now), quietMs);
+                return new Result(clock.now() - start, settled.quiet, true);
+            }
+            if (now >= deadline || !await(seen, deadline))
+                return new Result(clock.now() - start, false, false);
+        }
     }
 
     /** Wait for a quiet interval or the overall deadline; no periodic polling. */

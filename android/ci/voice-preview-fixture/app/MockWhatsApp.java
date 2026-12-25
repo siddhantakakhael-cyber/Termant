@@ -16,14 +16,16 @@ public final class MockWhatsApp extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (getIntent().getBooleanExtra("fixture_slow_screen", false)) {
+            final boolean keepOldScreen = getIntent().getBooleanExtra("fixture_keep_old_screen", false);
             final LinearLayout loading = new LinearLayout(this);
             loading.setOrientation(LinearLayout.VERTICAL);
             Button start = new Button(this);
-            start.setText("SLOW TRANSITION");
+            start.setText(keepOldScreen ? "LATE TRANSITION" : "SLOW TRANSITION");
             loading.addView(start);
             start.setOnClickListener(v -> {
-                loading.removeAllViews();
+                if (!keepOldScreen) loading.removeAllViews();
                 loading.postDelayed(() -> {
+                    loading.removeAllViews();
                     TextView done = new TextView(this);
                     done.setText("DELAYED SCREEN READY");
                     loading.addView(done);

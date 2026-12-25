@@ -1204,10 +1204,13 @@ agent is instructed to ask before spending money, sending a message, deleting
 something or changing an account. **This is not a guaranteed runtime approval
 gate for every screen control**: review sensitive actions yourself. Numbered
 targets are refused if the screen changes after the last description, and taps
-are not automatically repeated. After an action, the bridge waits on accessibility
-window/content events, with a 250 ms quiet interval and a bounded timeout; a blank
-transition may be re-read, but the action itself is never repeated. Cancellation
-interrupts this wait. This does not establish an end-to-end latency guarantee.
+are not automatically repeated. After a single tap, type, swipe or key, the
+bridge watches accessibility window/content events for a changed screen, then
+waits for 250 ms of quiet within a bounded timeout. It reports if no change was
+observed or the screen may still be moving. A blank transition may be re-read,
+but the action itself is never repeated. Cancellation interrupts the wait.
+Some apps can change later or omit events, so no wait guarantees a final screen
+or an end-to-end latency target.
 It is also told to work the screen the fast way: a direct
 command or a key before a tap, and several known steps in one `phone seq`,
 which reads the screen once after them all. `phone key copy` and `paste` act

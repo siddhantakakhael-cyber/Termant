@@ -3,6 +3,7 @@ package com.termant.app;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Host-side tests use synthetic events, not screen contents or Android UI. */
@@ -54,6 +55,39 @@ public final class ScreenEventMonitorTest {
         check(!waiter.isAlive() && result.get() != null && result.get().quiet
                 && result.get().changed && result.get().elapsed >= 200,
                 "event should restart the quiet interval");
+
+        // A transition may begin after an initial 250 ms of silence. Do not
+        // report the old screen as settled just because no event arrived yet.
+        ScreenEventMonitor transitions = new ScreenEventMonitor(ScreenEventMonitorTest::now);
+        AtomicInteger state = new AtomicInteger(11);
+        CountDownLatch probed = new CountDownLatch(1);
+        AtomicReference<ScreenEventMonitor.Result> lateResult = new AtomicReference<>();
+        Thread lateWaiter = new Thread(() -> {
+            try { lateResult.set(transitions.settleAfter(11, 1500, 40, () -> {
+                probed.countDown(); return state.get();
+            })); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        });
+        lateWaiter.start();
+        check(probed.await(1, TimeUnit.SECONDS), "transition probe did not start");
+        Thread.sleep(300);
+        state.set(12); transitions.signal();
+        lateWaiter.join(2000);
+        check(!lateWaiter.isAlive() && lateResult.get() != null && lateResult.get().changed
+                && lateResult.get().quiet && lateResult.get().elapsed >= 300,
+                "late transition was not observed and settled");
+        ScreenEventMonitor.Result unchanged = transitions.settleAfter(12, 100, 20, state::get);
+        check(!unchanged.changed && !unchanged.quiet && unchanged.elapsed >= 100,
+                "no change must not be claimed as a settled transition");
+        ScreenEventMonitor.Result alreadyChanged = transitions.settleAfter(11, 500, 20, state::get);
+        check(alreadyChanged.changed && alreadyChanged.quiet, "change before wait was lost");
+        ScreenEventMonitor.Result unavailable = transitions.settleAfter(0, 60, 20, state::get);
+        check(!unavailable.changed && !unavailable.quiet, "missing baseline was treated as a transition");
+        Thread.currentThread().interrupt();
+        try {
+            transitions.settleAfter(12, 1000, 20, state::get);
+            throw new AssertionError("cancelled transition wait returned normally");
+        } catch (InterruptedException expected) { }
 
         long beforeEvent = events.generation();
         CountDownLatch awaiting = new CountDownLatch(1);

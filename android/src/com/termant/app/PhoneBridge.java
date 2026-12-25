@@ -440,19 +440,23 @@ final class PhoneBridge {
             }
             case "tap": {
                 ScreenService screen = screen();
-                return screen.tap(args.subList(1, args.size())) + after(screen, 900);
+                int before = screen.screenHash();
+                return screen.tap(args.subList(1, args.size())) + after(screen, 900, before);
             }
             case "type": {
                 ScreenService screen = screen();
-                return screen.type(rest(args, 1)) + after(screen, 400);
+                int before = screen.screenHash();
+                return screen.type(rest(args, 1)) + after(screen, 400, before);
             }
             case "swipe": {
                 ScreenService screen = screen();
-                return screen.swipe(args.size() > 1 ? args.get(1) : "") + after(screen, 700);
+                int before = screen.screenHash();
+                return screen.swipe(args.size() > 1 ? args.get(1) : "") + after(screen, 700, before);
             }
             case "key": {
                 ScreenService screen = screen();
-                return screen.key(args.size() > 1 ? args.get(1) : "") + after(screen, 900);
+                int before = screen.screenHash();
+                return screen.key(args.size() > 1 ? args.get(1) : "") + after(screen, 900, before);
             }
             case "find": {
                 // Straight to the item with these words, without reading the whole screen first.
@@ -1002,11 +1006,23 @@ final class PhoneBridge {
 
     /** What the screen shows once an action has had time to take effect, so the agent need not ask. */
     private static String after(ScreenService screen, long ms) throws InterruptedException {
-        // A transition can briefly expose an empty accessibility tree after the
-        // first quiet period. Wait for a later event within the original budget;
-        // never repeat the gesture, and never bypass protected-screen checks.
-        long deadline = android.os.SystemClock.uptimeMillis() + ms;
+        long start = android.os.SystemClock.uptimeMillis();
         String status = screen.settle(ms);
+        long remaining = Math.max(0, ms - (android.os.SystemClock.uptimeMillis() - start));
+        return afterDescription(screen, remaining, status);
+    }
+
+    private static String after(ScreenService screen, long ms, int before) throws InterruptedException {
+        long start = android.os.SystemClock.uptimeMillis();
+        String status = screen.settleAfter(before, ms);
+        long remaining = Math.max(0, ms - (android.os.SystemClock.uptimeMillis() - start));
+        return afterDescription(screen, remaining, status);
+    }
+
+    private static String afterDescription(ScreenService screen, long ms, String status) throws InterruptedException {
+        // A transition can briefly expose an empty accessibility tree. Wait for
+        // a later event within the remaining budget; never repeat the gesture.
+        long deadline = android.os.SystemClock.uptimeMillis() + ms;
         String description;
         while (true) {
             long generation = screen.screenEventGeneration();

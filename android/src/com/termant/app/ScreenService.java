@@ -308,6 +308,14 @@ public final class ScreenService extends AccessibilityService {
                 : "settled in " + result.elapsed + " ms";
     }
 
+    /** Wait for a visible change after an action, then a quiet interval, within one budget. */
+    String settleAfter(int before, long capMs) throws InterruptedException {
+        ScreenEventMonitor.Result result = screenEvents.settleAfter(before, capMs, 250, this::screenHash);
+        if (!result.changed) return "no visible change observed within " + result.elapsed + " ms; it may still change";
+        return result.quiet ? "quiet for 250 ms after a change; it may still change"
+                : "screen changed; still settling after " + result.elapsed + " ms";
+    }
+
     @Override
     public void onInterrupt() {
     }
