@@ -66,6 +66,14 @@ with wave.open(sys.argv[1], 'rb') as w:
 PYTEST
   adb push "$TMP/sample.pcm" "$EXT/sample.pcm" >/dev/null
 fi
+# Pinned real offline reply model: exercised via the Android JNI, then removed
+# by the fixture before the existing cloud/phone fallback playback checks.
+REPLY_MODEL="${RUNNER_TEMP:-/nonexistent}/reply-model"
+if [ -f "$REPLY_MODEL/model.tar.bz2" ]; then
+  tar -C "$REPLY_MODEL" -cf - model.tar.bz2 | adb shell 'run-as com.termant.app tar -xf - -C files'
+else
+  echo 'pinned offline reply model missing' >&2; exit 1
+fi
 # Fake device TTS generates tones only; test the no-key fallback without Google.
 adb shell settings put secure tts_default_synth com.whatsapp
 # Supply deterministic local tone data only; never a key or real Gemini audio.
@@ -101,6 +109,7 @@ done
 wait "$pid" || true
 cat "$OUT/ui-voice-preview-fixture.log"
 adb logcat -d -s Termant:I AndroidRuntime:E > "$OUT/ui-voice-preview-logcat.txt" || true
+grep -q 'android offline reply real model PASS' "$OUT/ui-voice-preview-logcat.txt" || { echo 'real offline reply model was not exercised on Android'; exit 1; }
 grep -q 'preview=PASS' "$OUT/ui-voice-preview-fixture.log" || exit 1
 if [ -f "$INDIC/model.int8.onnx" ] && grep -q 'indic-host-smoke=PASS' "$OUT/ui-indic-smoke.log" 2>/dev/null; then
   grep -q 'android-indic=PASS' "$OUT/ui-voice-preview-fixture.log" || { echo 'real Hindi model was not exercised on Android'; exit 1; }

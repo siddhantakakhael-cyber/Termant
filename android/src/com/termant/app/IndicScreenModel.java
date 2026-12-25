@@ -129,7 +129,7 @@ final class IndicScreenModel {
         return hex.toString();
     }
 
-    private static InputStream openHttps(String address) throws IOException {
+    static InputStream openHttps(String address) throws IOException {
         URL url = new URL(address);
         for (int i = 0; i < 6; i++) {
             if (!"https".equalsIgnoreCase(url.getProtocol())) throw new IOException("model redirect is not HTTPS");

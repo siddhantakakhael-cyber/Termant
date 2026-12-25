@@ -89,6 +89,12 @@ jobs:
           javac -d "$RUNNER_TEMP/retry-tests" android/src/com/termant/app/RetryWatchdog.java android/ci/RetryWatchdogTest.java
           java -cp "$RUNNER_TEMP/retry-tests" com.termant.app.RetryWatchdogTest
 
+      - name: Test offline reply text chunking
+        run: |
+          mkdir -p "$RUNNER_TEMP/reply-text-tests"
+          javac -d "$RUNNER_TEMP/reply-text-tests" android/src/com/termant/app/ReplyVoiceText.java android/ci/ReplyVoiceTextTest.java
+          java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.ReplyVoiceTextTest
+
       - name: Test screen event waits
         run: |
           mkdir -p "$RUNNER_TEMP/screen-event-tests"
@@ -176,6 +182,9 @@ jobs:
             curl -fL --retry 2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11.tar.bz2 -o "$RUNNER_TEMP/nemotron.tar.bz2" &&
             curl -fL --retry 2 https://github.com/alphacep/vosk-api/raw/master/python/example/test.wav -o "$RUNNER_TEMP/nemotron-test.wav" &&
             python3 android/ci/nemotron-smoke.py "$RUNNER_TEMP/nemotron.tar.bz2" "$RUNNER_TEMP/nemotron-test.wav" "$RUNNER_TEMP/nemotron-extracted" ) 2>&1 | tee ci-out/ui-nemotron-smoke.log
+
+      - name: Stage pinned offline reply model for Android inference test
+        run: bash android/ci/fetch-reply-model.sh "$RUNNER_TEMP/reply-model"
 
       - name: Enable KVM for the emulator
         run: |

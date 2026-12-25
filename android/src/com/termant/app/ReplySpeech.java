@@ -69,17 +69,30 @@ final class ReplySpeech {
             try {
                 String words = clean(text);
                 String selected = Persona.valid(persona);
-                try {
-                    if (!Gvoice.of(app).ensureRunning()) throw new java.io.IOException("voice server unavailable");
-                    synchronized (LOCK) { if (ticket != generation) return; }
-                    file = download(app, words, selected);
-                } catch (Exception e) {
-                    synchronized (LOCK) { if (ticket != generation) return; }
-                    Log.i("Termant", "reply voice: using phone TTS (Gemini unavailable)");
-                    changedIfCurrent(ticket, "phone_voice");
-                    file = PhoneReplyVoice.synthesize(app, words, selected, new PhoneReplyVoice.Guard() {
-                        @Override public boolean current() { synchronized (LOCK) { return ticket == generation; } }
-                    });
+                if (OfflineReplyModel.present(app)) {
+                    try {
+                        file = OfflineReplyVoice.synthesize(app, words, selected, new OfflineReplyVoice.Guard() {
+                            @Override public boolean current() { synchronized (LOCK) { return ticket == generation; } }
+                        });
+                    } catch (Exception | LinkageError | OutOfMemoryError e) {
+                        synchronized (LOCK) { if (ticket != generation) return; }
+                        Log.w("Termant", "offline reply voice unavailable: " + e.getClass().getSimpleName());
+                        changedIfCurrent(ticket, "offline_fallback");
+                    }
+                }
+                if (file == null) {
+                    try {
+                        if (!Gvoice.of(app).ensureRunning()) throw new java.io.IOException("voice server unavailable");
+                        synchronized (LOCK) { if (ticket != generation) return; }
+                        file = download(app, words, selected);
+                    } catch (Exception e) {
+                        synchronized (LOCK) { if (ticket != generation) return; }
+                        Log.i("Termant", "reply voice: using phone TTS (Gemini unavailable)");
+                        changedIfCurrent(ticket, "phone_voice");
+                        file = PhoneReplyVoice.synthesize(app, words, selected, new PhoneReplyVoice.Guard() {
+                            @Override public boolean current() { synchronized (LOCK) { return ticket == generation; } }
+                        });
+                    }
                 }
                 synchronized (LOCK) { if (ticket != generation) return; }
                 mp = new MediaPlayer();

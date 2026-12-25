@@ -23,6 +23,7 @@ public final class PreviewTest extends Instrumentation {
         try {
             ClassLoader loader = getTargetContext().getClassLoader();
             checkSherpaRuntime(loader);
+            checkAndroidOfflineReply(loader);
             realModelPassed = checkAndroidNemotron(loader);
             indicModelPassed = checkAndroidIndic(loader);
             checkOfflineEngineSelection(loader);
@@ -1014,6 +1015,57 @@ public final class PreviewTest extends Instrumentation {
         waitState(state, message, "IDLE", 2000);
         runOnMainSync(() -> invokeStatic(start, getTargetContext(), message, "fixture error", "gf"));
         waitState(state, message, "IDLE", 8000);
+    }
+
+    /** Real Supertonic JNI and model on the emulator; fixed text, no cloud. */
+    private void checkAndroidOfflineReply(ClassLoader loader) throws Exception {
+        Class<?> model = loader.loadClass("com.termant.app.OfflineReplyModel");
+        Method install = model.getDeclaredMethod("install", android.content.Context.class, java.io.InputStream.class);
+        install.setAccessible(true);
+        try {
+            install.invoke(null, getTargetContext(), new java.io.ByteArrayInputStream(new byte[]{1, 2, 3}));
+            throw new AssertionError("corrupt reply archive was accepted");
+        } catch (java.lang.reflect.InvocationTargetException expected) {
+            if (!(expected.getCause() instanceof java.io.IOException)) throw expected;
+        }
+        java.io.File[] afterBad = getTargetContext().getFilesDir().listFiles();
+        if (afterBad != null) for (java.io.File f : afterBad)
+            if (f.getName().startsWith("reply-model-")) throw new AssertionError("failed model download left staging files");
+        java.io.File archive = new java.io.File(getTargetContext().getFilesDir(), "model.tar.bz2");
+        try (java.io.InputStream in = new java.io.FileInputStream(archive)) {
+            install.invoke(null, getTargetContext(), in);
+        } finally {
+            if (!archive.delete()) throw new AssertionError("test archive cleanup failed");
+        }
+        Class<?> type = loader.loadClass("com.termant.app.OfflineReplyVoice");
+        Class<?> guard = loader.loadClass("com.termant.app.OfflineReplyVoice$Guard");
+        Method synthesize = type.getDeclaredMethod("synthesize", android.content.Context.class, String.class, String.class, guard);
+        synthesize.setAccessible(true);
+        Object cancelled = Proxy.newProxyInstance(loader, new Class<?>[]{guard}, (p, m, a) -> false);
+        try {
+            synthesize.invoke(null, getTargetContext(), "नमस्ते", "gf", cancelled);
+            throw new AssertionError("cancelled offline voice ran");
+        } catch (java.lang.reflect.InvocationTargetException expected) {
+            if (!(expected.getCause() instanceof InterruptedException)) throw expected;
+        }
+        Object current = Proxy.newProxyInstance(loader, new Class<?>[]{guard}, (p, m, a) -> true);
+        java.io.File file = null;
+        try {
+            file = (java.io.File) synthesize.invoke(null, getTargetContext(), "नमस्ते, आपका message तैयार है।", "gf", current);
+            if (file.length() <= 1024) throw new AssertionError("offline reply audio empty");
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                byte[] header = new byte[12];
+                if (in.read(header) != header.length || header[0] != 'R' || header[1] != 'I' || header[2] != 'F' || header[3] != 'F' || header[8] != 'W')
+                    throw new AssertionError("offline reply is not WAV");
+            }
+            android.util.Log.i("Termant", "android offline reply real model PASS (synthetic mixed-script text)");
+        } finally {
+            if (file != null) file.delete();
+            java.io.File dir = new java.io.File(getTargetContext().getFilesDir(), "reply-supertonic-3-int8");
+            java.io.File[] files = dir.listFiles();
+            if (files != null) for (java.io.File f : files) if (!f.delete()) throw new AssertionError("model cleanup failed");
+            if (!dir.delete()) throw new AssertionError("model directory cleanup failed");
+        }
     }
 
     private void waitState(Method state, Object message, String want, long millis) throws Exception {

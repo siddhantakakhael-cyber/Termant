@@ -1956,8 +1956,12 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                         if (state == ReplySpeech.State.PROCESSING) ReplySpeech.stop();
                         else if (state == ReplySpeech.State.PLAYING || state == ReplySpeech.State.PAUSED) ReplySpeech.toggle(m);
                         else {
-                            if (words.length() > 4000) android.widget.Toast.makeText(c, R.string.reply_voice_long, android.widget.Toast.LENGTH_LONG).show();
-                            ReplySpeech.start(c, m, words, Config.persona(c));
+                            Runnable play = () -> {
+                                if (words.length() > 4000) android.widget.Toast.makeText(c, R.string.reply_voice_long, android.widget.Toast.LENGTH_LONG).show();
+                                ReplySpeech.start(c, m, words, Config.persona(c));
+                            };
+                            if (OfflineReplyModel.present(c)) play.run();
+                            else offerOfflineReply(c, play);
                         }
                     }
                 });
@@ -2016,13 +2020,52 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         refreshVoiceRow();
     }
 
+    /** Offer an explicit download on Listen; no hidden settings or background download. */
+    private void offerOfflineReply(Context c, Runnable playCurrent) {
+        if (OfflineReplyModel.downloading()) {
+            new android.app.AlertDialog.Builder(c)
+                    .setTitle(R.string.reply_offline_title)
+                    .setMessage(c.getString(R.string.reply_offline_progress, OfflineReplyModel.percent()))
+                    .setPositiveButton(R.string.reply_offline_current, (d, w) -> playCurrent.run())
+                    .setNegativeButton(R.string.reply_offline_cancel_download, (d, w) -> OfflineReplyModel.cancel())
+                    .setNeutralButton(android.R.string.cancel, null).show();
+            return;
+        }
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(c)
+                .setTitle(R.string.reply_offline_title)
+                .setMessage(R.string.reply_offline_explain)
+                .setPositiveButton(R.string.reply_offline_accept, (d, w) -> {
+                    OfflineReplyModel.download(c);
+                    android.widget.Toast.makeText(c, R.string.reply_offline_started, android.widget.Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton(R.string.reply_offline_current, (d, w) -> playCurrent.run())
+                .setNeutralButton(R.string.reply_offline_license, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)
+                .setOnClickListener(v -> showOfflineReplyLicense(c)));
+        dialog.show();
+    }
+
+    private void showOfflineReplyLicense(Context c) {
+        try (java.io.InputStream in = c.getAssets().open("supertonic-3-license.txt");
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096]; int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            new android.app.AlertDialog.Builder(c).setTitle(R.string.reply_offline_license)
+                    .setMessage(new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8))
+                    .setPositiveButton(android.R.string.ok, null).show();
+        } catch (java.io.IOException e) {
+            android.widget.Toast.makeText(c, R.string.reply_offline_license_error, android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
     @Override public void replySpeechChanged(String error) {
         for (java.util.Map.Entry<Chat.Message, TextView> e : replyControls.entrySet())
             updateReplyControl(e.getKey(), e.getValue());
         refreshVoiceRow();
         if (error != null && chat != null)
             android.widget.Toast.makeText(getContext(), "phone_voice".equals(error)
-                    ? R.string.reply_voice_phone : R.string.reply_voice_failed, android.widget.Toast.LENGTH_LONG).show();
+                    ? R.string.reply_voice_phone : "offline_fallback".equals(error)
+                    ? R.string.reply_offline_fallback : R.string.reply_voice_failed, android.widget.Toast.LENGTH_LONG).show();
     }
 
     private void updateReplyControl(Chat.Message m, TextView control) {

@@ -1130,20 +1130,43 @@ every call is logged, and the next call is told who rang last and what was
 said, so it can remember.
 
 **Reply voice.** A finished answer has a **Listen** button. It uses the
-persona currently selected when you tap it: feminine-sounding Gemini presets
-for personas such as Friday or Lora, and a deeper, measured synthetic preset for
-Ultron. These are approximate styles, not exact character impersonations. The
+persona currently selected when you tap it: the offline engine uses one of two
+synthetic presets, while Gemini uses its own persona presets. These are
+approximate styles, not exact character impersonations. The
 message shows **Preparing voice**, then a **Pause** button on its right; pausing
 offers **Play**, and the control disappears when playback ends. The first 4,000
 characters are spoken for longer answers.
 
-For Gemini, Listen first uses the dedicated voice key if present, otherwise the
-Google Gemini key saved in Settings → API keys. Reply text is sent to Google,
-which may charge for use depending on account and quota. If Gemini cannot be
-used, Listen tries the phone's installed text-to-speech engine and announces the
-fallback. The phone engine's available voices, language, gender and tone vary;
-its TTS provider may use a network. Install a suitable Hindi voice on the phone
-if necessary. The separate `phone say` voice path and its key are unchanged.
+The first time Listen is tapped, the app offers an optional on-device **Supertonic
+3 int8** AI voice download (128,774,318 bytes, about 123 MiB; 350 MiB free
+space required during installation). The download starts only after the user
+accepts the model license and use restrictions, which can be read in the
+prompt. It is checked against a pinned SHA-256, staged in app-private storage,
+and used only after all seven model files pass size and hash verification. Tap
+Listen again once the download is ready; tapping it while downloading offers
+cancellation or the existing voice. With the model installed, synthesis is
+local and needs no key or network. Hindi (Devanagari) and English are supported;
+Roman Hindi and mixed-language pronunciation may be inaccurate. Long replies
+are synthesized in bounded pieces before playback, so first audio can take time;
+performance, memory use and voice quality vary by device. The first 4,000
+characters are still the limit.
+
+If the offline voice is absent, declined or fails, Listen keeps the existing
+Gemini-then-phone fallback. For Gemini it first uses the dedicated voice key if
+present, otherwise the Google Gemini key saved in Settings → API keys. Reply
+text is sent to Google. Google lists a limited free tier for Gemini 3.8
+Flash-Lite TTS, but quotas and account availability vary and paid accounts can
+be billed; see https://ai.google.dev/gemini-api/docs/pricing and
+https://ai.google.dev/gemini-api/docs/rate-limits. Google says free-tier content
+is used to improve its products. The phone TTS provider may also use a network.
+The separate `phone say` voice path and its key are unchanged.
+
+Supertonic 3 © Supertone Inc., quantized and packaged by sherpa-onnx; the model
+is subject to BigScience Open RAIL-M, including Attachment A. The complete model
+license is bundled as `android/assets/supertonic-3-license.txt`. Generated
+speech is machine-generated, not a real person. The pinned archive is
+`https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2`
+(SHA-256 `82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427`).
 
 Under the chat are two chips: the **workspace folder** the agent works in and
 the **model** that answers. The gear button opens Settings, where you can also
