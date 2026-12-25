@@ -134,7 +134,7 @@ adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 6
 tap 'text="Listen"' || { shot reply-voice-not-found-SIMULATED; echo 'Listen control missing'; exit 1; }
 # This test deliberately uses the fake existing voice, not a model download.
-tap 'text="Use current voice"' || true
+tap 'text="Use current voice"' || tap 'text="USE CURRENT VOICE"' || true
 sleep 0.5; shot reply-voice-preparing-SIMULATED
 sleep 4; shot reply-voice-playing-SIMULATED
 tap 'text="Pause"' || { echo 'Reply audio did not reach playing state'; exit 1; }

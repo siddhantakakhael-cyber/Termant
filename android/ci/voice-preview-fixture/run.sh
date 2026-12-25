@@ -109,12 +109,13 @@ done
 wait "$pid" || true
 cat "$OUT/ui-voice-preview-fixture.log"
 adb logcat -d -s Termant:I AndroidRuntime:E > "$OUT/ui-voice-preview-logcat.txt" || true
-grep -q 'android offline reply real model PASS' "$OUT/ui-voice-preview-logcat.txt" || { echo 'real offline reply model was not exercised on Android'; exit 1; }
+grep -q 'android-offline-reply=PASS' "$OUT/ui-voice-preview-fixture.log" || { echo 'real offline reply model was not exercised on Android'; exit 1; }
 grep -q 'preview=PASS' "$OUT/ui-voice-preview-fixture.log" || exit 1
 if [ -f "$INDIC/model.int8.onnx" ] && grep -q 'indic-host-smoke=PASS' "$OUT/ui-indic-smoke.log" 2>/dev/null; then
   grep -q 'android-indic=PASS' "$OUT/ui-voice-preview-fixture.log" || { echo 'real Hindi model was not exercised on Android'; exit 1; }
 fi
 grep -q 'local-action=done' "$OUT/ui-local-planner-fixture.log" || { echo 'local planner loopback not exercised'; exit 1; }
+if grep -q '^persona=manager$' "$OUT/ui-reply-audio-fixture.log"; then echo 'offline playback unexpectedly called cloud'; exit 1; fi
 grep -q 'persona=gf' "$OUT/ui-reply-audio-fixture.log" || { echo 'female persona not requested'; exit 1; }
 grep -q 'persona=ultron' "$OUT/ui-reply-audio-fixture.log" || { echo 'ultron persona not requested'; exit 1; }
 [ -n "$shot" ] || { echo 'actual pointer was not captured'; exit 1; }

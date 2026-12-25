@@ -23,7 +23,6 @@ public final class PreviewTest extends Instrumentation {
         try {
             ClassLoader loader = getTargetContext().getClassLoader();
             checkSherpaRuntime(loader);
-            checkAndroidOfflineReply(loader);
             realModelPassed = checkAndroidNemotron(loader);
             indicModelPassed = checkAndroidIndic(loader);
             checkOfflineEngineSelection(loader);
@@ -101,12 +100,16 @@ public final class PreviewTest extends Instrumentation {
             checkScreenApproval(loader, target);
             checkNoImaginaryPhoneAction(loader);
             checkAskResolution(loader);
+            // Run this after pointer capture: archive extraction can take several
+            // minutes on the emulator. Remove it before fake-cloud playback checks.
+            checkAndroidOfflineReply(loader);
             checkReplyAudio(loader);
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
             checkWakeAndCapsule(loader);
             continuousVoskPassed = checkContinuousVosk(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
+                    + "android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "android-indic=" + (indicModelPassed ? "PASS (recorded Hindi audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n"
@@ -1058,6 +1061,22 @@ public final class PreviewTest extends Instrumentation {
                 if (in.read(header) != header.length || header[0] != 'R' || header[1] != 'I' || header[2] != 'F' || header[3] != 'F' || header[8] != 'W')
                     throw new AssertionError("offline reply is not WAV");
             }
+            // Exercise the actual Listen playback path, including pause/resume.
+            // The unique persona also lets the host assert no fake-cloud request.
+            Class<?> speech = loader.loadClass("com.termant.app.ReplySpeech");
+            Method start = speech.getDeclaredMethod("start", android.content.Context.class, Object.class, String.class, String.class); start.setAccessible(true);
+            Method state = speech.getDeclaredMethod("state", Object.class); state.setAccessible(true);
+            Method toggle = speech.getDeclaredMethod("toggle", Object.class); toggle.setAccessible(true);
+            Method stop = speech.getDeclaredMethod("stop"); stop.setAccessible(true);
+            Object message = new Object();
+            runOnMainSync(() -> invokeStatic(start, getTargetContext(), message, "नमस्ते, आपका message तैयार है।", "manager"));
+            waitState(state, message, "PLAYING", 180000);
+            runOnMainSync(() -> invokeStatic(toggle, message));
+            waitState(state, message, "PAUSED", 2000);
+            runOnMainSync(() -> invokeStatic(toggle, message));
+            waitState(state, message, "PLAYING", 2000);
+            runOnMainSync(() -> invokeStatic(stop));
+            waitState(state, message, "IDLE", 2000);
             android.util.Log.i("Termant", "android offline reply real model PASS (synthetic mixed-script text)");
         } finally {
             if (file != null) file.delete();

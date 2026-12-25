@@ -178,8 +178,8 @@
     <string name="reply_offline_license_error">Could not open the model license.</string>
     <string name="reply_offline_current">Use current voice</string>
     <string name="reply_offline_cancel_download">Cancel download</string>
-    <string name="reply_offline_progress">Offline voice download: %1$d%%. Tap Listen again after it finishes.</string>
-    <string name="reply_offline_started">Downloading offline voice. Tap Listen again when it is ready.</string>
+    <string name="reply_offline_progress">Offline voice downloading or installing: %1$d%%. Installation can take a while. Tap Listen again when ready.</string>
+    <string name="reply_offline_started">Downloading and installing offline voice. Tap Listen again when it is ready.</string>
     <string name="reply_offline_ready">Offline voice is ready. Tap Listen to play.</string>
     <string name="reply_offline_error">Offline voice download failed. Check internet and free space, then retry.</string>
     <string name="reply_offline_cancelled">Offline voice download cancelled.</string>

@@ -175,8 +175,8 @@
     <string name="reply_offline_license_error">Model license nahi khula.</string>
     <string name="reply_offline_current">Purani awaaz chalao</string>
     <string name="reply_offline_cancel_download">Download roko</string>
-    <string name="reply_offline_progress">Offline awaaz download: %1$d%%. Poora hone par Listen dobara dabayein.</string>
-    <string name="reply_offline_started">Offline awaaz download ho rahi hai. Taiyaar hone par Listen dabayein.</string>
+    <string name="reply_offline_progress">Offline awaaz download ya install ho rahi hai: %1$d%%. Installation mein waqt lag sakta hai. Taiyaar hone par Listen dabayein.</string>
+    <string name="reply_offline_started">Offline awaaz download aur install ho rahi hai. Taiyaar hone par Listen dabayein.</string>
     <string name="reply_offline_ready">Offline awaaz taiyaar hai. Sunne ke liye Listen dabayein.</string>
     <string name="reply_offline_error">Offline awaaz download nahi hui. Internet aur khaali jagah dekh kar phir koshish karein.</string>
     <string name="reply_offline_cancelled">Offline awaaz download rok di gayi.</string>
