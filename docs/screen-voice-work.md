@@ -3,8 +3,12 @@
 Screen-only voice now offers an experimental Hindi option alongside the
 existing Indian-English Vosk option. Hindi uses the pinned model, local
 sherpa-onnx CTC and a frame-based endpoint; the normal chat microphone remains
-separate. This path is **not validated with the real model or a physical phone**.
-Automated fake-audio and emulator tests are not evidence of recognition accuracy.
+separate. CI run `51717772633` loaded the size- and SHA-256-verified real
+Hindi model on an x86-64 host and transcribed one 5.7-second public recorded
+Hindi sample. That is a smoke test, not a measure of command accuracy. The
+Android JNI fixture in that run skipped the model and failed its required
+check; Android model inference and physical-phone behavior remain unverified.
+Fake-audio and emulator tests do not establish real-world accuracy.
 
 ## Hindi model files
 
@@ -35,6 +39,6 @@ The download has a progress notification and a cancel action when the user
 reopens Screen agent. Cancellation can take up to the network timeout; partial
 staging files are removed without replacing existing model directories.
 Remaining work includes an Android speech fallback that satisfies the no-beep
-requirement, real-model inference tests and real Hindi/English task, latency and
-background checks. A system recognizer may play its own cue; silence cannot be
+requirement, successful Android real-model inference and real Hindi/English
+task, latency and background checks. A system recognizer may play its own cue; silence cannot be
 assumed.

@@ -426,9 +426,7 @@ public final class PreviewTest extends Instrumentation {
     }
 
     private boolean checkAndroidIndic(ClassLoader loader) throws Exception {
-        java.io.File ext = getTargetContext().getExternalFilesDir(null);
-        if (ext == null) return false;
-        java.io.File pcm = new java.io.File(ext, "indic-test/sample.pcm");
+        java.io.File pcm = new java.io.File(getTargetContext().getFilesDir(), "indic-test/sample.pcm");
         if (!pcm.isFile()) return false;
         if (pcm.length() <= 0 || pcm.length() > 2000000 || pcm.length() % 2 != 0)
             throw new AssertionError("invalid Hindi test PCM");

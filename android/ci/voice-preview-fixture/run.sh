@@ -44,9 +44,10 @@ INDIC="${RUNNER_TEMP:-/nonexistent}/indic-screen"
 if [ -f "$INDIC/model.int8.onnx" ] && grep -q 'indic-host-smoke=PASS' "$OUT/ui-indic-smoke.log" 2>/dev/null; then
   adb shell run-as com.termant.app mkdir -p files/screen-indicconformer-hi-v1
   tar -C "$INDIC" -cf - model.int8.onnx tokens.txt | adb shell 'run-as com.termant.app tar -xf - -C files/screen-indicconformer-hi-v1'
-  INDIC_EXT=/sdcard/Android/data/com.termant.app/files/indic-test
-  adb shell mkdir -p "$INDIC_EXT"
-  adb push "$INDIC/sample.pcm" "$INDIC_EXT/sample.pcm" >/dev/null
+  # Use app-private storage: scoped external storage can hide adb-created files
+  # from the instrumented app, even when the shell can see them.
+  adb shell run-as com.termant.app mkdir -p files/indic-test
+  tar -C "$INDIC" -cf - sample.pcm | adb shell 'run-as com.termant.app tar -xf - -C files/indic-test'
 fi
 # If the real-model host smoke passed, also try the same model and public WAV on
 # Android's x86_64 JNI runtime. This does not use a real microphone.
