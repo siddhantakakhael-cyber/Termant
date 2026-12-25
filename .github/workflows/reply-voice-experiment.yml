@@ -1,0 +1,82 @@
+name: Experimental offline reply voice
+
+# Deliberately opt-in. This tests an upstream model on a hosted ARM CPU, not
+# in the Android app. It does not download a model to a user's phone.
+on:
+  push:
+    paths:
+      - '.github/workflows/reply-voice-experiment.yml'
+      - 'android/ci/reply-voice-real-smoke.py'
+
+permissions:
+  contents: read
+
+jobs:
+  real-model:
+    if: contains(github.event.head_commit.message, '[reply-voice-smoke]')
+    name: Hindi and English offline voice on ARM host
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download and verify the model and runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/reply-voice/model" "$RUNNER_TEMP/reply-voice/audio"
+          archive="$RUNNER_TEMP/reply-voice/model.tar.bz2"
+          curl -fL --retry 2 --connect-timeout 30 --max-time 600 \
+            'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2' -o "$archive"
+          test "$(wc -c < "$archive")" -eq 128774318
+          echo "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427  $archive" | sha256sum -c -
+          # Extract only the exact expected files; no archive paths are trusted.
+          python3 - "$archive" "$RUNNER_TEMP/reply-voice/model" <<'PY'
+          import pathlib, shutil, sys, tarfile
+          prefix = 'sherpa-onnx-supertonic-3-tts-int8-2026-05-11/'
+          names = {'duration_predictor.int8.onnx', 'text_encoder.int8.onnx',
+                   'vector_estimator.int8.onnx', 'vocoder.int8.onnx', 'tts.json',
+                   'unicode_indexer.bin', 'voice.bin'}
+          found = set()
+          with tarfile.open(sys.argv[1], 'r:bz2') as tar:
+              for entry in tar:
+                  path = entry.name.removeprefix('./')
+                  if not path.startswith(prefix) or path[len(prefix):] not in names:
+                      continue
+                  name = path[len(prefix):]
+                  if not entry.isfile() or name in found or not 0 < entry.size < 250_000_000:
+                      raise ValueError('invalid model entry: ' + name)
+                  with tar.extractfile(entry) as src, open(pathlib.Path(sys.argv[2]) / name, 'wb') as dst:
+                      shutil.copyfileobj(src, dst)
+                  found.add(name)
+          if found != names:
+              raise ValueError('missing model entries: ' + repr(names - found))
+          PY
+          python3 -m pip install 'sherpa-onnx==2.0.4'
+      - name: Generate fixed test clips and measure ARM host speed
+        shell: bash
+        env:
+          VOICE_MODEL_DIR: ${{ runner.temp }}/reply-voice/model
+          VOICE_OUTPUT_DIR: ${{ runner.temp }}/reply-voice/audio
+        run: |
+          set -euo pipefail
+          python3 android/ci/reply-voice-real-smoke.py | tee "$RUNNER_TEMP/reply-voice/result.txt"
+          {
+            echo '## Experimental voice: ARM host only'
+            echo 'Synthetic fixed test phrases; no phone, pronunciation, naturalness or battery validation.'
+            echo '```'
+            cat "$RUNNER_TEMP/reply-voice/result.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save fixed sample clips and timing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reply-voice-arm-experiment
+          path: |
+            ${{ runner.temp }}/reply-voice/audio/*.wav
+            ${{ runner.temp }}/reply-voice/result.txt
+          if-no-files-found: warn
+          retention-days: 7
