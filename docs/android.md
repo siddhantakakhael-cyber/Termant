@@ -1292,4 +1292,8 @@ unchanged screen before at most one tap; ambiguous, protected or dangerous
 targets fail closed. This is not a multi-step agent or a guarantee that every
 unsafe control is identified. Accuracy, cold start, speed, memory and Hindi
 speech recognition depend on the phone and have not been established by mock
-tests. Direct commands do not need the model; no online fallback is used.
+tests. In CI run `51729107684`, the real model on an ARM host returned valid
+JSON for 10 simple synthetic text cases but chose the expected item in only 6.
+That is not a voice test or a phone benchmark; the independent target checks
+can reject an incorrect choice, not make the model accurate. Direct commands
+do not need the model; no online fallback is used.
