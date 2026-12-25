@@ -62,18 +62,52 @@ final class Fast {
     /** A @name points at a learned skill: only the agent can read it, never the fast road. */
     static final Pattern SKILL_AT = Pattern.compile("(^|\\s)@[a-z0-9-]");
 
+    // A no-tools model cannot reliably tell whether it should act, especially in
+    // Hinglish and follow-ups. Only self-contained, bounded small talk takes that
+    // path; everything else goes to the tool-capable agent, even in "on" mode.
+    private static final Pattern CASUAL = Pattern.compile(
+            "^(?:hi|hello|hey|namaste|नमस्ते|good morning|good evening|thanks|thank you|shukriya|धन्यवाद"
+                    + "|how are you|hello,? how are you|kya haal hai|bhai,? kya haal hai)[\\s!?.]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern EXTRA_CASUAL = Pattern.compile(
+            "^(?:who are you|aap kaise ho|tum kaise ho|kaise ho)[\\s!?.]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     /** May this message take the fast path? mode: "auto" (default), "on", "off". */
     static boolean eligible(String text, String mode) {
-        if (mode == null) mode = "auto";
-        if (mode.equals("off")) return false;
+        if ("off".equals(mode)) return false;
         String t = text == null ? "" : text.trim();
-        if (t.isEmpty() || t.length() > 200) return false;
-        if (COMMAND.matcher(t).find()) return false;
-        if (SKILL_AT.matcher(t).find()) return false; // a skill is the agent's to read
-        if (!mode.equals("on") && (t.contains("खोल") || t.contains("भेज") || t.contains("दिखा")
-                || t.contains("चलाओ") || t.contains("बंद करो") || t.contains("सर्च करो"))) return false;
-        if (!mode.equals("on") && WORK.matcher(t).find()) return false;
-        return true;
+        if (t.isEmpty() || t.length() > 200 || COMMAND.matcher(t).find() || SKILL_AT.matcher(t).find()) return false;
+        return CASUAL.matcher(t).matches() || ("on".equals(mode) && EXTRA_CASUAL.matcher(t).matches());
+    }
+
+    // A conservative, partial signal for the extra no-evidence safeguard. It
+    // is not an authorization policy or proof that a task did or did not run.
+    private static final Pattern PHONE_CONTEXT = Pattern.compile(
+            "(?:\\b(?:instagram|insta|whatsapp|youtube|facebook|telegram|reels?|phone|app|apps|screen|settings|camera|gallery)\\b"
+                    + "|इंस्टाग्राम|व्हाट्सएप|यूट्यूब|फोन|स्क्रीन|ऐप|सेटिंग)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern PHONE_ACTION = Pattern.compile(
+            "(?:\\b(?:open|launch|tap|click|scroll|swipe|play|watch|send|close|return|back|go|start|stop|turn|type|search"
+                    + "|khol[a-z]*|chala[a-z]*|bhej[a-z]*|dikha[a-z]*|laga[a-z]*|dab[a-z]*|wapas|karo|karna|kar|jao)\\b"
+                    + "|खोल|चलाओ|चलाकर|भेज|दिखा|लगाओ|लगाकर|वापस|जाओ|करो|दबाओ|स्क्रॉल|टैप)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern PHONE_NONACTION = Pattern.compile(
+            "(?:\\b(?:do not|don't|never|not|mat|nahi|nahin|kaise|how to|how do|what is)\\b|मत|नहीं|कैसे|क्या है)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern PHONE_COMMAND = Pattern.compile(
+            "(?:^|[;&|\\n])\\s*(?:/[^\\s;|&]*/)?phone(?:\\s|$)", Pattern.CASE_INSENSITIVE);
+
+    static boolean phoneTask(String text) {
+        String s = text == null ? "" : text;
+        return !PHONE_NONACTION.matcher(s).find() && PHONE_CONTEXT.matcher(s).find() && PHONE_ACTION.matcher(s).find();
+    }
+
+    /** An observed tool invocation is only evidence of an attempt, not success. */
+    static boolean phoneAttempt(List<String> calls) {
+        if (calls == null) return false;
+        for (String call : calls) if (call != null && PHONE_COMMAND.matcher(call).find()) return true;
+        return false;
     }
 
     /** Screen-agent and hands-free commands always need real tools, even if fast mode is forced on. */
@@ -199,8 +233,9 @@ final class Fast {
                 + "],\"systemInstruction\":{\"parts\":[{\"text\":" + json(
                 "You are Termant, a helpful assistant on the user's phone." + personaBit
                         + " Answer in short plain words, in the language the user speaks, no lists unless asked."
-                        + " You cannot run commands or touch the phone here; when the user needs work done,"
-                        + " say in one line that the full Termant can do it and to ask it as a task.")
+                        + " You cannot run commands or touch the phone here. Never pretend that you"
+                        + " started, executed or completed an action. If action is needed, say you cannot"
+                        + " perform it on this path.")
                 + "}]}"
                 + ",\"generationConfig\":{\"temperature\":0.4,\"maxOutputTokens\":1024}}";
     }

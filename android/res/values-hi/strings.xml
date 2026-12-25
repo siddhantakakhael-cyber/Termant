@@ -424,12 +424,14 @@
     <string name="dynamic_ui_reset_confirm">Default chat look laakar custom shortcuts hatayein? Chats, draft, attachments, keys aur installed models delete nahi honge. Phone ui undo se wapas la sakte hain.</string>
     <string name="dynamic_ui_save_failed">Chat UI ka badlav save nahi hua.</string>
     <string name="fast_title">Tez jawab</string>
-    <string name="fast_note">Sade sawaal seedha model ko jaate hain, bina agent ke aur bina download ke. Kaam phir bhi agent se hota hai.</string>
+    <string name="fast_note">Chhoti dua-salaam bina tools wale model se ho sakti hai. Baaki requests agent ko jaati hain; ismein zyada waqt lag sakta hai.</string>
+    <string name="chat_phone_unverified">Activity record mein phone tool chalne ki pushti nahi mili, isliye kaam poora hua nahi keh sakta. Dobara koshish se pehle screen check karein; koi action pehle ho chuka ho sakta hai.</string>
+    <string name="chat_phone_attempt_only">Phone tool chalane ki koshish hui; kaam poora hone ki alag se pushti nahi hai</string>
     <string name="idle_title">Agent taiyaar rakhna</string>
     <string name="idle_unit">min</string>
     <string name="idle_note">Jawab ke baad agent ka engine aapke agle message ka kitna intezaar karta hai, phir sota hai. Kam = battery bachti hai; zyada = agla jawab jaldi shuru hota hai.</string>
     <string name="fast_auto">Smart (khud)</string>
-    <string name="fast_on">Hamesha (bina kaam)</string>
+    <string name="fast_on">Zyada halki baat (bina tools)</string>
     <string name="fast_off">Band</string>
     <string name="note_fast">tez jawab</string>
     <string name="search_title">Web par khoj</string>

@@ -965,24 +965,27 @@ setting). How many seconds this saves on a real phone has not been measured;
 on a Linux PC it was 1.5 to 1.7 seconds per message before and 0.2 after. The
 model's own thinking time is not changed.
 
-There is a faster road than the kept one. A plain question — short, and one
-that smells of no work — never starts Ubuntu or the agent at all: it goes
-straight to a small fast model, `gemini-2.5-flash`, and the words begin
-sooner. The first message after opening the app is the one that benefits
-most, because it pays for no download and no start. Anything that needs
-hands — a command, a file, the screen, the phone — always takes the agent's
-way, and if the fast road stumbles (the model is not reached, the answer
-comes back empty), the same question goes to the agent and is answered
-there. A fast answer is marked **fast answer** under it.
+There is a faster road than the kept one. A small, fixed set of standalone
+greetings goes straight to `gemini-2.5-flash` without Ubuntu or tools. Other
+messages, including ambiguous requests and follow-ups, go to the tool-capable
+agent. This conservative choice reduces false "doing it" answers for Hindi,
+Hinglish and English tasks, at the cost of starting the agent more often. If
+the fast model fails, the greeting goes to the agent. A fast answer is marked
+**fast answer** under it.
 
 The road needs the free Gemini key (the same one the free voice uses; it
 starts with `AIza`). Without it, every message takes the agent's way.
 
 Settings → **Fast answers** chooses how often the road is taken:
-**Smart (auto)**, the default, only for plain questions; **Always (no
-tools)**, for every short message even when it smells of work — the answer
-then cannot use a tool, so the job still waits for the agent; **Off**,
-never.
+**Smart (auto)** uses it for a small set of greetings; **More casual chat**
+adds a few more fixed small-talk phrases; **Off** never uses it. Even in the
+more-casual setting, other requests go to the agent. For some detected phone
+tasks, speculative streaming is hidden; without a phone-tool attempt in the
+event record, the app says it cannot verify the task instead of displaying a
+claim of completion. A recorded attempt is not proof of success, and missing
+records do not prove that nothing happened. This is a partial safeguard: the
+intent classifier and model can still make mistakes. Check the screen before
+retrying, since an action may already have occurred.
 
 ## Looking after you: the agent asks first
 

@@ -166,6 +166,7 @@ final class Conversation {
     private void begin(String text, final boolean hidden, final boolean handsFree) {
         final String request = text.trim();
         if (request.isEmpty() || busy) return;
+        phoneTaskGuard = !hidden && Fast.phoneTask(request);
         if (!hidden) {
             Chat.Message mine = new Chat.Message();
             mine.user = true;
@@ -346,6 +347,14 @@ final class Conversation {
                                     + "or assume a message was sent. Before sending a message or taking any "
                                     + "other irreversible action, ask the user for explicit confirmation.\n\n" + prompt
                                 : prompt;
+                        if (phoneTaskGuard) modelRequest = "If the user actually requests a phone task, use phone "
+                                + "tools, observe the screen and verify each step rather than roleplaying. Follow "
+                                + "the user's conditions and prohibitions; do not act if the request is only "
+                                + "a question or is ambiguous. Never claim that a task is executing or finished "
+                                + "just by writing it. If permission, ambiguity, tool failure or an unexpected "
+                                + "screen blocks you, explain what happened. Do not retry an action that may "
+                                + "already have happened. Respect all approval and protected-screen rules.\n\n"
+                                + "User request:\n" + modelRequest;
                         ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(context,
                                 new String[]{
                                         "TERMANT_PERSONA=" + personaInstruction,
@@ -560,6 +569,12 @@ final class Conversation {
                     if (text.isEmpty()) reply.note = "";
                 }
                 if (exit != null) {
+                    boolean attempted = false;
+                    if (phoneTaskGuard) synchronized (ran) { attempted = Fast.phoneAttempt(ran); }
+                    if (attempted) {
+                        String warning = Lang.of(context).getString(R.string.chat_phone_attempt_only);
+                        reply.note = reply.note.isEmpty() ? warning : reply.note + " · " + warning;
+                    }
                     String told = toldByScript();
                     if (!told.isEmpty()) reply.note = reply.note.isEmpty() ? told : told + " \u00b7 " + reply.note;
                     takePictures(reply);
@@ -677,6 +692,20 @@ final class Conversation {
                     ? Lang.of(context).getString(R.string.chat_done)
                     : context.getString(rest.contains("Provider returned error")
                     ? R.string.chat_provider_error : R.string.chat_no_answer) + tail(rest);
+        }
+        if (phoneTaskGuard) {
+            // Model prose is not evidence of an action. Hide speculative streaming
+            // and fail closed when no phone-tool attempt appeared in the event feed.
+            // Missing events do not prove that nothing happened: never auto-replay.
+            if (exit == null) reply.text = "";
+            else if (reply.approve.isEmpty()) {
+                boolean attempted;
+                synchronized (ran) { attempted = Fast.phoneAttempt(ran); }
+                if (!attempted) {
+                    reply.failed = true;
+                    reply.text = Lang.of(context).getString(R.string.chat_phone_unverified);
+                }
+            }
         }
     }
 
@@ -1032,7 +1061,7 @@ final class Conversation {
             host.main().post(new Runnable() {
                 @Override
                 public void run() {
-                    if (id != run || done) return;
+                    if (id != run || done || phoneTaskGuard) return;
                     live = soFar.trim().isEmpty() ? "" : soFar.replaceFirst("^\\s+", "");
                     if (live.isEmpty()) return; // keep the paragraph before, until the next one has words
                     reply.text = live;
@@ -1256,6 +1285,8 @@ final class Conversation {
     boolean solo;
 
     /** The OpenCode conversation this chat lives in, and the folder it was held in. */
+    // Set at the start of a turn on the main thread, read by its worker/feed.
+    private volatile boolean phoneTaskGuard;
     private final String id;
     private final Context context;
     private String session = "";

@@ -435,12 +435,14 @@
     <string name="dynamic_ui_reset_confirm">Restore the default chat appearance and remove custom shortcuts? Chats, drafts, attachments, keys and installed models are not deleted. You can undo with phone ui undo.</string>
     <string name="dynamic_ui_save_failed">Could not save the chat UI change.</string>
     <string name="fast_title">Fast answers</string>
-    <string name="fast_note">Simple questions go straight to the model, without the agent or a download. Work still goes to the agent.</string>
+    <string name="fast_note">Short greetings can use a model without tools. Other requests go to the tool-capable agent; this may be slower.</string>
+    <string name="chat_phone_unverified">I could not verify a phone-tool attempt from the activity record, so I cannot say the task was done. Check the screen before trying again; an action may already have happened.</string>
+    <string name="chat_phone_attempt_only">Phone tool attempted; completion is not independently verified</string>
     <string name="idle_title">Keep agent ready</string>
     <string name="idle_unit">min</string>
     <string name="idle_note">How long the agent\'s engine waits for your next message after a reply, before it goes to sleep. Shorter saves battery; longer means the next answer starts sooner.</string>
     <string name="fast_auto">Smart (auto)</string>
-    <string name="fast_on">Always (no tools)</string>
+    <string name="fast_on">More casual chat (no tools)</string>
     <string name="fast_off">Off</string>
     <string name="note_fast">fast answer</string>
     <string name="search_title">Web search</string>

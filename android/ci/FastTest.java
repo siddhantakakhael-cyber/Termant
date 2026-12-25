@@ -40,8 +40,8 @@ public final class FastTest {
     public static void main(String[] args) throws Exception {
         // ------------------------------------------------------------ the filter
         check("a plain question is fast", Fast.eligible("Hello, how are you?", "auto"), "");
-        check("a date question is fast", Fast.eligible("Aaj ki date kya hai?", "auto"), "");
-        check("a remembered-name question is fast", Fast.eligible("Kya mujhe mera naam yaad hai?", "auto"), "");
+        check("date question goes to the agent", !Fast.eligible("Aaj ki date kya hai?", "auto"), "");
+        check("a contextual question goes to the agent", !Fast.eligible("Kya mujhe mera naam yaad hai?", "auto"), "");
         check("Hinglish chit-chat is fast", Fast.eligible("bhai, kya haal hai?", "auto"), "");
         check("a command is not fast", !Fast.eligible("run: ls", "auto"), "");
         check("a pc line is not fast", !Fast.eligible("pc open notepad", "auto"), "");
@@ -52,7 +52,26 @@ public final class FastTest {
         for (int i = 0; i < 60; i++) longOne.append("word ");
         check("a long message is not fast", !Fast.eligible(longOne.toString(), "auto"), "");
         check("off never is fast", !Fast.eligible("Hello?", "off"), "");
-        check("on is fast even for work words", Fast.eligible("Kya haal hai?", "on"), "");
+        check("on keeps simple greetings fast", Fast.eligible("Kya haal hai?", "on"), "");
+        check("on has a few more safe greetings", Fast.eligible("Who are you?", "on") && !Fast.eligible("Who are you?", "auto"), "");
+        String[] tasks = { "Instagram kholkar 10 video lagakar FIR Wapas Yahan a jao",
+                "व्हाट्सएप खोलकर मम्मी को संदेश भेजो", "YouTube par video chalake laut aao",
+                "Open Instagram and watch ten videos", "whatsapp pe message kar do",
+                "ab wahi karo", "uske baad wapas aao", "instagram reels chala do",
+                "aaj ka mausam batao", "Please book it for me", "insta kholo", "📱 इंस्टाग्राम खोलो" };
+        for (String task : tasks) {
+            check("task does not enter auto no-tools path: " + task, !Fast.eligible(task, "auto"), "");
+            check("task does not enter forced no-tools path: " + task, !Fast.eligible(task, "on"), "");
+        }
+        check("screenshot phone task is recognised", Fast.phoneTask(tasks[0]), "");
+        check("English phone task is recognised", Fast.phoneTask(tasks[3]), "");
+        check("unrelated question is not a phone task", !Fast.phoneTask("What is Instagram?"), "");
+        check("negative instruction is not flagged as an action", !Fast.phoneTask("Instagram mat kholna"), "");
+        check("how-to question is not flagged as an action", !Fast.phoneTask("Instagram kaise kholo?"), "");
+        check("phone tool attempt is detected", Fast.phoneAttempt(java.util.Arrays.asList("phone app Instagram")), "");
+        check("shell sequence detects phone tool attempt", Fast.phoneAttempt(java.util.Arrays.asList("cd /tmp && phone screen")), "");
+        check("unrelated command and narration are not phone attempts", !Fast.phoneAttempt(java.util.Arrays.asList("echo phone", "Opening Instagram")), "");
+        check("no observed commands is not a phone attempt", !Fast.phoneAttempt(java.util.Collections.<String>emptyList()), "");
         check("on still refuses a command line", !Fast.eligible("run: echo hi", "on"), "");
         check("an empty message is not fast", !Fast.eligible("   ", "on"), "");
 

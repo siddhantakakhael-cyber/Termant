@@ -98,6 +98,7 @@ public final class PreviewTest extends Instrumentation {
             checkDelayedScreen(loader, target, false);
             checkDelayedScreen(loader, target, true);
             checkScreenApproval(loader, target);
+            checkNoImaginaryPhoneAction(loader);
             checkAskResolution(loader);
             checkReplyAudio(loader);
             checkModelRetry(loader);
@@ -109,6 +110,7 @@ public final class PreviewTest extends Instrumentation {
                     + "android-indic=" + (indicModelPassed ? "PASS (recorded Hindi audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
+                    + "phone-action-report=PASS (synthetic model text and tool events)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
                     + "direct-navigation=PASS (mock app; no model or microphone)\n"
                     + "hindi-screen-marker=PASS (mock app; no Hindi model or microphone)\n"
@@ -292,6 +294,40 @@ public final class PreviewTest extends Instrumentation {
             SystemClock.sleep(100);
         if (!String.valueOf(describe.invoke(screen, 80)).contains("GATE DELETED"))
             throw new AssertionError("allowed mock action did not occur");
+    }
+
+    private void checkNoImaginaryPhoneAction(ClassLoader loader) throws Exception {
+        Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+        Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+        Object service = get.invoke(null);
+        java.lang.reflect.Field chatField = serviceType.getDeclaredField("chat"); chatField.setAccessible(true);
+        Object chat = chatField.get(service);
+        Class<?> chatType = loader.loadClass("com.termant.app.Chat");
+        Class<?> conversationType = loader.loadClass("com.termant.app.Conversation");
+        Constructor<?> make = conversationType.getDeclaredConstructor(chatType, String.class, java.io.File.class);
+        make.setAccessible(true);
+        Object conversation = make.newInstance(chat, "synthetic-phone-report", null);
+        java.lang.reflect.Field guard = conversationType.getDeclaredField("phoneTaskGuard"); guard.setAccessible(true);
+        guard.setBoolean(conversation, true);
+        Class<?> messageType = loader.loadClass("com.termant.app.Chat$Message");
+        Constructor<?> makeMessage = messageType.getDeclaredConstructor(); makeMessage.setAccessible(true);
+        Object message = makeMessage.newInstance();
+        java.lang.reflect.Field text = messageType.getDeclaredField("text"); text.setAccessible(true);
+        java.lang.reflect.Field failed = messageType.getDeclaredField("failed"); failed.setAccessible(true);
+        Method apply = conversationType.getDeclaredMethod("apply", messageType, String.class, Integer.class);
+        apply.setAccessible(true);
+        String fiction = "@@TERMANT-RUN@@\nExecuting: Opening Instagram and returning.\n";
+        apply.invoke(conversation, message, fiction, null);
+        if (!"".equals(text.get(message))) throw new AssertionError("speculative phone action was streamed");
+        apply.invoke(conversation, message, fiction, Integer.valueOf(0));
+        if (!failed.getBoolean(message) || String.valueOf(text.get(message)).contains("Executing:"))
+            throw new AssertionError("model fiction was presented as a completed phone action");
+        java.lang.reflect.Field calls = conversationType.getDeclaredField("ran"); calls.setAccessible(true);
+        @SuppressWarnings("unchecked") java.util.List<String> observed = (java.util.List<String>) calls.get(conversation);
+        observed.add("phone app Instagram");
+        apply.invoke(conversation, message, "@@TERMANT-RUN@@\nThe phone tool was attempted.\n", Integer.valueOf(0));
+        if (failed.getBoolean(message) || !String.valueOf(text.get(message)).contains("attempted"))
+            throw new AssertionError("observed phone-tool attempt was hidden");
     }
 
     private void checkAskResolution(ClassLoader loader) throws Exception {

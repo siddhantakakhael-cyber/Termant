@@ -972,7 +972,7 @@ had_keys=; run_as test -f "$KEYS" && had_keys=1 && run_as cat "$KEYS" > "$keys_b
 } | adb shell "run-as $PKG sh -c 'mkdir -p files/rootfs/root/.config/termant && cat > $KEYS'"
 # the token of the pretend Puter account, as "draw puter add" would save it
 adb shell "run-as $PKG sh -c 'umask 077 && echo ci-puter-token > files/rootfs/root/.config/termant/puter.token'"
-change_prefs model=termanttest/fake switched= switched_at= free_limit_until= || finish "FAIL helpers: could not prepare the settings"
+change_prefs model=termanttest/fake fast=on switched= switched_at= free_limit_until= || finish "FAIL helpers: could not prepare the settings"
 run_as rm -f files/rootfs/root/helper-ran.txt
 # a helper of the user's own, as "team add poet ..." writes it
 adb shell "run-as $PKG sh -c 'mkdir -p files/rootfs/root/.config/opencode/agents && cat > files/rootfs/root/.config/opencode/agents/poet.md'" <<'POET'
@@ -986,6 +986,34 @@ Do not touch the screen. Do not ask the user anything. Your last message is your
 POET
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
+# A synthetic model first claims to act without any tool call. The app must
+# not present that as success. No Instagram app or real account is involved.
+tap_on 'content-desc="Start a new chat"' || finish "FAIL phone routing: New chat button not found"
+sleep 2
+ask 'Instagram%skholkar%s10%svideo%slagakar%sFIR%sWapas%sYahan%sa%sjao' || finish "FAIL phone routing: could not send task"
+wait_for_reply 100 || finish "FAIL phone routing: no reply to synthetic task"
+cp "$OUT/chat.json" "$OUT/chat-phone-fiction.json"
+python3 - "$OUT/chat-phone-fiction.json" <<'PY' || finish "FAIL phone routing: a fictional action appeared successful"
+import json, sys
+m = json.load(open(sys.argv[1]))['messages'][-1]
+print('synthetic phone action:', m)
+sys.exit(0 if m['failed'] and 'Executing:' not in m['text'] and m['text'].strip() else 1)
+PY
+# A second deterministic model response chooses the real, read-only phone
+# battery command; it proves that this ordinary Hinglish request can reach the
+# real agent and bridge, not that any real model will always choose correctly.
+tap_on 'content-desc="Start a new chat"' || finish "FAIL phone routing: second chat not found"
+sleep 2
+ask 'phone%sbattery%sdikhao' || finish "FAIL phone routing: could not send battery request"
+wait_for_reply 100 || finish "FAIL phone routing: no battery reply"
+cp "$OUT/chat.json" "$OUT/chat-phone-attempt.json"
+python3 - "$OUT/chat-phone-attempt.json" <<'PY' || finish "FAIL phone routing: phone tool attempt not shown"
+import json, sys
+m = json.load(open(sys.argv[1]))['messages'][-1]
+print('synthetic provider phone attempt:', m)
+sys.exit(0 if not m['failed'] and any('phone battery' in s for s in m.get('steps', [])) else 1)
+PY
+
 tap_on 'content-desc="Start a new chat"' || finish "FAIL helpers: New chat button not found"
 sleep 2
 ask 'TEAM%splease' || finish "FAIL helpers: could not send the request"
