@@ -148,7 +148,7 @@ jobs:
           base='https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/9721eb71eea141fae0982cfcdb9dd2e3d4953c4a'
           curl -fL --retry 2 --max-time 600 "$base/hi/model.int8.onnx" -o "$RUNNER_TEMP/indic-screen/model.int8.onnx"
           curl -fL --retry 2 --max-time 120 "$base/tokens.txt" -o "$RUNNER_TEMP/indic-screen/tokens.txt"
-          curl -fL --retry 2 --max-time 120 'https://huggingface.co/spaces/k2-fsa/spoken-language-identification/resolve/0e3e6030a5d5d05137c7b42ccdd95d1b4d2e71b6/test_wavs/hi-hindi.wav' -o "$RUNNER_TEMP/indic-screen/sample.wav"
+          curl -fL --retry 2 --max-time 120 'https://huggingface.co/spaces/k2-fsa/spoken-language-identification/resolve/main/test_wavs/hi-hindi.wav' -o "$RUNNER_TEMP/indic-screen/sample.wav"
           set -o pipefail
           python3 android/ci/indic-smoke.py "$RUNNER_TEMP/indic-screen" 2>&1 | tee ci-out/ui-indic-smoke.log
 
