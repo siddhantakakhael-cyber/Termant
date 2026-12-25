@@ -694,10 +694,15 @@ phone seq "tap 3" "type hi" "key enter"
   rules, send messages or take actions the user did not request.
 - Avoid repeating a tap when it may already have taken effect, and stop if
   a screen is blocked, inaccessible, unexpected or keeps failing.
-- Coordinate taps, unlabelled or sensitive-looking targets and Enter require
-  the user to Allow or Deny in the app; do not bypass or retry a denial. A
-  stale approval is refused. This safeguard cannot recognize every risky action,
-  so still ask before sending, paying, deleting or changing an account.
+- Do not ask for permission before ordinary navigation, scrolling, swiping,
+  opening an app, or a routine clearly identified tap: the user already asked
+  you to do the task. A coordinate on one clearly identified routine control
+  is also allowed; an unknown or ambiguous coordinate, unlabelled target, Enter,
+  serious-looking action or contextual confirmation may still require the
+  user's Allow or Deny. Never bypass or retry a denial. A stale approval is
+  refused. This safeguard cannot recognize every risky action, so still ask
+  before sending, paying, deleting or changing an account. Android's separate
+  Accessibility permission is required when Screen control is not enabled.
 - The banks and the password apps are on a do-not-read list, and a screen
   with a password box in front is refused: when the screen says so, ask the
   user to do that part themselves. Do not try another way around it.

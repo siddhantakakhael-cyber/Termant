@@ -1208,9 +1208,14 @@ answers with the new screen. It acts only when a `phone` command asks it to,
 tries to block locked screens, configured blocked apps and fields Android
 marks or labels as secrets, but cannot recognise every sensitive field. The
 agent is instructed to ask before spending money, sending a message, deleting
-something or changing an account. The runtime additionally asks Allow/Deny for
-coordinate taps, unlabelled taps, Enter, and labels matching common sensitive
-words; approval is rejected if the safe screen has changed. When available, an
+something or changing an account. Routine swipes and ordinary clearly labelled
+navigation taps do not need a separate approval. A coordinate also avoids an
+approval only when one clearly labelled routine actionable control is found at
+that point. Unknown or overlapping coordinate targets, unlabelled taps, Enter,
+sensitive labels and generic confirmation buttons in a serious-looking screen
+still ask Allow/Deny. Approval is rejected if the safe screen has changed.
+Android's separate Accessibility permission is still required for screen control.
+When available, an
 approval card appears over the target app so that approving does not require
 switching screens. Otherwise, use the notification; changing the foreground
 may cause the action to be refused and require a fresh request. Notification

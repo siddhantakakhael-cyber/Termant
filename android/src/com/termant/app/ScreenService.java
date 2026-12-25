@@ -330,12 +330,17 @@ public final class ScreenService extends AccessibilityService {
     /** The items of the last description, so that "tap 7" finds item 7 again. */
     private final List<Rect> items = new ArrayList<>();
     private final List<String> labels = new ArrayList<>();
+    // Keep both accessibility text and description for the approval policy.
+    private final List<String> safetyLabels = new ArrayList<>();
+    private final List<Boolean> contextItems = new ArrayList<>();
     private final List<Boolean> editableItems = new ArrayList<>();
     private int itemsHash;
 
     private synchronized void clearSnapshot() {
         items.clear();
         labels.clear();
+        safetyLabels.clear();
+        contextItems.clear();
         editableItems.clear();
         itemsHash = 0;
         previewJpeg = null;
@@ -581,6 +586,8 @@ public final class ScreenService extends AccessibilityService {
                 if (shown++ >= 120) break;
                 items.add(p.box);
                 labels.add(p.text);
+                safetyLabels.add(p.text);
+                contextItems.add(ScreenActionPolicy.contextDependent(p.text));
                 editableItems.add(false);
                 out.append(items.size()).append(". [seen] \"").append(shorten(p.text, 140)).append("\" @")
                         .append(p.box.centerX()).append(',').append(p.box.centerY()).append('\n');
@@ -650,6 +657,8 @@ public final class ScreenService extends AccessibilityService {
             if (!r.isEmpty()) {
                 items.add(r);
                 labels.add(label);
+                safetyLabels.add(text.isEmpty() ? desc : desc.isEmpty() || desc.equals(text) ? text : text + " " + desc);
+                contextItems.add(ScreenActionPolicy.contextDependent(text) || ScreenActionPolicy.contextDependent(desc));
                 editableItems.add(n.isEditable());
                 String kind = n.isEditable() ? "input" : n.isCheckable() ? (n.isChecked() ? "switch, on" : "switch, off")
                         : n.isClickable() ? "button" : "text";
@@ -759,6 +768,34 @@ public final class ScreenService extends AccessibilityService {
         }
     }
 
+    /** Collect all actionable nodes under a point. Ambiguous or unlabelled hits stay gated. */
+    private static void pointTargets(AccessibilityNodeInfo node, int x, int y, List<String> labels, int depth) {
+        if (node == null || depth > 50 || !node.isVisibleToUser() || !node.isEnabled()) return;
+        Rect bounds = new Rect();
+        node.getBoundsInScreen(bounds);
+        if (bounds.contains(x, y) && (node.isClickable() || node.isCheckable() || node.isEditable())) {
+            String text = str(node.getText()).trim(), desc = str(node.getContentDescription()).trim();
+            String combined = text.isEmpty() ? desc : desc.isEmpty() || desc.equals(text) ? text : text + " " + desc;
+            if (!ScreenActionPolicy.needsTapApproval(combined)) {
+                if (ScreenActionPolicy.contextDependent(text)) combined = text;
+                else if (ScreenActionPolicy.contextDependent(desc)) combined = desc;
+            }
+            labels.add(combined);
+        }
+        // Children may extend outside their parent's rectangle.
+        for (int i = 0; i < node.getChildCount(); i++) pointTargets(node.getChild(i), x, y, labels, depth + 1);
+    }
+
+    /** Generic buttons can confirm a serious action described elsewhere on the same screen. */
+    private static boolean seriousScreenContext(AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 50 || !node.isVisibleToUser()) return false;
+        if (!node.isEditable() && (ScreenActionPolicy.seriousContext(str(node.getText()))
+                || ScreenActionPolicy.seriousContext(str(node.getContentDescription())))) return true;
+        for (int i = 0; i < node.getChildCount(); i++)
+            if (seriousScreenContext(node.getChild(i), depth + 1)) return true;
+        return false;
+    }
+
     /** Taps item N of the last description, the item with these words, or a point. */
     String tap(List<String> target) throws Exception {
         safeRoot();
@@ -768,8 +805,20 @@ public final class ScreenService extends AccessibilityService {
             if (x < 0 || y < 0 || x >= size.x || y >= size.y)
                 throw new PhoneBridge.Refused("That point is outside the screen.");
             final int snapshot = screenHash();
-            Context words = Lang.of(this);
-            ScreenActionApproval.require(this, snapshot, words.getString(R.string.screen_action_point, x, y));
+            AccessibilityNodeInfo current = safeRoot();
+            List<String> hit = new ArrayList<>();
+            pointTargets(current, x, y, hit, 0);
+            boolean serious = hit.size() == 1 && ScreenActionPolicy.contextDependent(hit.get(0))
+                    && seriousScreenContext(current, 0);
+            if (!ScreenSafety.sameSnapshot(snapshot, screenHash()))
+                throw new PhoneBridge.Refused("Screen changed; the point was not tapped. Look again with: phone screen");
+            if (ScreenActionPolicy.needsPointApproval(hit, serious)) {
+                Context words = Lang.of(this);
+                String action = words.getString(R.string.screen_action_point, x, y);
+                if (hit.size() == 1 && !hit.get(0).trim().isEmpty())
+                    action += "\n" + words.getString(R.string.screen_action_tap, shorten(hit.get(0), 100));
+                ScreenActionApproval.require(this, snapshot, action);
+            }
             return tapAt(x, y, "the point", () -> ScreenSafety.sameSnapshot(snapshot, screenHash()));
         }
         StringBuilder joined = new StringBuilder();
@@ -779,6 +828,8 @@ public final class ScreenService extends AccessibilityService {
         Rect r;
         String what;
         final String targetLabel;
+        final String safetyLabel;
+        final boolean contextual;
         final int targetHash;
         synchronized (this) {
             if (words.matches("\\d+")) {
@@ -793,6 +844,8 @@ public final class ScreenService extends AccessibilityService {
                 }
                 r = items.get(n - 1);
                 targetLabel = labels.get(n - 1);
+                safetyLabel = safetyLabels.get(n - 1);
+                contextual = contextItems.get(n - 1);
                 what = "item " + n + (targetLabel.isEmpty() ? "" : " \"" + shorten(targetLabel, 40) + "\"");
             } else {
                 describe(400);
@@ -805,6 +858,8 @@ public final class ScreenService extends AccessibilityService {
                 }
                 r = items.get(found);
                 targetLabel = labels.get(found);
+                safetyLabel = safetyLabels.get(found);
+                contextual = contextItems.get(found);
                 what = "\"" + shorten(targetLabel, 40) + "\"";
             }
             targetHash = itemsHash;
@@ -814,8 +869,14 @@ public final class ScreenService extends AccessibilityService {
             }
             r = new Rect(r);
         }
-        if (ScreenActionPolicy.needsTapApproval(targetLabel)) {
-            String label = targetLabel == null || targetLabel.trim().isEmpty() ? "(unlabelled)" : shorten(str(targetLabel), 100);
+        boolean approval = ScreenActionPolicy.needsTapApproval(safetyLabel);
+        if (!approval && contextual) {
+            approval = seriousScreenContext(safeRoot(), 0);
+            if (!ScreenSafety.sameSnapshot(targetHash, screenHash()))
+                throw new PhoneBridge.Refused("Screen changed; the target was not tapped. Look again with: phone screen");
+        }
+        if (approval) {
+            String label = safetyLabel == null || safetyLabel.trim().isEmpty() ? "(unlabelled)" : shorten(str(safetyLabel), 100);
             ScreenActionApproval.require(this, targetHash, Lang.of(this).getString(R.string.screen_action_tap, label));
         }
         return tapAt(r.centerX(), r.centerY(), what, new PreviewGuard() {

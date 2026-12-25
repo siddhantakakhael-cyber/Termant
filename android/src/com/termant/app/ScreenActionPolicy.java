@@ -8,14 +8,37 @@ final class ScreenActionPolicy {
     private static final Pattern SENSITIVE = Pattern.compile(
             "(?iu)(?:^|[^\\p{L}\\p{M}\\p{N}])(?:send|submit|post|publish|share|upload|"
             + "call|dial|pay|payment|purchase|buy|order|book|transfer|delete|remove|erase|"
-            + "clear|confirm|allow|grant|install|uninstall|subscribe|unsubscribe|save|reply|"
-            + "forward|accept|agree|continue|next|ok|yes|proceed|reset|format|logout|"
+            + "clear\\s+(?:all|data|history|storage)|confirm|allow|grant|install|uninstall|subscribe|unsubscribe|"
+            + "save\\s+(?:changes|account|password|payment)|reply|"
+            + "forward|accept|agree|reset|format|logout|"
             + "revoke|disable|block|discard|archive|disconnect|apply|sign\\s*in|log\\s*in|"
             + "sign\\s*out|log\\s*out|भेजो|भेजें|भेजना|भेज|भेजिए|हटाओ|हटाएं|हटाएँ|"
-            + "मिटाओ|मिटाएं|मिटाएँ|डिलीट|सबमिट|भुगतान|खरीदो|खरीदें|कॉल|अनुमति|स्वीकार|हाँ|हां|"
+            + "मिटाओ|मिटाएं|मिटाएँ|डिलीट|सबमिट|भुगतान|खरीदो|खरीदें|कॉल|अनुमति|स्वीकार|"
             + "bhejo|bhejna|hatao|bhej|bhejiye)(?:$|[^\\p{L}\\p{M}\\p{N}])");
 
+    private static final Pattern CONTEXTUAL = Pattern.compile(
+            "(?iu)^\\s*(?:next|continue|ok|okay|yes|proceed|save|clear|अगला|आगे|ठीक|हाँ|हां|सहेजें)\\s*$");
+    private static final Pattern HIGH_RISK_CONTEXT = Pattern.compile(
+            "(?iu)(?:^|[^\\p{L}\\p{M}\\p{N}])(?:delete|remove|erase|reset|format|clear\\s+(?:all|data|history|storage)|pay|payment|purchase|buy|"
+            + "transfer|send|submit|publish|share|upload|call|install|uninstall|permission|password|account|"
+            + "security|permanent(?:ly)?|irreversible|मिटाओ|मिटाएं|हटाओ|हटाएं|डिलीट|भेज|भेजें|भुगतान|"
+            + "अनुमति|पासवर्ड|खाता)(?:$|[^\\p{L}\\p{M}\\p{N}])");
+
     private ScreenActionPolicy() { }
+
+    static boolean contextDependent(String label) {
+        return label != null && CONTEXTUAL.matcher(Normalizer.normalize(label, Normalizer.Form.NFKC)).matches();
+    }
+
+    static boolean seriousContext(String label) {
+        return label != null && HIGH_RISK_CONTEXT.matcher(Normalizer.normalize(label, Normalizer.Form.NFKC)).find();
+    }
+
+    /** Only one clearly identified actionable element is enough to treat a point as routine. */
+    static boolean needsPointApproval(java.util.List<String> labels, boolean seriousContext) {
+        return labels == null || labels.size() != 1 || needsTapApproval(labels.get(0))
+                || (contextDependent(labels.get(0)) && seriousContext);
+    }
 
     /** Unknown labels require approval; benign labels are not a proof of safety. */
     static boolean needsTapApproval(String label) {

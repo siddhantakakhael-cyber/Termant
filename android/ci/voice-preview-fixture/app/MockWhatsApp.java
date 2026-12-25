@@ -15,6 +15,19 @@ import android.widget.TextView;
 public final class MockWhatsApp extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra("fixture_routine_gate", false)) {
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            TextView stateText = new TextView(this);
+            stateText.setText("ROUTINE READY");
+            page.addView(stateText);
+            Button next = new Button(this);
+            next.setText("Next");
+            next.setOnClickListener(v -> stateText.setText("ROUTINE NEXT"));
+            page.addView(next);
+            setContentView(page);
+            return;
+        }
         if (getIntent().getBooleanExtra("fixture_action_gate", false)) {
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
@@ -25,10 +38,19 @@ public final class MockWhatsApp extends Activity {
             risk.setText("Delete account");
             risk.setOnClickListener(v -> stateText.setText("GATE DELETED (mock only)"));
             page.addView(risk);
+            Button mismatch = new Button(this);
+            mismatch.setText("Open");
+            mismatch.setContentDescription("Delete account");
+            mismatch.setOnClickListener(v -> stateText.setText("GATE MISMATCH (mock only)"));
+            page.addView(mismatch);
             Button change = new Button(this);
             change.setText("Change state");
             change.setOnClickListener(v -> stateText.setText("GATE CHANGED"));
             page.addView(change);
+            Button generic = new Button(this);
+            generic.setText("Next");
+            generic.setOnClickListener(v -> stateText.setText("GATE NEXT"));
+            page.addView(generic);
             setContentView(page);
             return;
         }

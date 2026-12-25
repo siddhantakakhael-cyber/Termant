@@ -117,7 +117,7 @@ public final class PreviewTest extends Instrumentation {
                     + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
-                    + "screen-approval=PASS (mock screen; allow, deny, stale, coordinate, enter)\n");
+                    + "screen-approval=PASS (routine swipe and taps; serious/unknown deny; allow; stale; enter)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -166,6 +166,55 @@ public final class PreviewTest extends Instrumentation {
             SystemClock.sleep(100);
         }
         throw new AssertionError("mock approval screen unavailable");
+    }
+
+    private void openRoutineFixture(Object screen) throws Exception {
+        android.content.Intent intent = new android.content.Intent();
+        intent.setClassName("com.whatsapp", "com.whatsapp.MockWhatsApp");
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        intent.putExtra("fixture_routine_gate", true);
+        getTargetContext().startActivity(intent);
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (String.valueOf(describe.invoke(screen, 80)).contains("ROUTINE READY")) return;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("mock routine screen unavailable");
+    }
+
+    private java.util.List<String> pointFor(Object screen, String label) throws Exception {
+        describe.invoke(screen, 80);
+        java.lang.reflect.Field names = screen.getClass().getDeclaredField("labels"); names.setAccessible(true);
+        java.lang.reflect.Field bounds = screen.getClass().getDeclaredField("items"); bounds.setAccessible(true);
+        java.util.List<?> allNames = (java.util.List<?>) names.get(screen);
+        java.util.List<?> allBounds = (java.util.List<?>) bounds.get(screen);
+        int index = allNames.indexOf(label);
+        if (index < 0) throw new AssertionError("mock target not visible: " + label);
+        android.graphics.Rect rect = (android.graphics.Rect) allBounds.get(index);
+        return java.util.Arrays.asList(String.valueOf(rect.centerX()), String.valueOf(rect.centerY()));
+    }
+
+    private String runRoutineWithoutApproval(ClassLoader loader, Object screen, Method action, Object argument) throws Exception {
+        Class<?> ask = loader.loadClass("com.termant.app.Ask");
+        Method pending = ask.getDeclaredMethod("pending"); pending.setAccessible(true);
+        final String[] result = {null};
+        Thread worker = new Thread(() -> {
+            try { result[0] = "OK:" + action.invoke(screen, argument); }
+            catch (java.lang.reflect.InvocationTargetException e) { result[0] = "ERR:" + String.valueOf(e.getCause()); }
+            catch (Exception e) { result[0] = "ERR:" + e; }
+        });
+        worker.start();
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (worker.isAlive() && SystemClock.uptimeMillis() < deadline) {
+            if (pending.invoke(null) != null) {
+                worker.interrupt(); worker.join(3000);
+                throw new AssertionError("routine navigation unexpectedly asked for approval");
+            }
+            SystemClock.sleep(30);
+        }
+        if (worker.isAlive()) { worker.interrupt(); worker.join(3000); throw new AssertionError("routine navigation hung"); }
+        if (result[0] == null || !result[0].startsWith("OK:")) throw new AssertionError("routine navigation failed: " + result[0]);
+        return result[0];
     }
 
     private String runScreenApproval(ClassLoader loader, Object screen, Method action, Object argument,
@@ -275,7 +324,29 @@ public final class PreviewTest extends Instrumentation {
     private void checkScreenApproval(ClassLoader loader, Object screen) throws Exception {
         Method tap = screen.getClass().getDeclaredMethod("tap", java.util.List.class); tap.setAccessible(true);
         Method key = screen.getClass().getDeclaredMethod("key", String.class); key.setAccessible(true);
+        Method swipe = screen.getClass().getDeclaredMethod("swipe", String.class); swipe.setAccessible(true);
+        openRoutineFixture(screen);
+        runRoutineWithoutApproval(loader, screen, swipe, "up");
+        runRoutineWithoutApproval(loader, screen, tap, java.util.Arrays.asList("Next"));
+        if (!String.valueOf(describe.invoke(screen, 80)).contains("ROUTINE NEXT"))
+            throw new AssertionError("routine labelled tap did not occur");
+        openRoutineFixture(screen);
+        runRoutineWithoutApproval(loader, screen, tap, pointFor(screen, "Next"));
+        if (!String.valueOf(describe.invoke(screen, 80)).contains("ROUTINE NEXT"))
+            throw new AssertionError("routine coordinate tap did not occur");
         openApprovalFixture(screen);
+        String mismatch = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Open"), "Deny", false);
+        if (!mismatch.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
+            throw new AssertionError("sensitive accessibility description was ignored: " + mismatch);
+        String mismatchPoint = runScreenApproval(loader, screen, tap, pointFor(screen, "Open"), "Deny", false);
+        if (!mismatchPoint.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
+            throw new AssertionError("sensitive coordinate description was ignored: " + mismatchPoint);
+        String generic = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Next"), "Deny", false);
+        if (!generic.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
+            throw new AssertionError("generic confirmation on serious screen was executed: " + generic);
+        String sensitivePoint = runScreenApproval(loader, screen, tap, pointFor(screen, "Delete account"), "Deny", false);
+        if (!sensitivePoint.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
+            throw new AssertionError("sensitive coordinate was executed: " + sensitivePoint);
         String denied = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Delete account"), "Deny", false);
         if (!denied.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
             throw new AssertionError("denied action was executed: " + denied);
