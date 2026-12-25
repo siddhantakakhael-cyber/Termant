@@ -58,7 +58,12 @@ public final class IndicScreenModelTest {
             catch (java.io.InterruptedIOException expected) { }
             finally { Thread.interrupted(); }
             noStage(root);
-            IndicScreenModel.install(root, entries, valid);
+            final long[] progress = {0};
+            IndicScreenModel.install(root, entries, valid, (done, total) -> {
+                check(total == a.length + b.length && done >= progress[0] && done <= total, "invalid download progress");
+                progress[0] = done;
+            });
+            check(progress[0] == a.length + b.length, "download progress incomplete");
             File dest = IndicScreenModel.directory(root);
             check(IndicScreenModel.verified(dest, entries), "correct install not verified");
             IndicScreenModel.install(root, entries, url -> { throw new AssertionError("redownloaded verified install"); });

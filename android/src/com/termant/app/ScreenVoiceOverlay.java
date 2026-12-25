@@ -32,7 +32,8 @@ final class ScreenVoiceOverlay {
     static boolean permitted(Context c) { return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c); }
 
     void update(boolean on, boolean paused, String words, boolean executed) {
-        final String preview = words == null ? "" : words.trim();
+        // Never expose recognized words on top of another app: only a status dot.
+        final boolean failed = context.getString(R.string.screen_voice_not_executed).equals(words);
         main.post(() -> {
             enabled = on;
             if (!enabled || MainActivity.isOnScreen() || !permitted(context)) { remove(); return; }
@@ -58,13 +59,12 @@ final class ScreenVoiceOverlay {
                     params.setTitle("Screen voice: tap to stop");
                     manager.addView(bubble, params);
                 }
-                int color = paused ? 0xFF616970 : executed ? 0xFF22834F : 0xFF1461B9;
+                int color = paused ? 0xFF616970 : failed ? 0xFFAA3535 : executed ? 0xFF22834F : 0xFF1461B9;
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(color);
                 bg.setCornerRadius(18 * context.getResources().getDisplayMetrics().density);
                 bubble.setBackground(bg);
-                String display = preview.length() > 48 ? preview.substring(0, 48) + "…" : preview;
-                bubble.setText(display.isEmpty() ? context.getString(R.string.screen_voice_tap_stop) : display + "  ×");
+                bubble.setText("●");
             } catch (Exception e) {
                 remove();
                 stop.run(); // do not leave an invisible, un-stoppable microphone

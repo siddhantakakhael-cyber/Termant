@@ -43,6 +43,8 @@ fun main() {
     checkThat(d.onFinal(13, "do not open settings", 3400) == null, "negative plan blocked")
     checkThat(d.onFinal(16, "सेटिंग्स खोलो", 3500) == CommandDispatcher.Action.Plan("सेटिंग्स खोलो"), "Hindi final navigation")
     checkThat(d.onFinal(17, "सेटिंग्स चुनो", 3600) == CommandDispatcher.Action.Plan("सेटिंग्स चुनो"), "Hindi final selection")
+    checkThat(d.onFinal(18, "सेटिंग्स पर क्लिक करो", 3800) == CommandDispatcher.Action.Tap("सेटिंग्स"), "Hindi suffix tap")
+    checkThat(d.onFinal(19, "फाइल हटाओ पर क्लिक करो", 3900) == null, "Hindi destructive suffix rejected")
     d.cancel()
     checkThat(d.onPartial(14, "home", 3500) == null, "cancelled session ignores callbacks")
     checkThat(d.onPartial(14, "home", 3900) == null, "late callback cannot revive")

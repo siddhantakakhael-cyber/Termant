@@ -28,6 +28,8 @@ final class OfflineScreenAgent {
     private long utterance;
     private SpeechService speech;
     private Recognizer recognizer;
+    private ScreenVoiceLoop hindiSpeech;
+    private boolean hindi;
     private Thread action;
     private String preview = "";
 
@@ -35,8 +37,9 @@ final class OfflineScreenAgent {
         final CommandDispatcher.Action action;
         final String words;
         final int generation;
-        Pending(CommandDispatcher.Action action, String words, int generation) {
-            this.action = action; this.words = words; this.generation = generation;
+        final HindiScreenVoice.Marker marker;
+        Pending(CommandDispatcher.Action action, String words, int generation, HindiScreenVoice.Marker marker) {
+            this.action = action; this.words = words; this.generation = generation; this.marker = marker;
         }
     }
 
@@ -48,12 +51,13 @@ final class OfflineScreenAgent {
     boolean isPaused() { return paused; }
     int queued() { return queue.size(); }
 
-    boolean start() {
+    boolean start(boolean useHindi) {
         if (on) return true;
-        if (!VoskVoice.installed(service) || ScreenService.get() == null ||
+        if (!(useHindi ? IndicModelManager.present(service) : VoskVoice.installed(service)) || ScreenService.get() == null ||
                 !ScreenVoiceOverlay.permitted(service) ||
                 service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             return false;
+        hindi = useHindi;
         on = true;
         paused = MainActivity.isOnScreen();
         gate.start();
@@ -117,6 +121,27 @@ final class OfflineScreenAgent {
                     && !MainActivity.isOnScreen() && !Thread.currentThread().isInterrupted()),
                     "screen-small-warmup").start();
         }
+        if (hindi) {
+            hindiSpeech = new ScreenVoiceLoop(new HindiScreenVoice(service), r -> main.post(r),
+                    new ScreenVoiceLoop.Listener() {
+                        @Override public void onText(String text, Object marker) {
+                            if (!current(ticket)) return;
+                            CommandDispatcher.Action proposed = gate.onFinal(utterance++, text, SystemClock.elapsedRealtime());
+                            if (!(proposed instanceof CommandDispatcher.Action.Stop) && !(marker instanceof HindiScreenVoice.Marker)) return;
+                            accept(proposed, text, ticket, (HindiScreenVoice.Marker) marker);
+                        }
+                        @Override public void onError(String type) {
+                            if (!current(ticket)) return;
+                            android.util.Log.w("Termant", "Hindi screen voice stopped: " + type);
+                            stop(); status(R.string.offline_screen_failed);
+                        }
+                    });
+            hindiSpeech.start();
+            ScreenService screen = ScreenService.get();
+            if (screen != null) screen.voicePointer(true);
+            update(false);
+            return;
+        }
         // Loading a model can take seconds; never block the main thread.
         new Thread(() -> {
             try {
@@ -170,6 +195,10 @@ final class OfflineScreenAgent {
     }
 
     private void accept(CommandDispatcher.Action proposed, String text, int ticket) {
+        accept(proposed, text, ticket, null);
+    }
+
+    private void accept(CommandDispatcher.Action proposed, String text, int ticket, HindiScreenVoice.Marker marker) {
         if (proposed == null || !current(ticket)) return;
         if (proposed instanceof CommandDispatcher.Action.Stop) { stop(); return; }
         // Never replay a command on a later, different screen after an earlier action.
@@ -178,7 +207,7 @@ final class OfflineScreenAgent {
             update(false);
             return;
         }
-        queue.addLast(new Pending(proposed, text, ticket));
+        queue.addLast(new Pending(proposed, text, ticket, marker));
         service.refreshNotification();
         drain();
     }
@@ -192,7 +221,8 @@ final class OfflineScreenAgent {
                 ScreenService screen = ScreenService.get();
                 ScreenService.PreviewGuard guard = () -> current(next.generation)
                         && !Thread.currentThread().isInterrupted() && !MainActivity.isOnScreen()
-                        && ScreenService.get() == screen && !screen.isScreenBlocked();
+                        && ScreenService.get() == screen && !screen.isScreenBlocked()
+                        && (next.marker == null || next.marker.matches(screen));
                 if (screen == null || !guard.allowed() || screen.foregroundIs(service.getPackageName())) return;
                 CommandDispatcher.Action what = next.action;
                 if (what instanceof CommandDispatcher.Action.Tap) {
@@ -215,8 +245,13 @@ final class OfflineScreenAgent {
                     screen.key(((CommandDispatcher.Action.SystemKey) what).getName());
                 } else return;
                 ok = true;
-            } catch (Exception ignored) {
-                // Unknown, stale, sensitive and ambiguous targets fail closed.
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                android.util.Log.i("Termant", "screen voice action cancelled");
+            } catch (Exception e) {
+                // Do not log spoken words or screen labels. Fail closed and show
+                // the not-done status instead of silently losing the command.
+                android.util.Log.w("Termant", "screen voice action refused: " + e.getClass().getSimpleName());
             } finally {
                 final boolean executed = ok;
                 final Thread finished = Thread.currentThread();
@@ -245,6 +280,8 @@ final class OfflineScreenAgent {
         } catch (Exception ignored) { }
     }
     private void release() {
+        ScreenVoiceLoop hindiLoop = hindiSpeech; hindiSpeech = null;
+        if (hindiLoop != null) hindiLoop.stop();
         SpeechService old = speech; speech = null;
         Recognizer r = recognizer; recognizer = null;
         if (old != null) { try { old.cancel(); } catch (Exception ignored) { }

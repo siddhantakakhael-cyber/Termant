@@ -177,10 +177,10 @@ public class TermService extends Service implements TerminalSessionClient {
     }
 
     boolean offlineScreenOn() { return offlineScreen != null && offlineScreen.isOn(); }
-    boolean startOfflineScreen() {
+    boolean startOfflineScreen(boolean hindi) {
         if (micHeldByOther) return false;
         if (handsFreeOn()) stopHandsFree();
-        return offlineScreen != null && offlineScreen.start();
+        return offlineScreen != null && offlineScreen.start(hindi);
     }
     void stopOfflineScreen() { if (offlineScreen != null) offlineScreen.stop(); }
 
@@ -688,6 +688,9 @@ public class TermService extends Service implements TerminalSessionClient {
         String text = count == 0 ? Lang.of(this).getString(R.string.notification_text_none) : count == 1
                 ? Lang.of(this).getString(R.string.notification_text_one)
                 : Lang.of(this).getString(R.string.notification_text_many, count);
+        if (IndicModelManager.downloading()) {
+            text += " · " + Lang.of(this).getString(R.string.screen_hindi_notification, IndicModelManager.percent());
+        }
         if (offlineScreenOn()) {
             text = text + " · " + Lang.of(this).getString(offlineScreen.isPaused()
                     ? R.string.offline_screen_paused : R.string.offline_screen_notification)

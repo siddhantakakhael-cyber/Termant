@@ -152,45 +152,34 @@ The recognizer's native libraries are fetched from Maven Central during the APK
 build (`android/tools/fetch_vosk.py`). Actual accuracy and wake-word recognition
 need testing on the user's device; names and accents may be misheard.
 
-### Offline screen voice (Nemotron)
+### Screen-only voice control (experimental)
 
-Settings → **Offline speech (Nemotron)** downloads the streaming 560 ms
-Nemotron 3.5 model (475 MB; allow 1.5 GiB free during installation). It is
-verified against a pinned SHA-256. The upstream NVIDIA Nemotron 3.5 model is
-under the [OpenMDW 1.1 license](https://openmdw.ai/license/1-1/); the runtime is
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Upstream model notices
-included in the archive are retained. Recognition then runs on the device via
-sherpa-onnx; loading it can require substantial memory and CPU. The model can
-be enabled on the same Settings row for ordinary Termant dictation, while the
-separate offline Screen agent uses it regardless of that switch. Ordinary chat
-requests can still go to the configured provider; enabling local speech does not
-make chat or any other agent offline.
+From the chat menu choose **Screen agent**, accept the warning, then choose
+Hindi or Indian-English. Screen control accessibility, overlay and microphone
+permissions are required. Hindi offers an explicit approximately 189 MiB
+download of AI4Bharat IndicConformer CTC converted by parismitaglobalsolutions;
+the model and shared tokens are pinned and SHA-256 checked before use. The
+model's MIT notice is included in `android/assets/notices/IndicConformer-MIT.txt`.
+Hindi inference is local through sherpa-onnx; the RMS endpoint uses 380 ms of
+silence. This path is new: the real model, phone microphone, Hindi task accuracy,
+latency, background use and battery impact have **not** been validated yet.
 
-Enable Android accessibility Screen control, open **Screen agent** from the
-chat menu, and explicitly start the offline session. It displays the transcript
-in the capsule outside Termant and acts directly on the current screen; it does
-not send its commands to the main chat. Simple commands such as `open WhatsApp`,
-`click Settings`, `scroll down`, `type hello`, `back`, `home`, and `stop listening`
-use the direct grammar. For an unsupported completed request, the experimental
-planner can use the already-installed local Qwen model, connecting only to its
-loopback server (no cloud fallback). It passes a bounded accessibility-tree text
-snapshot and transcript to that local model; it does not send a screenshot or
-use the normal chat conversation. Its model output is untrusted: only bounded
-steps, explicit task text, unchanged screen snapshots, unique exact labels and
-specific safe operations are accepted. It checks the screen after each step and
-stops when it cannot verify a change. A stable partial WhatsApp mention can
-still open the app and an exact matching chat before the utterance ends.
+English uses the existing 36 MiB Vosk Indian-English model. There is no automatic
+Android SpeechRecognizer fallback in screen-only mode; system recognition may
+play a sound, so it cannot currently meet the no-beep requirement reliably.
+Existing model files and the ordinary chat microphone are left alone. Neither
+language guarantees correct mixed Hindi-English speech recognition.
 
-This is an experimental, limited text-only planner, **not** full Skydive. The
-send/delete/payment filters are incomplete and confirmation is not implemented:
-a misleading or translated label may still trigger an unintended action. Do not
-use it on sensitive apps or screens. Protected screens, secret fields, ambiguous
-labels and numeric/coordinate taps are refused by the planner. There is a bounded
-queue; stop or suspension clears it and cancels work, though Android gestures
-already dispatched may finish. Other people or media can trigger actions; stop
-the mic using the notification or chat mic. Model loading can be slow and both
-models together can exhaust memory; actual recognition, model compatibility,
-latency, and WhatsApp behavior on a physical phone have not been verified.
+The separate mode listens outside Termant and pauses while Termant is foreground.
+Tap the status dot or notification stop action to stop it; the pointer shows taps,
+and a light haptic signals completion. No spoken reply or recognition beep is
+intentionally generated. Simple final commands route locally, with an optional
+small local tap planner for other explicit navigation; see below. Protected,
+locked and credential screens are rejected; a Hindi recognition result is also
+bound to an unchanged screen marker. Speech from other people or media can
+trigger unintended actions. Filters and confirmations are incomplete, so do
+not use it on sensitive apps or for sending, payments or deletion. It is not a
+multi-step agent, and an Android gesture already dispatched may still finish.
 
 ### Continuous Vosk chat commands
 

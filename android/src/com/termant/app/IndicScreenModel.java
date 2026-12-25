@@ -25,6 +25,7 @@ final class IndicScreenModel {
                 "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2")
     };
     interface Source { InputStream open(String url) throws IOException; }
+    interface Progress { void onProgress(long bytes, long total); }
     static final class Entry {
         final String name, url, sha256;
         final long bytes;
@@ -52,12 +53,16 @@ final class IndicScreenModel {
         return true;
     }
 
-    static void install(File files) throws IOException {
-        install(files, FILES, IndicScreenModel::openHttps);
+    static void install(File files, Progress progress) throws IOException {
+        install(files, FILES, IndicScreenModel::openHttps, progress);
+    }
+
+    static void install(File files, Entry[] entries, Source source) throws IOException {
+        install(files, entries, source, null);
     }
 
     /** Stage and verify both files before publishing. Never replace an existing directory. */
-    static synchronized void install(File files, Entry[] entries, Source source) throws IOException {
+    static synchronized void install(File files, Entry[] entries, Source source, Progress progress) throws IOException {
         if (!files.isDirectory()) throw new IOException("app files directory unavailable");
         File dest = directory(files);
         if (dest.exists()) {
@@ -73,12 +78,24 @@ final class IndicScreenModel {
         File stage = File.createTempFile("screen-indic-stage-", ".tmp", files);
         if (!stage.delete() || !stage.mkdir()) throw new IOException("cannot create model staging directory");
         try {
+            final long total = needed - 16L * 1024 * 1024;
+            long completed = 0;
             for (Entry e : entries) {
                 File target = new File(stage, e.name);
-                try (InputStream in = source.open(e.url); FileOutputStream out = new FileOutputStream(target)) {
+                InputStream sourceStream = source.open(e.url);
+                final long base = completed;
+                try (InputStream in = progress == null ? sourceStream : new java.io.FilterInputStream(sourceStream) {
+                    private long count;
+                    @Override public int read(byte[] b, int off, int len) throws IOException {
+                        int n = super.read(b, off, len);
+                        if (n > 0) { count += n; progress.onProgress(base + count, total); }
+                        return n;
+                    }
+                }; FileOutputStream out = new FileOutputStream(target)) {
                     if (!digest(in, e.bytes, out).equals(e.sha256)) throw new IOException("model checksum mismatch: " + e.name);
                     out.getFD().sync();
                 }
+                completed += e.bytes;
             }
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("model download cancelled");
             if (dest.exists() || !stage.renameTo(dest)) throw new IOException("could not install Hindi model; existing data kept");

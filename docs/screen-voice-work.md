@@ -1,9 +1,10 @@
 # Screen-only Hindi voice: implementation status
 
-The active screen-only recognizer is still Vosk Indian-English. The Hindi
-components below are groundwork, **not wired into a user-facing download,
-microphone, recognizer, or fallback yet**. Do not advertise Hindi recognition
-or remove the existing voice model on their account.
+Screen-only voice now offers an experimental Hindi option alongside the
+existing Indian-English Vosk option. Hindi uses the pinned model, local
+sherpa-onnx CTC and a frame-based endpoint; the normal chat microphone remains
+separate. This path is **not validated with the real model or a physical phone**.
+Automated fake-audio and emulator tests are not evidence of recognition accuracy.
 
 ## Hindi model files
 
@@ -16,20 +17,24 @@ identifies the LFS SHA-256 for `hi/model.int8.onnx` as
 and its size as 197,595,593 bytes. The shared `tokens.txt` is 67,605 bytes;
 its SHA-256 is `ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2`,
 as also recorded by an independent [mirror](https://huggingface.co/devikon/gesturepilot-asr-indicconformer-hi).
-AI4Bharat's source model and the export have their own licenses; review and
-include the applicable attribution and notices when enabling the download.
+The source model is AI4Bharat's MIT-licensed IndicConformer (Copyright 2024
+AI4Bhārat), converted by parismitaglobalsolutions. The source MIT notice is
+included in `android/assets/notices/IndicConformer-MIT.txt`; sherpa-onnx is
+Apache-2.0.
 
-`IndicScreenModel` provides HTTPS-only downloads, size and SHA-256 checks,
-private staging, cancellation checks and refusal to overwrite an existing
-model directory. It does not run automatically. Its host test uses small
-synthetic bytes, not the real model or network. `ScreenVoiceEndpoint` provides
+`IndicScreenModel` provides an explicit, HTTPS-only download, size and SHA-256
+checks, private staging, cancellation checks and refusal to overwrite an
+existing model directory. Its host test uses small synthetic bytes, not the real
+model or network. `ScreenVoiceEndpoint` provides
 20 ms RMS frames, 200 ms pre-roll and a 380 ms quiet endpoint. It discards long
 utterances rather than splitting them into potentially executable commands.
 Its fixed threshold, microphone behavior and recognition accuracy have not
 been validated on phones.
 
-Remaining integration includes explicit download consent/progress and failure
-UI, actual sherpa-onnx CTC recognition, microphone ownership and cancellation,
-Android speech fallback consistent with the user's no-beep requirement,
-model license notices, and real Hindi/English task, latency and background
-checks. A system recognizer may play its own cue; silence cannot be assumed.
+The download has a progress notification and a cancel action when the user
+reopens Screen agent. Cancellation can take up to the network timeout; partial
+staging files are removed without replacing existing model directories.
+Remaining work includes an Android speech fallback that satisfies the no-beep
+requirement, real-model inference tests and real Hindi/English task, latency and
+background checks. A system recognizer may play its own cue; silence cannot be
+assumed.

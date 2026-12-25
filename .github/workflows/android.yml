@@ -87,9 +87,10 @@ jobs:
       - name: Test Hindi model staging and voice endpointing
         run: |
           mkdir -p "$RUNNER_TEMP/indic-tests"
-          javac -d "$RUNNER_TEMP/indic-tests" android/src/com/termant/app/IndicScreenModel.java android/ci/IndicScreenModelTest.java android/src/com/termant/app/ScreenVoiceEndpoint.java android/ci/ScreenVoiceEndpointTest.java
+          javac -d "$RUNNER_TEMP/indic-tests" android/src/com/termant/app/IndicScreenModel.java android/ci/IndicScreenModelTest.java android/src/com/termant/app/ScreenVoiceEndpoint.java android/ci/ScreenVoiceEndpointTest.java android/src/com/termant/app/ScreenVoiceLoop.java android/ci/ScreenVoiceLoopTest.java
           java -cp "$RUNNER_TEMP/indic-tests" com.termant.app.IndicScreenModelTest
           java -cp "$RUNNER_TEMP/indic-tests" com.termant.app.ScreenVoiceEndpointTest
+          java -cp "$RUNNER_TEMP/indic-tests" com.termant.app.ScreenVoiceLoopTest
 
       - name: Test screen voice command gate
         run: |

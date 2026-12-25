@@ -163,6 +163,7 @@ public class MainActivity extends Activity
     private boolean voiceWanted; // the ear the user left open: it re-opens after every sentence and pause
     private boolean startHandsFreeAfterPermission;
     private boolean startOfflineScreenAfterPermission;
+    private boolean screenHindiRequested;
     private String voiceBefore = "";
     private boolean ctrl, alt;
     private int fontSize, minFont, maxFont;
@@ -192,10 +193,21 @@ public class MainActivity extends Activity
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("screen_voice_permission_pending", startOfflineScreenAfterPermission);
+        state.putBoolean("screen_voice_hindi", screenHindiRequested);
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         Theme.apply(this);
         setTheme(Theme.isLight() ? R.style.AppTheme_Light : R.style.AppTheme);
         super.onCreate(state);
+        if (state != null) {
+            startOfflineScreenAfterPermission = state.getBoolean("screen_voice_permission_pending", false);
+            screenHindiRequested = state.getBoolean("screen_voice_hindi", false);
+        }
         if (Theme.isLight() && Build.VERSION.SDK_INT >= 26) {
             // dark icons in the navigation bar too; the status bar's come from the style
             View decor = getWindow().getDecorView();
@@ -1074,11 +1086,20 @@ public class MainActivity extends Activity
         new AlertDialog.Builder(this).setTitle(R.string.screen_agent_title)
                 .setMessage(R.string.screen_voice_consent)
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.screen_voice_enable, (dialog, which) -> prepareScreenVoice())
+                .setPositiveButton(R.string.screen_voice_enable, (dialog, which) -> chooseScreenVoiceLanguage())
                 .show();
     }
 
-    private void prepareScreenVoice() {
+    private void chooseScreenVoiceLanguage() {
+        new AlertDialog.Builder(this).setTitle(R.string.screen_voice_language)
+                .setMessage(R.string.screen_voice_language_note)
+                .setPositiveButton(R.string.screen_hindi, (dialog, which) -> prepareScreenVoice(true))
+                .setNeutralButton(R.string.screen_english, (dialog, which) -> prepareScreenVoice(false))
+                .setNegativeButton(R.string.cancel, null).show();
+    }
+
+    private void prepareScreenVoice(boolean hindi) {
+        screenHindiRequested = hindi;
         if (service == null) { Toast.makeText(this, R.string.screen_voice_not_ready, Toast.LENGTH_LONG).show(); return; }
         if (ScreenService.get() == null) {
             Toast.makeText(this, R.string.screen_voice_accessibility, Toast.LENGTH_LONG).show();
@@ -1092,7 +1113,26 @@ public class MainActivity extends Activity
             } catch (Exception e) { Toast.makeText(this, R.string.overlay_no_settings, Toast.LENGTH_LONG).show(); }
             return;
         }
-        if (!VoskVoice.installed(this)) {
+        if (hindi && !IndicModelManager.present(this)) {
+            if (IndicModelManager.downloading()) {
+                String progress = getString(R.string.screen_hindi_downloading) + " " + IndicModelManager.percent() + "%";
+                if (IndicModelManager.cancelling()) progress = getString(R.string.screen_hindi_cancelling);
+                new AlertDialog.Builder(this).setTitle(R.string.screen_hindi_title).setMessage(progress)
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.screen_hindi_cancel_download, (dialog, which) -> IndicModelManager.cancel())
+                        .show();
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle(R.string.screen_hindi_title)
+                    .setMessage(R.string.screen_hindi_note)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.screen_voice_download, (dialog, which) -> {
+                        IndicModelManager.download(this);
+                        Toast.makeText(this, R.string.screen_hindi_downloading, Toast.LENGTH_LONG).show();
+                    }).show();
+            return;
+        }
+        if (!hindi && !VoskVoice.installed(this)) {
             if (VoskVoice.state(this) == VoskVoice.DOWNLOADING) {
                 Toast.makeText(this, VoskVoice.progressText(this), Toast.LENGTH_LONG).show();
                 return;
@@ -1133,7 +1173,7 @@ public class MainActivity extends Activity
     private void startScreenVoiceNow() {
         voiceWanted = false;
         if (voice != null && voice.isListening()) voice.cancel();
-        if (service == null || !service.startOfflineScreen())
+        if (service == null || !service.startOfflineScreen(screenHindiRequested))
             Toast.makeText(this, R.string.offline_screen_failed, Toast.LENGTH_LONG).show();
     }
 

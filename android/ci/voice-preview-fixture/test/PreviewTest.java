@@ -105,6 +105,7 @@ public final class PreviewTest extends Instrumentation {
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
                     + "direct-navigation=PASS (mock app; no model or microphone)\n"
+                    + "hindi-screen-marker=PASS (mock app; no Hindi model or microphone)\n"
                     + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "delayed-screen=PASS (mock accessibility transition, one tap)\n");
@@ -473,6 +474,20 @@ public final class PreviewTest extends Instrumentation {
         Object cancelled = Proxy.newProxyInstance(loader, new Class<?>[]{guardType}, (p, m, a) -> false);
         try { direct.invoke(screen, "open Change screen", cancelled); throw new AssertionError("cancelled direct tap"); }
         catch (java.lang.reflect.InvocationTargetException expected) { }
+        Class<?> hindi = loader.loadClass("com.termant.app.HindiScreenVoice");
+        Constructor<?> hindiCtor = hindi.getDeclaredConstructor(android.content.Context.class); hindiCtor.setAccessible(true);
+        Object hindiFactory = hindiCtor.newInstance(getTargetContext());
+        Method capture = hindi.getDeclaredMethod("captureScreen"); capture.setAccessible(true);
+        Class<?> markerType = loader.loadClass("com.termant.app.HindiScreenVoice$Marker");
+        Method matches = markerType.getDeclaredMethod("matches", screen.getClass()); matches.setAccessible(true);
+        Object marker = null;
+        long markerUntil = SystemClock.uptimeMillis() + 6000;
+        while (SystemClock.uptimeMillis() < markerUntil) {
+            marker = capture.invoke(hindiFactory);
+            if (marker != null && (Boolean) matches.invoke(marker, screen)) break;
+            marker = null; SystemClock.sleep(150);
+        }
+        if (marker == null) throw new AssertionError("safe Hindi screen marker unavailable");
         if (!(Boolean) direct.invoke(screen, "open Change screen", guard))
             throw new AssertionError("direct navigation did not tap the fixture");
         long until = SystemClock.uptimeMillis() + 10000;
@@ -483,6 +498,7 @@ public final class PreviewTest extends Instrumentation {
             SystemClock.sleep(100);
         }
         if (!changed) throw new AssertionError("voice target did not click fixture button");
+        if ((Boolean) matches.invoke(marker, screen)) throw new AssertionError("Hindi screen marker survived a screen change");
         try { tap.invoke(screen, "click Send", "Send", guard); throw new AssertionError("unsafe voice target accepted"); }
         catch (java.lang.reflect.InvocationTargetException expected) { }
     }

@@ -131,6 +131,7 @@ class CommandDispatcher(
         }
         if (negative.containsMatchIn(s)) return null
         val tap = Regex("(?iu)^(?:tap|click|press|टैप|क्लिक)(?:\\s+on)?\\s+(.+)$").matchEntire(s)
+            ?: Regex("(?iu)^(.+?)\\s+(?:पर\\s+)?(?:टैप|क्लिक|दबाओ|दबाएं)(?:\\s+(?:करो|करें|करिए))?$").matchEntire(s)
             ?: return null
         val label = tap.groupValues[1].trim()
         if (!safeTarget(label)) return null
