@@ -9,6 +9,17 @@ permissions:
   contents: write
 
 jobs:
+  # Opt-in push only, never a release. Uses the same pinned 469 MiB screen
+  # weights and engine as the app; model output is only a host-side smoke test.
+  small-screen-real-smoke:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[screen-model-smoke]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Real small screen model on ARM host (not Android)
+        run: bash android/ci/small-screen-real-smoke.sh
+
   # Manual only: downloads 2.7 GB and compiles llama.cpp. No large files are published.
   local-model-real-smoke:
     if: github.event_name == 'workflow_dispatch'
