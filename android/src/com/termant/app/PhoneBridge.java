@@ -102,7 +102,7 @@ final class PhoneBridge {
                     + "  phone wifi on|off           Wi-Fi\n"
                     + "  phone volume 0-100          media volume\n"
                     + "  phone sms NUMBER TEXT       send a text message (costs what an SMS costs); the\n"
-                    + "                              user is always asked on the screen first\n"
+                    + "                              user is always asked first; max 400 characters\n"
                     + "  phone wa NUMBER|NAME TEXT   a WhatsApp message, ready in WhatsApp for the user to\n"
                     + "                              press send (the user is the one who sends)\n"
                     + "  phone call NUMBER|NAME      the dialer with that number ready; the user presses the\n"
@@ -221,6 +221,12 @@ final class PhoneBridge {
                     } else {
                         text = "play".equals(args.get(0)) ? play(args.get(2), sent) : look(args.get(2), sent);
                     }
+                } else if (mayAwaitApproval(args.get(0))) {
+                    // A cancelled/timed-out caller must not leave an approval
+                    // that can execute later after its socket is gone.
+                    try (ClientLiveness ignored = new ClientLiveness(c, in, Thread.currentThread())) {
+                        text = run(args);
+                    }
                 } else {
                     text = run(args);
                 }
@@ -241,6 +247,12 @@ final class PhoneBridge {
         } catch (Exception e) {
             // broken request: nothing to answer
         }
+    }
+
+    private static boolean mayAwaitApproval(String command) {
+        return "tap".equals(command) || "key".equals(command) || "seq".equals(command)
+                || "sms".equals(command) || "sms-ask".equals(command)
+                || "ui".equals(command) || "ask".equals(command);
     }
 
     private static String field(InputStream in) throws IOException {
@@ -763,6 +775,8 @@ final class PhoneBridge {
             throw new Refused("The user did not say yes, so the SMS was NOT sent. Do not try again; "
                     + "tell the user it was not sent.");
         }
+        if (Thread.currentThread().isInterrupted())
+            throw new Refused("The request was cancelled; the SMS was not sent.");
         SmsManager sm = SmsManager.getDefault();
         sm.sendMultipartTextMessage(number.replaceAll("[ -]", ""), null, sm.divideMessage(text), null, null);
         android.util.Log.i("Termant", "sms handed to the phone");

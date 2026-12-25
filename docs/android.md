@@ -533,8 +533,9 @@ changed in some other way is not kept.
 
 **Dangerous things ask first.**
 
-- Every `phone sms` request shows the number and the text and waits for
+- Every `phone sms` request shows the number and the full text and waits for
   "Haan, bhejo", even when called directly rather than through the agent.
+  Messages over 400 characters are refused rather than approved in truncated form.
 - `rm` on the phone's storage (`/sdcard`, `/storage`) and wiping the home
   folder are refused by OpenCode, for the main agent and for every helper.
   `safe rm` asks before a folder or more than 5 files.
@@ -1208,8 +1209,10 @@ something or changing an account. The runtime additionally asks Allow/Deny for
 coordinate taps, unlabelled taps, Enter, and labels matching common sensitive
 words; approval is rejected if the safe screen has changed. This conservative
 word list and accessibility data can miss dangerous actions, other languages,
-icons and misleading labels. **It is not a guaranteed approval gate for every
-screen action**; review sensitive actions yourself. Numbered targets are refused
+icons and misleading labels. If the requesting `phone` client disconnects while
+waiting, the bridge cancels the pending request on a best-effort basis; an
+already dispatched action cannot be recalled. **It is not a guaranteed approval
+gate for every screen action**; review sensitive actions yourself. Numbered targets are refused
 if the screen changes after the last description, and taps
 are not automatically repeated. After a single tap, type, swipe or key, the
 bridge watches accessibility window/content events for a changed screen, then
