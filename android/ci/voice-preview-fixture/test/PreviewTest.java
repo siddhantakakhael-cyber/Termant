@@ -264,7 +264,8 @@ public final class PreviewTest extends Instrumentation {
         android.view.MotionEvent down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, point[0], point[1], 0);
         android.view.MotionEvent up = android.view.MotionEvent.obtain(now, now + 50, android.view.MotionEvent.ACTION_UP, point[0], point[1], 0);
         try {
-            if (!getUiAutomation().injectInputEvent(down, true) || !getUiAutomation().injectInputEvent(up, true))
+            android.app.UiAutomation automation = getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+            if (!automation.injectInputEvent(down, true) || !automation.injectInputEvent(up, true))
                 throw new AssertionError("could not press approval card");
         } finally { down.recycle(); up.recycle(); }
     }
