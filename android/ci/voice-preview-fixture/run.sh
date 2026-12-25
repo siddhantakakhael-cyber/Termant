@@ -38,6 +38,16 @@ PYVOSK
   adb shell run-as com.termant.app mkdir -p files/vosk-en-in-0.4
   tar -C "$TMP/vosk-model/vosk-model-small-en-in-0.4" -cf - . | adb shell 'run-as com.termant.app tar -xf - -C files/vosk-en-in-0.4'
 fi
+# The host Hindi smoke leaves verified model files and recorded PCM for the
+# Android JNI check. This is a disposable emulator, not a real microphone test.
+INDIC="${RUNNER_TEMP:-/nonexistent}/indic-screen"
+if [ -f "$INDIC/model.int8.onnx" ] && grep -q 'indic-host-smoke=PASS' "$OUT/ui-indic-smoke.log" 2>/dev/null; then
+  adb shell run-as com.termant.app mkdir -p files/screen-indicconformer-hi-v1
+  tar -C "$INDIC" -cf - model.int8.onnx tokens.txt | adb shell 'run-as com.termant.app tar -xf - -C files/screen-indicconformer-hi-v1'
+  INDIC_EXT=/sdcard/Android/data/com.termant.app/files/indic-test
+  adb shell mkdir -p "$INDIC_EXT"
+  adb push "$INDIC/sample.pcm" "$INDIC_EXT/sample.pcm" >/dev/null
+fi
 # If the real-model host smoke passed, also try the same model and public WAV on
 # Android's x86_64 JNI runtime. This does not use a real microphone.
 if [ -f "${RUNNER_TEMP:-/nonexistent}/nemotron-extracted/tokens.txt" ] &&
@@ -78,7 +88,7 @@ adb shell settings put secure accessibility_enabled 0
 adb shell settings put secure enabled_accessibility_services com.termant.app/com.termant.app.ScreenService
 adb shell settings put secure accessibility_enabled 1
 shot=
-for _ in $(seq 1 150); do
+for _ in $(seq 1 900); do # allow time for the recorded real-model decode first
   if adb logcat -d -s Termant:I | grep -q 'screen pointer: moving to actual tap'; then
     sleep 0.25 # allow Android to draw the real overlay before the screenshot
     adb exec-out screencap -p > "$OUT/ui-pointer-MOCK.png"
@@ -91,6 +101,9 @@ wait "$pid" || true
 cat "$OUT/ui-voice-preview-fixture.log"
 adb logcat -d -s Termant:I AndroidRuntime:E > "$OUT/ui-voice-preview-logcat.txt" || true
 grep -q 'preview=PASS' "$OUT/ui-voice-preview-fixture.log" || exit 1
+if [ -f "$INDIC/model.int8.onnx" ] && grep -q 'indic-host-smoke=PASS' "$OUT/ui-indic-smoke.log" 2>/dev/null; then
+  grep -q 'android-indic=PASS' "$OUT/ui-voice-preview-fixture.log" || { echo 'real Hindi model was not exercised on Android'; exit 1; }
+fi
 grep -q 'local-action=done' "$OUT/ui-local-planner-fixture.log" || { echo 'local planner loopback not exercised'; exit 1; }
 grep -q 'persona=gf' "$OUT/ui-reply-audio-fixture.log" || { echo 'female persona not requested'; exit 1; }
 grep -q 'persona=ultron' "$OUT/ui-reply-audio-fixture.log" || { echo 'ultron persona not requested'; exit 1; }

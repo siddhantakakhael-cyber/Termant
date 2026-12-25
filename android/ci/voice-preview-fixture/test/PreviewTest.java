@@ -13,6 +13,7 @@ public final class PreviewTest extends Instrumentation {
     private Object preview;
     private Method partial, finish, cancel, getScreen, foreground, describe;
     private boolean realModelPassed;
+    private boolean indicModelPassed;
     private boolean continuousVoskPassed;
 
     @Override public void onCreate(Bundle b) { super.onCreate(b); start(); }
@@ -23,6 +24,7 @@ public final class PreviewTest extends Instrumentation {
             ClassLoader loader = getTargetContext().getClassLoader();
             checkSherpaRuntime(loader);
             realModelPassed = checkAndroidNemotron(loader);
+            indicModelPassed = checkAndroidIndic(loader);
             checkOfflineEngineSelection(loader);
             checkLocalRouting(loader);
             Class<?> screen = loader.loadClass("com.termant.app.ScreenService");
@@ -101,6 +103,7 @@ public final class PreviewTest extends Instrumentation {
             continuousVoskPassed = checkContinuousVosk(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
+                    + "android-indic=" + (indicModelPassed ? "PASS (recorded Hindi audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
@@ -419,6 +422,43 @@ public final class PreviewTest extends Instrumentation {
         } finally {
             if (stream != null) streamType.getMethod("release").invoke(stream);
             recognizerType.getMethod("release").invoke(recognizer);
+        }
+    }
+
+    private boolean checkAndroidIndic(ClassLoader loader) throws Exception {
+        java.io.File ext = getTargetContext().getExternalFilesDir(null);
+        if (ext == null) return false;
+        java.io.File pcm = new java.io.File(ext, "indic-test/sample.pcm");
+        if (!pcm.isFile()) return false;
+        if (pcm.length() <= 0 || pcm.length() > 2000000 || pcm.length() % 2 != 0)
+            throw new AssertionError("invalid Hindi test PCM");
+        byte[] bytes = new byte[(int) pcm.length()];
+        try (java.io.InputStream in = new java.io.FileInputStream(pcm)) {
+            for (int read = 0; read < bytes.length; ) {
+                int n = in.read(bytes, read, bytes.length - read);
+                if (n < 0) throw new AssertionError("truncated Hindi test PCM");
+                read += n;
+            }
+        }
+        short[] audio = new short[bytes.length / 2];
+        for (int i = 0; i < audio.length; i++) audio[i] = (short) ((bytes[2*i] & 255) | (bytes[2*i+1] << 8));
+        Class<?> factoryType = loader.loadClass("com.termant.app.HindiScreenVoice");
+        Constructor<?> constructor = factoryType.getDeclaredConstructor(android.content.Context.class); constructor.setAccessible(true);
+        Object factory = constructor.newInstance(getTargetContext());
+        Method open = factoryType.getDeclaredMethod("openDecoder"); open.setAccessible(true);
+        Object decoder = open.invoke(factory);
+        Class<?> decoderType = loader.loadClass("com.termant.app.ScreenVoiceLoop$Decoder");
+        Method decode = decoderType.getDeclaredMethod("decode", short[].class); decode.setAccessible(true);
+        Method close = decoderType.getDeclaredMethod("close"); close.setAccessible(true);
+        try {
+            String text = String.valueOf(decode.invoke(decoder, (Object) audio)).trim();
+            if (text.length() < 3 || !text.matches("(?s).*[\\u0900-\\u097f].*"))
+                throw new AssertionError("Android Hindi model returned no Devanagari text");
+            return true;
+        } finally {
+            java.util.Arrays.fill(audio, (short) 0);
+            java.util.Arrays.fill(bytes, (byte) 0);
+            close.invoke(decoder);
         }
     }
 
