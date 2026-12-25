@@ -193,7 +193,27 @@ public final class PreviewTest extends Instrumentation {
                 if (!String.valueOf(describe.invoke(screen, 80)).contains("GATE CHANGED"))
                     throw new AssertionError("mock screen did not change before approval");
             }
-            reply.invoke(null, q, answer);
+            if ("Deny".equals(answer) && argument instanceof java.util.List
+                    && ((java.util.List<?>) argument).contains("Delete account")) {
+                // Notification choices are bound to the particular pending question.
+                Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+                Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+                Object service = get.invoke(null);
+                if (service == null) throw new AssertionError("approval service unavailable");
+                java.lang.reflect.Field nonce = question.getDeclaredField("nonce"); nonce.setAccessible(true);
+                Method onStart = serviceType.getMethod("onStartCommand", android.content.Intent.class, int.class, int.class);
+                android.content.Intent stale = new android.content.Intent("com.termant.app.PRIVATE_APPROVAL")
+                        .putExtra("question", "obsolete").putExtra("choice", 1);
+                onStart.invoke(service, stale, 0, 0);
+                if (pending.invoke(null) != q) throw new AssertionError("stale notification answered a new question");
+                android.content.Intent valid = new android.content.Intent("com.termant.app.PRIVATE_APPROVAL")
+                        .putExtra("question", String.valueOf(nonce.get(q))).putExtra("choice", 1);
+                onStart.invoke(service, valid, 0, 0);
+            } else if ("Allow".equals(answer) && !changeScreen) {
+                clickApprovalCard(loader, answer);
+            } else {
+                reply.invoke(null, q, answer);
+            }
         } catch (Exception | Error failure) {
             worker.interrupt();
             worker.join(3000);
@@ -202,6 +222,51 @@ public final class PreviewTest extends Instrumentation {
         worker.join(10000);
         if (worker.isAlive()) { worker.interrupt(); throw new AssertionError("screen approval did not finish"); }
         return result[0];
+    }
+
+    private android.view.View findText(android.view.View view, String text) {
+        if (view instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) view).getText()))
+            return view;
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                android.view.View found = findText(group.getChildAt(i), text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private void clickApprovalCard(ClassLoader loader, String answer) throws Exception {
+        Class<?> overlay = loader.loadClass("com.termant.app.Overlay");
+        java.lang.reflect.Field shown = overlay.getDeclaredField("shown"); shown.setAccessible(true);
+        java.lang.reflect.Field card = overlay.getDeclaredField("card"); card.setAccessible(true);
+        final int[] point = new int[2];
+        final boolean[] found = {false};
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        while (!found[0] && SystemClock.uptimeMillis() < deadline) {
+            runOnMainSync(() -> {
+                try {
+                    Object current = shown.get(null);
+                    if (current == null) return;
+                    android.view.View button = findText((android.view.View) card.get(current), answer);
+                    if (button == null || !button.isShown() || button.getWidth() == 0) return;
+                    button.getLocationOnScreen(point);
+                    point[0] += button.getWidth() / 2;
+                    point[1] += button.getHeight() / 2;
+                    found[0] = true;
+                } catch (IllegalAccessException e) { throw new RuntimeException(e); }
+            });
+            if (!found[0]) SystemClock.sleep(50);
+        }
+        if (!found[0]) throw new AssertionError("approval card was not visible");
+        long now = SystemClock.uptimeMillis();
+        android.view.MotionEvent down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, point[0], point[1], 0);
+        android.view.MotionEvent up = android.view.MotionEvent.obtain(now, now + 50, android.view.MotionEvent.ACTION_UP, point[0], point[1], 0);
+        try {
+            if (!getUiAutomation().injectInputEvent(down, true) || !getUiAutomation().injectInputEvent(up, true))
+                throw new AssertionError("could not press approval card");
+        } finally { down.recycle(); up.recycle(); }
     }
 
     private void checkScreenApproval(ClassLoader loader, Object screen) throws Exception {

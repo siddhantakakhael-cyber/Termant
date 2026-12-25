@@ -16,13 +16,18 @@ final class Ask {
     static final class Question {
         final String text;
         final List<String> choices;
+        final boolean privateApproval;
+        final String nonce = java.util.UUID.randomUUID().toString();
         private final CountDownLatch done = new CountDownLatch(1);
         private volatile String answer;
         private boolean resolved;
 
-        Question(String text, List<String> choices) {
+        Question(String text, List<String> choices) { this(text, choices, false); }
+
+        Question(String text, List<String> choices, boolean privateApproval) {
             this.text = text;
             this.choices = choices;
+            this.privateApproval = privateApproval;
         }
     }
 
@@ -62,7 +67,7 @@ final class Ask {
             options.add(choice);
         }
         if (options.size() > 6) throw new PhoneBridge.Refused("phone ask: 6 choices at most.");
-        Question q = new Question(question, options);
+        Question q = new Question(question, options, !logText);
         synchronized (Ask.class) {
             if (pending != null) {
                 throw new PhoneBridge.Refused("Another question is still waiting for the user's answer. Ask one at a time.");
@@ -95,6 +100,12 @@ final class Ask {
     static void answer(Question q, String answer) {
         String a = answer == null ? "" : answer.trim();
         if (q == null || a.isEmpty()) return;
+        if (q.privateApproval) {
+            TermService service = TermService.get();
+            android.app.KeyguardManager lock = service == null ? null :
+                    (android.app.KeyguardManager) service.getSystemService(android.content.Context.KEYGUARD_SERVICE);
+            if (lock == null || lock.isKeyguardLocked()) return;
+        }
         synchronized (q) {
             if (q.resolved) return;
             q.resolved = true;

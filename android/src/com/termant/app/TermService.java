@@ -42,6 +42,7 @@ public class TermService extends Service implements TerminalSessionClient {
     static final String ACTION_CARE_REPLY = "com.termant.app.CARE_REPLY";
     static final String ACTION_STOP_RING = "com.termant.app.STOP_RING";
     static final String ACTION_STOP_HANDSFREE = "com.termant.app.STOP_HANDSFREE";
+    static final String ACTION_PRIVATE_APPROVAL = "com.termant.app.PRIVATE_APPROVAL";
     static final String EXTRA_LABEL = "label";
     private static final String ALARM_CHANNEL = "alarm";
     private static final int ALARM_NOTIFICATION_ID = 2;
@@ -402,6 +403,13 @@ public class TermService extends Service implements TerminalSessionClient {
         } else if (ACTION_STOP_HANDSFREE.equals(action)) {
             stopHandsFree();
             stopOfflineScreen();
+        } else if (ACTION_PRIVATE_APPROVAL.equals(action)) {
+            Ask.Question q = Ask.pending();
+            int choice = intent.getIntExtra("choice", -1);
+            android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            if (q != null && q.privateApproval && lock != null && !lock.isKeyguardLocked()
+                    && q.nonce.equals(intent.getStringExtra("question"))
+                    && choice >= 0 && choice < q.choices.size()) Ask.answer(q, q.choices.get(choice));
         } else if (ACTION_RULE.equals(action) && intent.getData() != null) {
             try {
                 rules.onAlarm(Integer.parseInt(intent.getData().getLastPathSegment()));
@@ -451,13 +459,19 @@ public class TermService extends Service implements TerminalSessionClient {
 
     private static volatile TermService instance;
     private static final String QUESTION_CHANNEL = "questions";
+    private static final String APPROVAL_CHANNEL = "screen_approvals";
     private static final int QUESTION_NOTIFICATION_ID = 3;
     private Ask.Question notified;
     private final Runnable surfaces = new Runnable() {
         @Override
         public void run() {
-            // The capsule replaces the floating card; unseen questions still notify.
-            Overlay.hide();
+            // Keep ordinary task cards hidden, but show private action approvals
+            // over the current app so consent does not change the target screen.
+            Ask.Question q = Ask.pending();
+            android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            if (q != null && q.privateApproval && keyguard != null && !keyguard.isKeyguardLocked())
+                Overlay.sync(TermService.this);
+            else Overlay.hide();
             MainActivity.showQuestion();
             notifyQuestion();
             if (care != null) care.sync();
@@ -518,22 +532,34 @@ public class TermService extends Service implements TerminalSessionClient {
         if (q == notified) return;
         notified = q;
         Context words = Lang.of(this);
+        String channel = q.privateApproval ? APPROVAL_CHANNEL : QUESTION_CHANNEL;
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(new NotificationChannel(
-                    QUESTION_CHANNEL, words.getString(R.string.ask_channel), NotificationManager.IMPORTANCE_HIGH));
+            nm.createNotificationChannel(new NotificationChannel(channel, words.getString(R.string.ask_channel),
+                    q.privateApproval ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH));
         }
         int immutable = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         PendingIntent open = PendingIntent.getActivity(this, 3,
                 new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), immutable);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, QUESTION_CHANNEL) : new Notification.Builder(this);
+                ? new Notification.Builder(this, channel) : new Notification.Builder(this);
         b.setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(words.getString(R.string.ask_notification))
                 .setContentText(q.text)
                 .setStyle(new Notification.BigTextStyle().bigText(q.text))
                 .setContentIntent(open)
                 .setAutoCancel(true);
-        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
+        if (q.privateApproval) b.setVisibility(Notification.VISIBILITY_SECRET);
+        if (q.privateApproval && q.choices.size() == 2) {
+            for (int i = 0; i < q.choices.size(); i++) {
+                Intent answer = new Intent(this, TermService.class).setAction(ACTION_PRIVATE_APPROVAL)
+                        .setData(Uri.parse("termant://approval/" + q.nonce + "/" + i))
+                        .putExtra("question", q.nonce).putExtra("choice", i);
+                PendingIntent pick = PendingIntent.getService(this, i, answer,
+                        immutable | PendingIntent.FLAG_ONE_SHOT);
+                b.addAction(new Notification.Action.Builder(R.drawable.ic_notification, q.choices.get(i), pick).build());
+            }
+        }
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(q.privateApproval ? Notification.PRIORITY_LOW : Notification.PRIORITY_HIGH);
         nm.notify(QUESTION_NOTIFICATION_ID, b.build());
         android.util.Log.i("Termant", "ask: shown as a notification");
     }

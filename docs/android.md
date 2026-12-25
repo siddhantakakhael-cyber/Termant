@@ -1207,8 +1207,13 @@ marks or labels as secrets, but cannot recognise every sensitive field. The
 agent is instructed to ask before spending money, sending a message, deleting
 something or changing an account. The runtime additionally asks Allow/Deny for
 coordinate taps, unlabelled taps, Enter, and labels matching common sensitive
-words; approval is rejected if the safe screen has changed. This conservative
-word list and accessibility data can miss dangerous actions, other languages,
+words; approval is rejected if the safe screen has changed. When available, an
+approval card appears over the target app so that approving does not require
+switching screens. Otherwise, use the notification; changing the foreground
+may cause the action to be refused and require a fresh request. Notification
+contents are hidden on the lock screen and approval requires an unlocked phone.
+Overlay availability and notification behavior vary by Android version and
+permissions. This conservative word list and accessibility data can miss dangerous actions, other languages,
 icons and misleading labels. If the requesting `phone` client disconnects while
 waiting, the bridge cancels the pending request on a best-effort basis; an
 already dispatched action cannot be recalled. **It is not a guaranteed approval
