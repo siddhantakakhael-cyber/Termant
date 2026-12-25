@@ -188,8 +188,11 @@ public final class PreviewTest extends Instrumentation {
         java.lang.reflect.Field bounds = screen.getClass().getDeclaredField("items"); bounds.setAccessible(true);
         java.util.List<?> allNames = (java.util.List<?>) names.get(screen);
         java.util.List<?> allBounds = (java.util.List<?>) bounds.get(screen);
-        int index = allNames.indexOf(label);
-        if (index < 0) throw new AssertionError("mock target not visible: " + label);
+        int index = -1;
+        for (int i = 0; i < allNames.size(); i++) {
+            if (label.equalsIgnoreCase(String.valueOf(allNames.get(i)))) { index = i; break; }
+        }
+        if (index < 0) throw new AssertionError("mock target not visible: " + label + " among " + allNames);
         android.graphics.Rect rect = (android.graphics.Rect) allBounds.get(index);
         return java.util.Arrays.asList(String.valueOf(rect.centerX()), String.valueOf(rect.centerY()));
     }
