@@ -687,6 +687,10 @@ phone seq "tap 3" "type hi" "key enter"
   rules, send messages or take actions the user did not request.
 - Avoid repeating a tap when it may already have taken effect, and stop if
   a screen is blocked, inaccessible, unexpected or keeps failing.
+- Coordinate taps, unlabelled or sensitive-looking targets and Enter require
+  the user to Allow or Deny in the app; do not bypass or retry a denial. A
+  stale approval is refused. This safeguard cannot recognize every risky action,
+  so still ask before sending, paying, deleting or changing an account.
 - The banks and the password apps are on a do-not-read list, and a screen
   with a password box in front is refused: when the screen says so, ask the
   user to do that part themselves. Do not try another way around it.

@@ -123,6 +123,8 @@ jobs:
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.HandsFreeUtteranceTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.PersonaTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.ScreenSafetyTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/ScreenActionPolicy.java android/ci/ScreenActionPolicyTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.ScreenActionPolicyTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.IncrementalSpeechTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.IncrementalSessionTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.PersonaVoiceTest

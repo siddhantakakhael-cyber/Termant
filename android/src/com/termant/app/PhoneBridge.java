@@ -101,8 +101,8 @@ final class PhoneBridge {
                     + "                              (screen, tap, type, swipe, key and seq need Screen control: Termant Settings)\n"
                     + "  phone wifi on|off           Wi-Fi\n"
                     + "  phone volume 0-100          media volume\n"
-                    + "  phone sms NUMBER TEXT       send a text message (costs what an SMS costs). When the\n"
-                    + "                              agent sends it, the user is asked on the screen first\n"
+                    + "  phone sms NUMBER TEXT       send a text message (costs what an SMS costs); the\n"
+                    + "                              user is always asked on the screen first\n"
                     + "  phone wa NUMBER|NAME TEXT   a WhatsApp message, ready in WhatsApp for the user to\n"
                     + "                              press send (the user is the one who sends)\n"
                     + "  phone call NUMBER|NAME      the dialer with that number ready; the user presses the\n"
@@ -387,10 +387,9 @@ final class PhoneBridge {
             case "volume":
                 return volume(args);
             case "sms":
-                return sms(args, false);
             case "sms-ask":
-                // the agent sends it: the user says yes on the screen first (the `phone` script picks this)
-                return sms(args, true);
+                // Enforce consent in the bridge itself, not only in the guest shell wrapper.
+                return sms(args);
             case "battery":
                 return battery();
             case "clipboard":
@@ -737,12 +736,14 @@ final class PhoneBridge {
         return "Media volume " + percent + "%.";
     }
 
-    private String sms(List<String> args, boolean askFirst) throws Exception {
+    private String sms(List<String> args) throws Exception {
         String number = args.size() > 1 ? args.get(1) : "";
         String text = rest(args, 2);
         if (!number.matches("\\+?[0-9][0-9 -]{2,18}") || text.isEmpty()) {
             throw new Refused("usage: phone sms NUMBER TEXT   (for example: phone sms +919876543210 Ghar pahunch gaya)");
         }
+        if (text.length() > 400)
+            throw new Refused("SMS is too long to show in full for approval (400 characters maximum). It was not sent.");
         if (service.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             main.post(new Runnable() {
                 @Override
@@ -753,21 +754,18 @@ final class PhoneBridge {
             throw new Refused("Termant is not allowed to send SMS yet. The phone is asking the user now "
                     + "(or: Settings > Automation > Allow SMS). Ask the user to allow it, then try again.");
         }
-        if (askFirst) {
-            String shown = text.length() > 400 ? text.substring(0, 400) + "\u2026" : text;
-            List<String> choices = new ArrayList<>();
-            choices.add("Haan, bhejo");
-            choices.add("Nahi");
-            String answer = Ask.ask(service, "SMS bhejna hai " + number + " ko?\n\n" + shown, choices);
-            if (!"Haan, bhejo".equals(answer.trim())) {
-                android.util.Log.i("Termant", "sms not sent: the user said no");
-                throw new Refused("The user did not say yes, so the SMS was NOT sent. Do not try again; "
-                        + "tell the user it was not sent.");
-            }
+        List<String> choices = new ArrayList<>();
+        choices.add("Haan, bhejo");
+        choices.add("Nahi");
+        String answer = Ask.askPrivate(service, "SMS bhejna hai " + number + " ko?\n\n" + text, choices);
+        if (!"Haan, bhejo".equals(answer.trim())) {
+            android.util.Log.i("Termant", "sms not sent: the user said no");
+            throw new Refused("The user did not say yes, so the SMS was NOT sent. Do not try again; "
+                    + "tell the user it was not sent.");
         }
         SmsManager sm = SmsManager.getDefault();
         sm.sendMultipartTextMessage(number.replaceAll("[ -]", ""), null, sm.divideMessage(text), null, null);
-        android.util.Log.i("Termant", "sms handed to the phone for " + number);
+        android.util.Log.i("Termant", "sms handed to the phone");
         return "SMS handed to the phone for sending to " + number + ".";
     }
 

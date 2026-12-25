@@ -97,6 +97,8 @@ public final class PreviewTest extends Instrumentation {
             checkLocalLoopbackPlanner(loader, target);
             checkDelayedScreen(loader, target, false);
             checkDelayedScreen(loader, target, true);
+            checkScreenApproval(loader, target);
+            checkAskResolution(loader);
             checkReplyAudio(loader);
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
@@ -112,7 +114,8 @@ public final class PreviewTest extends Instrumentation {
                     + "hindi-screen-marker=PASS (mock app; no Hindi model or microphone)\n"
                     + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
-                    + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n");
+                    + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
+                    + "screen-approval=PASS (mock screen; allow, deny, stale, coordinate, enter)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -147,6 +150,99 @@ public final class PreviewTest extends Instrumentation {
         Method after = bridge.getDeclaredMethod("after", service.getClass(), long.class, int.class); after.setAccessible(true);
         String reply = String.valueOf(after.invoke(null, service, 900L, before));
         if (!reply.contains("DELAYED SCREEN READY")) throw new AssertionError("delayed screen not observed: " + reply);
+    }
+
+    private void openApprovalFixture(Object screen) throws Exception {
+        android.content.Intent intent = new android.content.Intent();
+        intent.setClassName("com.whatsapp", "com.whatsapp.MockWhatsApp");
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        intent.putExtra("fixture_action_gate", true);
+        getTargetContext().startActivity(intent);
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (String.valueOf(describe.invoke(screen, 80)).contains("GATE READY")) return;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("mock approval screen unavailable");
+    }
+
+    private String runScreenApproval(ClassLoader loader, Object screen, Method action, Object argument,
+                                     String answer, boolean changeScreen) throws Exception {
+        Class<?> ask = loader.loadClass("com.termant.app.Ask");
+        Class<?> question = loader.loadClass("com.termant.app.Ask$Question");
+        Method pending = ask.getDeclaredMethod("pending"); pending.setAccessible(true);
+        Method reply = ask.getDeclaredMethod("answer", question, String.class); reply.setAccessible(true);
+        final String[] result = {""};
+        Thread worker = new Thread(() -> {
+            try { result[0] = "OK:" + action.invoke(screen, argument); }
+            catch (java.lang.reflect.InvocationTargetException e) { result[0] = "ERR:" + String.valueOf(e.getCause().getMessage()); }
+            catch (Exception e) { result[0] = "ERR:" + e; }
+        });
+        worker.start();
+        Object q = null;
+        long deadline = SystemClock.uptimeMillis() + 8000;
+        while (SystemClock.uptimeMillis() < deadline && (q = pending.invoke(null)) == null) SystemClock.sleep(50);
+        if (q == null) { worker.interrupt(); throw new AssertionError("screen approval did not appear: " + result[0]); }
+        try {
+            if (changeScreen) {
+                Method tap = screen.getClass().getDeclaredMethod("tap", java.util.List.class); tap.setAccessible(true);
+                tap.invoke(screen, java.util.Arrays.asList("Change state"));
+                deadline = SystemClock.uptimeMillis() + 5000;
+                while (SystemClock.uptimeMillis() < deadline && !String.valueOf(describe.invoke(screen, 80)).contains("GATE CHANGED"))
+                    SystemClock.sleep(100);
+                if (!String.valueOf(describe.invoke(screen, 80)).contains("GATE CHANGED"))
+                    throw new AssertionError("mock screen did not change before approval");
+            }
+            reply.invoke(null, q, answer);
+        } catch (Exception | Error failure) {
+            worker.interrupt();
+            worker.join(3000);
+            throw failure;
+        }
+        worker.join(10000);
+        if (worker.isAlive()) { worker.interrupt(); throw new AssertionError("screen approval did not finish"); }
+        return result[0];
+    }
+
+    private void checkScreenApproval(ClassLoader loader, Object screen) throws Exception {
+        Method tap = screen.getClass().getDeclaredMethod("tap", java.util.List.class); tap.setAccessible(true);
+        Method key = screen.getClass().getDeclaredMethod("key", String.class); key.setAccessible(true);
+        openApprovalFixture(screen);
+        String denied = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Delete account"), "Deny", false);
+        if (!denied.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
+            throw new AssertionError("denied action was executed: " + denied);
+        String stale = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Delete account"), "Allow", true);
+        if (!stale.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE CHANGED"))
+            throw new AssertionError("stale approval was executed: " + stale);
+        String point = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("5", "5"), "Deny", false);
+        if (!point.startsWith("ERR:")) throw new AssertionError("unknown coordinate bypassed approval: " + point);
+        String enter = runScreenApproval(loader, screen, key, "enter", "Deny", false);
+        if (!enter.startsWith("ERR:")) throw new AssertionError("enter bypassed approval: " + enter);
+        openApprovalFixture(screen);
+        String allowed = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Delete account"), "Allow", false);
+        if (!allowed.startsWith("OK:")) throw new AssertionError("allowed mock action failed: " + allowed);
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        while (SystemClock.uptimeMillis() < deadline && !String.valueOf(describe.invoke(screen, 80)).contains("GATE DELETED"))
+            SystemClock.sleep(100);
+        if (!String.valueOf(describe.invoke(screen, 80)).contains("GATE DELETED"))
+            throw new AssertionError("allowed mock action did not occur");
+    }
+
+    private void checkAskResolution(ClassLoader loader) throws Exception {
+        Class<?> ask = loader.loadClass("com.termant.app.Ask");
+        Class<?> question = loader.loadClass("com.termant.app.Ask$Question");
+        Constructor<?> ctor = question.getDeclaredConstructor(String.class, java.util.List.class); ctor.setAccessible(true);
+        Method answer = ask.getDeclaredMethod("answer", question, String.class); answer.setAccessible(true);
+        Method close = ask.getDeclaredMethod("close", question); close.setAccessible(true);
+        java.lang.reflect.Field value = question.getDeclaredField("answer"); value.setAccessible(true);
+        Object cancelled = ctor.newInstance("fixture", java.util.Arrays.asList("Allow", "Deny"));
+        close.invoke(null, cancelled);
+        answer.invoke(null, cancelled, "Allow");
+        if (value.get(cancelled) != null) throw new AssertionError("cancelled approval changed to allow");
+        Object denied = ctor.newInstance("fixture", java.util.Arrays.asList("Allow", "Deny"));
+        answer.invoke(null, denied, "Deny");
+        answer.invoke(null, denied, "Allow");
+        if (!"Deny".equals(value.get(denied))) throw new AssertionError("approval answer changed twice");
     }
 
     private void checkWakeAndCapsule(ClassLoader loader) throws Exception {

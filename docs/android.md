@@ -322,7 +322,7 @@ Ask once, and the app keeps doing it by itself:
 | --- | --- |
 | `roz raat 11 baje WiFi band karo` | `phone rule add at 23:00 -- phone wifi off` |
 | `jab charging lage toh backup chalao` | `phone rule add charging -- bash /root/backup.sh` |
-| `WiFi se judte hi mummy ko message bhejo` | `phone rule add wifi-connected -- phone sms +91… "…"` |
+| `WiFi se judte hi mummy ko message bhejo` | A rule may prepare the request, but sending SMS requires your approval |
 
 Triggers: `at HH:MM` (every day), `every 30m` (again and again, 15 minutes to
 24 hours), `charging`, `unplugged`, `battery-below N`, `wifi-connected`,
@@ -335,7 +335,9 @@ home" can only be approximated by `wifi-connected`, which fires on any Wi-Fi.
 Rules stop if Termant is force-stopped or closed with **Exit**; after a phone
 restart they come back by themselves. Some phones kill background apps
 aggressively: exclude Termant from battery optimisation there. Sending SMS
-needs the SMS permission, which Android asks for the first time.
+needs Android's SMS permission and a separate confirmation for each message,
+including messages launched from a terminal or automation rule. Without an
+answer the message is not sent.
 
 ## The agent learns: notes and its own tools
 
@@ -531,13 +533,14 @@ changed in some other way is not kept.
 
 **Dangerous things ask first.**
 
-- `phone sms` sent by the agent shows the number and the text on the screen
-  and waits for "Haan, bhejo".
+- Every `phone sms` request shows the number and the text and waits for
+  "Haan, bhejo", even when called directly rather than through the agent.
 - `rm` on the phone's storage (`/sdcard`, `/storage`) and wiping the home
   folder are refused by OpenCode, for the main agent and for every helper.
   `safe rm` asks before a folder or more than 5 files.
-- Paying, ordering and sending in other apps: the agent is told to ask first.
-  That is an instruction, not a lock.
+- Screen taps whose visible labels suggest sending, paying, deleting or other
+  sensitive actions request Allow/Deny. Coordinate taps and Enter also request
+  approval. This is a partial safeguard, not a classifier for every risky action.
 
 **The team.**
 
@@ -1201,9 +1204,13 @@ answers with the new screen. It acts only when a `phone` command asks it to,
 tries to block locked screens, configured blocked apps and fields Android
 marks or labels as secrets, but cannot recognise every sensitive field. The
 agent is instructed to ask before spending money, sending a message, deleting
-something or changing an account. **This is not a guaranteed runtime approval
-gate for every screen control**: review sensitive actions yourself. Numbered
-targets are refused if the screen changes after the last description, and taps
+something or changing an account. The runtime additionally asks Allow/Deny for
+coordinate taps, unlabelled taps, Enter, and labels matching common sensitive
+words; approval is rejected if the safe screen has changed. This conservative
+word list and accessibility data can miss dangerous actions, other languages,
+icons and misleading labels. **It is not a guaranteed approval gate for every
+screen action**; review sensitive actions yourself. Numbered targets are refused
+if the screen changes after the last description, and taps
 are not automatically repeated. After a single tap, type, swipe or key, the
 bridge watches accessibility window/content events for a changed screen, then
 waits for 250 ms of quiet within a bounded timeout. It reports if no change was

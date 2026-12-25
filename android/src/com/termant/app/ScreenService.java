@@ -763,7 +763,14 @@ public final class ScreenService extends AccessibilityService {
     String tap(List<String> target) throws Exception {
         safeRoot();
         if (target.size() == 2 && target.get(0).matches("\\d+") && target.get(1).matches("\\d+")) {
-            return tapAt(Integer.parseInt(target.get(0)), Integer.parseInt(target.get(1)), "the point");
+            int x = Integer.parseInt(target.get(0)), y = Integer.parseInt(target.get(1));
+            Point size = size();
+            if (x < 0 || y < 0 || x >= size.x || y >= size.y)
+                throw new PhoneBridge.Refused("That point is outside the screen.");
+            final int snapshot = screenHash();
+            Context words = Lang.of(this);
+            ScreenActionApproval.require(this, snapshot, words.getString(R.string.screen_action_point, x, y));
+            return tapAt(x, y, "the point", () -> ScreenSafety.sameSnapshot(snapshot, screenHash()));
         }
         StringBuilder joined = new StringBuilder();
         for (String t : target) joined.append(joined.length() == 0 ? "" : " ").append(t);
@@ -771,6 +778,7 @@ public final class ScreenService extends AccessibilityService {
         if (words.isEmpty()) throw new PhoneBridge.Refused("usage: phone tap N | phone tap TEXT | phone tap X Y");
         Rect r;
         String what;
+        final String targetLabel;
         final int targetHash;
         synchronized (this) {
             if (words.matches("\\d+")) {
@@ -784,7 +792,8 @@ public final class ScreenService extends AccessibilityService {
                     throw new PhoneBridge.Refused("There is no item " + n + ". Look first with: phone screen");
                 }
                 r = items.get(n - 1);
-                what = "item " + n + (labels.get(n - 1).isEmpty() ? "" : " \"" + shorten(labels.get(n - 1), 40) + "\"");
+                targetLabel = labels.get(n - 1);
+                what = "item " + n + (targetLabel.isEmpty() ? "" : " \"" + shorten(targetLabel, 40) + "\"");
             } else {
                 describe(400);
                 int found = ScreenSafety.uniqueLabel(labels, words);
@@ -795,7 +804,8 @@ public final class ScreenService extends AccessibilityService {
                             + "\". Look with: phone screen (it may need: phone swipe up)");
                 }
                 r = items.get(found);
-                what = "\"" + shorten(labels.get(found), 40) + "\"";
+                targetLabel = labels.get(found);
+                what = "\"" + shorten(targetLabel, 40) + "\"";
             }
             targetHash = itemsHash;
             if (!ScreenSafety.sameSnapshot(targetHash, screenHash())) {
@@ -803,6 +813,10 @@ public final class ScreenService extends AccessibilityService {
                 throw new PhoneBridge.Refused("The screen changed since the last list. Look again with: phone screen");
             }
             r = new Rect(r);
+        }
+        if (ScreenActionPolicy.needsTapApproval(targetLabel)) {
+            String label = targetLabel == null || targetLabel.trim().isEmpty() ? "(unlabelled)" : shorten(str(targetLabel), 100);
+            ScreenActionApproval.require(this, targetHash, Lang.of(this).getString(R.string.screen_action_tap, label));
         }
         return tapAt(r.centerX(), r.centerY(), what, new PreviewGuard() {
             @Override public boolean allowed() { return ScreenSafety.sameSnapshot(targetHash, screenHash()); }
@@ -1024,7 +1038,12 @@ public final class ScreenService extends AccessibilityService {
                 if (Build.VERSION.SDK_INT < 30) {
                     throw new PhoneBridge.Refused("Enter needs Android 11 or newer. Tap the search or send button instead.");
                 }
-                if (!inputBox().performAction(android.R.id.accessibilityActionImeEnter)) {
+                final int snapshot = screenHash();
+                ScreenActionApproval.require(this, snapshot, Lang.of(this).getString(R.string.screen_action_enter));
+                AccessibilityNodeInfo box = inputBox();
+                if (!ScreenSafety.sameSnapshot(snapshot, screenHash()) || !box.refresh())
+                    throw new PhoneBridge.Refused("Screen changed; Enter was not pressed.");
+                if (!box.performAction(android.R.id.accessibilityActionImeEnter)) {
                     throw new PhoneBridge.Refused("Enter did nothing here. Tap the search or send button instead.");
                 }
                 return "Pressed enter.";

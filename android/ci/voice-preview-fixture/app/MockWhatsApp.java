@@ -15,6 +15,23 @@ import android.widget.TextView;
 public final class MockWhatsApp extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra("fixture_action_gate", false)) {
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            TextView stateText = new TextView(this);
+            stateText.setText("GATE READY");
+            page.addView(stateText);
+            Button risk = new Button(this);
+            risk.setText("Delete account");
+            risk.setOnClickListener(v -> stateText.setText("GATE DELETED (mock only)"));
+            page.addView(risk);
+            Button change = new Button(this);
+            change.setText("Change state");
+            change.setOnClickListener(v -> stateText.setText("GATE CHANGED"));
+            page.addView(change);
+            setContentView(page);
+            return;
+        }
         if (getIntent().getBooleanExtra("fixture_slow_screen", false)) {
             final boolean keepOldScreen = getIntent().getBooleanExtra("fixture_keep_old_screen", false);
             final LinearLayout loading = new LinearLayout(this);

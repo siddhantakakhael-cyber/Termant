@@ -18,6 +18,7 @@ final class Ask {
         final List<String> choices;
         private final CountDownLatch done = new CountDownLatch(1);
         private volatile String answer;
+        private boolean resolved;
 
         Question(String text, List<String> choices) {
             this.text = text;
@@ -38,6 +39,15 @@ final class Ask {
 
     /** Shows the question and waits for the answer. Not for the main thread. */
     static String ask(TermService service, String text, List<String> choices) throws Exception {
+        return ask(service, text, choices, true);
+    }
+
+    /** For screen-action approvals: show the prompt to the user without logging its label. */
+    static String askPrivate(TermService service, String text, List<String> choices) throws Exception {
+        return ask(service, text, choices, false);
+    }
+
+    private static String ask(TermService service, String text, List<String> choices, boolean logText) throws Exception {
         String question = text.trim();
         if (question.isEmpty()) {
             throw new PhoneBridge.Refused("usage: phone ask \"Question?\" [\"Choice 1\" \"Choice 2\" ...]\n"
@@ -59,7 +69,8 @@ final class Ask {
             }
             pending = q;
         }
-        android.util.Log.i("Termant", "ask: " + question + (options.isEmpty() ? " (typed answer)" : " " + options));
+        if (logText) android.util.Log.i("Termant", "ask: " + question + (options.isEmpty() ? " (typed answer)" : " " + options));
+        else android.util.Log.i("Termant", "ask: screen action approval requested");
         service.surfacesChanged();
         try {
             if (!q.done.await(WAIT_MS, TimeUnit.MILLISECONDS)) {
@@ -83,13 +94,22 @@ final class Ask {
 
     static void answer(Question q, String answer) {
         String a = answer == null ? "" : answer.trim();
-        if (a.isEmpty()) return;
-        q.answer = a;
-        q.done.countDown();
+        if (q == null || a.isEmpty()) return;
+        synchronized (q) {
+            if (q.resolved) return;
+            q.resolved = true;
+            q.answer = a;
+            q.done.countDown();
+        }
     }
 
     /** The user does not want to answer (or stopped the agent). */
     static void close(Question q) {
-        if (q != null) q.done.countDown();
+        if (q == null) return;
+        synchronized (q) {
+            if (q.resolved) return;
+            q.resolved = true;
+            q.done.countDown();
+        }
     }
 }

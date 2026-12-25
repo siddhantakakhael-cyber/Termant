@@ -2,6 +2,12 @@
 <!-- Hindi in Roman letters (Hinglish), the way it is typed on most phones.
      Anything missing here falls back to the English text in values/. -->
 <resources>
+    <string name="screen_action_approve">Allow</string>
+    <string name="screen_action_deny">Deny</string>
+    <string name="screen_action_confirm">Kya yeh screen action karne dein?\n\n%1$s\n\nSirf tab Allow karein jab natija samajh aaye. Screen dobara check hogi.</string>
+    <string name="screen_action_point">Screen par %1$d, %2$d tap (target anjaan ho sakta hai)</string>
+    <string name="screen_action_tap">Tap: %1$s</string>
+    <string name="screen_action_enter">Enter dabayein (isse message ya form bheja ja sakta hai)</string>
     <string name="text_selection_more">Aur…</string>
 
     <string name="setup_title">Ubuntu 24.04 taiyaar ho raha hai</string>

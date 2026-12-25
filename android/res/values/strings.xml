@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Termant</string>
+    <string name="screen_action_approve">Allow</string>
+    <string name="screen_action_deny">Deny</string>
+    <string name="screen_action_confirm">Allow this screen action?\n\n%1$s\n\nOnly allow it if you understand the result. The screen will be checked again.</string>
+    <string name="screen_action_point">Tap the screen at %1$d, %2$d (target may be unknown)</string>
+    <string name="screen_action_tap">Tap: %1$s</string>
+    <string name="screen_action_enter">Press Enter (this may submit or send)</string>
 
     <!-- used by the vendored terminal view -->
     <string name="paste_text">Paste</string>
