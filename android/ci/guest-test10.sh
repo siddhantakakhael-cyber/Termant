@@ -10,7 +10,7 @@ ping=$(curl -s --max-time 5 $base/ping)
 echo "gv-ping=$ping" >> $out
 
 cfg=$(curl -s --max-time 5 $base/config)
-echo "$cfg" | grep -q '"model": *"gemini-3.8-live"' && echo "gv-model=yes" >> $out
+echo "$cfg" | grep -q '"model": *"gemini-live-1"' && echo "gv-model=yes" >> $out
 echo "$cfg" | grep -q '"key": *""' && echo "gv-no-key=yes" >> $out
 echo "$cfg" | grep -q '"instruction"' && echo "gv-instruction=yes" >> $out
 
