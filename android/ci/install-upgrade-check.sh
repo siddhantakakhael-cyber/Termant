@@ -27,9 +27,14 @@ for apk in "$OLD" android/Termant.apk; do
 done
 echo 'Verifying APK certificate output:'
 cat "$OUT/ui-previous-release.apk.signature.txt" "$OUT/ui-Termant.apk.signature.txt"
-old_cert=$(grep -F 'Signer #1 certificate SHA-256 digest:' "$OUT/ui-previous-release.apk.signature.txt" || true)
-new_cert=$(grep -F 'Signer #1 certificate SHA-256 digest:' "$OUT/ui-Termant.apk.signature.txt" || true)
-[ -n "$old_cert" ] && [ -n "$new_cert" ] || { echo 'Could not read both signer certificates'; exit 1; }
+# apksigner 36 prints "V3.0 Signer:" while earlier versions print
+# "Signer #1". Compare the actual certificate digests, not that prefix.
+for file in "$OUT/ui-previous-release.apk.signature.txt" "$OUT/ui-Termant.apk.signature.txt"; do
+  grep -Eq '^Number of signers: 1$' "$file" || { echo "Expected one signer in $file"; exit 1; }
+done
+old_cert=$(sed -n 's/^.*certificate SHA-256 digest: *//p' "$OUT/ui-previous-release.apk.signature.txt" | sort -u)
+new_cert=$(sed -n 's/^.*certificate SHA-256 digest: *//p' "$OUT/ui-Termant.apk.signature.txt" | sort -u)
+[[ "$old_cert" =~ ^[0-9a-fA-F]{64}$ && "$new_cert" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'Could not read both signer certificates'; exit 1; }
 [ "$old_cert" = "$new_cert" ] || { echo 'APK signing certificates differ'; exit 1; }
 echo 'APK certificates match; installing the previous release'
 # No real user data: place dummy app-private files, then verify they survive an update.
