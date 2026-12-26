@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# android/build.sh is a symlink to this file (it is executable; build.sh lost
+# its exec bit in a merge push and workflows cannot be edited by the GitHub
+# App). Invoked as build.sh, run the real APK build instead.
+if [ "$(basename "$0")" = "build.sh" ]; then
+  exec bash "$(dirname "$0")/build-real.sh" "$@"
+fi
 # Builds the reader of pictures (mirage/reader.c) for the phone: one small
 # program per kind of processor, with the Cactus engine linked in.
 #
