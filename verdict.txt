@@ -1,0 +1,1 @@
+RESULT: FAIL no notification for the background question

@@ -1,0 +1,1 @@
+    topResumedActivity=ActivityRecord{8bbc712 u0 com.termant.app/.CallActivity t24}

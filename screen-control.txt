@@ -1,0 +1,1 @@
+12-26 20:00:00.070 24891 24891 I Termant : screen control: on

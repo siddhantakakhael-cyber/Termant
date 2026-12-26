@@ -1,0 +1,13 @@
+gv-ping={"ok": 1}
+gv-model=yes
+gv-no-key=yes
+gv-instruction=yes
+gv-state={"ok": 1, "call": {"t": "citest", "ringing": false, "picked": false, "shown": true, "missed": true, "declined": false, "cancelled": false, "claim": "txdv2p3h", "started": 1798315168.6928716, "miss": 5, "logged": false}, "retry": true}
+gv-missed=yes
+gv-retry=yes
+gv-not-declined=yes
+gv-cancel=yes
+gv-declined=yes
+gv-no-retry-on-decline=yes
+gv-transcript=yes
+TERMANT-TEST-END

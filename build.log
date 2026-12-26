@@ -1,0 +1,69 @@
+build-tools: /usr/local/lib/android/sdk/build-tools/37.0.0
+platform:    /usr/local/lib/android/sdk/platforms/android-38.0-beta1/android.jar
+ndk:         /usr/local/lib/android/sdk/ndk/27.3.13750724
+== proot (from Termux packages)
+arm64-v8a:
+  proot 5.1.107.106 (aarch64)
+  libtalloc 2.6.0 (aarch64)
+  libandroid-shmem 0.7 (aarch64)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+armeabi-v7a:
+  proot 5.1.107.106 (arm)
+  libtalloc 2.6.0 (arm)
+  libandroid-shmem 0.7 (arm)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+x86_64:
+  proot 5.1.107.106 (x86_64)
+  libtalloc 2.6.0 (x86_64)
+  libandroid-shmem 0.7 (x86_64)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+== sherpa-onnx (offline multilingual speech)
+sherpa runtime and dependencies ready
+== reader of pictures (Mirage; the Cactus engine from Hugging Face, linked with Zig)
+mirage reader, arm64-v8a: 908848 bytes
+mirage reader, x86_64: 992752 bytes
+mirage reader, armeabi-v7a: the 64-bit program
+== terminal pty helper (NDK)
+-rwxr-xr-x 1 runner runner    14432 Dec 26 19:08 lib/arm64-v8a/libandroid-shmem.so
+-rwxr-xr-x 1 runner runner   908848 Dec 26 19:10 lib/arm64-v8a/libmirage.so
+-rw-r--r-- 1 runner runner 22249560 Dec 26 19:09 lib/arm64-v8a/libonnxruntime.so
+-rwxr-xr-x 1 runner runner    18160 Dec 26 19:08 lib/arm64-v8a/libproot-loader.so
+-rwxr-xr-x 1 runner runner     6296 Dec 26 19:08 lib/arm64-v8a/libproot-loader32.so
+-rwxr-xr-x 1 runner runner   315792 Dec 26 19:08 lib/arm64-v8a/libproot.so
+-rw-r--r-- 1 runner runner  6535656 Dec 26 19:09 lib/arm64-v8a/libsherpa-onnx-c-api.so
+-rw-r--r-- 1 runner runner  1490296 Dec 26 19:09 lib/arm64-v8a/libsherpa-onnx-cxx-api.so
+-rw-r--r-- 1 runner runner  6957408 Dec 26 19:09 lib/arm64-v8a/libsherpa-onnx-jni.so
+-rwxr-xr-x 1 runner runner    34096 Dec 26 19:08 lib/arm64-v8a/libtalloc.so
+-rwxr-xr-x 1 runner runner     9496 Dec 26 19:10 lib/arm64-v8a/libtermux.so
+-rwxr-xr-x 1 runner runner    11028 Dec 26 19:09 lib/armeabi-v7a/libandroid-shmem.so
+-rwxr-xr-x 1 runner runner   908848 Dec 26 19:10 lib/armeabi-v7a/libmirage.so
+-rw-r--r-- 1 runner runner 15359592 Dec 26 19:09 lib/armeabi-v7a/libonnxruntime.so
+-rwxr-xr-x 1 runner runner     5656 Dec 26 19:09 lib/armeabi-v7a/libproot-loader.so
+-rwxr-xr-x 1 runner runner   206668 Dec 26 19:09 lib/armeabi-v7a/libproot.so
+-rw-r--r-- 1 runner runner  4654772 Dec 26 19:09 lib/armeabi-v7a/libsherpa-onnx-c-api.so
+-rw-r--r-- 1 runner runner   987932 Dec 26 19:09 lib/armeabi-v7a/libsherpa-onnx-cxx-api.so
+-rw-r--r-- 1 runner runner  4966292 Dec 26 19:09 lib/armeabi-v7a/libsherpa-onnx-jni.so
+-rwxr-xr-x 1 runner runner    21564 Dec 26 19:09 lib/armeabi-v7a/libtalloc.so
+-rwxr-xr-x 1 runner runner     6556 Dec 26 19:10 lib/armeabi-v7a/libtermux.so
+-rwxr-xr-x 1 runner runner    14368 Dec 26 19:09 lib/x86_64/libandroid-shmem.so
+-rwxr-xr-x 1 runner runner   992752 Dec 26 19:10 lib/x86_64/libmirage.so
+-rw-r--r-- 1 runner runner 25581120 Dec 26 19:09 lib/x86_64/libonnxruntime.so
+-rwxr-xr-x 1 runner runner    18392 Dec 26 19:09 lib/x86_64/libproot-loader.so
+-rwxr-xr-x 1 runner runner     6068 Dec 26 19:09 lib/x86_64/libproot-loader32.so
+-rwxr-xr-x 1 runner runner   334552 Dec 26 19:09 lib/x86_64/libproot.so
+-rw-r--r-- 1 runner runner  7160104 Dec 26 19:09 lib/x86_64/libsherpa-onnx-c-api.so
+-rw-r--r-- 1 runner runner  1493464 Dec 26 19:09 lib/x86_64/libsherpa-onnx-cxx-api.so
+-rw-r--r-- 1 runner runner  7548728 Dec 26 19:09 lib/x86_64/libsherpa-onnx-jni.so
+-rwxr-xr-x 1 runner runner    33056 Dec 26 19:09 lib/x86_64/libtalloc.so
+-rwxr-xr-x 1 runner runner     9416 Dec 26 19:10 lib/x86_64/libtermux.so
+== gvoice (the in-app voice call; its source is gvoice/ at the repository root)
+== resources
+== Kotlin command gate
+Pinned Kotlin compiler ready
+== java
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+== dex
+== package and sign
+-rw-r--r-- 1 runner runner 45742005 Dec 26 19:11 Termant-debug.apk
+-rw-r--r-- 1 runner runner 45742005 Dec 26 19:11 Termant.apk

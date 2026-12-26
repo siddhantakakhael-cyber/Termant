@@ -1,0 +1,54 @@
+== files/rootfs/root/.cache/termant
+total 592
+drwx------ 2 u0_a141 u0_a141  4096 2026-12-26 19:52 .
+drwx------ 4 u0_a141 u0_a141  4096 2026-12-26 19:30 ..
+-rw------- 1 u0_a141 u0_a141    11 2026-12-26 19:48 alone
+-rw------- 1 u0_a141 u0_a141    77 2026-12-26 19:38 ci-calls.txt
+-rw------- 1 u0_a141 u0_a141   117 2026-12-26 19:52 drawn-my4u6c0o-1.txt
+-rw------- 1 u0_a141 u0_a141 48558 2026-12-26 19:52 events-c27d6e9bed217429188ff429b0b739a17.txt
+-rw------- 1 u0_a141 u0_a141 37460 2026-12-26 19:47 events-c2bda2bae3eaa4e5486d43a63e530146e.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:47 events-c2bda2bae3eaa4e5486d43a63e530146e.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-26 19:47 events-c2bda2bae3eaa4e5486d43a63e530146e.txt.server
+-rw------- 1 u0_a141 u0_a141 14921 2026-12-26 19:41 events-c3198124bf645433ab3e04d2c54199cfa.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:40 events-c3198124bf645433ab3e04d2c54199cfa.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-26 19:40 events-c3198124bf645433ab3e04d2c54199cfa.txt.server
+-rw------- 1 u0_a141 u0_a141 65555 2026-12-26 19:42 events-c3b1b3ac62a844873a207c55b500c5fcd.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:41 events-c3b1b3ac62a844873a207c55b500c5fcd.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-26 19:41 events-c3b1b3ac62a844873a207c55b500c5fcd.txt.server
+-rw------- 1 u0_a141 u0_a141  9546 2026-12-26 19:36 events-c3b756ea09f8a4e31b6db8ad87ec49ae9.txt
+-rw------- 1 u0_a141 u0_a141 14396 2026-12-26 19:49 events-c3ba36cdff3d1486db25f034e5f1ef8b3.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:49 events-c3ba36cdff3d1486db25f034e5f1ef8b3.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-26 19:49 events-c3ba36cdff3d1486db25f034e5f1ef8b3.txt.server
+-rw------- 1 u0_a141 u0_a141   143 2026-12-26 19:38 events-c65f7a398e29c40f185382042376fd487.txt
+-rw------- 1 u0_a141 u0_a141 12287 2026-12-26 19:52 events-c7530f32a263649699b02845edd82955b.txt
+-rw------- 1 u0_a141 u0_a141  8654 2026-12-26 19:51 events-c7f3d8743515a4698a8d09be4bc7f374f.txt
+-rw------- 1 u0_a141 u0_a141 40110 2026-12-26 19:51 events-ca41a1f68fae54f52979bb814caa4acfe.txt
+-rw------- 1 u0_a141 u0_a141   466 2026-12-26 19:37 events-cbfebda9a706046da9e3b8c6e1897a321.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:37 events-cbfebda9a706046da9e3b8c6e1897a321.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-26 19:37 events-cbfebda9a706046da9e3b8c6e1897a321.txt.server
+-rw------- 1 u0_a141 u0_a141  9011 2026-12-26 19:40 events-cc58d084fcb9d442198315a37eb837664.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:39 events-cc58d084fcb9d442198315a37eb837664.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-26 19:39 events-cc58d084fcb9d442198315a37eb837664.txt.server
+-rw------- 1 u0_a141 u0_a141 46032 2026-12-26 19:50 events-cc5d77558ffe84848b13cafa1067a4cda.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:50 events-cc5d77558ffe84848b13cafa1067a4cda.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-26 19:50 events-cc5d77558ffe84848b13cafa1067a4cda.txt.server
+-rw------- 1 u0_a141 u0_a141 11463 2026-12-26 19:39 events-ce691448d5f38444185f08eed4ff2b430.txt
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:39 events-ce691448d5f38444185f08eed4ff2b430.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-26 19:39 events-ce691448d5f38444185f08eed4ff2b430.txt.server
+-rw------- 1 u0_a141 u0_a141 11731 2026-12-26 19:51 events-cf45b640eaadf454baccae8aadc5125a6.txt
+-rw------- 1 u0_a141 u0_a141   107 2026-12-26 19:50 server.env
+-rw------- 1 u0_a141 u0_a141   380 2026-12-26 19:52 server.history
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:50 server.log
+-rw------- 1 u0_a141 u0_a141    33 2026-12-26 19:50 server.out
+-rw------- 1 u0_a141 u0_a141     0 2026-12-26 19:52 server.used
+-rw------- 1 u0_a141 u0_a141    11 2026-12-26 19:52 turn
+== turn file:
+my4u6c0o-1
+== drawn lists:
+-- files/rootfs/root/.cache/termant/drawn-my4u6c0o-1.txt
+/root/pictures/sunrise-over-green-hills-20261226-195240.png	content://media/external_primary/images/media/1000000020
+== any drawn list or turn file anywhere in Ubuntu:
+-- files/rootfs/root/.cache/termant/turn
+my4u6c0o-1
+-- files/rootfs/root/.cache/termant/drawn-my4u6c0o-1.txt
+/root/pictures/sunrise-over-green-hills-20261226-195240.png	content://media/external_primary/images/media/1000000020

@@ -1,0 +1,705 @@
+Performing Streamed Install
+Success
+Starting: Intent { cmp=com.termant.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.termant.app/.MainActivity
+TotalTime: 1009
+WaitTime: 1011
+Complete
+waiting for Ubuntu setup
+grep: /sdcard/ui.xml: No such file or directory
+restarting the app
+Starting: Intent { cmp=com.termant.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.termant.app/.MainActivity
+TotalTime: 899
+WaitTime: 901
+Complete
+AI agent
+agent-download-lines=91
+Phone control
+agent alarm: set
+Automation rules
+Chat
+chat alarm: the agent ran phone alarm
+12-26 19:30:47.381  2737  5682 I Termant : activity: start ask think write shell phone result think write
+agent command: the app noticed a command from the agent
+alarms the agents sent to the Clock app: 2
+Rule from the chat
+chat rule: the agent created the 23:00 Wi-Fi rule
+the first chat messages went: 19:30:42 kept;19:30:58 kept;19:31:34 kept;
+Model and workspace
+chat workspace: the agent worked in the chosen workspace
+Compare on Arena
+Arena button
+Settings
+Settings reach Ubuntu; Wi-Fi switch
+Auto-switch: the chosen model does not exist, a backup must answer
+auto-switch reply: {'user': False, 'text': 'Hello to you.', 'first': False, 'failed': False, 'note': 'Switched to big-pickle: no-such-model did not answer.', 'steps': [], 'pictures': [], 'approve': '', 'ms': 4505, 'persona': ''}
+Simulated busy model: a silent retry switches to a free backup
+free limit: models asked: ['opencode/big-pickle', 'openrouter/recursive/flint-v1.1:free']
+free limit: reply: {'user': False, 'text': 'BUSY_BACKUP_OK', 'first': False, 'failed': False, 'note': 'Switched to flint-v1.1:free: big-pickle did not answer.', 'steps': [], 'pictures': [], 'approve': '', 'ms': 1640, 'persona': ''}
+busy-retry=PASS (silent fake provider; simulated free backup)
+Free limit after a tool: preserve work and never replay it
+free limit: models asked: ['opencode/big-pickle']
+free limit: reply: {'user': False, 'text': 'FIRST', 'first': False, 'failed': True, 'note': 'OpenCode free usage is limited until about 8:37\u202fPM. Add an OpenRouter key in Settings for its free models. Quotas are limited. If a tool already ran, review the work before continuing.', 'steps': ['touch /root/limit-one'], 'pictures': [], 'approve': '', 'ms': 876, 'persona': ''}
+Free limit known: next new message starts with the other free service
+free limit: models asked: ['opencode/big-pickle', 'openrouter/recursive/flint-v1.1:free']
+free limit: reply: {'user': False, 'text': 'AGAIN', 'first': False, 'failed': False, 'note': '', 'steps': [], 'pictures': [], 'approve': '', 'ms': 1278, 'persona': ''}
+Free limit without another service: one clear failure
+free limit: models asked: ['opencode/big-pickle', 'openrouter/recursive/flint-v1.1:free', 'opencode/big-pickle']
+free limit: reply: {'user': False, 'text': 'OpenCode free usage is limited until about 8:38\u202fPM. Add an OpenRouter key in Settings for its free models. Quotas are limited. If a tool already ran, review the work before continuing.', 'first': False, 'failed': True, 'note': '', 'steps': [], 'pictures': [], 'approve': '', 'ms': 958, 'persona': ''}
+Chat history: an earlier chat can be reopened and continued
+reopened chat: 4 messages; last: mango
+Learning: notes and own tools are kept across chats
+learning: reply: {'text': 'Papaya', 'steps': ['learn notes'], 'failed': False}
+learning: reply: {'text': "Saved: your favourite colour is teal. I'll remember it in every chat.", 'steps': ['learn note "The user\'s favourite colour is teal."'], 'failed': False}
+learning: reply: {'text': '`ci-hello` prints exactly:\n\n```\nhello-from-tool-42\n```', 'steps': ['ci-hello', 'ci-hello | od -c'], 'failed': False}
+learning: reply: {'text': 'Tool bana liya aur save kar liya: `ci-sum 17 25` → `42`.\n\nUse karo: `ci-sum NUMBER1 NUMBER2` (poore numbers ya decimals, dono chalte hain). Ye ab `learn tools` mein hai, kal bhi rahega.', 'steps': ['learn tools', 'command -v ci-hello; ls -la /root/.config/termant/ 2>/dev/null', 'cat /usr/local/bin/ci-hello; ls -laR /root/.config/termant/learned', 'Write /root/ci-sum', 'chmod +x /root/ci-sum && /root/ci-sum 3 4 && /root/ci-sum 1.5 2.25 && /root/ci-sum -5 2', 'learn tool ci-sum "Prints the sum of two numbers" /root/ci-sum', 'ci-sum 17 25; learn tools'], 'failed': False}
+the agent made the tool ci-sum by itself: yes
+Looking after the user: the agent writes first, nobody asked
+12-26 19:43:07.453 12005 12005 I Termant : care: daily times: 03:33
+12-26 19:43:07.473 12005 12005 I Termant : care: turned on
+12-26 19:43:07.506 12005 12005 I Termant : care: planned for Tue Dec 29 19:43:07 UTC 2026: CI topic far away
+12-26 19:43:07.564 12005 12005 I Termant : care: dropped: CI topic far away
+12-26 19:43:07.663 12005 12005 I Termant : care: planned for Sun Dec 27 12:30:00 UTC 2026: CI lunch
+12-26 19:43:07.692 12005 12005 I Termant : care: dropped: CI lunch
+12-26 19:43:07.708 12005 12005 I Termant : care: planned for Sat Dec 26 19:47:07 UTC 2026: which colour the user likes best: name the colour from your notes in your question
+12-26 19:47:07.732 12005 12005 I Termant : care: check-in started about: which colour the user likes best: name the colour from your notes in your question
+12-26 19:47:16.387 12005 12005 I Termant : care: asked: Hope your Saturday evening is easy and cosy. I was just remembering your favourite colour, teal — is teal still the one you like best, or has another colour grown on you lately?
+12-26 19:47:16.389 12005 12005 I Termant : care: shown as a notification
+care: chat: [{'user': False, 'first': True, 'text': 'Hope your Saturday evening is easy and cosy. I was just remembering your favourite colour, teal — is teal still the one you like best, or has another colour grown on you lately?', 'steps': []}]
+care: mentions the colour it has a note on: yes
+care: ends with a question: yes
+learning: reply: {'text': "Teal it is — good to know it's still your favourite! Best of luck for the driving test at 10 tomorrow; I'll be curious to hear how it goes.", 'steps': ['phone care at 14:00 "how the driving test went"', 'learn note "The user is learning to drive (driving test on the morning of 27 Dec 2026)."'], 'failed': False}
+the agent planned by itself to come back to the driving test: yes
+learning: reply: {'text': "Hey, tomorrow morning is your driving test — hope you've had a calm evening and can get a good night's sleep before it. Wishing you all the luck! Is there anything still making you nervous about it?", 'steps': [], 'failed': False}
+learning: reply: {'text': 'Glad to hear that—good luck for your driving test tomorrow!', 'steps': [], 'failed': False}
+Streaming: the words of a reply show up while it is being written
+12-26 19:30:47.381  2737  5682 I Termant : stream: 3 pieces, first after 3957 ms, reply after 6090 ms
+12-26 19:31:03.127  2737  6028 I Termant : stream: 3 pieces, first after 1967 ms, reply after 4598 ms
+12-26 19:31:38.076  2737  6554 I Termant : stream: 3 pieces, first after 2179 ms, reply after 3969 ms
+12-26 19:32:46.303  2737  7167 I Termant : stream: 2 pieces, first after 8047 ms, reply after 8399 ms
+12-26 19:36:30.371  9387  9614 I Termant : stream: 0 pieces, reply after 1931 ms
+12-26 19:36:34.878  9387  9614 I Termant : stream: 1 pieces, first after 4248 ms, reply after 4503 ms
+12-26 19:37:14.022 10010 10262 I Termant : stream: 0 pieces, reply after 9717 ms
+12-26 19:37:15.662 10010 10262 I Termant : stream: 0 pieces, reply after 1639 ms
+12-26 19:37:42.504 10695 10950 I Termant : stream: 0 pieces, reply after 826 ms
+12-26 19:38:06.978 11159 11374 I Termant : stream: 0 pieces, reply after 1273 ms
+12-26 19:38:30.570 11589 11804 I Termant : stream: 0 pieces, reply after 921 ms
+12-26 19:39:06.320 12005 12262 I Termant : stream: 1 pieces, first after 8001 ms, reply after 8515 ms
+12-26 19:39:27.264 12005 12718 I Termant : stream: 1 pieces, first after 4756 ms, reply after 5259 ms
+12-26 19:40:03.553 12005 13216 I Termant : stream: 2 pieces, first after 4875 ms, reply after 5265 ms
+12-26 19:40:46.301 12005 14295 I Termant : stream: 2 pieces, first after 9154 ms, reply after 9663 ms
+12-26 19:41:06.470 12005 14623 I Termant : stream: 3 pieces, first after 9134 ms, reply after 9643 ms
+12-26 19:41:35.401 12005 15121 I Termant : stream: 4 pieces, first after 11400 ms, reply after 12146 ms
+12-26 19:42:12.481 12005 15463 I Termant : stream: 8 pieces, first after 24217 ms, reply after 25279 ms
+12-26 19:47:16.369 12005 17698 I Termant : stream: 3 pieces, first after 7955 ms, reply after 8635 ms
+12-26 19:47:53.313 12005 18116 I Termant : stream: 5 pieces, first after 11427 ms, reply after 12141 ms
+12-26 19:48:47.764 12005 18967 I Termant : stream: 2 pieces, first after 9056 ms, reply after 9591 ms
+12-26 19:49:08.922 12005 19330 I Termant : stream: 2 pieces, first after 7853 ms, reply after 8227 ms
+12-26 19:50:49.289 12005 20105 I Termant : stream: 11 pieces, first after 45705 ms, reply after 48434 ms
+      1 "type":"agent.updated"
+      1 "type":"artifact.updated"
+      1 "type":"command.updated"
+      1 "type":"integration.updated"
+      1 "type":"model.updated"
+      1 "type":"plugin.updated"
+      1 "type":"project.updated"
+      1 "type":"provider.updated"
+      1 "type":"reasoning.encrypted"
+      1 "type":"reference.updated"
+      1 "type":"server.connected"
+      1 "type":"session.created"
+      1 "type":"session.execution.started"
+      1 "type":"session.execution.succeeded"
+      1 "type":"session.inbox.delivered"
+      1 "type":"session.inbox.enqueued"
+      1 "type":"session.instructions.updated"
+     30 "type":"session.reasoning.delta"
+      1 "type":"session.reasoning.ended"
+      1 "type":"session.reasoning.started"
+      1 "type":"session.renamed"
+      1 "type":"session.step.ended"
+      1 "type":"session.step.first-token"
+      1 "type":"session.step.started"
+      1 "type":"session.step.streamed"
+     11 "type":"session.text.delta"
+      1 "type":"session.text.ended"
+      1 "type":"session.text.started"
+      2 "type":"session.usage.updated"
+      1 "type":"skill.updated"
+      1 "type":"user"
+      1 "type":"websearch.updated"
+Helper agents in the chat: the main agent hands two parts of a job to helpers
+synthetic phone action: {'user': False, 'text': 'I could not verify a phone-tool attempt from the activity record, so I cannot say the task was done. Check the screen before trying again; an action may already have happened.', 'first': False, 'failed': True, 'note': '', 'steps': [], 'pictures': [], 'approve': '', 'ms': 3050, 'persona': ''}
+synthetic provider phone attempt: {'user': False, 'text': 'Phone battery tool was attempted.', 'first': False, 'failed': False, 'note': 'Phone tool attempted; completion is not independently verified', 'steps': ['phone battery'], 'pictures': [], 'approve': '', 'ms': 2585, 'persona': ''}
+12-26 19:51:58.986 20617 21512 I Termant : activity: start ask think helper result think write helper think write helper think write
+1798314681.604 title Helpers
+1798314681.638 main Executing: Opening Instagram and returning.
+1798314698.059 title Helpers
+1798314698.101 main calls shell
+1798314698.773 main Phone battery tool was attempted.
+1798314715.389 title Helpers
+1798314715.418 main calls subagent subagent
+1798314715.991 main I started two helpers.
+1798314716.028 poet POEM REPORT: garam chai, meethi baat.
+1798314716.064 researcher calls shell
+1798314717.599 main TEAM RESULT (1): POEM REPORT: garam chai, meethi baat.
+1798314717.688 researcher RESEARCH REPORT: chai is tea.
+1798314718.250 main TEAM RESULT (2): POEM REPORT: garam chai, meethi baat. | RESEARCH REPORT: chai is tea.
+helpers: reply: {'user': False, 'text': 'TEAM RESULT (2): POEM REPORT: garam chai, meethi baat. | RESEARCH REPORT: chai is tea.', 'first': False, 'failed': False, 'note': '', 'steps': ['Helper researcher: Find out about chai', 'Helper poet: A poem about chai'], 'pictures': [], 'approve': '', 'ms': 4720, 'persona': ''}
+Team mode: three teammates at once, then the summary
+team mode: reply: {'user': False, 'text': 'TEAM RESULT (3): FRIDAY REPORT: chai at night can keep you awake; how sure: seen, not told. | ULTRON REPORT: the real question is sleep, not chai; bold option: decoffed after 8. | JARVIS REPORT: stop at 8. Boil after. Done.', 'first': False, 'failed': False, 'note': '', 'steps': ['Helper friday: The careful one', 'Helper ultron: The different one', 'Helper jarvis: The quick one'], 'pictures': [], 'approve': '', 'ms': 4648, 'persona': ''}
+A picture from words in the chat: the agent runs draw, the picture shows under the reply, the gallery has a copy
+POST /puterok/drivers/call key=- agent=- {"interface": "puter-image-generation", "driver": "ai-image", "test_mode": false, "method": "generate", "args": {"prompt": "sunrise over green hills", "model": "gpt-image-1-mini", "quality": "low", "ratio": {"w": 1536, "h": 1024}}, "auth_token": "ci-puter-token"}
+picture: reply: {'user': False, 'text': "RAN: Picture saved: /root/pictures/sunrise-over-green-hills-20261226-195240.png (1024x1024, 7.6 kB, drawn by Puter)\nA copy is in the phone's gallery: Pictures/Termant/sunrise-over-green-hills-20261226-195240.png\nThe chat shows this picture under your answer by itself: do not paste its path or a link, just say in one line what you drew.", 'first': False, 'failed': False, 'note': '', 'steps': ['draw --wide sunrise over green hills'], 'pictures': ['/root/pictures/sunrise-over-green-hills-20261226-195240.png\tcontent://media/external_primary/images/media/1000000020'], 'approve': '', 'ms': 3084, 'persona': ''}
+picture: file /root/pictures/sunrise-over-green-hills-20261226-195240.png address content://media/external_primary/images/media/1000000020
+Row: 0 _display_name=sunrise-over-green-hills-20261226-195240.png, relative_path=Pictures/Termant/, mime_type=image/png, _size=7613
+A command that runs for a while: the chat shows the newest line it has printed (how far a download is)
+progress: reply: {'user': False, 'text': 'RAN: got 1 of 6 MB\ngot 2 of 6 MB\ngot 3 of 6 MB\ngot 4 of 6 MB\ngot 5 of 6 MB\ngot 6 of 6 MB', 'first': False, 'failed': False, 'note': '', 'steps': ['bash /root/slow.sh'], 'pictures': [], 'approve': '', 'ms': 15598, 'persona': ''}
+12-26 19:53:41.221 22635 22918 I Termant : progress: 6 lines of running commands shown
+Two chats at a time: the task in one goes on running while the other answers
+A replied: RAN: PARALLEL-A-DONE
+B replied: RAN: PARALLEL-B-DONE
+APILayer in the chat: the key typed as a message is saved without a model, then the agent calls an API with it
+apilayer: reply to the key: {'user': False, 'text': 'Saved the key good...67 (32 letters). It stays on this phone (in Ubuntu) and goes only to api.apilayer.com.\nIt is not tried out here: the first call shows whether it is right. Each API must be subscribed to (free) on its page before it answers.', 'first': False, 'failed': False, 'note': '', 'steps': [], 'pictures': [], 'approve': '', 'ms': 649, 'persona': ''}
+GET /gw/exchangerates_data/latest?base=USD&symbols=INR key=goodkey0123456789goodkey01234567 type=- bytes=0
+apilayer: reply: {'user': False, 'text': 'RAN: apilayer: 99 of 100 requests are left this month for exchangerates_data.\n{\n "base": "USD",\n "date": "2026-11-22",\n "rates": {\n  "INR": 83.512345\n },\n "success": true,\n "timestamp": 1795320000\n}', 'first': False, 'failed': False, 'note': '', 'steps': ['apilayer get exchangerates_data/latest base=USD symbols=INR'], 'pictures': [], 'approve': '', 'ms': 3026, 'persona': ''}
+Voice button: this emulator has no speech service, so only that nothing breaks
+MCP: OpenCode starts a server added in Settings (reported, does not fail the test)
+chat with an MCP server: answered
+requests the MCP server got:
+server/discover
+initialize
+notifications/initialized
+tools/list
+MCP: connected
+Tools: GitHub token, web search, screen control
+12-26 19:56:54.230 24891 24891 I Termant : github: token check gave 401
+Over other apps: the capsule survives two separate work cycles
+gvoice: the voice call inside the app — the server in Ubuntu, the ring, the miss, the retry
+gvoice: the ring while the app is behind — the notification, and its button, are the call
+18765
+      topResumedActivity=ActivityRecord{7a58fa9 u0 com.android.launcher3/.uioverrides.QuickstepLauncher t7}
+gv-ping={"ok": 1}
+gv-model=yes
+gv-no-key=yes
+gv-instruction=yes
+gv-state={"ok": 1, "call": {"t": "citest", "ringing": false, "picked": false, "shown": true, "missed": true, "declined": false, "cancelled": false, "claim": "txdv2p3h", "started": 1798315168.6928716, "miss": 5, "logged": false}, "retry": true}
+gv-missed=yes
+gv-retry=yes
+gv-not-declined=yes
+gv-cancel=yes
+gv-declined=yes
+gv-no-retry-on-decline=yes
+gv-transcript=yes
+TERMANT-TEST-END
+ci-out/dog.jpg: 1 file pushed, 0 skipped. 193.3 MB/s (163759 bytes in 0.001s)
+ci-out/dog.jpg: 1 file pushed, 0 skipped. 233.1 MB/s (163759 bytes in 0.001s)
+12-26 20:00:00.070 24891 24891 I Termant : screen control: on
+== screen
+screen-exit=0
+App: Termant (com.termant.app), screen 320x640
+1. [button] "1 root@localhost: ~" @79,49
+2. [button] "Chat" (Back to the chat) @202,49
+3. [button] "New session" @259,49
+4. [button] "Menu" @297,49
+5. [button] "ESC" @25,330
+6. [button] "/" @69,330
+7. [button] "-" @114,330
+8. [button] "HOME" @159,330
+9. [button] "↑" @204,330
+10. [button] "END" @249,330
+11. [button] "PGUP" @294,330
+12. [button] "TAB" @25,370
+13. [button] "CTRL" @69,370
+14. [button] "ALT" @114,370
+15. [button] "←" @159,370
+16. [button] "↓" @204,370
+17. [button] "→" @249,370
+18. [button] "PGDN" @294,370
+== apps
+apps-exit=0
+Calendar  (com.android.calendar)
+Camera  (com.android.camera2)
+Clock  (com.android.deskclock)
+Contacts  (com.android.contacts)
+Files  (com.android.documentsui)
+Gallery  (com.android.gallery3d)
+Messaging  (com.android.messaging)
+Phone  (com.android.dialer)
+Search  (com.android.quicksearchbox)
+Settings  (com.android.settings)
+Termant  (com.termant.app)
+TMoble  (com.android.stk)
+WebView Browser Tester  (org.chromium.webview_shell)
+== open another app
+app-exit=0
+Opened Settings.
+The screen now (settled in 0 ms):
+App: Settings (com.android.settings), screen 320x640
+1. [text] "Settings" @90,152
+2. [text] "Search settings" @143,227
+3. [text] "Network & internet" @155,303
+4. [text] "Mobile, Wi‑Fi, hotspot" @138,326
+5. [text] "Connected devices" @156,391
+6. [text] "Bluetooth, pairing" @127,414
+7. [text] "Apps" @94,479
+8. [text] "Recent apps, default apps" @152,502
+9. [text] "Notifications" @128,567
+10. [text] "Notification history, conversations" @178,590
+app-opened=yes
+== read the screen from a picture (Mirage) and tap what was seen
+ocr-exit=0
+Read from a picture of the screen by Mirage (2 parts, 13.1 s). The places are right; letters can be wrong (O/0, l/1, capitals) and only Latin letters are read:
+11. [seen] "8:00" @22,11
+12. [seen] "AD" @270,12
+13. [seen] "Settings" @88,156
+14. [seen] "Search settings" @135,227
+15. [seen] "Network & internet" @156,303
+16. [seen] "Mobile, Wi-Fi, hotspot" @136,326
+17. [seen] "Connected devices" @155,391
+18. [seen] "CoD" @43,401
+19. [seen] "Bluetooth, pairing" @126,415
+20. [seen] "Apps" @94,481
+21. [seen] "Recent apps, default apps" @151,502
+22. [seen] "Notifications" @130,567
+23. [seen] "Notification history, conversations" @176,590
+ocr-item=15
+ocr-tap-exit=0
+Tapped item 15 "Network & internet" at 156,303.
+The screen now (screen changed; still settling after 900 ms):
+App: Settings (com.android.settings), screen 320x640
+1. [text] "Network & internet" @160,122
+2. [button] "Navigate up" @28,52
+3. [text] "Internet" @107,275
+4. [text] "AndroidWifi" @108,298
+5. [text] "Calls & SMS" @125,354
+6. [text] "SIMs" @94,414
+7. [text] "Hotspot & tethering" @159,534
+8. [text] "Off" @82,557
+9. [text] "Data Saver" @121,613
+ocr-tap-opened=yes
+ocr-again-exit=0 in 13 s
+Read from a picture of the screen by Mirage (2 parts, 13.4 s). The places are right; letters can be wrong (O/0, l/1, capitals) and only Latin letters are read:
+== look: what is in a photo and where (Mirage)
+-rw-rw-rw-. 1 root root 163759 Dec 26 20:00 /root/dog.jpg
+look-file-exit=0 in 6 s
+Picture dog.jpg (768x576), seen by Mirage in 5.8 s.
+Mirage is a small model on this phone: the places are about right, but a name can be wrong even with a high score (say "it looks like"), it does not know who a person is, and it reads Latin letters only.
+In short: black and tan dog, red bicycle, white pickup, yellow bench, trees
+Scene: setting = park; surface = wooden deck; lighting = daylight; time of day = day
+Things (6), highest score first. Each line: name, score, where its middle is, how much of the picture it covers, how it looks, and its middle point (in the picture's own pixels):
+- dog, 59%: left, 14% of the picture; foreground; black and tan, standing @221,366
+- bench, 42%: across the middle, 40% of the picture; background; yellow, wood @384,317
+- tree, 40%: across the top, 35% of the picture; background; green @385,103
+- tree, 36%: across the top, 21% of the picture; background; green @385,63
+- trash can, 35%: top left, 4% of the picture; black @42,115
+- bicycle, 33%: middle, 21% of the picture; red, leaning @353,293
+Also there, place not marked: pickup (background right; white, parked)
+Maybe (this part is often wrong): dog standing on bench; bicycle leaning against bench; pickup behind bicycle
+look-file-head=yes
+look-file-dog=yes
+look-file-dog-left=yes
+look-file-bicycle=yes
+look-relative=yes
+phone look: there is no such file: /root/no-such-picture.jpg
+look-missing-exit=1
+phone look: phone is not a picture Android can open (JPEG, PNG, WebP, GIF, BMP; HEIC on newer phones)
+look-not-a-picture-exit=1
+usage: phone look [FILE | last]
+look-usage-exit=1
+-- the screen as a picture
+look-screen-exit=0
+The screen as a picture (320x640), seen by Mirage in 6.0 s.
+Mirage is a small model on this phone: the places are about right, but a name can be wrong even with a high score (say "it looks like"), it does not know who a person is, and it reads Latin letters only.
+In short: white smartphone screen with black text, gray buttons, black arrows
+Scene: background = white; style = screenshot
+Things (14), highest score first. Each line: name, score, where its middle is, how much of the picture it covers, how it looks, and its middle point (phone tap X Y taps there):
+- smartphone screen, 67%: all over, 88% of the picture; white @157,318
+- text x11, 33-50%: 3 top left, 3 bottom left, 2 middle, 2 bottom, 1 top right
+- button, 37%: left, under 1% of the picture; gray, rounded @44,402
+- arrow, 36%: left, under 1% of the picture; left of text; black @44,313
+Writing (letters can be wrong):
+- "8:00>O": top left @46,11
+- "Settings": top left @88,155
+- "Search settings": middle @136,228
+- "Network & internet": middle @153,303
+- "Mobile, Wi-Fi, hotspot": middle @138,326
+- "Connected devices": middle @153,392
+- "LoD": left @45,402
+- "Bluetooth, pairing": middle @127,415
+- ":": bottom left @44,486
+- "Apps": bottom left @95,481
+- "Recent apps, default apps": bottom @148,503
+- "0": bottom left @44,576
+- "Notifications": bottom @127,567
+- "Notification history, conversations": bottom @174,591
+Maybe (this part is often wrong): text on smartphone screen; button on smartphone screen; arrow next to text
+look-screen-head=yes
+-- the newest picture on the phone
+look-last-exit=0
+Picture termant-test-photo.jpg, the newest on the phone (768x576), seen by Mirage in 6.0 s.
+Mirage is a small model on this phone: the places are about right, but a name can be wrong even with a high score (say "it looks like"), it does not know who a person is, and it reads Latin letters only.
+In short: black and tan dog, red bicycle, white pickup, yellow bench, trees
+Scene: setting = park; surface = wooden deck; lighting = daylight; time of day = day
+Things (6), highest score first. Each line: name, score, where its middle is, how much of the picture it covers, how it looks, and its middle point (in the picture's own pixels):
+- dog, 59%: left, 14% of the picture; foreground; black and tan, standing @221,366
+- bench, 42%: across the middle, 40% of the picture; background; yellow, wood @384,317
+- tree, 40%: across the top, 35% of the picture; background; green @385,103
+- tree, 36%: across the top, 21% of the picture; background; green @385,63
+look-last-head=yes
+look-last-dog=yes
+== learning: YouTube, skills, today, ElevenLabs keys (against a pretend YouTube and ElevenLabs in Ubuntu)
+learn-check-exit=0
+RESULT: PASS
+learn-check-passed=59
+== helper agents: the team command, and OpenCode handing parts of a job to helpers (a pretend model answers)
+team-check-exit=0
+RESULT: PASS
+team-check-passed=52
+team-real-run=yes
+== the kit: undo, tidy, study, readfile, me, watch, diary, draw, apilayer, attached files
+apilayer-pages=11
+kit-check-exit=0
+undo said: Undone: 1 change(s) of the message of 2026-01-01 10:10 put back.
+SKIP the real list of models (no answer from OpenCode)
+RESULT: PASS
+kit-check-passed=334
+-- a picture into the phone's gallery, and the draw command
+gallery-exit=0
+A copy is in the phone's gallery: Pictures/Termant/dog.jpg
+content://media/external_primary/images/media/1000000022
+gallery-said=yes
+phone gallery: this file is not a picture (JPEG, PNG, WebP or GIF)
+gallery-not-a-picture-exit=1
+draw-command=yes
+phone-draw=yes
+-- the apilayer command
+apilayer-command=yes
+apilayer-no-key=yes
+-- rules that repeat, jobs, notifications, a message that needs a yes
+phone rule: every 15m to 24h (shorter would drain the battery)
+bad-every-exit=1
+every-rule-exit=0
+Rule 5 added: Every 20 minutes, run: true
+It runs by itself from now on, as long as Termant is not force-stopped.
+Rule 5 removed.
+usage: phone job "what to do"   (the agent does it by itself and reports as a notification)
+bad-job-exit=1
+Termant may not read notifications yet. The user allows it once: Android Settings > Notifications > Notification access > Termant. `phone notifications allow` opens that page.
+notifications-said=yes
+phone sms: not sent. This job runs by itself and nobody is there to say yes to a message.
+Say in your report which message is waiting, so the user can ask for it in the chat.
+sms-alone-said=yes
+Made the helper "poet": Writes one short line of verse on a given subject. It can be used from the next message on.
+team-add-exit=0
+Helpers made here: 1
+- poet: Writes one short line of verse on a given subject.
+-- phone say with ElevenLabs keys: the second key speaks, the phone plays it
+This phone has no text-to-speech voice installed.
+say-own-voice-exit=1
+2 key(s) added; 2 ElevenLabs key(s) are saved now.
+voice-add-exit=0
+say-exit=0
+Said with ElevenLabs, key 2 of 2 (key 1 (...up-1): quota_exceeded).
+say-second-key=yes
+Said with ElevenLabs, key 2 of 2.
+say-skips-used-up-key=yes
+1. ...up-1  10000 of 10000 letters used (free)  resting until 2026-12-27 02:02: quota_exceeded
+2. ...-333  120 of 10000 letters used (free)  in use
+voice-report=yes
+play-exit=0
+Playing speech.mp3 (1 s)
+play-length=yes
+phone play: the phone cannot play this as a sound: phone
+play-not-a-sound-exit=1
+phone play: there is no such file: /root/no-such-sound.mp3
+play-missing-exit=1
+-- the Gemini voice: a free Google key that speaks Hindi and Odia
+That does not look like a Gemini key (it starts with AIza). Get a free one at aistudio.google.com, then: phone voice gemini add KEY
+gemini-bad-key-exit=1
+gemini-add-exit=0
+Gemini key ...0000 saved; the Gemini voice speaks now.
+gemini-add-said=yes
+gsay-exit=0
+Said with the Gemini voice (Google, your free key).
+gsay-said=yes
+gsay-asked=yes
+gsay-wav=yes
+gplay-exit=0
+Playing speech.wav (1 s)
+gplay-length=yes
+Gemini key ...0000 saved; the Gemini voice speaks now.
+1. ...up-1  10000 of 10000 letters used (free)  resting until 2026-12-27 02:02: quota_exceeded
+2. ...-333  120 of 10000 letters used (free)  in use
+gvoice-report=yes
+gbad-exit=1
+Google refused the key (API key not valid. Please pass a valid API key.). Check it: phone voice gemini
+phone say: the voice did not speak, so the phone's own voice is used.
+This phone has no text-to-speech voice installed.
+gbad-fell-back=yes
+gengine-exit=0
+The elevenlabs voice speaks now.
+gengine-switch=yes
+-- the real YouTube from this machine (told, not required: YouTube often refuses data centres)
+youtube-real-search-exit=0
+YouTube, "how to make a table in Word": 8 videos
+1. How To Create Tables In Word (COMPLETE Guide!)
+   Steven Bradburn | 8:34 | 114,319 views | 2 years ago
+   id HIOZca4iwYk
+2. How to Insert Table In Microsoft Word
+   Office Master Tutorials | 3:17 | 745,038 views | 3 years ago
+   id LBcZg9gRmbI
+3. Easiest way to Insert/Create Table in MS Word
+   MJ Tube | 1:29 | 692,926 views | 11 years ago
+   id mKuN3TCqeKY
+4. Table Formatting Made Easy in Manuscript: Expert Tips and Tricks
+   Research Needs | 1:34 | 82,475 views | 3 years ago
+youtube-real-read-exit=1
+YouTube did not give this video (Sign in to confirm you’re not a bot). Try another video from the search.
+
+-- how long OpenCode needs to start, and how long a kept server needs to answer
+start-own-server-1=657 ms (exit 0)
+start-own-server-2=792 ms (exit 0)
+speed-server-url=yes
+ask-kept-server-1=311 ms (exit 0)
+ask-kept-server-2=439 ms (exit 0)
+ask-kept-server-3=266 ms (exit 0)
+== swipe
+swipe-exit=0
+Swiped up.
+The screen now (screen changed; still settling after 700 ms):
+App: Settings (com.android.settings), screen 320x640
+1. [text] "Search settings" @143,66
+2. [text] "Notifications" @128,145
+3. [text] "Notification history, conversations" @178,168
+4. [text] "Battery" @104,233
+5. [text] "100%" @89,256
+6. [text] "Storage" @107,321
+7. [text] "40% used - 4.82 GB free" @145,344
+8. [text] "Sound & vibration" @150,409
+9. [text] "Volume, vibration, Do Not Disturb" @174,432
+10. [text] "Display" @104,497
+11. [text] "Dark theme, font size, brightness" @173,520
+swipe-moved=yes
+== tap by its words
+tapping: Search settings
+tap-exit=0
+Tapped "Search settings" at 143,226.
+The screen now (screen changed; still settling after 900 ms):
+App: Settings Suggestions (com.android.settings.intelligence), screen 320x640
+1. [button] "Navigate up" @36,56
+2. [input] "Search…" (typing goes here) @168,56
+3. [button] "More options" @292,56
+== tap by number
+tap-number-exit=0
+Tapped item 1 "Navigate up" at 36,56.
+The screen now (quiet for 250 ms after a change; it may still change):
+App: Settings (com.android.settings), screen 320x640
+1. [text] "Settings" @90,151
+2. [text] "Search settings" @143,226
+3. [text] "Network & internet" @155,302
+== type (reported only: depends on what is on the screen)
+There is no text box on the screen. Tap one first.
+type-exit=1
+== keys
+key-back-exit=0
+key-home-exit=0
+Pressed home.
+The screen now (quiet for 250 ms after a change; it may still change):
+App: Quickstep (com.android.launcher3), screen 320x640
+1. [text] "Search" @160,93
+key-copy-exit=0
+Pressed copy.
+seq-exit=0
+In one go: key home, key notifications, key back
+usage: phone key back|home|recents|notifications|enter|copy|paste
+bad-key-exit=1
+No app called "NoSuchAppAtAll" is installed. See: phone apps
+bad-app-exit=1
+== back to Termant
+return-exit=0
+== github
+token-for-gh=yes
+cred: protocol=https
+cred: host=github.com
+cred: username=ci-user
+cred: password=ci-token-not-real
+other: fatal: could not read Username for 'https://example.com': terminal prompts disabled
+git-name=ci-user
+git-email=1+ci-user@users.noreply.github.com
+== web search in the agent's settings
+{
+  "$schema": "https:\/\/opencode.ai\/config.json",
+  "instructions": [
+    "\/root\/.config\/termant\/learned.md"
+  ],
+  "websearch": {
+    "provider": "exa"
+  },
+  "permissions": [
+    {
+      "action": "shell",
+      "resource": "phone *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "date *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "learn *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "team *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "safe *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "tidy *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "study *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "readfile *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "me *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "watch *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "diary *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "draw *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "apilayer *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "rm \/sdcard*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -* \/sdcard*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm \/storage*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -* \/storage*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -* \/",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -* ~",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -* ~\/",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -* \/root",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -* \/root\/",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "mkfs*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "dd * of=\/dev\/*",
+      "effect": "deny"
+    },
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "allow"
+    }
+  ],
+  "mcp": {
+    "servers": {
+      "ci": {
+        "type": "local",
+        "command": [
+          "\/bin\/bash",
+          "-lc",
+          "bash \/root\/mcp-ci.sh"
+        ],
+        "timeout": {
+          "startup": 120000
+        }
+      }
+    }
+  }
+}
+== the persona file the app writes before the agent (none is chosen: empty)
+persona-file=kept
+persona-bytes=0
+TERMANT-TEST-END
+12-26 20:00:08.332 24891 27940 I Termant : mirage: downloading the model
+12-26 20:00:11.166 24891 27940 I Termant : mirage: model ready
+12-26 20:00:24.304 24891 27940 I Termant : mirage: 13 pieces from 2 parts in 13137 ms
+12-26 20:00:39.858 24891 28047 I Termant : mirage: 13 pieces from 2 parts in 13354 ms
+12-26 20:00:45.816 24891 28108 I Termant : mirage: saw 6 things in a picture of 768x576 in 5899 ms
+12-26 20:00:51.756 24891 28144 I Termant : mirage: saw 6 things in a picture of 768x576 in 5884 ms
+12-26 20:00:57.871 24891 28181 I Termant : mirage: saw 14 things in a picture of 320x640 in 6031 ms
+12-26 20:01:03.966 24891 28208 I Termant : mirage: saw 6 things in a picture of 768x576 in 6053 ms
+Questions from the agent: notification outside, answers inside Termant
+RESULT: FAIL no notification for the background question

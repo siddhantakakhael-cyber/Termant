@@ -1,0 +1,2 @@
+agent command: the app noticed a command from the agent
+alarms the agents sent to the Clock app: 2

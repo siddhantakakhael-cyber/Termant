@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="models">opencode/big-pickle&#10;opencode/deepseek-v4.1-flash-free&#10;opencode/flint-v1.1-free&#10;opencode/hy4-flash-free&#10;opencode/iceman-free&#10;opencode/mimo-v2.6-flash-free&#10;opencode/muse-ember-1.1-free&#10;opencode/nemotron-3.5-lightning-free&#10;opencode/nemotron-3.5-super-vl-free</string>
+    <string name="workspace">/root/ci-project</string>
+    <long name="last_user_message" value="1798313494070" />
+    <string name="persona_chat_termant">c8e367e0be739418c8f7c84af6611d2e9</string>
+    <boolean name="care_on" value="false" />
+    <string name="last_chat">c3b756ea09f8a4e31b6db8ad87ec49ae9</string>
+    <string name="model">opencode/big-pickle</string>
+    <string name="lang">en</string>
+    <long name="models_attempted_at" value="1798313251662" />
+    <boolean name="persona_chats_initialized" value="true" />
+</map>

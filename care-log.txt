@@ -1,0 +1,14 @@
+12-26 19:43:07.453 12005 12005 I Termant : care: daily times: 03:33
+12-26 19:43:07.473 12005 12005 I Termant : care: turned on
+12-26 19:43:07.506 12005 12005 I Termant : care: planned for Tue Dec 29 19:43:07 UTC 2026: CI topic far away
+12-26 19:43:07.564 12005 12005 I Termant : care: dropped: CI topic far away
+12-26 19:43:07.663 12005 12005 I Termant : care: planned for Sun Dec 27 12:30:00 UTC 2026: CI lunch
+12-26 19:43:07.692 12005 12005 I Termant : care: dropped: CI lunch
+12-26 19:43:07.708 12005 12005 I Termant : care: planned for Sat Dec 26 19:47:07 UTC 2026: which colour the user likes best: name the colour from your notes in your question
+12-26 19:47:07.732 12005 12005 I Termant : care: check-in started about: which colour the user likes best: name the colour from your notes in your question
+12-26 19:47:16.387 12005 12005 I Termant : care: asked: Hope your Saturday evening is easy and cosy. I was just remembering your favourite colour, teal — is teal still the one you like best, or has another colour grown on you lately?
+12-26 19:47:16.389 12005 12005 I Termant : care: shown as a notification
+12-26 19:47:50.131 12005 12005 I Termant : care: planned for Sun Dec 27 14:00:00 UTC 2026: how the driving test went
+12-26 19:48:38.170 12005 12005 I Termant : care: check-in started
+12-26 19:48:47.787 12005 12005 I Termant : care: asked: Hey, tomorrow morning is your driving test — hope you've had a calm evening and can get a good night's sleep before it. Wishing you all the luck! Is there anything still making you nervous about it?
+12-26 19:49:42.253 12005 12005 I Termant : care: turned off

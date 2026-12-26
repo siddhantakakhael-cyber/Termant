@@ -1,0 +1,57 @@
+--------- beginning of main
+12-26 19:28:37.014  2737  2737 I Termant : alarm 06:45 sent to the Clock app
+12-26 19:28:37.035  2737  2737 I Termant : own alarm scheduled for 1798313321033
+12-26 19:28:42.054  2737  2737 I Termant : ringing: CI-timer
+12-26 19:28:46.425  2737  2737 I Termant : rule 1 (charging) runs: date > /root/charged.txt
+12-26 19:28:46.531  2737  2737 I Termant : rule 1 finished with 0
+12-26 19:28:58.544  2737  2737 I Termant : alarm 07:00 sent to the Clock app
+12-26 19:30:00.003  2737  2737 I Termant : rule 2 (at 19:30) runs: echo timed-rule-ran > /root/timed.txt
+12-26 19:30:00.106  2737  2737 I Termant : rule 2 finished with 0
+12-26 19:30:01.254  2737  5456 I Termant : dialer opened for +911234567890
+12-26 19:30:15.500  2737  2737 I Termant : rule 1 (charging) runs: date > /root/charged.txt
+12-26 19:30:15.630  2737  2737 I Termant : rule 1 finished with 0
+12-26 19:30:41.267  2737  2737 I Termant : chat 1 takes the kept server
+12-26 19:30:45.460  2737  2737 I Termant : alarm 07:00 sent to the Clock app
+12-26 19:30:47.381  2737  5682 I Termant : stream: 3 pieces, first after 3957 ms, reply after 6090 ms
+12-26 19:30:47.381  2737  5682 I Termant : activity: start ask think write shell phone result think write
+12-26 19:30:47.384  2737  2737 I Termant : drawn list: root/.cache/termant/drawn-my4te3ub-1.txt (missing)
+12-26 19:30:47.384  2737  2737 I Termant : chat 1 session: ses_d4c2a8349ffeLso1gT3dyepT8t
+12-26 19:30:58.503  2737  2737 I Termant : chat 2 takes the kept server
+12-26 19:31:03.127  2737  6028 I Termant : stream: 3 pieces, first after 1967 ms, reply after 4598 ms
+12-26 19:31:03.127  2737  6028 I Termant : activity: start ask think write edit result think shell result think write
+12-26 19:31:03.135  2737  2737 I Termant : drawn list: root/.cache/termant/drawn-my4teh52-2.txt (missing)
+12-26 19:31:03.135  2737  2737 I Termant : chat 2 session: ses_d4c2a8349ffeLso1gT3dyepT8t
+12-26 19:31:34.072  2737  2737 I Termant : chat 3 takes the kept server
+12-26 19:31:38.076  2737  6554 I Termant : stream: 3 pieces, first after 2179 ms, reply after 3969 ms
+12-26 19:31:38.076  2737  6554 I Termant : activity: start ask think write shell phone result think write
+12-26 19:31:38.080  2737  2737 I Termant : drawn list: root/.cache/termant/drawn-my4tf8l4-3.txt (missing)
+12-26 19:31:38.081  2737  2737 I Termant : chat 3 session: ses_d4c2a8349ffeLso1gT3dyepT8t
+12-26 19:32:37.870  2737  2737 I Termant : chat 4 takes the kept server
+12-26 19:32:46.303  2737  7167 I Termant : stream: 2 pieces, first after 8047 ms, reply after 8399 ms
+12-26 19:32:46.303  2737  7167 I Termant : activity: start ask think edit result think write
+12-26 19:32:46.310  2737  2737 I Termant : drawn list: root/.cache/termant/drawn-my4tglta-4.txt (missing)
+12-26 19:32:46.310  2737  2737 I Termant : chat 4 session: ses_d4c28bd05ffe51OJAi66QxaRqI
+12-26 19:32:54.217  2737  2737 I Termant : capsule: shown
+12-26 19:32:56.565  2737  2737 I Termant : capsule: hidden
+12-26 19:36:28.354  9387  9387 I Termant : chat 1 takes the kept server
+12-26 19:36:30.371  9387  9614 I Termant : stream: 0 pieces, reply after 1931 ms
+12-26 19:36:30.372  9387  9614 I Termant : activity: start ask
+12-26 19:36:30.373  9387  9614 I Termant : model 'opencode/no-such-model' gave no answer, switching to opencode/big-pickle
+12-26 19:36:34.878  9387  9614 I Termant : stream: 1 pieces, first after 4248 ms, reply after 4503 ms
+12-26 19:36:34.878  9387  9614 I Termant : activity: start ask think write
+12-26 19:36:34.880  9387  9387 I Termant : drawn list: root/.cache/termant/drawn-my4tljnl-1.txt (missing)
+12-26 19:36:34.880  9387  9387 I Termant : chat 1 session: ses_d4c28bd05ffe51OJAi66QxaRqI
+12-26 19:37:04.281 10010 10010 I Termant : chat 1 takes the kept server
+12-26 19:37:14.021 10010 10263 I Termant : model retry timed out; stopping this attempt
+12-26 19:37:14.022 10010 10262 I Termant : stream: 0 pieces, reply after 9717 ms
+12-26 19:37:14.022 10010 10262 I Termant : activity: start ask
+12-26 19:37:14.023 10010 10262 I Termant : model 'opencode/big-pickle' gave no answer, switching to openrouter/recursive/flint-v1.1:free
+12-26 19:37:15.662 10010 10262 I Termant : stream: 0 pieces, reply after 1639 ms
+12-26 19:37:15.662 10010 10262 I Termant : activity: start ask
+12-26 19:37:15.663 10010 10010 I Termant : drawn list: root/.cache/termant/drawn-my4tmbdk-1.txt (missing)
+12-26 19:37:15.664 10010 10010 I Termant : chat 1 session: ses_d4c28bd05ffe51OJAi66QxaRqI
+12-26 19:37:41.655 10695 10695 I Termant : chat 1 takes the kept server
+12-26 19:37:42.504 10695 10950 I Termant : stream: 0 pieces, reply after 826 ms
+12-26 19:37:42.504 10695 10950 I Termant : activity: start ask
+12-26 19:37:42.515 10695 10950 I Termant : free limit: OpenCode refused 'opencode/big-pickle', its free models wait until Sat Dec 26 20:37:42 UTC 2026
+12-26 19:37:42.560 10695 10695 I Termant : drawn list: root/.cache/termant/drawn-my4tn47r-1.txt (missing)

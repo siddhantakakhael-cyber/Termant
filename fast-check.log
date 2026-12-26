@@ -1,0 +1,93 @@
+PASS a plain question is fast
+PASS self-contained knowledge question is fast: What is gravity?
+PASS self-contained knowledge question is fast: Explain photosynthesis
+PASS self-contained knowledge question is fast: photosynthesis kya hai?
+PASS self-contained knowledge question is fast: गुरुत्वाकर्षण क्या है?
+PASS context, fresh data or action needs the agent: What is my account balance?
+PASS context, fresh data or action needs the agent: What is the latest news?
+PASS context, fresh data or action needs the agent: What is the time?
+PASS context, fresh data or action needs the agent: What is gravity and open Instagram
+PASS context, fresh data or action needs the agent: mera naam kya hai?
+PASS context, fresh data or action needs the agent: phone settings kya hai?
+PASS context, fresh data or action needs the agent: व्हाट्सएप खोलो क्या है?
+PASS context, fresh data or action needs the agent: what is it?
+PASS date question goes to the agent
+PASS a contextual question goes to the agent
+PASS Hinglish chit-chat is fast
+PASS a command is not fast
+PASS a pc line is not fast
+PASS asking for a file is not fast
+PASS asking to make something is not fast
+PASS asking the phone to work is not fast
+PASS a long message is not fast
+PASS off never is fast
+PASS on keeps simple greetings fast
+PASS on has a few more safe greetings
+PASS task does not enter auto no-tools path: Instagram kholkar 10 video lagakar FIR Wapas Yahan a jao
+PASS task does not enter forced no-tools path: Instagram kholkar 10 video lagakar FIR Wapas Yahan a jao
+PASS task does not enter auto no-tools path: व्हाट्सएप खोलकर मम्मी को संदेश भेजो
+PASS task does not enter forced no-tools path: व्हाट्सएप खोलकर मम्मी को संदेश भेजो
+PASS task does not enter auto no-tools path: YouTube par video chalake laut aao
+PASS task does not enter forced no-tools path: YouTube par video chalake laut aao
+PASS task does not enter auto no-tools path: Open Instagram and watch ten videos
+PASS task does not enter forced no-tools path: Open Instagram and watch ten videos
+PASS task does not enter auto no-tools path: whatsapp pe message kar do
+PASS task does not enter forced no-tools path: whatsapp pe message kar do
+PASS task does not enter auto no-tools path: ab wahi karo
+PASS task does not enter forced no-tools path: ab wahi karo
+PASS task does not enter auto no-tools path: uske baad wapas aao
+PASS task does not enter forced no-tools path: uske baad wapas aao
+PASS task does not enter auto no-tools path: instagram reels chala do
+PASS task does not enter forced no-tools path: instagram reels chala do
+PASS task does not enter auto no-tools path: aaj ka mausam batao
+PASS task does not enter forced no-tools path: aaj ka mausam batao
+PASS task does not enter auto no-tools path: Please book it for me
+PASS task does not enter forced no-tools path: Please book it for me
+PASS task does not enter auto no-tools path: insta kholo
+PASS task does not enter forced no-tools path: insta kholo
+PASS task does not enter auto no-tools path: 📱 इंस्टाग्राम खोलो
+PASS task does not enter forced no-tools path: 📱 इंस्टाग्राम खोलो
+PASS screenshot phone task is recognised
+PASS English phone task is recognised
+PASS unrelated question is not a phone task
+PASS negative instruction is not flagged as an action
+PASS phone device task gets the no-evidence safeguard: torch band karo
+PASS phone device task gets the no-evidence safeguard: turn off the flashlight
+PASS phone device task gets the no-evidence safeguard: torch off
+PASS phone device task gets the no-evidence safeguard: टॉर्च बंद करो
+PASS phone device task gets the no-evidence safeguard: set the digital watch
+PASS phone device task gets the no-evidence safeguard: set screen timeout to 30 seconds
+PASS torch how-to is not flagged as an action
+PASS negative torch instruction is not an action
+PASS how-to question is not flagged as an action
+PASS phone tool attempt is detected
+PASS shell sequence detects phone tool attempt
+PASS unrelated command and narration are not phone attempts
+PASS no observed commands is not a phone attempt
+PASS on still refuses a command line
+PASS an empty message is not fast
+PASS the key is read from the stored file
+PASS a missing file is no key
+PASS Hindi screen tasks do not take the fast road
+PASS screen-agent mode uses tools even with fast forced on
+PASS spoken commands use tools even with fast forced on
+PASS normal chat can still use the fast road
+PASS the request keeps the turns in order
+PASS the request names who spoke
+PASS the request keeps tricky text intact
+PASS the request says who it is
+PASS the fast voice wording requests Hindi in Devanagari but preserves code
+PASS the request sets the limits
+PASS the tidy keeps the last twelve
+PASS the tidy drops the empty
+PASS a line with words brings words
+PASS a line without candidates brings none
+PASS a torn line is skipped, not fatal
+PASS several parts in one line all come
+PASS a noise line is skipped
+PASS the reader reads a nested object
+PASS the reader reads escapes
+PASS the reader reads numbers and words
+PASS the reader refuses a broken object
+PASS the reader refuses a trailing word
+RESULT: PASS (92 checks, 0 failed)
