@@ -55,6 +55,7 @@ public class CallActivity extends Activity {
     private boolean pageAlive;
     /** Whether the line is live, so leaving the phone mid-call shrinks to a window, not the home screen. */
     private boolean inCall;
+    private boolean returningToChat;
     // Both surfaces use the status bar. The agent capsule waits while the call
     // screen or its live call pill is visible, rather than drawing over it.
     private static boolean callScreenVisible, callLive;
@@ -572,6 +573,7 @@ public class CallActivity extends Activity {
      */
     @Override
     protected void onUserLeaveHint() {
+        if (returningToChat) { super.onUserLeaveHint(); return; }
         if (inCall) {
             callPill = CallPill.show(this, new CallPill.Actions() {
                 @Override public void open() {
@@ -610,6 +612,7 @@ public class CallActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         callScreenVisible = true;
+        returningToChat = false;
         hideCallPill();
     }
 
@@ -628,6 +631,7 @@ public class CallActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (inCall) {
+            returningToChat = true;
             Intent chat = new Intent(this, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(chat);
