@@ -1,0 +1,31 @@
+Defaulting to user installation because normal site-packages is not writeable
+Collecting sherpa-onnx==1.13.8
+  Downloading sherpa_onnx-1.13.8-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (53 kB)
+Requirement already satisfied: numpy in /home/runner/.local/lib/python3.14/site-packages (2.1.3)
+Collecting sherpa-onnx-core==1.13.8 (from sherpa-onnx==1.13.8)
+  Downloading sherpa_onnx_core-1.13.8-py3-none-manylinux2014_x86_64.whl.metadata (628 bytes)
+Downloading sherpa_onnx-1.13.8-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (4.4 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.4/4.4 MB 141.4 MB/s eta 0:00:00
+Downloading sherpa_onnx_core-1.13.8-py3-none-manylinux2014_x86_64.whl (10.6 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 10.6/10.6 MB 113.2 MB/s eta 0:00:00
+Installing collected packages: sherpa-onnx-core, sherpa-onnx
+  Attempting uninstall: sherpa-onnx-core
+    Found existing installation: sherpa-onnx-core 2.0.4
+    Uninstalling sherpa-onnx-core-2.0.4:
+      Successfully uninstalled sherpa-onnx-core-2.0.4
+  Attempting uninstall: sherpa-onnx
+    Found existing installation: sherpa_onnx 2.0.4
+    Uninstalling sherpa_onnx-2.0.4:
+      Successfully uninstalled sherpa_onnx-2.0.4
+
+Successfully installed sherpa-onnx-1.13.8 sherpa-onnx-core-1.13.8
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0 62 453.2M  62 282.1M   0      0 250.6M      0   00:01   00:01         282.1M100 453.2M 100 453.2M   0      0 267.9M      0   00:01   00:01         282.1M100 453.2M 100 453.2M   0      0 267.9M      0   00:01   00:01         282.1M100 453.2M 100 453.2M   0      0 267.9M      0   00:01   00:01         282.1M
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0100 259.6k 100 259.6k   0      0 851.7k      0                              0100 259.6k 100 259.6k   0      0 851.5k      0                              0100 259.6k 100 259.6k   0      0 851.3k      0                              0
+nemotron-smoke=PASS (Vosk recorded English sample, host runtime only)
+transcript: One zero zero one nine oh two one oh zero one eight zero three

@@ -1,0 +1,17 @@
+
+preview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)
+android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)
+android-nemotron=SKIPPED (model absent)
+android-indic=PASS (recorded Hindi audio; emulator)
+spoken-reply=PASS (synthetic turn; mocked audio; no microphone)
+model-retry=PASS (synthetic provider events; no real service)
+phone-action-report=PASS (synthetic model text and tool events)
+compact-tap=PASS (mock decision and mock app; no real model)
+direct-navigation=PASS (mock app; no model or microphone)
+hindi-screen-marker=PASS (mock app; no Hindi model or microphone)
+dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)
+persona-chats=PASS (isolated persistence and running-task preservation)
+wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)
+delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)
+screen-approval=PASS (routine swipe and taps; serious/unknown deny; allow; stale; enter)
+

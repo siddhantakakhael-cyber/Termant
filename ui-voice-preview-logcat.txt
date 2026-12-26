@@ -1,0 +1,95 @@
+--------- beginning of main
+12-26 19:17:47.766  2436  2456 I Termant : preview fixture: instrumentation started
+12-26 19:17:50.186  2436  2436 I Termant : screen control: on
+12-26 19:17:52.202  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:17:53.821  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:17:54.349  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:17:54.987  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:17:56.085  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:17:58.354  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:17:59.994  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:18:00.757  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:18:03.035  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:18:04.557  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:18:05.841  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:18:07.668  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:18:08.302  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:18:08.940  2436  2647 I Termant : ask: screen action approval requested
+12-26 19:18:08.947  2436  2436 I Termant : overlay: with screen control
+12-26 19:18:08.953  2436  2436 I Termant : overlay: question shown
+12-26 19:18:08.981  2436  2647 I Termant : ask: answered
+12-26 19:18:08.982  2436  2436 I Termant : overlay: hidden
+12-26 19:18:09.000  2436  2649 I Termant : ask: screen action approval requested
+12-26 19:18:09.005  2436  2436 I Termant : overlay: with screen control
+12-26 19:18:09.009  2436  2436 I Termant : overlay: question shown
+12-26 19:18:09.043  2436  2649 I Termant : ask: answered
+12-26 19:18:09.044  2436  2436 I Termant : overlay: hidden
+12-26 19:18:09.068  2436  2651 I Termant : ask: screen action approval requested
+12-26 19:18:09.073  2436  2436 I Termant : overlay: with screen control
+12-26 19:18:09.078  2436  2436 I Termant : overlay: question shown
+12-26 19:18:09.103  2436  2651 I Termant : ask: answered
+12-26 19:18:09.105  2436  2436 I Termant : overlay: hidden
+12-26 19:18:09.135  2436  2653 I Termant : ask: screen action approval requested
+12-26 19:18:09.143  2436  2436 I Termant : overlay: with screen control
+12-26 19:18:09.146  2436  2436 I Termant : overlay: question shown
+12-26 19:18:09.173  2436  2653 I Termant : ask: answered
+12-26 19:18:09.177  2436  2436 I Termant : overlay: hidden
+12-26 19:18:09.205  2436  2655 I Termant : ask: screen action approval requested
+12-26 19:18:09.217  2436  2436 I Termant : overlay: with screen control
+12-26 19:18:09.220  2436  2436 I Termant : overlay: question shown
+12-26 19:18:09.239  2436  2655 I Termant : ask: answered
+12-26 19:18:09.247  2436  2436 I Termant : overlay: hidden
+12-26 19:18:09.261  2436  2657 I Termant : ask: screen action approval requested
+12-26 19:18:09.266  2436  2436 I Termant : overlay: with screen control
+12-26 19:18:09.269  2436  2436 I Termant : overlay: question shown
+12-26 19:18:09.316  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:18:09.728  2436  2436 I Termant : overlay: close at 280,68
+12-26 19:18:09.728  2436  2436 I Termant : overlay: choice 1 at 160,232
+12-26 19:18:09.728  2436  2436 I Termant : overlay: choice 2 at 160,280
+12-26 19:18:09.728  2436  2436 I Termant : overlay: write at 160,328
+12-26 19:18:09.941  2436  2657 I Termant : ask: answered
+12-26 19:18:09.945  2436  2436 I Termant : overlay: hidden
+12-26 19:18:09.962  2436  2660 I Termant : ask: screen action approval requested
+12-26 19:18:09.967  2436  2436 I Termant : overlay: with screen control
+12-26 19:18:09.971  2436  2436 I Termant : overlay: question shown
+12-26 19:18:10.001  2436  2660 I Termant : ask: answered
+12-26 19:18:10.002  2436  2436 I Termant : overlay: hidden
+12-26 19:18:10.014  2436  2662 I Termant : ask: screen action approval requested
+12-26 19:18:10.019  2436  2436 I Termant : overlay: with screen control
+12-26 19:18:10.021  2436  2436 I Termant : overlay: question shown
+12-26 19:18:10.052  2436  2662 I Termant : ask: answered
+12-26 19:18:10.054  2436  2436 I Termant : overlay: hidden
+12-26 19:18:10.249  2436  2667 I Termant : ask: screen action approval requested
+12-26 19:18:10.254  2436  2436 I Termant : overlay: with screen control
+12-26 19:18:10.260  2436  2436 I Termant : overlay: question shown
+12-26 19:18:10.332  2436  2667 I Termant : ask: answered
+12-26 19:18:10.335  2436  2436 I Termant : overlay: hidden
+12-26 19:18:10.347  2436  2436 I Termant : screen pointer: moving to actual tap
+12-26 19:21:55.282  2436  2456 I Termant : android offline reply real model PASS (synthetic mixed-script text)
+12-26 19:22:01.233  2436  2724 I Termant : reply voice: using phone TTS (Gemini unavailable)
+12-26 19:22:01.251  2436  2724 I Termant : phone reply voice: engine ready
+12-26 19:22:01.360  2436  2724 I Termant : phone reply voice: language ready
+12-26 19:22:01.401  2436  2724 I Termant : phone reply voice: synthesis queued true
+12-26 19:22:01.990  2436  2738 I Termant : reply voice: using phone TTS (Gemini unavailable)
+12-26 19:22:01.996  2436  2738 I Termant : phone reply voice: engine ready
+12-26 19:22:02.040  2436  2738 I Termant : phone reply voice: language ready
+12-26 19:22:02.077  2436  2738 I Termant : phone reply voice: synthesis queued true
+12-26 19:22:02.078  2436  2738 I Termant : reply voice unavailable: IOException
+12-26 19:22:02.187  2436  2436 I Termant : capsule: shown
+12-26 19:22:02.556  2436  2745 I Termant : ask: Apply this chat UI configuration?
+12-26 19:22:02.556  2436  2745 I Termant : 
+12-26 19:22:02.556  2436  2745 I Termant : {"title":"My Chat","hint":"Ask here","body_sp":18,"background":"#101820","bubble":"#A0BEEE","density":"compact","bubble_side":"left","show":{"call":false},"shortcuts":[{"id":"timer","label":"Timer","prompt":"Set a timer"}]}
+12-26 19:22:02.556  2436  2745 I Termant : 
+12-26 19:22:02.556  2436  2745 I Termant : Shortcuts show their full prompt before adding it to your draft. [Apply, Cancel]
+12-26 19:22:02.559  2436  2436 I Termant : ask: shown as a notification
+12-26 19:22:02.605  2436  2745 I Termant : ask: answered
+12-26 19:22:02.607  2436  2746 I Termant : ask: Apply this chat UI configuration?
+12-26 19:22:02.607  2436  2746 I Termant : 
+12-26 19:22:02.607  2436  2746 I Termant : {"title":"My Chat","hint":"Ask here","body_sp":18,"background":"#101820","bubble":"#A0BEEE","density":"compact","bubble_side":"left","show":{"call":false},"shortcuts":[{"id":"timer","label":"Timer","prompt":"Set a timer"}]}
+12-26 19:22:02.607  2436  2746 I Termant : 
+12-26 19:22:02.607  2436  2746 I Termant : Shortcuts show their full prompt before adding it to your draft. [Apply, Cancel]
+12-26 19:22:02.608  2436  2436 I Termant : ask: shown as a notification
+12-26 19:22:02.656  2436  2746 I Termant : ask: answered
+12-26 19:22:03.394  2436  2436 I Termant : capsule: hidden
+12-26 19:22:03.812  2436  2436 I Termant : capsule: shown
+12-26 19:22:04.414  2436  2436 I Termant : capsule: hidden

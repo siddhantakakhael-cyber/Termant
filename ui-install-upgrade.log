@@ -1,0 +1,49 @@
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0 80 43.58M  80 34.96M   0      0 30.72M      0   00:01   00:01         34.96M100 43.58M 100 43.58M   0      0 30.91M      0   00:01   00:01         34.96M100 43.58M 100 43.58M   0      0 30.91M      0   00:01   00:01         34.96M100 43.58M 100 43.58M   0      0 30.91M      0   00:01   00:01         34.96M
+569540713828f7fb0429bdcb4aeee572b649a1dfdfceea945ffac356303055b3  ci-out/previous-release.apk
+284be63eb1fc1e5df0f6662a2f1ba5a6965102d508a21356c258c07810d3bb62  android/Termant.apk
+Verifying APK certificate output:
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V3.0 Signer: certificate DN: CN=Termant untrusted test key
+V3.0 Signer: certificate SHA-256 digest: b15bcdea19419682015ae6a06117f08a6041198903bcf1ac1f27ac0bbf2aaae2
+V3.0 Signer: certificate SHA-1 digest: 6da1274c2883ae3c8a19941651103cc0c0c11e37
+V3.0 Signer: certificate MD5 digest: 3fe9e98b10b6d3a2418e7e030ad1ddd3
+V3.0 Signer: key algorithm: RSA
+V3.0 Signer: key size (bits): 2048
+V3.0 Signer: public key SHA-256 digest: ab1424c15db160edc5e3c84fd04e78e16aa412dcdb24d12e0d1a3b6d850581d7
+V3.0 Signer: public key SHA-1 digest: 834f5c15b2501f8e7d96e90e0d890130e27b13d4
+V3.0 Signer: public key MD5 digest: 46eeee4f2d5f2fce961b4a6839ee564f
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V3.0 Signer: certificate DN: CN=Termant untrusted test key
+V3.0 Signer: certificate SHA-256 digest: b15bcdea19419682015ae6a06117f08a6041198903bcf1ac1f27ac0bbf2aaae2
+V3.0 Signer: certificate SHA-1 digest: 6da1274c2883ae3c8a19941651103cc0c0c11e37
+V3.0 Signer: certificate MD5 digest: 3fe9e98b10b6d3a2418e7e030ad1ddd3
+V3.0 Signer: key algorithm: RSA
+V3.0 Signer: key size (bits): 2048
+V3.0 Signer: public key SHA-256 digest: ab1424c15db160edc5e3c84fd04e78e16aa412dcdb24d12e0d1a3b6d850581d7
+V3.0 Signer: public key SHA-1 digest: 834f5c15b2501f8e7d96e90e0d890130e27b13d4
+V3.0 Signer: public key MD5 digest: 46eeee4f2d5f2fce961b4a6839ee564f
+APK certificates match; installing the previous release
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+release-APK-archive-signature-and-update=PASS
