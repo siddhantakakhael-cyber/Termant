@@ -244,6 +244,10 @@ public class MainActivity extends Activity
                 screenVoiceDialog();
             }
 
+            @Override
+            public void onOpenBrowser() {
+                openBrowser();
+            }
 
             @Override
             public void onPickWorkspace() {
@@ -1501,6 +1505,15 @@ public class MainActivity extends Activity
         settingsPanel.refresh();
         settingsPanel.toTop();
         swapPanel(settingsPanel);
+    }
+
+    /** The user's real browser, not the privileged call WebView. */
+    private void openBrowser() {
+        try {
+            startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER));
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.browser_unavailable, Toast.LENGTH_LONG).show();
+        }
     }
 
     /** Opens the Arena.ai website in the phone's browser; signing in happens there. */

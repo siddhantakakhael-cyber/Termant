@@ -343,6 +343,8 @@
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
     <string name="lang_note">Bhasha badlein / the language of the app\'s buttons and messages. You can ask the agent in Hindi or English either way.</string>
+    <string name="browser_open">Open phone browser</string>
+    <string name="browser_unavailable">No browser is available on this phone.</string>
     <string name="handsfree_menu_start">Continuous Vosk: ON</string>
     <string name="handsfree_menu_stop">Continuous Vosk: OFF</string>
     <string name="handsfree_model_title">Download Vosk model?</string>

@@ -41,6 +41,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
 
         void onScreenAgent();
 
+        void onOpenBrowser();
+
         void onPickWorkspace();
 
         void onPickModel();
@@ -534,6 +536,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         popup.getMenu().add(0, 5, 4, R.string.settings);
         popup.getMenu().add(0, 6, 5, R.string.chat_clear);
         popup.getMenu().add(0, 7, 4, R.string.screen_agent_title);
+        popup.getMenu().add(0, 10, 5, R.string.browser_open);
         popup.getMenu().add(0, 9, 6, R.string.dynamic_ui_reset);
         popup.setOnMenuItemClickListener(new android.widget.PopupMenu.OnMenuItemClickListener() {
             @Override public boolean onMenuItemClick(android.view.MenuItem item) {
@@ -544,6 +547,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                     case 4: if (chat != null) shareChat(chat.storeFile()); return true;
                     case 5: host.onSettings(); return true;
                     case 7: host.onScreenAgent(); return true;
+                    case 10: host.onOpenBrowser(); return true;
                     case 9:
                         new android.app.AlertDialog.Builder(c).setMessage(R.string.dynamic_ui_reset_confirm)
                                 .setNegativeButton(R.string.cancel, null)

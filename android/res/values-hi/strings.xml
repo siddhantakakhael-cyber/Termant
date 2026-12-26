@@ -332,6 +332,8 @@
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
     <string name="lang_note">App ke buttons aur messages ki bhasha. Agent se aap dono mein se kisi bhi bhasha mein pooch sakte hain.</string>
+    <string name="browser_open">Phone browser kholein</string>
+    <string name="browser_unavailable">Phone mein browser nahi mila.</string>
     <string name="handsfree_menu_start">Continuous Vosk: ON</string>
     <string name="handsfree_menu_stop">Continuous Vosk: OFF</string>
     <string name="handsfree_model_title">Vosk model download karein?</string>

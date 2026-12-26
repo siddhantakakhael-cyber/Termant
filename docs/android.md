@@ -1295,3 +1295,19 @@ JSON for 10 simple synthetic text cases but chose the expected item in only 6.
 That is not a voice test or a phone benchmark; the independent target checks
 can reject an incorrect choice, not make the model accurate. Direct commands
 do not need the model; no online fallback is used.
+
+## Opening the phone browser
+
+The chat's More options menu has **Open phone browser**. It opens the user's
+installed Android browser outside Termant; it is not an embedded browser and
+does not provide Muse's shared cloud session or simultaneous chat panel. The
+agent can use `phone open` while Termant is visible, then work on the browser's
+visible screen through existing screen-control accessibility tools. Screen
+control requires its separate Android accessibility permission. The user can
+see the browser and stop the running task before taking over; a manual touch
+alone is not guaranteed to cancel automation. Routine clearly identified taps
+and scrolls use the existing action policy; uncertain and sensitive actions may
+require approval. The policy is heuristic, not a guarantee that every risky
+action will be identified. Protected and credential screens must be handled by
+the user. Screen contents may be sent to the configured AI provider. This path
+is not yet validated on a physical phone.
