@@ -48,12 +48,9 @@ final class Fast {
     static final Pattern WORK = Pattern.compile(
             "\\b(run|pc|exec(?:ute)?|bash|powershell|cmd|terminal|console|notepad|calc(?:ulator)?|excel|word|powerpoint|ppt|pdf"
                     + "|file|files|folder|screenshot|screen|picture|photo|image|drawing?|web(?: site|page| search)?|browser|tab|window"
-                    + "|download|install|save|create|make|build|write|edit(?:ing)?|delete|remove|rename|move|copy|paste|open|close"
-                    + "|launch|start|stop|kill|alarm|timer|rule|note|notes|diary|skill|skills|team|helper|helpers|search|find|show"
-                    + "|list|read|check|status|weather|news|price|updated?|translate?)\\b"
+                    + "|download|install|save|create|build|delete|remove|rename|alarm|timer|rule|skill|skills)\\b"
                     + "|\\.(txt|md|json|csv|png|jpe?g|gif|docx?|xlsx?|pptx?|pdf|html|js|py|ps1)\\b"
-                    + "|\\b(banane?|banao|banado|banai|banaiye|likhne?|likho|likha|padhne?|padho|padha|kholne?|kholo|khol|dikhane?"
-                    + "|dikhao|hatao|chalne?|chalo|bhejne?|bhejo|sunao)\\b",
+                    + "|\\b(hatao)\\b",
             Pattern.CASE_INSENSITIVE);
 
     /** A direct command line, in any mode: never a question. */
@@ -67,7 +64,7 @@ final class Fast {
         if (mode == null) mode = "auto";
         if (mode.equals("off")) return false;
         String t = text == null ? "" : text.trim();
-        if (t.isEmpty() || t.length() > 200) return false;
+        if (t.isEmpty() || t.length() > 500) return false;
         if (COMMAND.matcher(t).find()) return false;
         if (SKILL_AT.matcher(t).find()) return false; // a skill is the agent's to read
         if (!mode.equals("on") && WORK.matcher(t).find()) return false;
