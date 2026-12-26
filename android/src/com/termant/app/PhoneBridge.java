@@ -113,6 +113,7 @@ final class PhoneBridge {
                     + "                              (for rules: phone rule add at 02:00 -- phone job \"...\")\n"
                     + "  phone notifications [N]     the phone's newest notifications (allow | clear)\n"
                     + "  phone wake on|off           keep running with the screen off\n"
+                    + "  phone theme NAME            change the app look: dark | light | ember | ultron\n"
                     + "  phone info                  phone model and Android version\n";
 
     /** A picture file sent for `phone look` is at most this big. */
@@ -387,6 +388,16 @@ final class PhoneBridge {
             case "sms-ask":
                 // the agent sends it: the user says yes on the screen first (the `phone` script picks this)
                 return sms(args, true);
+            case "theme": {
+                String name = args.size() > 1 ? args.get(1).toLowerCase() : "";
+                if (!name.equals("dark") && !name.equals("light")
+                        && !name.equals("ember") && !name.equals("ultron")) {
+                    return "theme is " + Theme.currentName(service)
+                            + " (dark | light | ember | ultron)";
+                }
+                Theme.set(service, name);
+                return "theme set to " + name + " (reopen the app to see it)";
+            }
             case "battery":
                 return battery();
             case "clipboard":

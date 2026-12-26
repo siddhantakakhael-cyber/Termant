@@ -181,12 +181,14 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 });
         final String themeName = Theme.currentName(c);
         final int themeLabel = themeName.equals("light") ? R.string.theme_light
-                : themeName.equals("ember") ? R.string.theme_ember : R.string.theme_dark;
+                : themeName.equals("ember") ? R.string.theme_ember
+                : themeName.equals("ultron") ? R.string.theme_ultron : R.string.theme_dark;
         row(c.getString(R.string.theme_title), c.getString(themeLabel),
                 c.getString(R.string.theme_note), new OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        Theme.set(c, themeName.equals("dark") ? "light" : themeName.equals("light") ? "ember" : "dark");
+                        Theme.set(c, themeName.equals("dark") ? "light" : themeName.equals("light") ? "ember"
+                                : themeName.equals("ember") ? "ultron" : "dark");
                         host.onLookChanged();
                     }
                 });
