@@ -83,6 +83,11 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     private TextView barTitle;
     /** The settings open on one of two pages: all of it, or the API and the models. */
     private boolean apiPage;
+    /** Collapsible sections: which headings are open (first two by default). */
+    private final java.util.Set<Integer> openSections = new java.util.HashSet<Integer>();
+    private boolean sectionsInit = false;
+    private LinearLayout sectionBody = null;
+    private LinearLayout target() { return sectionBody != null ? sectionBody : content; }
     private Rules rules;
 
     /** What the last one-tap cleaning took back, until the settings close and come back. */
@@ -164,6 +169,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     void refresh() {
         final Context c = getContext();
         content.removeAllViews();
+        sectionBody = null;
         if (apiPage) {
             barTitle.setText(R.string.api_models_title);
             drawApiPage(c);
@@ -178,28 +184,27 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 }});
         final boolean hindi = Lang.HINDI.equals(Lang.current(c));
         row(c.getString(R.string.lang_title), c.getString(hindi ? R.string.lang_hindi : R.string.lang_english),
-                null, new OnClickListener() { @Override public void onClick(View v) {
-                    Lang.set(c, hindi ? Lang.ENGLISH : Lang.HINDI); host.onLookChanged();
-                }});
-        heading(R.string.settings_execution, 0);
-        row(c.getString(R.string.settings_ubuntu), c.getString(R.string.settings_ubuntu_value), null,
-                new OnClickListener() { @Override public void onClick(View v) { host.onOpenTerminal(); }});
-        final boolean quickScreenOn = ScreenService.isOn(c);
-        row(c.getString(R.string.screen_title), c.getString(quickScreenOn ? R.string.on : R.string.off),
-                c.getString(R.string.screen_note), new OnClickListener() { @Override public void onClick(View v) {
-                    askScreenControl(quickScreenOn);
-                }});
-        heading(R.string.settings_safety, 0);
-        final boolean quickCapsule = Config.capsule(c);
-        row(c.getString(R.string.capsule_title), c.getString(quickCapsule ? R.string.on : R.string.off),
-                c.getString(R.string.capsule_short_note), new OnClickListener() { @Override public void onClick(View v) {
-                    Config.setCapsule(c, !quickCapsule); refresh();
-                }});
-        final boolean quickApprovals = Config.approvals(c);
-        row(c.getString(R.string.approvals_title), c.getString(quickApprovals ? R.string.on : R.string.off),
-                c.getString(R.string.approvals_short_note), new OnClickListener() { @Override public void onClick(View v) {
-                    Config.setApprovals(c, !quickApprovals); refresh();
-                }});
+                c.getString(R.string.lang_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Lang.set(c, hindi ? Lang.ENGLISH : Lang.HINDI);
+                        host.onLookChanged();
+                    }
+                });
+        final String themeName = Theme.currentName(c);
+        final int themeLabel = themeName.equals("light") ? R.string.theme_light
+                : themeName.equals("ember") ? R.string.theme_ember
+                : themeName.equals("ultron") ? R.string.theme_ultron : R.string.theme_dark;
+        row(c.getString(R.string.theme_title), c.getString(themeLabel),
+                c.getString(R.string.theme_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Theme.set(c, themeName.equals("dark") ? "light" : themeName.equals("light") ? "ember"
+                                : themeName.equals("ember") ? "ultron" : "dark");
+                        host.onLookChanged();
+                    }
+                });
+
         heading(R.string.settings_agent, 0);
         row(c.getString(R.string.persona_title),
                 personaName(c, Config.persona(c)), c.getString(R.string.persona_note),
@@ -401,10 +406,10 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             none.setTextColor(MUTED);
             none.setTextSize(15);
             none.setPadding(dp(4), dp(4), 0, dp(4));
-            content.addView(none);
+            target().addView(none);
         }
         for (final Map.Entry<String, String> e : servers.entrySet()) {
-            content.addView(mcpCard(e.getKey(), e.getValue()), cardSize());
+            target().addView(mcpCard(e.getKey(), e.getValue()), cardSize());
         }
         row(c.getString(R.string.mcp_add), "+", null, new OnClickListener() {
             @Override
@@ -420,9 +425,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             none.setTextColor(MUTED);
             none.setTextSize(15);
             none.setPadding(dp(4), dp(4), 0, dp(4));
-            content.addView(none);
+            target().addView(none);
         } else {
-            for (Rules.Rule r : rules.rules) content.addView(ruleCard(r), cardSize());
+            for (Rules.Rule r : rules.rules) target().addView(ruleCard(r), cardSize());
         }
         if (c.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED
                 && c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) {
@@ -466,7 +471,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             List<Care.FollowUp> planned = care.planned();
             if (!planned.isEmpty()) label(R.string.care_planned);
             for (final Care.FollowUp f : planned) {
-                content.addView(learnedCard(f.topic, Care.when(f.when), null, c.getString(R.string.care_drop, f.id), new Runnable() {
+                target().addView(learnedCard(f.topic, Care.when(f.when), null, c.getString(R.string.care_drop, f.id), new Runnable() {
                     @Override
                     public void run() {
                         if (care.followUps.contains(f)) care.remove(f);
@@ -498,7 +503,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         for (int i = 0; i < entries.size(); i++) {
             final int at = i;
             final String when = notedOn(entries.get(i)[0]);
-            content.addView(learnedCard(entries.get(i)[1], null,
+            target().addView(learnedCard(entries.get(i)[1], null,
                     when == null ? null : c.getString(R.string.learn_when, when),
                     c.getString(R.string.learn_forget, i + 1), new Runnable() {
                 @Override
@@ -517,7 +522,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         List<String[]> tools = Learned.tools(c);
         if (tools.isEmpty()) label(R.string.learn_tools_none);
         for (final String[] tool : tools) {
-            content.addView(learnedCard(tool[1], tool[0], null, c.getString(R.string.learn_drop, tool[0]), new Runnable() {
+            target().addView(learnedCard(tool[1], tool[0], null, c.getString(R.string.learn_drop, tool[0]), new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -640,7 +645,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         t.setTextColor(MUTED);
         t.setTextSize(13);
         t.setPadding(dp(4), dp(10), dp(4), dp(2));
-        content.addView(t);
+        target().addView(t);
     }
 
     /**
@@ -1259,19 +1264,36 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         return R.drawable.ic_settings;
     }
 
-    private void heading(int title, int note) {
+    private void heading(final int title, int note) {
         Context c = getContext();
+        if (!sectionsInit) {
+            sectionsInit = true;
+            openSections.add(R.string.settings_intelligence);
+            openSections.add(R.string.settings_agent);
+            openSections.add(R.string.settings_keys);
+        }
+        final boolean open = openSections.contains(title);
         TextView t = new TextView(c);
-        t.setText(title);
-        t.setTextColor(TEXT);
-        t.setTextSize(Ui.BODY);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setText((open ? "\u25be " : "\u25b8 ") + c.getString(title));
         t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(4), dp(22), 0, dp(4));
+        t.setPadding(dp(4), dp(22), 0, dp(8));
         t.setTextColor(MUTED);
         t.setTextSize(Ui.LABEL);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setAllCaps(true);
+        t.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) {
+                if (openSections.contains(title)) openSections.remove(title);
+                else openSections.add(title);
+                refresh();
+            }
+        });
         content.addView(t);
+        LinearLayout body = new LinearLayout(c);
+        body.setOrientation(VERTICAL);
+        body.setVisibility(open ? View.VISIBLE : View.GONE);
+        content.addView(body);
+        sectionBody = body;
         if (note != 0) {
             TextView n = new TextView(c);
             n.setText(note);
@@ -1279,7 +1301,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             n.setTextSize(Ui.SMALL);
             n.setLineSpacing(dp(1), 1);
             n.setPadding(dp(4), 0, dp(4), dp(6));
-            content.addView(n);
+            body.addView(n);
         }
     }
 
@@ -1390,7 +1412,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             n.setPadding(0, dp(3), dp(4), 0);
             card.addView(n);
         }
-        content.addView(card, cardSize());
+        target().addView(card, cardSize());
     }
 
     private View ruleCard(final Rules.Rule r) {

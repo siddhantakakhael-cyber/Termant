@@ -96,9 +96,9 @@ final class Gvoice {
             }
             holdAwake(); // the line stays up while the phone sleeps
         }
-        for (int i = 0; i < 20 && !ping(); i++) { // at most ~20 s for a first start
+        for (int i = 0; i < 80 && !ping(); i++) { // poll fast: notice the line the moment it is up
             try {
-                Thread.sleep(1000);
+                Thread.sleep(250);
             } catch (InterruptedException e) {
                 return false;
             }

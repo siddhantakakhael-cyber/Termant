@@ -207,6 +207,19 @@ public class MainActivity extends Activity
         }
         prefs = getSharedPreferences("termant", MODE_PRIVATE);
 
+        // Fast start: wake the voice line in the background as soon as the
+        // app opens, so the first spoken answer does not wait for it.
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Gvoice.of(MainActivity.this).ensureRunning();
+                } catch (Exception e) {
+                    // the line will wake when it is first needed
+                }
+            }
+        }, "termant-warm").start();
+
         float density = getResources().getDisplayMetrics().density;
         minFont = (int) (5 * density);
         maxFont = (int) (40 * density);

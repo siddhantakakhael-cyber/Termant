@@ -64,7 +64,7 @@ final class Fast {
 
     // A no-tools model cannot reliably tell whether it should act, especially in
     // Hinglish and follow-ups. Only self-contained, bounded small talk takes that
-    // path; everything else goes to the tool-capable agent, even in "on" mode.
+    // path, alongside a narrow set of self-contained knowledge questions.
     private static final Pattern CASUAL = Pattern.compile(
             "^(?:hi|hello|hey|namaste|नमस्ते|good morning|good evening|thanks|thank you|shukriya|धन्यवाद"
                     + "|how are you|hello,? how are you|kya haal hai|bhai,? kya haal hai)[\\s!?.]*$",
@@ -73,12 +73,29 @@ final class Fast {
             "^(?:who are you|aap kaise ho|tum kaise ho|kaise ho)[\\s!?.]*$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    // A small, explicit set of single-topic knowledge questions. No tools,
+    // personal history, current data, or instructions can be inferred here.
+    private static final Pattern KNOWLEDGE = Pattern.compile(
+            "^(?:(?:what is|what are|explain) [\\p{L}\\p{M}\\p{N} -]{2,60}"
+                    + "|[\\p{L}\\p{M}\\p{N} -]{2,60} kya (?:hai|hota hai|hoti hai)"
+                    + "|[\\p{L}\\p{M}\\p{N} -]{2,60} क्या (?:है|होता है|होती है))[?.!]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern NOT_SELF_CONTAINED = Pattern.compile(
+            "\\b(?:my|mine|me|our|your|this|that|these|those|it|its|today|tomorrow|yesterday|current|latest|now"
+                    + "|recent|live|date|time|news|weather|price|balance|account|message|contact|password|otp|phone|settings|screen|app|apps"
+                    + "|and|then|also|send|post|buy|book|pay|call|turn|click|tap|swipe|use|change|set|enable|disable"
+                    + "|mera|meri|mere|mujhe|apna|apni|aaj|abhi|kal|iska|uska|yeh|wo|aur|phir|karo|karna|kar|bhejo|kholo)\\b"
+                    + "|मेरा|मेरी|मेरे|मुझे|अपना|अपनी|आज|अभी|कल|इसका|उसका|यह|वह|और|फिर|करो|भेजो|खोलो|बंद|चालू|क्लिक|टैप",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     /** May this message take the fast path? mode: "auto" (default), "on", "off". */
     static boolean eligible(String text, String mode) {
         if ("off".equals(mode)) return false;
         String t = text == null ? "" : text.trim();
         if (t.isEmpty() || t.length() > 200 || COMMAND.matcher(t).find() || SKILL_AT.matcher(t).find()) return false;
-        return CASUAL.matcher(t).matches() || ("on".equals(mode) && EXTRA_CASUAL.matcher(t).matches());
+        if (CASUAL.matcher(t).matches() || ("on".equals(mode) && EXTRA_CASUAL.matcher(t).matches())) return true;
+        return KNOWLEDGE.matcher(t).matches() && !WORK.matcher(t).find()
+                && !NOT_SELF_CONTAINED.matcher(t).find();
     }
 
     // A conservative, partial signal for the extra no-evidence safeguard. It

@@ -338,6 +338,7 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_ember">Ember</string>
+    <string name="theme_ultron">Ultron</string>
     <string name="theme_note">Dark, light or ember for the whole app. Tap to switch.</string>
     <string name="lang_title">Language</string>
     <string name="lang_hindi">Hindi (Hinglish)</string>

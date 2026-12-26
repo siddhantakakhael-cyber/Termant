@@ -148,11 +148,14 @@ jobs:
       - name: The fast answer, run on the host's JDK
         run: bash android/ci/fast-check.sh
 
+      - name: Check Android build entrypoint
+        run: bash android/ci/build-entrypoint-check.sh
+
       - name: Build
         run: |
           mkdir -p ci-out
           set -o pipefail
-          android/build.sh 2>&1 | tee ci-out/build.log
+          bash android/build.sh 2>&1 | tee ci-out/build.log
 
       - name: Smoke test pinned Hindi model with recorded speech
         run: |
@@ -202,8 +205,12 @@ jobs:
         run: |
           mkdir -p ci-out
           # Keep the branch preview alongside its verified build identity; no release is created.
-          cp android/Termant.apk ci-out/ui-Termant-preview.apk
-          sha256sum ci-out/ui-Termant-preview.apk > ci-out/ui-Termant-preview.sha256
+          if [ -f android/Termant.apk ]; then
+            cp android/Termant.apk ci-out/ui-Termant-preview.apk
+            sha256sum ci-out/ui-Termant-preview.apk > ci-out/ui-Termant-preview.sha256
+          else
+            echo 'APK not produced; publishing diagnostics only.'
+          fi
           cd ci-out
           echo "${GITHUB_SHA} run ${GITHUB_RUN_ID}" > ui-commit.txt
           git init -q
@@ -282,11 +289,13 @@ jobs:
             else
               gh release create "$version" android/Termant.apk --target "$GITHUB_SHA" \
                 --title "Termant $version" \
-                --notes "Ubuntu 24.04 terminal for Android 7.0+. Download Termant.apk and allow installation. First start downloads Ubuntu (about 30 MB).
+                --notes "Android 7.0+. Download Termant.apk below. First start downloads Ubuntu.
 
-          Includes the redesigned chat, drawer, capsule and call screen, plus Gemini Live protocol and microphone handling fixes. The call server now listens on localhost by default.
+          Includes the chat and call interface, collapsible settings, fast answers to supported self-contained questions, and Gemini Live session resumption. The browser opens externally; a shared in-app browser is not implemented.
 
-          Live Gemini audio still requires a configured key, network access and microphone permission. The live call has not been verified with a real key and physical phone in this build." && exit 0
+          Gemini Live requires a configured key, internet and microphone permission; live calls and physical-phone speech quality have not been verified. Screen action risk detection is heuristic. The optional offline reply voice requires consent and a one-time download of approximately 123 MiB.
+
+          This APK uses the repository's public test signing key, not a private production key. Install only from this repository's Releases page." && exit 0
             fi
             echo "release: try $try did not work"
             sleep 30

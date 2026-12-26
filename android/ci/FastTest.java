@@ -40,6 +40,12 @@ public final class FastTest {
     public static void main(String[] args) throws Exception {
         // ------------------------------------------------------------ the filter
         check("a plain question is fast", Fast.eligible("Hello, how are you?", "auto"), "");
+        for (String question : new String[]{"What is gravity?", "Explain photosynthesis", "photosynthesis kya hai?", "गुरुत्वाकर्षण क्या है?"})
+            check("self-contained knowledge question is fast: " + question, Fast.eligible(question, "auto"), "");
+        for (String question : new String[]{"What is my account balance?", "What is the latest news?",
+                "What is the time?", "What is gravity and open Instagram", "mera naam kya hai?",
+                "phone settings kya hai?", "व्हाट्सएप खोलो क्या है?", "what is it?"})
+            check("context, fresh data or action needs the agent: " + question, !Fast.eligible(question, "auto"), "");
         check("date question goes to the agent", !Fast.eligible("Aaj ki date kya hai?", "auto"), "");
         check("a contextual question goes to the agent", !Fast.eligible("Kya mujhe mera naam yaad hai?", "auto"), "");
         check("Hinglish chit-chat is fast", Fast.eligible("bhai, kya haal hai?", "auto"), "");
