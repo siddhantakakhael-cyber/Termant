@@ -684,7 +684,7 @@ final class Capsule {
                 add(right, round(R.drawable.ic_stop, 0xFF2A2A2A, context.getString(R.string.voice_stop),
                         new View.OnClickListener() { @Override public void onClick(View v) {
                             TermService service = TermService.get();
-                            if (service != null) service.stopHandsFree();
+                            if (service != null) service.stopOfflineScreen();
                         }}), 26);
             } else if (shownState == DONE) {
                 add(left, icon(R.drawable.ic_check, GREEN), 17);

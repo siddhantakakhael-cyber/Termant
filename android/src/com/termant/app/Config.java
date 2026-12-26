@@ -327,15 +327,6 @@ final class Config {
         prefs(c).edit().putBoolean("wake_word", on).apply();
     }
 
-    /** Whether the wake word and the ear may hear through Vosk when its model is here. */
-    static boolean offlineVoice(Context c) {
-        return false;
-    }
-
-    static void setOfflineVoice(Context c, boolean on) {
-        prefs(c).edit().putBoolean("offline_voice", on).apply();
-    }
-
     /** Use the shared offline multilingual speech model for normal Termant voice input. */
     static boolean nemotronVoice(Context c) {
         return false;

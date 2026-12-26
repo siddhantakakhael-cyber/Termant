@@ -1,3 +1,5 @@
+> Historical design note: the Vosk-based English and continuous modes described below were removed. The Hindi screen-only path remains experimental. See [Android documentation](android.md#screen-only-voice-control-experimental) for current behavior.
+
 # Experimental screen-only voice
 
 Screen voice is separate from chat. Open the three-dot menu → Screen agent,

@@ -14,7 +14,6 @@ public final class PreviewTest extends Instrumentation {
     private Method partial, finish, cancel, getScreen, foreground, describe;
     private boolean realModelPassed;
     private boolean indicModelPassed;
-    private boolean continuousVoskPassed;
 
     @Override public void onCreate(Bundle b) { super.onCreate(b); start(); }
 
@@ -107,12 +106,10 @@ public final class PreviewTest extends Instrumentation {
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
             checkWakeAndCapsule(loader);
-            continuousVoskPassed = checkContinuousVosk(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "android-indic=" + (indicModelPassed ? "PASS (recorded Hindi audio; emulator)" : "SKIPPED (model absent)") + "\n"
-                    + "continuous-vosk=" + (continuousVoskPassed ? "PASS (emulator mic lifecycle; no speech)" : "SKIPPED (model absent)") + "\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
                     + "phone-action-report=PASS (synthetic model text and tool events)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
@@ -607,42 +604,6 @@ public final class PreviewTest extends Instrumentation {
             now.set(200); SystemClock.sleep(250);
             if (calls.get() != 0) throw new AssertionError("tool-start was interrupted/replayed");
         } finally { close.invoke(safe); }
-    }
-
-    private boolean checkContinuousVosk(ClassLoader loader) throws Exception {
-        Class<?> policy = loader.loadClass("com.termant.app.HandsFreeUtterance");
-        Method classify = policy.getDeclaredMethod("classify", String.class); classify.setAccessible(true);
-        if (!"IGNORE".equals(String.valueOf(classify.invoke(null, "hmm"))) ||
-                !"SEND".equals(String.valueOf(classify.invoke(null, "weather today"))))
-            throw new AssertionError("hands-free transcript policy");
-        Class<?> model = loader.loadClass("com.termant.app.VoskVoice");
-        Method installed = model.getDeclaredMethod("installed", android.content.Context.class); installed.setAccessible(true);
-        if (!(Boolean) installed.invoke(null, getTargetContext())) return false;
-        Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
-        Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
-        Object service = get.invoke(null);
-        if (service == null) throw new AssertionError("TermService unavailable for Vosk test");
-        java.lang.reflect.Field field = serviceType.getDeclaredField("handsFree"); field.setAccessible(true);
-        Object voice = field.get(service);
-        if (voice == null) throw new AssertionError("hands-free service unavailable");
-        Method start = serviceType.getDeclaredMethod("startHandsFree"); start.setAccessible(true);
-        Method stop = serviceType.getDeclaredMethod("stopHandsFree"); stop.setAccessible(true);
-        java.lang.reflect.Field recording = voice.getClass().getDeclaredField("recording"); recording.setAccessible(true);
-        java.lang.reflect.Field enabled = voice.getClass().getDeclaredField("enabled"); enabled.setAccessible(true);
-        final boolean[] started = {false};
-        try {
-            runOnMainSync(() -> { try { started[0] = (Boolean) start.invoke(service); }
-                catch (Exception e) { throw new RuntimeException(e); } });
-            if (!started[0]) throw new AssertionError("continuous Vosk start refused");
-            long until = SystemClock.uptimeMillis() + 30000;
-            while (SystemClock.uptimeMillis() < until && !(Boolean) recording.get(voice) && (Boolean) enabled.get(voice)) SystemClock.sleep(100);
-            if (!(Boolean) recording.get(voice)) throw new AssertionError("continuous Vosk did not start its recorder");
-            SystemClock.sleep(1500); // allow asynchronous microphone-start errors to arrive
-            if (!(Boolean) enabled.get(voice) || !(Boolean) recording.get(voice))
-                throw new AssertionError("continuous Vosk recorder failed shortly after startup");
-        } finally { runOnMainSync(() -> { try { stop.invoke(service); } catch (Exception e) { throw new RuntimeException(e); } }); }
-        if ((Boolean) enabled.get(voice) || (Boolean) recording.get(voice)) throw new AssertionError("continuous Vosk did not stop");
-        return true;
     }
 
     private void checkSherpaRuntime(ClassLoader loader) throws Exception {

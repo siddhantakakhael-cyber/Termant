@@ -247,8 +247,6 @@ final class Chat {
     }
 
     void stop() {
-        TermService service = TermService.get();
-        if (service != null) service.handsFreeTaskStopped(current);
         current.stop();
     }
 
@@ -333,8 +331,6 @@ final class Chat {
         Conversation c = chatId.equals(current.id()) ? current
                 : (parked != null && chatId.equals(parked.id()) ? parked : null);
         if (c == null || !c.isBusy()) return;
-        TermService service = TermService.get();
-        if (service != null) service.handsFreeTaskStopped(c);
         c.stop();
         taskStopped(c);
     }

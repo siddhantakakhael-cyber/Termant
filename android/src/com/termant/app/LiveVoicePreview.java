@@ -4,7 +4,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
-/** Best-effort WhatsApp navigation from stable Vosk partials; never sends a message. */
+/** Best-effort WhatsApp navigation from stable speech partials; never sends a message. */
 final class LiveVoicePreview {
     interface Host {
         /** A live, opted-in voice session with an idle target and no question awaiting an answer. */
@@ -33,7 +33,7 @@ final class LiveVoicePreview {
         if (session == null || session.isFinished()) return;
         session.partial(words);
         if (session.isCancelled()) { cancel(); return; }
-        if (words.equals(lastPartial)) return; // repeated Vosk partials must not postpone stability forever
+        if (words.equals(lastPartial)) return; // repeated speech partials must not postpone stability forever
         lastPartial = words;
         main.removeCallbacks(evaluate);
         settling = true;

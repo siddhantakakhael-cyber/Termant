@@ -1231,19 +1231,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         return c.getString(NemotronModel.error() == null ? R.string.offline_not : R.string.offline_error);
     }
 
-    private String offlineValue(Context c) {
-        switch (VoskVoice.state(c)) {
-            case VoskVoice.DOWNLOADING:
-                return VoskVoice.progressText(c);
-            case VoskVoice.READY:
-                return c.getString(Config.offlineVoice(c) ? R.string.on : R.string.off);
-            default:
-                return VoskVoice.error() == null
-                        ? c.getString(R.string.offline_not)
-                        : c.getString(R.string.offline_error);
-        }
-    }
-
     private String localValue(Context c) {
         switch (LocalModel.state(c)) {
             case LocalModel.READY:

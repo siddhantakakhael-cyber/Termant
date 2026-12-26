@@ -6,7 +6,7 @@ import android.speech.SpeechRecognizer;
 
 /**
  * The phone's own speech service as an engine: what every dictation and
- * every wake word used before Vosk came. It hears through whatever service
+ * every wake word uses. It hears through whatever service
  * the phone ships (usually Google's) and needs the network the phone's
  * service needs.
  */

@@ -136,22 +136,12 @@ jobs:
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.IncrementalSpeechTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.IncrementalSessionTest
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.PersonaVoiceTest
-          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/VoskModelSpec.java android/ci/VoskModelSpecTest.java
-          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.VoskModelSpecTest
           javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/OfflineScreenCommand.java android/ci/OfflineScreenCommandTest.java
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.OfflineScreenCommandTest
           javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/OfflinePlannerSafety.java android/ci/OfflinePlannerSafetyTest.java
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.OfflinePlannerSafetyTest
           javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/LocalModelInstallScript.java android/ci/LocalModelInstallScriptTest.java
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.LocalModelInstallScriptTest
-
-      - name: Smoke test English Vosk model with a recorded sample
-        continue-on-error: true
-        run: |
-          python3 -m pip install vosk==0.3.45
-          curl -fL --retry 2 https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip -o "$RUNNER_TEMP/vosk-english.zip"
-          curl -fL --retry 2 https://github.com/alphacep/vosk-api/raw/master/python/example/test.wav -o "$RUNNER_TEMP/vosk-test.wav"
-          python3 android/ci/vosk-english-smoke.py "$RUNNER_TEMP/vosk-english.zip" "$RUNNER_TEMP/vosk-test.wav"
 
       - name: The fast answer, run on the host's JDK
         run: bash android/ci/fast-check.sh

@@ -32,7 +32,6 @@ check "chat microphone delegates to its activity without recursion" grep -q 'Mai
 check "composer controls are vertically centered" grep -q 'pill.setGravity(Gravity.CENTER_VERTICAL)' $A/src/com/termant/app/ChatView.java
 check "screen agent is offered from the chat menu" grep -q 'R.string.screen_agent_title' $A/src/com/termant/app/ChatView.java
 check "screen agent checks the screen before actions" grep -q 'AccessibilityNodeInfo root = safeRoot()' $A/src/com/termant/app/ScreenService.java
-check "hands-free tasks use the tool-capable agent" grep -q 'sendHandsFree(text)' $A/src/com/termant/app/ContinuousVoice.java
 check "screen agent makes the capsule pass gestures through" grep -q 'Capsule.letThrough(aside)' $A/src/com/termant/app/ScreenService.java
 
 # Removed options remain hidden, but downloaded data is left alone.
@@ -115,11 +114,9 @@ check "the capsule can show the user's name" grep -q "user_name" $A/res/values/s
 check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Capsule.java
 check "the call asks Android for the mic it needs" grep -q "REQ_MIC" $A/src/com/termant/app/CallActivity.java
 check "the call page asks for the mic again when it is allowed" grep -q "micReady" gvoice/index.html
-# The offline ear: Vosk on the phone, English model, libraries fetched at build time.
-check "the offline model comes with its checked digest" grep -q "20663dcac4d5cb783a579c54d98339344a688e4ec6e1b4a4b059fd1235454cc7" $A/src/com/termant/app/VoskModelSpec.java
-check "the build fetches Vosk's native libraries" grep -q "libvosk.so" $A/tools/fetch_vosk.py
-check "the build dexes Vosk's classes" grep -q "vosk.jar" $A/build.sh
-check "the wake word can hear through Vosk" grep -q "Mic.create" $A/src/com/termant/app/Wake.java
+check "Vosk libraries are not included in the build" bash -c "! grep -Eq 'fetch_vosk|vosk.jar|libvosk' android/build.sh"
+check "continuous Vosk menu is removed" bash -c "! grep -q 'handsfree_menu_start' android/src/com/termant/app/ChatView.java"
+check "screen-only Hindi still uses the local recognizer" grep -q 'new HindiScreenVoice' $A/src/com/termant/app/OfflineScreenAgent.java
 check "dictation uses the Google speech service" grep -q "new PhoneMic(context, true)" $A/src/com/termant/app/Voice.java
 check "offline speech row is hidden" bash -c "! grep -q 'row(c.getString(R.string.offline_title)' android/src/com/termant/app/SettingsView.java"
 check "voice orb is present" grep -q "class VoiceOrb" $A/src/com/termant/app/VoiceOrb.java

@@ -14,10 +14,8 @@ import java.util.regex.Pattern;
  * Waits for the words "hey Termant" so the user can give the agent a task by
  * voice without touching the phone. It runs as long as the service does: when
  * the wake word is heard it waits for the task, sends it to the chat, and goes
- * back to listening. The words are heard by whichever engine is on: Vosk on
- * the phone itself when its English model is downloaded, or the phone's own
- * speech service — the same one the microphone button uses; whether that
- * service keeps working with the screen locked is up to the phone.
+ * back to listening. The phone's speech service hears the words; whether it
+ * keeps working with the screen locked is up to the phone.
  */
 final class Wake implements RecognitionListener {
 
@@ -43,7 +41,7 @@ final class Wake implements RecognitionListener {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final int ARMED_FOR_MS = 15 * 1000;
     private static final int MOST_ERRORS = 5;
-    /** One Vosk utterance's outer limit; the phone's service times out on its own. */
+    /** The phone speech service applies its own timeout. */
     private static final int HEAR_MS = 15_000;
 
     private final Context context;

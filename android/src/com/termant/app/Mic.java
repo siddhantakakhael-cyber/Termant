@@ -2,15 +2,8 @@ package com.termant.app;
 
 import android.content.Context;
 import android.speech.RecognitionListener;
-import android.util.Log;
 
-/**
- * One microphone engine, whichever ear runs it: the phone's own speech
- * service, or Vosk on the phone itself. Both deliver results to the same
- * {@link RecognitionListener} the way the phone's service does — partial
- * words while they come, one result when the sentence ends — so the wake
- * word and the dictation do not know which engine heard them.
- */
+/** Shared interface for the phone speech recognizer. */
 interface Mic {
 
     /** Hears one utterance; the listener's callbacks arrive on the main thread. */
@@ -25,12 +18,7 @@ interface Mic {
     /** The ear is done for good; the microphone is released. */
     void destroy();
 
-    /**
-     * The engine to hear with: Vosk when it is switched on and its model is
-     * here (falling back if its native side will not load), the phone's own
-     * service otherwise. utteranceMs caps one Vosk utterance; the phone's
-     * service has its own timeouts and ignores it.
-     */
+    /** Uses the phone speech service; its own timeouts apply. */
     static Mic create(Context c, int utteranceMs) {
         return new PhoneMic(c);
     }

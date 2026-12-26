@@ -10,9 +10,6 @@ import android.os.Vibrator;
 import android.widget.Toast;
 
 import com.termant.app.screenvoice.CommandDispatcher;
-import org.json.JSONObject;
-import org.vosk.Recognizer;
-import org.vosk.android.SpeechService;
 import java.util.ArrayDeque;
 
 /** Screen-only, opt-in voice session. No speech, chat or online model is invoked here. */
@@ -26,10 +23,7 @@ final class OfflineScreenAgent {
     private volatile boolean on, paused;
     private volatile int generation;
     private long utterance;
-    private SpeechService speech;
-    private Recognizer recognizer;
     private ScreenVoiceLoop hindiSpeech;
-    private boolean hindi;
     private Thread action;
     private String preview = "";
 
@@ -53,11 +47,10 @@ final class OfflineScreenAgent {
 
     boolean start(boolean useHindi) {
         if (on) return true;
-        if (!(useHindi ? IndicModelManager.present(service) : VoskVoice.installed(service)) || ScreenService.get() == null ||
+        if (!useHindi || !IndicModelManager.present(service) || ScreenService.get() == null ||
                 !ScreenVoiceOverlay.permitted(service) ||
                 service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             return false;
-        hindi = useHindi;
         on = true;
         paused = MainActivity.isOnScreen();
         gate.start();
@@ -121,7 +114,7 @@ final class OfflineScreenAgent {
                     && !MainActivity.isOnScreen() && !Thread.currentThread().isInterrupted()),
                     "screen-small-warmup").start();
         }
-        if (hindi) {
+        {
             hindiSpeech = new ScreenVoiceLoop(new HindiScreenVoice(service), r -> main.post(r),
                     new ScreenVoiceLoop.Listener() {
                         @Override public void onText(String text, Object marker) {
@@ -142,62 +135,8 @@ final class OfflineScreenAgent {
             update(false);
             return;
         }
-        // Loading a model can take seconds; never block the main thread.
-        new Thread(() -> {
-            try {
-                final org.vosk.Model model = VoskVoice.model(service);
-                main.post(() -> {
-                    if (!current(ticket)) return;
-                    try {
-                        recognizer = new Recognizer(model, 16000f);
-                        recognizer.setEndpointerDelays(5f, 0.4f, 25f);
-                        speech = new SpeechService(recognizer, 16000f);
-                        if (!speech.startListening(listener(ticket))) throw new IllegalStateException("mic busy");
-                        ScreenService screen = ScreenService.get();
-                        if (screen != null) screen.voicePointer(true);
-                        update(false);
-                    } catch (Throwable error) { stop(); status(R.string.offline_screen_failed); }
-                });
-            } catch (Throwable error) {
-                main.post(() -> { if (current(ticket)) { stop(); status(R.string.offline_screen_failed); } });
-            }
-        }, "screen-voice-model").start();
     }
-
     private boolean current(int ticket) { return on && !paused && generation == ticket; }
-    private org.vosk.android.RecognitionListener listener(final int ticket) {
-        return new org.vosk.android.RecognitionListener() {
-            @Override public void onPartialResult(String json) {
-                if (!current(ticket)) return;
-                String text = result(json, "partial");
-                preview = text; update(false);
-                accept(gate.onPartial(utterance, text, SystemClock.elapsedRealtime()), text, ticket);
-            }
-            @Override public void onResult(String json) {
-                if (!current(ticket)) return;
-                String text = result(json, "text");
-                preview = text; update(false);
-                accept(gate.onFinal(utterance++, text, SystemClock.elapsedRealtime()), text, ticket);
-            }
-            @Override public void onFinalResult(String json) { }
-            @Override public void onError(Exception error) {
-                if (current(ticket)) { stop(); status(R.string.offline_screen_failed); }
-            }
-            @Override public void onTimeout() {
-                if (current(ticket)) { stop(); status(R.string.offline_screen_failed); }
-            }
-        };
-    }
-
-    private static String result(String json, String key) {
-        try { return new JSONObject(json).optString(key, "").trim(); }
-        catch (Exception ignored) { return ""; }
-    }
-
-    private void accept(CommandDispatcher.Action proposed, String text, int ticket) {
-        accept(proposed, text, ticket, null);
-    }
-
     private void accept(CommandDispatcher.Action proposed, String text, int ticket, HindiScreenVoice.Marker marker) {
         if (proposed == null || !current(ticket)) return;
         if (proposed instanceof CommandDispatcher.Action.Stop) { stop(); return; }
@@ -282,11 +221,6 @@ final class OfflineScreenAgent {
     private void release() {
         ScreenVoiceLoop hindiLoop = hindiSpeech; hindiSpeech = null;
         if (hindiLoop != null) hindiLoop.stop();
-        SpeechService old = speech; speech = null;
-        Recognizer r = recognizer; recognizer = null;
-        if (old != null) { try { old.cancel(); } catch (Exception ignored) { }
-            try { old.shutdown(); } catch (Exception ignored) { } }
-        if (r != null) try { r.close(); } catch (Exception ignored) { }
     }
     private void update(boolean executed) { overlay.update(on, paused, preview, executed); }
     private void status(int message) { Toast.makeText(service, message, Toast.LENGTH_LONG).show(); }

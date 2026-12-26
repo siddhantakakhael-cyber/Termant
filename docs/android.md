@@ -125,11 +125,9 @@ words.
 
 - The microphone must be allowed once: tap the microphone button in the chat
   once, and the permission stays for the wake word too.
-- The words are heard by whichever ear is on: the phone's own speech
-  service (Google's, on most phones), the same one the microphone button
-  uses — or Vosk on the phone itself once **Settings → Offline speech
-  (Vosk)** has its model (see below). A phone with neither says so in the
-  notification and turns the setting off again.
+- The phone's speech service (Google's on most phones) hears the wake word,
+  just like the microphone button. Its availability and privacy depend on the
+  phone's service; recognition may use the network.
 - When you are dictating into the message box, the wake word is quiet, so it
   does not hear your own words.
 - Whether the service keeps working with the screen locked is up to the phone
@@ -138,24 +136,16 @@ words.
   the app builds with the setting and that it starts off. What really happens
   when you say the words has to be checked on a real phone.
 
-**Settings → Offline speech (Vosk)** downloads the English (India) model
-`vosk-model-small-en-in-0.4` (about 36 MiB) from Alpha Cephei and checks its
-pinned SHA-256. The wake word and microphone dictation then recognise English
-on the phone. Commands and recognised text sent to the chat agent may leave the
-phone for the configured AI provider. This model is separate from the old Hindi
-model; an existing user must download it in Settings. The old download is left
-on the phone until the app is uninstalled. The saved Vosk switch is preserved,
-so if it was already on, the new model becomes enabled after downloading;
-otherwise tap the row again to enable it. While the new model is absent, ordinary
-dictation can use the phone's speech service; continuous listening needs Vosk.
-The recognizer's native libraries are fetched from Maven Central during the APK
-build (`android/tools/fetch_vosk.py`). Actual accuracy and wake-word recognition
-need testing on the user's device; names and accents may be misheard.
+Vosk recognition, continuous Vosk chat commands and Vosk English screen voice
+have been removed. An earlier downloaded Vosk model is not automatically deleted;
+it remains in the app's private storage until app data is cleared or the app is
+uninstalled. Normal dictation, Gemini Live calls, Hindi screen voice and the
+separate optional Supertonic Listen voice do not use Vosk.
 
 ### Screen-only voice control (experimental)
 
-From the chat menu choose **Screen agent**, accept the warning, then choose
-Hindi or Indian-English. Screen control accessibility, overlay and microphone
+From the chat menu choose **Screen agent** and accept the warning. The remaining
+offline recognizer is experimental Hindi. Screen control accessibility, overlay and microphone
 permissions are required. Hindi offers an explicit approximately 189 MiB
 download of AI4Bharat IndicConformer CTC converted by parismitaglobalsolutions;
 the model and shared tokens are pinned and SHA-256 checked before use. The
@@ -164,11 +154,8 @@ Hindi inference is local through sherpa-onnx; the RMS endpoint uses 380 ms of
 silence. This path is new: the real model, phone microphone, Hindi task accuracy,
 latency, background use and battery impact have **not** been validated yet.
 
-English uses the existing 36 MiB Vosk Indian-English model. There is no automatic
-Android SpeechRecognizer fallback in screen-only mode; system recognition may
-play a sound, so it cannot currently meet the no-beep requirement reliably.
-Existing model files and the ordinary chat microphone are left alone. Neither
-language guarantees correct mixed Hindi-English speech recognition.
+English Vosk screen voice was removed. Mixed Hindi-English accuracy is not
+guaranteed; the normal chat microphone remains separate.
 
 The separate mode listens outside Termant and pauses while Termant is foreground.
 Tap the status dot or notification stop action to stop it; the pointer shows taps,
@@ -180,45 +167,6 @@ bound to an unchanged screen marker. Speech from other people or media can
 trigger unintended actions. Filters and confirmations are incomplete, so do
 not use it on sensitive apps or for sending, payments or deletion. It is not a
 multi-step agent, and an Android gesture already dispatched may still finish.
-
-### Continuous Vosk chat commands
-
-In chat, open **More options → Continuous Vosk: ON** and accept the warning.
-If requested, download the Indian-English Vosk model (about 36 MiB), then open
-the menu again and grant microphone permission. The regular Google chat mic
-remains separate. Stop continuous listening with the chat mic, **Continuous
-Vosk: OFF**, or the foreground notification. Starting this mode stops the
-separate screen-only voice mode; the two cannot use the microphone together.
-
-Vosk recognition runs on the phone until stopped, but the recognized text goes
-to the configured chat agent and may leave the phone for its model provider.
-The current model is **Indian English, not a Hindi model**; Hindi and Hinglish
-accuracy is not established. Apart from a few exact filler sounds, completed
-phrases are automatically sent. This simple filter cannot distinguish an
-intentional request from other people, television or recognition errors. Do
-not leave it running near private or sensitive conversations. There is no wake
-word or speaker verification. Commands wait while the agent is busy or an
-approval is pending. Switching chats or stopping listening discards unsent
-commands. It does not restart automatically after service/phone restart.
-
-With screen control, the existing experimental partial-speech preview can open
-WhatsApp and a unique exact visible matching chat before a sentence ends; it
-does not send or type a message. Recognition can change and opening a chat
-cannot always be undone. Other early-preview app grammars are not supported.
-Agent tasks can still request screen actions, with existing guards and approval
-rules; no fixed response time or safe understanding of arbitrary commands is
-guaranteed. Vosk pauses while a call or spoken reply holds the audio.
-
-Outside Termant, its capsule and translucent reply card require screen control
-or Android overlay permission and the capsule setting. The card shows the
-completed reply for a short time. Say **show reply** to show the current chat's
-last answer again, or **reply font bigger** / **reply font smaller** to change
-only this card's font (12–28 sp). The exact phrases **font bada karo** and
-**font chhota karo** also change the reply card, not the device font; the
-English model may not recognize them. Ambiguous phrases such as “ye dikhao”
-are sent to the agent, not interpreted as a tap. In the separate screen-only
-mode, its own Vosk/cursor rules still apply and no voice output is produced.
-Real recognition, timing and background behavior require a physical-phone test.
 
 On an iPhone there is no Termant app; the same "hey Termant" voice works on
 the **web chat page** of the Windows app, opened in Safari on the same Wi-Fi

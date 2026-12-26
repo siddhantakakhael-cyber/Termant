@@ -1,3 +1,5 @@
+> Historical design note: the Vosk-based English and continuous modes described below were removed. The Hindi screen-only path remains experimental. See [Android documentation](android.md#screen-only-voice-control-experimental) for current behavior.
+
 # Screen-only Hindi voice: implementation status
 
 Screen-only voice now offers an experimental Hindi option alongside the

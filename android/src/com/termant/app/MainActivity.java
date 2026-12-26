@@ -114,13 +114,6 @@ public class MainActivity extends Activity
         });
     }
 
-    static void handsFreeChanged(boolean on, String words) {
-        MainActivity here = visible;
-        if (here == null || here.chatPanel == null) return;
-        here.chatPanel.setListening(on);
-        here.chatPanel.setHandsFreeWords(on ? words : "");
-    }
-
     private SharedPreferences prefs;
     private TermService service;
     private TerminalSession current;
@@ -147,7 +140,7 @@ public class MainActivity extends Activity
     private boolean callWanted;
     private Runnable localModelWatcher;
     /** The offline model's download says something: the settings row follows it. */
-    private Runnable voskWatcher;
+    private Runnable speechModelWatcher;
     private int lastLocalState;
     private static MainActivity visible;
     private TerminalView terminal;
@@ -161,7 +154,6 @@ public class MainActivity extends Activity
     private boolean voiceInChat;
     private boolean voiceInVoicePanel;
     private boolean voiceWanted; // the ear the user left open: it re-opens after every sentence and pause
-    private boolean startHandsFreeAfterPermission;
     private boolean startOfflineScreenAfterPermission;
     private boolean screenHindiRequested;
     private String voiceBefore = "";
@@ -252,8 +244,6 @@ public class MainActivity extends Activity
                 screenVoiceDialog();
             }
 
-            @Override public void onHandsFreeToggle() { handsFreeDialog(); }
-            @Override public boolean isHandsFreeOn() { return service != null && service.handsFreeOn(); }
 
             @Override
             public void onPickWorkspace() {
@@ -409,8 +399,8 @@ public class MainActivity extends Activity
             }
         };
         LocalModel.addListener(localModelWatcher);
-        // The Vosk model downloads on a worker thread; the settings row follows it
-        voskWatcher = new Runnable() {
+        // Model state may refresh the settings row.
+        speechModelWatcher = new Runnable() {
             @Override
             public void run() {
                 runOnUiThread(new Runnable() {
@@ -458,7 +448,6 @@ public class MainActivity extends Activity
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
         if (service != null) {
             service.screenVoiceForegroundChanged(true);
-            handsFreeChanged(service.handsFreeOn(), "");
         }
         finishOpenChat();
         // the capsule asked for Settings while Termant was behind: land there
@@ -598,9 +587,8 @@ public class MainActivity extends Activity
         }
         if (voice != null) voice.destroy();
         if (localModelWatcher != null) LocalModel.removeListener(localModelWatcher);
-        if (voskWatcher != null) {
-            VoskVoice.removeListener(voskWatcher);
-            NemotronModel.removeListener(voskWatcher);
+        if (speechModelWatcher != null) {
+            NemotronModel.removeListener(speechModelWatcher);
         }
         Installer.detach(this);
         chatPanel.detach();
@@ -623,7 +611,6 @@ public class MainActivity extends Activity
         service.setScreen(this);
         finishOpenChat(); // the notification may have pointed at a chat while the service was unbound
         service.screenVoiceForegroundChanged(true);
-        handsFreeChanged(service.handsFreeOn(), "");
         if (Ubuntu.isInstalled(this) && !Installer.isRunning()) {
             showReady();
         } else {
@@ -1057,10 +1044,6 @@ public class MainActivity extends Activity
      * A tap while it is open closes it.
      */
     private void onVoiceToggle() {
-        if (service != null && service.handsFreeOn()) {
-            service.stopHandsFree();
-            return;
-        }
         if (Speak.speaking()) {
             // a tap while the voice speaks: the voice stops, and the ear opens — speak now
             Speak.stop();
@@ -1086,16 +1069,8 @@ public class MainActivity extends Activity
         new AlertDialog.Builder(this).setTitle(R.string.screen_agent_title)
                 .setMessage(R.string.screen_voice_consent)
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.screen_voice_enable, (dialog, which) -> chooseScreenVoiceLanguage())
+                .setPositiveButton(R.string.screen_voice_enable, (dialog, which) -> prepareScreenVoice(true))
                 .show();
-    }
-
-    private void chooseScreenVoiceLanguage() {
-        new AlertDialog.Builder(this).setTitle(R.string.screen_voice_language)
-                .setMessage(R.string.screen_voice_language_note)
-                .setPositiveButton(R.string.screen_hindi, (dialog, which) -> prepareScreenVoice(true))
-                .setNeutralButton(R.string.screen_english, (dialog, which) -> prepareScreenVoice(false))
-                .setNegativeButton(R.string.cancel, null).show();
     }
 
     private void prepareScreenVoice(boolean hindi) {
@@ -1132,20 +1107,6 @@ public class MainActivity extends Activity
                     }).show();
             return;
         }
-        if (!hindi && !VoskVoice.installed(this)) {
-            if (VoskVoice.state(this) == VoskVoice.DOWNLOADING) {
-                Toast.makeText(this, VoskVoice.progressText(this), Toast.LENGTH_LONG).show();
-                return;
-            }
-            new AlertDialog.Builder(this).setTitle(R.string.screen_voice_model_title)
-                    .setMessage(R.string.screen_voice_model_note)
-                    .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.screen_voice_download, (dialog, which) -> {
-                        VoskVoice.download(this);
-                        Toast.makeText(this, R.string.screen_voice_downloading, Toast.LENGTH_LONG).show();
-                    }).show();
-            return;
-        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             startOfflineScreenAfterPermission = true;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
@@ -1175,45 +1136,6 @@ public class MainActivity extends Activity
         if (voice != null && voice.isListening()) voice.cancel();
         if (service == null || !service.startOfflineScreen(screenHindiRequested))
             Toast.makeText(this, R.string.offline_screen_failed, Toast.LENGTH_LONG).show();
-    }
-
-    /** A separate opt-in from the normal Google chat mic and screen-only voice mode. */
-    private void handsFreeDialog() {
-        if (service != null && service.handsFreeOn()) { service.stopHandsFree(); return; }
-        if (service == null) { Toast.makeText(this, R.string.screen_voice_not_ready, Toast.LENGTH_LONG).show(); return; }
-        new AlertDialog.Builder(this).setTitle(R.string.handsfree_title)
-                .setMessage(R.string.handsfree_confirm)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.handsfree_start, (dialog, which) -> prepareHandsFree())
-                .show();
-    }
-
-    private void prepareHandsFree() {
-        if (!VoskVoice.installed(this)) {
-            if (VoskVoice.state(this) == VoskVoice.DOWNLOADING) {
-                Toast.makeText(this, VoskVoice.progressText(this), Toast.LENGTH_LONG).show(); return;
-            }
-            new AlertDialog.Builder(this).setTitle(R.string.handsfree_model_title)
-                    .setMessage(R.string.handsfree_model_note)
-                    .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.screen_voice_download, (dialog, which) -> {
-                        VoskVoice.download(this);
-                        Toast.makeText(this, R.string.handsfree_downloading, Toast.LENGTH_LONG).show();
-                    }).show();
-            return;
-        }
-        voiceWanted = false;
-        if (voice != null && voice.isListening()) voice.cancel();
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            startHandsFreeAfterPermission = true;
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC); return;
-        }
-        startHandsFree();
-    }
-
-    private void startHandsFree() {
-        if (service == null || !service.startHandsFree())
-            Toast.makeText(this, R.string.handsfree_start_failed, Toast.LENGTH_LONG).show();
     }
 
     /**
@@ -2129,12 +2051,6 @@ public class MainActivity extends Activity
             if (startOfflineScreenAfterPermission) {
                 startOfflineScreenAfterPermission = false;
                 if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startOfflineScreen();
-                else Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
-                return;
-            }
-            if (startHandsFreeAfterPermission) {
-                startHandsFreeAfterPermission = false;
-                if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startHandsFree();
                 else Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
                 return;
             }
