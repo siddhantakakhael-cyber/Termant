@@ -514,7 +514,9 @@ public class TermService extends Service implements TerminalSessionClient {
         if (spoken && !SpokenReplyPolicy.allowed(true, MainActivity.isOnScreen(), CallActivity.blocksAgentCapsule(),
                 micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), m.text)) return;
         Integer read = readSoFar.get(c.id());
-        if (read != null && read >= last) return;
+        // Spoken requests carry their own one-shot flag; old message indices can
+        // survive a chat clear and must not suppress a later spoken turn.
+        if (!spoken && read != null && read >= last) return;
         readSoFar.put(c.id(), last);
         if (spoken) ReplySpeech.start(this, m, m.text, m.persona);
         else Speak.speak(this, m.text);

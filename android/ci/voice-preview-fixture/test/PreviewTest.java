@@ -1005,6 +1005,8 @@ public final class PreviewTest extends Instrumentation {
         Class<?> convType = loader.loadClass("com.termant.app.Conversation");
         java.lang.reflect.Field busy = convType.getDeclaredField("busy"); busy.setAccessible(true);
         Method messages = convType.getDeclaredMethod("messages"); messages.setAccessible(true);
+        Method chatIdMethod = convType.getDeclaredMethod("id"); chatIdMethod.setAccessible(true);
+        Object chatId = chatIdMethod.invoke(conversation);
         @SuppressWarnings("unchecked") java.util.List<Object> list = (java.util.List<Object>) messages.invoke(conversation);
         Class<?> msgType = loader.loadClass("com.termant.app.Chat$Message");
         Constructor<?> ctor = msgType.getDeclaredConstructor(); ctor.setAccessible(true);
@@ -1032,6 +1034,7 @@ public final class PreviewTest extends Instrumentation {
                 try {
                     activityVisible.setBoolean(null, true); call.setBoolean(null, false); callVisible.setBoolean(null, false);
                     mic.setBoolean(service, false); list.add(message); readMap.clear(); seenMap.clear();
+                    readMap.put(chatId, 100000); // stale index after a chat clear must not suppress voice
                     busy.setBoolean(conversation, true); finished.invoke(service);
                     busy.setBoolean(conversation, false); finished.invoke(service);
                     if (spoken.getBoolean(message) || "IDLE".equals(String.valueOf(state.invoke(null, message))))
