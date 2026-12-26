@@ -178,28 +178,27 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 }});
         final boolean hindi = Lang.HINDI.equals(Lang.current(c));
         row(c.getString(R.string.lang_title), c.getString(hindi ? R.string.lang_hindi : R.string.lang_english),
-                null, new OnClickListener() { @Override public void onClick(View v) {
-                    Lang.set(c, hindi ? Lang.ENGLISH : Lang.HINDI); host.onLookChanged();
-                }});
-        heading(R.string.settings_execution, 0);
-        row(c.getString(R.string.settings_ubuntu), c.getString(R.string.settings_ubuntu_value), null,
-                new OnClickListener() { @Override public void onClick(View v) { host.onOpenTerminal(); }});
-        final boolean quickScreenOn = ScreenService.isOn(c);
-        row(c.getString(R.string.screen_title), c.getString(quickScreenOn ? R.string.on : R.string.off),
-                c.getString(R.string.screen_note), new OnClickListener() { @Override public void onClick(View v) {
-                    askScreenControl(quickScreenOn);
-                }});
-        heading(R.string.settings_safety, 0);
-        final boolean quickCapsule = Config.capsule(c);
-        row(c.getString(R.string.capsule_title), c.getString(quickCapsule ? R.string.on : R.string.off),
-                c.getString(R.string.capsule_short_note), new OnClickListener() { @Override public void onClick(View v) {
-                    Config.setCapsule(c, !quickCapsule); refresh();
-                }});
-        final boolean quickApprovals = Config.approvals(c);
-        row(c.getString(R.string.approvals_title), c.getString(quickApprovals ? R.string.on : R.string.off),
-                c.getString(R.string.approvals_short_note), new OnClickListener() { @Override public void onClick(View v) {
-                    Config.setApprovals(c, !quickApprovals); refresh();
-                }});
+                c.getString(R.string.lang_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Lang.set(c, hindi ? Lang.ENGLISH : Lang.HINDI);
+                        host.onLookChanged();
+                    }
+                });
+        final String themeName = Theme.currentName(c);
+        final int themeLabel = themeName.equals("light") ? R.string.theme_light
+                : themeName.equals("ember") ? R.string.theme_ember
+                : themeName.equals("ultron") ? R.string.theme_ultron : R.string.theme_dark;
+        row(c.getString(R.string.theme_title), c.getString(themeLabel),
+                c.getString(R.string.theme_note), new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Theme.set(c, themeName.equals("dark") ? "light" : themeName.equals("light") ? "ember"
+                                : themeName.equals("ember") ? "ultron" : "dark");
+                        host.onLookChanged();
+                    }
+                });
+
         heading(R.string.settings_agent, 0);
         row(c.getString(R.string.persona_title),
                 personaName(c, Config.persona(c)), c.getString(R.string.persona_note),

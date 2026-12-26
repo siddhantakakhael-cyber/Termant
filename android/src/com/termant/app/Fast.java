@@ -48,12 +48,9 @@ final class Fast {
     static final Pattern WORK = Pattern.compile(
             "\\b(run|pc|exec(?:ute)?|bash|powershell|cmd|terminal|console|notepad|calc(?:ulator)?|excel|word|powerpoint|ppt|pdf"
                     + "|file|files|folder|screenshot|screen|picture|photo|image|drawing?|web(?: site|page| search)?|browser|tab|window"
-                    + "|download|install|save|create|make|build|write|edit(?:ing)?|delete|remove|rename|move|copy|paste|open|close"
-                    + "|launch|start|stop|kill|alarm|timer|rule|note|notes|diary|skill|skills|team|helper|helpers|search|find|show"
-                    + "|list|read|check|status|weather|news|price|updated?|translate?)\\b"
+                    + "|download|install|save|create|build|delete|remove|rename|alarm|timer|rule|skill|skills)\\b"
                     + "|\\.(txt|md|json|csv|png|jpe?g|gif|docx?|xlsx?|pptx?|pdf|html|js|py|ps1)\\b"
-                    + "|\\b(banane?|banao|banado|banai|banaiye|likhne?|likho|likha|padhne?|padho|padha|kholne?|kholo|khol|dikhane?"
-                    + "|dikhao|hatao|chalne?|chalo|bhejne?|bhejo|sunao)\\b",
+                    + "|\\b(hatao)\\b",
             Pattern.CASE_INSENSITIVE);
 
     /** A direct command line, in any mode: never a question. */
@@ -77,46 +74,11 @@ final class Fast {
     static boolean eligible(String text, String mode) {
         if ("off".equals(mode)) return false;
         String t = text == null ? "" : text.trim();
-        if (t.isEmpty() || t.length() > 200 || COMMAND.matcher(t).find() || SKILL_AT.matcher(t).find()) return false;
-        return CASUAL.matcher(t).matches() || ("on".equals(mode) && EXTRA_CASUAL.matcher(t).matches());
-    }
-
-    // A conservative, partial signal for the extra no-evidence safeguard. It
-    // is not an authorization policy or proof that a task did or did not run.
-    private static final Pattern PHONE_CONTEXT = Pattern.compile(
-            "(?:\\b(?:instagram|insta|whatsapp|youtube|facebook|telegram|reels?|phone|app|apps|screen|settings|camera|gallery"
-                    + "|torch|flashlight|screen[ -]?timeout|digital[ -]?watch)\\b"
-                    + "|इंस्टाग्राम|व्हाट्सएप|यूट्यूब|फोन|स्क्रीन|ऐप|सेटिंग|टॉर्च|फ्लैशलाइट)",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern PHONE_ACTION = Pattern.compile(
-            "(?:\\b(?:open|launch|tap|click|scroll|swipe|play|watch|send|close|return|back|go|start|stop|turn|switch|set|type|search"
-                    + "|khol[a-z]*|chala[a-z]*|bhej[a-z]*|dikha[a-z]*|laga[a-z]*|dab[a-z]*|wapas|rakho|karo|karna|kar|jao)\\b"
-                    + "|खोल|चलाओ|चलाकर|भेज|दिखा|लगाओ|लगाकर|वापस|जाओ|करो|दबाओ|स्क्रॉल|टैप|बंद|चालू|रखो)",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern PHONE_NONACTION = Pattern.compile(
-            "(?:\\b(?:do not|don't|never|not|mat|nahi|nahin|kaise|how to|how do|what is)\\b|मत|नहीं|कैसे|क्या है)",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern PHONE_COMMAND = Pattern.compile(
-            "(?:^|[;&|\\n])\\s*(?:/[^\\s;|&]*/)?phone(?:\\s|$)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern TORCH_TOGGLE = Pattern.compile(
-            "^\\s*(?:torch|flashlight)\\s+(?:on|off)\\s*[.!]*\\s*$", Pattern.CASE_INSENSITIVE);
-
-    static boolean phoneTask(String text) {
-        String s = text == null ? "" : text;
-        return !PHONE_NONACTION.matcher(s).find() && PHONE_CONTEXT.matcher(s).find()
-                && (PHONE_ACTION.matcher(s).find() || TORCH_TOGGLE.matcher(s).matches());
-    }
-
-    /** An observed tool invocation is only evidence of an attempt, not success. */
-    static boolean phoneAttempt(List<String> calls) {
-        if (calls == null) return false;
-        for (String call : calls) if (call != null && PHONE_COMMAND.matcher(call).find()) return true;
-        return false;
-    }
-
-    /** Screen-agent and hands-free commands always need real tools, even if fast mode is forced on. */
-    static boolean eligibleForTurn(String text, String fastMode, String chatMode, boolean handsFree) {
-        return !handsFree && !"agent".equals(chatMode) && eligible(text, fastMode);
+        if (t.isEmpty() || t.length() > 500) return false;
+        if (COMMAND.matcher(t).find()) return false;
+        if (SKILL_AT.matcher(t).find()) return false; // a skill is the agent's to read
+        if (!mode.equals("on") && WORK.matcher(t).find()) return false;
+        return true;
     }
 
     /** One line of the conversation, as the model sees it. */
