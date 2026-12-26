@@ -1,0 +1,26 @@
+name: Inspect historical Android failure
+on:
+  push:
+    paths: ['.github/workflows/build-diagnostics.yml']
+permissions:
+  actions: read
+  checks: write
+  contents: read
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Extract failure lines from requested run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run view 51916317082 --log-failed > failures.log
+          python3 - <<'PY'
+          import re
+          for line in open('failures.log', errors='replace'):
+              if re.search(r'Permission denied|exit code|No such file or directory|not found|error:', line, re.I):
+                  line = line.rstrip().replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  print('::warning::' + line[-1800:])
+          PY
