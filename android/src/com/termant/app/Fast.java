@@ -59,10 +59,20 @@ final class Fast {
     /** A @name points at a learned skill: only the agent can read it, never the fast road. */
     static final Pattern SKILL_AT = Pattern.compile("(^|\\s)@[a-z0-9-]");
 
+    // A no-tools model cannot reliably tell whether it should act, especially in
+    // Hinglish and follow-ups. Only self-contained, bounded small talk takes that
+    // path; everything else goes to the tool-capable agent, even in "on" mode.
+    private static final Pattern CASUAL = Pattern.compile(
+            "^(?:hi|hello|hey|namaste|नमस्ते|good morning|good evening|thanks|thank you|shukriya|धन्यवाद"
+                    + "|how are you|hello,? how are you|kya haal hai|bhai,? kya haal hai)[\\s!?.]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern EXTRA_CASUAL = Pattern.compile(
+            "^(?:who are you|aap kaise ho|tum kaise ho|kaise ho)[\\s!?.]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     /** May this message take the fast path? mode: "auto" (default), "on", "off". */
     static boolean eligible(String text, String mode) {
-        if (mode == null) mode = "auto";
-        if (mode.equals("off")) return false;
+        if ("off".equals(mode)) return false;
         String t = text == null ? "" : text.trim();
         if (t.isEmpty() || t.length() > 500) return false;
         if (COMMAND.matcher(t).find()) return false;
@@ -189,8 +199,11 @@ final class Fast {
                 + "],\"systemInstruction\":{\"parts\":[{\"text\":" + json(
                 "You are Termant, a helpful assistant on the user's phone." + personaBit
                         + " Answer in short plain words, in the language the user speaks, no lists unless asked."
-                        + " You cannot run commands or touch the phone here; when the user needs work done,"
-                        + " say in one line that the full Termant can do it and to ask it as a task.")
+                        + " For Hindi or Hinglish use Devanagari for Hindi and English spelling for English words;"
+                        + " keep names, quoted text, URLs and code unchanged and respect requests for another script."
+                        + " You cannot run commands or touch the phone here. Never pretend that you"
+                        + " started, executed or completed an action. If action is needed, say you cannot"
+                        + " perform it on this path.")
                 + "}]}"
                 + ",\"generationConfig\":{\"temperature\":0.4,\"maxOutputTokens\":1024}}";
     }

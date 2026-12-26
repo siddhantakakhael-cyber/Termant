@@ -104,8 +104,7 @@ so on, with the time waited. While there is nothing to add it shows a tip.
 
 **Language and look:** the app's own buttons and messages are in Hindi
 (Hinglish) by default. Settings → *Bhasha (Language)* switches to English and
-back, and *Theme* switches between dark and light, the terminal included. Both
-apply at once.
+back. The app uses the same dark theme throughout, including the terminal.
 
 Earlier chats are kept: they are listed on the new-chat screen and under the
 menu button at the top left (a panel slides in from the edge), and opening one continues it where it stopped (it carries on in
@@ -126,9 +125,9 @@ words.
 
 - The microphone must be allowed once: tap the microphone button in the chat
   once, and the permission stays for the wake word too.
-- The words are heard by the phone's own speech service, the same one the
-  microphone button uses (Google's, on most phones). A phone without a speech
-  service says so in the notification and turns the setting off again.
+- The phone's speech service (Google's on most phones) hears the wake word,
+  just like the microphone button. Its availability and privacy depend on the
+  phone's service; recognition may use the network.
 - When you are dictating into the message box, the wake word is quiet, so it
   does not hear your own words.
 - Whether the service keeps working with the screen locked is up to the phone
@@ -136,6 +135,38 @@ words.
   service, so none of this is run in the tests: the tests can only see that
   the app builds with the setting and that it starts off. What really happens
   when you say the words has to be checked on a real phone.
+
+Vosk recognition, continuous Vosk chat commands and Vosk English screen voice
+have been removed. An earlier downloaded Vosk model is not automatically deleted;
+it remains in the app's private storage until app data is cleared or the app is
+uninstalled. Normal dictation, Gemini Live calls, Hindi screen voice and the
+separate optional Supertonic Listen voice do not use Vosk.
+
+### Screen-only voice control (experimental)
+
+From the chat menu choose **Screen agent** and accept the warning. The remaining
+offline recognizer is experimental Hindi. Screen control accessibility, overlay and microphone
+permissions are required. Hindi offers an explicit approximately 189 MiB
+download of AI4Bharat IndicConformer CTC converted by parismitaglobalsolutions;
+the model and shared tokens are pinned and SHA-256 checked before use. The
+model's MIT notice is included in `android/assets/notices/IndicConformer-MIT.txt`.
+Hindi inference is local through sherpa-onnx; the RMS endpoint uses 380 ms of
+silence. This path is new: the real model, phone microphone, Hindi task accuracy,
+latency, background use and battery impact have **not** been validated yet.
+
+English Vosk screen voice was removed. Mixed Hindi-English accuracy is not
+guaranteed; the normal chat microphone remains separate.
+
+The separate mode listens outside Termant and pauses while Termant is foreground.
+Tap the status dot or notification stop action to stop it; the pointer shows taps,
+and a light haptic signals completion. No spoken reply or recognition beep is
+intentionally generated. Simple final commands route locally, with an optional
+small local tap planner for other explicit navigation; see below. Protected,
+locked and credential screens are rejected; a Hindi recognition result is also
+bound to an unchanged screen marker. Speech from other people or media can
+trigger unintended actions. Filters and confirmations are incomplete, so do
+not use it on sensitive apps or for sending, payments or deletion. It is not a
+multi-step agent, and an Android gesture already dispatched may still finish.
 
 On an iPhone there is no Termant app; the same "hey Termant" voice works on
 the **web chat page** of the Windows app, opened in Safari on the same Wi-Fi
@@ -239,7 +270,7 @@ Ask once, and the app keeps doing it by itself:
 | --- | --- |
 | `roz raat 11 baje WiFi band karo` | `phone rule add at 23:00 -- phone wifi off` |
 | `jab charging lage toh backup chalao` | `phone rule add charging -- bash /root/backup.sh` |
-| `WiFi se judte hi mummy ko message bhejo` | `phone rule add wifi-connected -- phone sms +91… "…"` |
+| `WiFi se judte hi mummy ko message bhejo` | A rule may prepare the request, but sending SMS requires your approval |
 
 Triggers: `at HH:MM` (every day), `every 30m` (again and again, 15 minutes to
 24 hours), `charging`, `unplugged`, `battery-below N`, `wifi-connected`,
@@ -252,7 +283,9 @@ home" can only be approximated by `wifi-connected`, which fires on any Wi-Fi.
 Rules stop if Termant is force-stopped or closed with **Exit**; after a phone
 restart they come back by themselves. Some phones kill background apps
 aggressively: exclude Termant from battery optimisation there. Sending SMS
-needs the SMS permission, which Android asks for the first time.
+needs Android's SMS permission and a separate confirmation for each message,
+including messages launched from a terminal or automation rule. Without an
+answer the message is not sent.
 
 ## The agent learns: notes and its own tools
 
@@ -287,7 +320,39 @@ PINs or OTPs, but nothing can check every sentence: look at the list now and
 then. Notes stay on the phone, yet they are sent to the model's service with
 each message, like the message itself. Whether something gets saved is the
 model's decision; weaker free models may need to be told ("yaad rakho"). This
-does not change the app itself: the app only changes with a new version.
+does not change native app code. After the dynamic chat layer is installed,
+supported chat styling and shortcut changes can be applied without another APK;
+unsupported native features or permissions still require an app update.
+
+## Editable chat UI and shortcuts
+
+After installing this version once, ask Termant to customize the chat. The agent
+can use `phone ui show` and `phone ui set 'JSON'` to change the chat title,
+input hint, text size, dark background, light user bubbles, compact spacing,
+left/right bubble alignment, and visibility of
+optional new-chat, terminal, attachment, voice and call buttons. The permanent
+menu, settings access, chat history, input, send/stop and recovery remain.
+The phone asks for approval before agent-requested changes. The change takes
+effect without rebuilding the APK and does not recreate the
+chat, clear its draft or remove attachments. A currently listening mic remains
+visible so it can be stopped.
+
+Up to eight shortcuts can hold a label and a plain-language prompt. A tap shows
+the full prompt for review, then adds it to the existing draft only if approved;
+it never sends, executes a script, or grants a permission. A shortcut may ask
+the agent to run a separately learned tool. Learned scripts are executable and
+should be reviewed before use. JSON is strictly validated and has no raw HTML,
+JavaScript, arbitrary native code or silent operations. Chat UI changes must be
+explicitly requested; screen-control, voice, protected-screen and confirmation
+safeguards are not relaxed. On the More menu, **Reset custom chat UI** restores
+defaults. `phone ui undo` swaps with the previous configuration; reset also
+keeps the previous configuration for undo. Chats, keys, models and tools are
+not erased. Don't store passwords or sensitive information in shortcut prompts.
+
+Example: `phone ui set '{"title":"My Termant","body_sp":18,"shortcuts":[{"id":"timer","label":"Timer","prompt":"Set a timer for five minutes"}]}'`.
+This is a bounded renderer, not unrestricted replacement of the entire native
+app: new Android permissions, underlying native capabilities and unsupported
+UI layouts still require an APK update.
 
 ## Learning by itself: YouTube, skills, "aaj kya seekha?"
 
@@ -416,13 +481,15 @@ changed in some other way is not kept.
 
 **Dangerous things ask first.**
 
-- `phone sms` sent by the agent shows the number and the text on the screen
-  and waits for "Haan, bhejo".
+- Every `phone sms` request shows the number and the full text and waits for
+  "Haan, bhejo", even when called directly rather than through the agent.
+  Messages over 400 characters are refused rather than approved in truncated form.
 - `rm` on the phone's storage (`/sdcard`, `/storage`) and wiping the home
   folder are refused by OpenCode, for the main agent and for every helper.
   `safe rm` asks before a folder or more than 5 files.
-- Paying, ordering and sending in other apps: the agent is told to ask first.
-  That is an instruction, not a lock.
+- Screen taps whose visible labels suggest sending, paying, deleting or other
+  sensitive actions request Allow/Deny. Coordinate taps and Enter also request
+  approval. This is a partial safeguard, not a classifier for every risky action.
 
 **The team.**
 
@@ -661,8 +728,8 @@ command goes on:
 - The first download of the agent itself (about 120 MB) says
   `Downloading the AI agent (OpenCode): 37%`.
 
-The card over other apps shows the same line. When the command has ended, the
-line goes away and the command stays in the list of steps as before.
+The capsule over other apps shows a short task label. When the command has
+ended, the command stays in the list of steps as before.
 
 How it works: OpenCode writes what a command prints into a file while the
 command runs, and names that file in its event feed. The app reads the end of
@@ -761,6 +828,18 @@ that is on its way in is not lost to sleep.
   the call's own "Hello". The microphone permission is asked once, before the
   first call, not during it. Denied, the call still speaks — it just will not
   hear you.
+- **Screen share (the call's own eyes).** The **Screen** button on the call
+  screen shows Gemini the phone itself, Skydive-style: while it is on, a
+  frame of the screen goes to the model about every second (Android 11 or
+  newer, and **Screen control** must be on in Termant → Settings), and the
+  model can tap, swipe, type and press back/home on what it sees — the same
+  hands as the chat agent's `phone` commands, with the same refusals
+  (passwords are never typed). The model's taps arrive as coordinates on the
+  frame it saw and are mapped to the real screen. Leave the call screen
+  mid-share and it shrinks to the small window (picture-in-picture), so the
+  model sees the app you are actually using. Screen control off, or a screen
+  that forbids pictures (a bank, a secret field), says so on the call screen
+  instead of going quiet.
 - **A ring finds you by itself.** The app asks the line every 600 ms. A ring
   while the app is in front takes the phone to the call screen (Pick up /
   Decline) over whatever was on screen. A ring while the app is behind is a
@@ -776,28 +855,21 @@ that is on its way in is not lost to sleep.
   from the chat and the earlier calls' transcripts (refreshed while the line
   runs, every two minutes), and the newest lines of both.
 
-### In the browser, and from curl
+### Local server access
 
-The line answers any browser that can reach the phone — the phone's own
-browser, or any machine on the same Wi-Fi, since the server binds the phone's
-address:
-
-- `http://<phone>:8765/?call=1` — one tap, the call
-- `http://<phone>:8765/?idle=1` — a tab that waits quietly; the moment a ring
-  comes, it rings and asks Pick up / Decline
-- `http://<phone>:8765/?ring=1&t=STAMP&miss=60` — the ring screen itself
-
-From a machine that can reach the phone, a ring is one line:
+The call server listens on `127.0.0.1:8765` by default, so the app and local
+commands can reach it without exposing the Gemini key or phone controls over
+the local network. For example, from the phone's Ubuntu:
 
 ```
-curl 'http://<phone>:8765/ring?t=123&miss=60'
+curl 'http://127.0.0.1:8765/ring?t=123&miss=60'
 ```
 
-and the phone's app — or an `?idle=1` tab — rings. The whole line is plain
-JSON: `/ping`, `/config`, `/state` (what everyone polls every 600 ms), `/ring`,
-`/pickup`, `/declined`, `/missed`, `/schedule?minutes=N`, `/cancel`, `/back`
-and `/said`. `gvoice/README.md` has every route and the page's own traps (no
-SSE, one tap for sound, the throttle a background tab does to its timers).
+For standalone use, `GVOICE_HOST=0.0.0.0` explicitly enables LAN listening.
+**This is not authenticated**: other devices on that network can access the
+key and phone controls, so use it only on a trusted network. Browsers also
+normally require a secure context for microphone capture; plain LAN HTTP may
+not be able to use the mic. `gvoice/README.md` documents the routes.
 
 ### The key, the mic, and the limits
 
@@ -806,9 +878,12 @@ SSE, one tap for sound, the throttle a background tab does to its timers).
   the call needs a live model; the line runs `gemini-3.8-live` by default,
   and `GVOICE_MODEL` / `GVOICE_VOICE` (the voice is Puck) choose another.
   When Google's free allowance is out, the call says so and rests.
-- **The mic** is one permission, asked before the first call. Inside the call
-  screen the page takes the microphone in place — no system dialog in the
-  middle of a call. The page may play sound after one tap: on the one-tap
+- **The mic** needs Android's microphone permission and the call WebView's
+  grant. If permission has not been requested yet, Android may ask during a
+  call; if denied, the page cannot hear the user. While the call is up, the wake word keeps quiet so the
+  call's WebView has the microphone to itself; the page asks for the mic
+  again a few times if the phone reports it busy, and only then does the
+  call stay one-way. The page may play sound after one tap: on the one-tap
   screen that tap is the "Call" itself; a ring that arrives while the page is
   silent shows a "tap for sound" chip.
 - **The line is the phone's.** While the app is awake, the server is warm.
@@ -820,8 +895,8 @@ SSE, one tap for sound, the throttle a background tab does to its timers).
 Tested in the emulator: the line starts in Ubuntu, the call opens as its own
 screen, a ring missed by the server books the 3-minute retry, a declined call
 books nothing, and the ring behind the app is the notification whose button
-opens the call. No real key was used — the emulator has no speaker — and with
-a key the first word is the call's own "Hello".
+opens the call. No real key was used — the emulator has no speaker — so live audio and the
+model's first reply still need verification with a key and a physical phone.
 
 ## Faster answers
 
@@ -838,24 +913,35 @@ setting). How many seconds this saves on a real phone has not been measured;
 on a Linux PC it was 1.5 to 1.7 seconds per message before and 0.2 after. The
 model's own thinking time is not changed.
 
-There is a faster road than the kept one. A plain question — short, and one
-that smells of no work — never starts Ubuntu or the agent at all: it goes
-straight to a small fast model, `gemini-2.5-flash`, and the words begin
-sooner. The first message after opening the app is the one that benefits
-most, because it pays for no download and no start. Anything that needs
-hands — a command, a file, the screen, the phone — always takes the agent's
-way, and if the fast road stumbles (the model is not reached, the answer
-comes back empty), the same question goes to the agent and is answered
-there. A fast answer is marked **fast answer** under it.
+There is a faster road than the kept one. A small, fixed set of standalone
+greetings goes straight to `gemini-2.5-flash` without Ubuntu or tools. Other
+messages, including ambiguous requests and follow-ups, go to the tool-capable
+agent. This conservative choice reduces false "doing it" answers for Hindi,
+Hinglish and English tasks, at the cost of starting the agent more often. If
+the fast model fails, the greeting goes to the agent. A fast answer is marked
+**fast answer** under it.
 
 The road needs the free Gemini key (the same one the free voice uses; it
 starts with `AIza`). Without it, every message takes the agent's way.
 
 Settings → **Fast answers** chooses how often the road is taken:
-**Smart (auto)**, the default, only for plain questions; **Always (no
-tools)**, for every short message even when it smells of work — the answer
-then cannot use a tool, so the job still waits for the agent; **Off**,
-never.
+**Smart (auto)** uses it for a small set of greetings; **More casual chat**
+adds a few more fixed small-talk phrases; **Off** never uses it. Even in the
+more-casual setting, other requests go to the agent. For some detected phone
+tasks, speculative streaming is hidden; without a phone-tool attempt in the
+event record, the app says it cannot verify the task instead of displaying a
+claim of completion. A recorded attempt is not proof of success, and missing
+records do not prove that nothing happened. This is a partial safeguard: the
+intent classifier and model can still make mistakes. Torch/flashlight and some
+screen-timeout and digital-watch requests are also covered, but mixed instructions,
+negative wording and follow-ups may be missed. Call voice has a prompt to report
+uncertainty and tool failures honestly; this is not an enforced verification of
+its spoken output. Check the screen before retrying, since an action may already
+have occurred. Recognised provider rate-limit retry messages are reported as a
+quota/rate issue, not automatically as an internet failure; a provider's stated
+retry delay is approximate and may already have elapsed. The app does not
+replay a task when tool activity or an incomplete event feed makes its outcome
+uncertain.
 
 ## Looking after you: the agent asks first
 
@@ -874,8 +960,7 @@ about you (see [the agent learns](#the-agent-learns-notes-and-its-own-tools)) an
 sentence every day. The message lands in the chat, marked "Termant asked by
 itself", and when Termant is not on screen it comes as a notification that
 can be answered right there ("Reply"); the agent's answer to that comes as a
-notification too. With "display over other apps" allowed, a card with a text
-box shows for 30 seconds as well.
+notification too.
 
 Limits, so that it stays pleasant: at most 6 check-ins a day, at least 30
 minutes apart, none within 3 minutes of a message of yours (it waits), and a
@@ -901,6 +986,15 @@ phone care on | off
 
 ## Settings: model, workspace, your own API key
 
+**Daily model catalog:** after setup, Termant asks OpenCode for its supported
+model list in the background about once a day, when Android schedules the job
+and a network is available. Android battery restrictions, force-stop, network
+failure, or a provider cache can delay updates; a failed fetch leaves the old
+list intact. New eligible models can enter the automatic free-backup list; the
+chosen primary model, a hand-picked backup list, API keys, and quotas are not
+changed. OpenRouter free backups still need the user's own key. This is not a
+live availability or speed benchmark, and free limits may change.
+
 **Auto-switch** (on by default): when a model ends with an error or says
 nothing, usually because its free limit is used up, Termant tries the next
 backup model by itself (up to 5 per message) and says so under the reply. It
@@ -908,10 +1002,19 @@ stays on the model that worked for 3 hours. Backups are all free models unless
 you pick your own in Settings; with models of several services, they are tried
 in turn (one of each).
 
-If the model stops **in the middle of the work** (after it has already run
-commands), nothing is started again: the next model is put into the same
-OpenCode conversation, told that the one before stopped, and carries on from
-there. The steps of both models stay listed under the reply.
+When a provider reports a retry and then stalls, a separate watchdog applies
+the **Retry timeout** (9 seconds by default, adjustable in Settings), even if
+the process stops producing output. If a permitted free backup is available,
+Termant tries it; if none answers, it reports the failure instead of remaining
+on the retry status forever. The timeout applies to a retry, not to every slow
+answer; real reasoning resets the retry budget. Trying several models may
+take longer than one timeout. This cannot fix a provider outage or add quota.
+
+If an answer or tool has already started, Termant does **not** automatically
+replay that work on another model. It will not interrupt a known running tool;
+a later stalled retry can end with the partial work preserved. Review the
+visible output and changes before deciding whether to retry manually. This
+helps avoid repeating a screen action, command or message.
 
 **OpenCode's "Free usage limit reached".** OpenCode counts free use per
 network, for all of its free models (`opencode/...`) together, so another
@@ -926,8 +1029,9 @@ OpenCode model cannot help. Termant therefore
 
 So to keep working without a stop, save a key of a second service in Settings.
 OpenRouter has free models (names ending in `:free`), which are used as
-backups automatically; models of other services have to be ticked under
-"Backup models". Termant cannot see how much free use is left, so the switch
+backups automatically when their key is configured. Automatic backups are
+restricted to the explicitly free endpoints; paid services are not silently
+selected. Termant cannot see how much free use is left, so the switch
 happens at the moment OpenCode refuses, not earlier. Picking an OpenCode model
 by hand makes Termant try it again at once.
 
@@ -935,13 +1039,18 @@ The **Arena** chip opens the arena.ai website in your browser, where you
 sign in and use it. Arena.ai offers no way for other apps to use its agent, so
 it is not connected to the chat and cannot control the phone or Ubuntu.
 
-**Chat persona.** In Settings → AI agent, the row **Chat persona** chooses
-who the agent is in the chat: off (Termant as usual), girlfriend, employee,
-secretary or manager. The agent plays that role in every reply, in your
-language. It only changes how it speaks and cares: what it can do does not
-change, and the safety rules of its guide always win over the role. The
-choice is written to `~/.config/opencode/persona` in Ubuntu with every
-message, so it can be changed or ended at any time.
+**Chat persona.** In Settings → AI agent (or the chat menu), choose Termant,
+Jarvis, Friday, Sonic, Lora, Ultron or Mark 2. It changes the style of replies,
+not the assistant's abilities or safety rules. The selection applies to the
+next chat message, including hands-free commands; changing it will not rewrite
+an answer already in progress. Each request carries its own style instruction,
+including an explicit return to Termant when the persona is turned off. Models
+may still vary in how faithfully they follow that style. The current setting is
+also written to `~/.config/opencode/persona` when an agent turn runs.
+
+The activity indicator shows real stages, not extra agents or persona names:
+**Preparing request** covers agent setup; **Processing request** means the
+agent command has started. Later labels show actual reported tool activity.
 
 **Chat modes.** Under the chat's title bar are four tabs: **Chat**,
 **Builder**, **Agent** and **Pipeline**. The tab you touch is where the chat
@@ -976,17 +1085,57 @@ the files. The call keeps its own story: every conversation is transcribed,
 every call is logged, and the next call is told who rang last and what was
 said, so it can remember.
 
-**Voice.** In Settings → Voice the phone picks a speaking voice — Emma
-(English), Swara, Anaya, Arav and Rohan (Hindi) — and how fast it speaks
-(0.8 to 1.5). The names ask the phone's own text-to-speech engine for its
-voices in that language, so a phone without one simply stays quiet and the
-settings say so. With **Read replies aloud** on, every answer that finishes
-is read in the voice you picked, once. A finished answer also has a **Listen**
-chip that reads it, or stops it if it is speaking. And the voice can be
-changed by saying it, out loud or typed: "muze Arav ki awaaz do" or
-"use the Emma voice" switches the voice at once (the phone says the new voice
-back in that voice), and "awaaz band karo" turns it off; such words are kept
-for the phone and never reach the model.
+**Reply voice.** When a message is sent by the chat microphone, a successful
+answer in the current foreground chat is spoken automatically once, without
+changing the global speak-replies setting. Typed messages do not start automatic
+speech unless that setting is enabled. No automatic playback starts for a
+failed answer, an approval, an active call or microphone, a stopped task, a
+background app, or a chat switched away from before completion. Tap the mic or
+playback control to stop or pause. Voice requests ask the model for concise
+answers, with Hindi words in Devanagari and English in English, keeping quotes,
+code and links unchanged; the model may not always follow this instruction.
+The default playback rate is now 1.1×; a previously saved rate is respected.
+This does not guarantee faster generation or first-audio latency.
+
+A finished answer also has a **Listen** button. It uses the
+persona currently selected when you tap it: the offline engine uses one of two
+synthetic presets, while Gemini uses its own persona presets. These are
+approximate styles, not exact character impersonations. The
+message shows **Preparing voice**, then a **Pause** button on its right; pausing
+offers **Play**, and the control disappears when playback ends. The first 4,000
+characters are spoken for longer answers.
+
+The first time Listen is tapped, the app offers an optional on-device **Supertonic
+3 int8** AI voice download (128,774,318 bytes, about 123 MiB; 350 MiB free
+space required during installation). The download starts only after the user
+accepts the model license and use restrictions, which can be read in the
+prompt. It is checked against a pinned SHA-256, staged in app-private storage,
+and used only after all seven model files pass size and hash verification. Tap
+Listen again once the download is ready; tapping it while downloading offers
+cancellation or the existing voice. With the model installed, synthesis is
+local and needs no key or network. Hindi (Devanagari) and English are supported;
+Roman Hindi and mixed-language pronunciation may be inaccurate. Long replies
+are synthesized in bounded pieces before playback, so first audio can take time;
+performance, memory use and voice quality vary by device. The first 4,000
+characters are still the limit.
+
+If the offline voice is absent, declined or fails, Listen and automatic voice
+replies use the existing Gemini-then-phone fallback, without automatically
+downloading the offline model. For Gemini it first uses the dedicated voice key if
+present, otherwise the Google Gemini key saved in Settings → API keys. Reply
+text is sent to Google. Google lists a limited free tier for Gemini 3.8
+Flash-Lite TTS, but quotas and account availability vary and paid accounts can
+be billed; see https://ai.google.dev/gemini-api/docs/pricing and
+https://ai.google.dev/gemini-api/docs/rate-limits. Google says free-tier content
+is used to improve its products. The phone TTS provider may also use a network.
+The separate `phone say` voice path and its key are unchanged.
+
+Supertonic 3 © Supertone Inc., quantized and packaged by sherpa-onnx; the model
+is subject to BigScience Open RAIL-M, including Attachment A. The complete model
+license is bundled as `android/assets/supertonic-3-license.txt`. Generated
+speech is machine-generated, not a real person. The pinned archive is
+`https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2`
+(SHA-256 `82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427`).
 
 Under the chat are two chips: the **workspace folder** the agent works in and
 the **model** that answers. The gear button opens Settings, where you can also
@@ -1026,11 +1175,18 @@ key.
 which needs no key; with your own Exa or Tavily key (optional rows in Settings)
 that service is used with your account. Turning the row off removes the tool.
 
-**Screen control.** Off until you turn it on in Android's Accessibility
+**Screen agent / Screen control.** Open **⋮ → Screen agent** from chat and confirm **Use Screen agent** to select
+Agent mode, or enable **Settings → Screen control**. Screen control is off until
+you turn it on in Android's Accessibility
 settings (the row takes you there; Android 13 and newer may first want *Allow
 restricted settings* in Termant's App info, as the dialog explains). With it
 on, the agent can open any app, read what it shows and tap, type and swipe
-there:
+there. Type or say a task such as “YouTube kholo aur cats search karo”.
+Hands-free requests and Agent mode go through the tool-capable agent, even if
+fast answers are forced on. The capsule shows progress outside Termant and can
+stop the task; a tap already dispatched can still finish. Screen text sent to
+the agent may reach your selected model provider; enabling live-call screen
+sharing sends frames to that provider. Do not use this with secrets or banking.
 
 ```
 phone apps                    phone app YouTube         phone screen [ocr]
@@ -1041,9 +1197,36 @@ phone seq "tap 3" "type hi" "key enter"
 
 `phone screen` lists what is on the screen as numbered lines, and every action
 answers with the new screen. It acts only when a `phone` command asks it to,
-keeps no record, and refuses to type into password boxes. The agent is told to
-ask before anything that spends money, sends a message, deletes something or
-changes an account. It is also told to work the screen the fast way: a direct
+tries to block locked screens, configured blocked apps and fields Android
+marks or labels as secrets, but cannot recognise every sensitive field. The
+agent is instructed to ask before spending money, sending a message, deleting
+something or changing an account. Routine swipes and ordinary clearly labelled
+navigation taps do not need a separate approval. A coordinate also avoids an
+approval only when one clearly labelled routine actionable control is found at
+that point. Unknown or overlapping coordinate targets, unlabelled taps, Enter,
+sensitive labels and generic confirmation buttons in a serious-looking screen
+still ask Allow/Deny. Approval is rejected if the safe screen has changed.
+Android's separate Accessibility permission is still required for screen control.
+When available, an
+approval card appears over the target app so that approving does not require
+switching screens. Otherwise, use the notification; changing the foreground
+may cause the action to be refused and require a fresh request. Notification
+contents are hidden on the lock screen and approval requires an unlocked phone.
+Overlay availability and notification behavior vary by Android version and
+permissions. This conservative word list and accessibility data can miss dangerous actions, other languages,
+icons and misleading labels. If the requesting `phone` client disconnects while
+waiting, the bridge cancels the pending request on a best-effort basis; an
+already dispatched action cannot be recalled. **It is not a guaranteed approval
+gate for every screen action**; review sensitive actions yourself. Numbered targets are refused
+if the screen changes after the last description, and taps
+are not automatically repeated. After a single tap, type, swipe or key, the
+bridge watches accessibility window/content events for a changed screen, then
+waits for 250 ms of quiet within a bounded timeout. It reports if no change was
+observed or the screen may still be moving. A blank transition may be re-read,
+but the action itself is never repeated. Cancellation interrupts the wait.
+Some apps can change later or omit events, so no wait guarantees a final screen
+or an end-to-end latency target.
+It is also told to work the screen the fast way: a direct
 command or a key before a tap, and several known steps in one `phone seq`,
 which reads the screen once after them all. `phone key copy` and `paste` act
 on the text box that has the cursor (Android 13 or newer). Limits: Android's
@@ -1087,38 +1270,61 @@ Read from a picture of the screen by Mirage (2 parts, 10.6 s). The places are ri
 - Phones with a 32-bit Android will most likely answer that they cannot run
   the reader.
 
-## Over other apps: what the agent is doing, and its questions
+## Over other apps: the capsule and questions
 
-When the agent is at work and Termant is not on the screen (the agent opened
-another app, or you went elsewhere), a small card at the top of the screen
-says what it is doing, the same words as in the chat, with a **■** button
-that stops it. A tap on the card brings Termant back.
+The capsule replaces the separate floating card. It shows the task and a stop
+button; a command awaiting approval has allow and deny controls. A completed
+reply is briefly summarized in the capsule. One tap opens Termant; three taps
+open the translucent expanded view with recent chat and Settings shortcuts.
 
-When the agent needs something from you to go on, it asks right there
-instead of stopping:
+The capsule needs Screen control or Android's display-over-other-apps
+permission, and must be enabled in Settings. When the agent asks a question
+while Termant is in the background, a notification opens the app to answer it;
+there is no separate question card. Inside Termant the question appears as a
+dialog. The command waits up to four minutes for an answer.
 
-```
-phone ask "Kaunsa size order karoon?" "Small" "Medium" "Large"    buttons to choose from
-phone ask "Kis naam se save karoon?"                               a box to type in
-```
+### Small local screen tap planner
 
-With choices you tap one (or *Type something else*); without, you type. **✕**
-skips the question, and the agent is told not to do the step it asked about.
-The command waits up to 4 minutes and prints the answer. Inside Termant the
-same question comes as a dialog. The agent is told to use this for the yes it
-needs before sending, paying, deleting or changing an account.
+In the separate screen-only voice mode, direct tap/type/scroll commands still
+work without an AI model. An optional consent dialog offers Qwen2.5 0.5B
+Q4_K_M (469 MiB, checksum checked); if no compatible llama-server is installed,
+the separate engine also requires a build, internet, additional storage and
+time. Existing models and partial downloads are retained. Nothing is downloaded
+without the user choosing Download. The model remains on the phone.
 
-When the agent is done, the card shows the answer and stays for 10 seconds (a
-line on it runs out with the time). *Type the next message here* on that card
-opens a box and the keyboard, so the conversation can go on without opening
-Termant; a card you are typing on stays until the message is sent or the card
-is closed. While the answer is being written, the card shows its latest words.
-Swiping any card up sends it away: the working card for that turn, the answer
-at once, and a question to a notification (it is still waiting).
+For final, single-label navigation such as “open Settings” or “सेटिंग्स खोलो”,
+the screen-only router first looks for one safe exact or close label locally.
+A matched target is checked again against the safe foreground screen before the
+tap. Ambiguous matches and cancellation stop the action; only a clean miss can
+fall back to the model. Screen data still has to be read and verified, and no
+latency target is guaranteed.
 
-The card needs one of two things: Screen control (it then comes along, with
-nothing else to allow), or Settings → *Show over other apps*, which opens
-Android's "display over other apps" page for Termant. With neither, a
-question arrives as a notification that opens Termant. While the agent itself
-taps or swipes, the card lets the touch through to the app under it, and
-`phone screen` leaves the card out.
+Only final, explicit navigation phrases may use this fallback. It sends the
+local server the phrase and at most 20 short accessible non-editable labels as
+JSON, without coordinates, XML or screenshots. The response is one item ID or
+zero. The app independently checks the command, exact target, foreground and
+unchanged screen before at most one tap; ambiguous, protected or dangerous
+targets fail closed. This is not a multi-step agent or a guarantee that every
+unsafe control is identified. Accuracy, cold start, speed, memory and Hindi
+speech recognition depend on the phone and have not been established by mock
+tests. In CI run `51729107684`, the real model on an ARM host returned valid
+JSON for 10 simple synthetic text cases but chose the expected item in only 6.
+That is not a voice test or a phone benchmark; the independent target checks
+can reject an incorrect choice, not make the model accurate. Direct commands
+do not need the model; no online fallback is used.
+
+## Opening the phone browser
+
+The chat's More options menu has **Open phone browser**. It opens the user's
+installed Android browser outside Termant; it is not an embedded browser and
+does not provide Muse's shared cloud session or simultaneous chat panel. The
+agent can use `phone open` while Termant is visible, then work on the browser's
+visible screen through existing screen-control accessibility tools. Screen
+control requires its separate Android accessibility permission. The user can
+see the browser and stop the running task before taking over; a manual touch
+alone is not guaranteed to cancel automation. Routine clearly identified taps
+and scrolls use the existing action policy; uncertain and sensitive actions may
+require approval. The policy is heuristic, not a guarantee that every risky
+action will be identified. Protected and credential screens must be handled by
+the user. Screen contents may be sent to the configured AI provider. This path
+is not yet validated on a physical phone.

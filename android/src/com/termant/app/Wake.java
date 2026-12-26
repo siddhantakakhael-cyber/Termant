@@ -14,9 +14,8 @@ import java.util.regex.Pattern;
  * Waits for the words "hey Termant" so the user can give the agent a task by
  * voice without touching the phone. It runs as long as the service does: when
  * the wake word is heard it waits for the task, sends it to the chat, and goes
- * back to listening. The words are heard by the phone's own speech service,
- * the same one the microphone button uses; whether that service keeps working
- * with the screen locked is up to the phone.
+ * back to listening. The phone's speech service hears the words; whether it
+ * keeps working with the screen locked is up to the phone.
  */
 final class Wake implements RecognitionListener {
 
@@ -32,15 +31,23 @@ final class Wake implements RecognitionListener {
         void onProblem(String detail);
     }
 
-    /** "termant" and the words a microphone writes for it. */
-    private static final Pattern WAKE = Pattern.compile("t[ea]a?r?m[ae]?nt");
+    /**
+     * "termant" and the words a microphone writes for it — in Latin letters,
+     * and in Devanagari too, for when the offline Hindi model writes it that
+     * way ("टर्मेंट").
+     */
+    private static final Pattern WAKE = Pattern.compile(
+            "t[ea]a?r?m[ae]?nt|टर्मे?न्ट|टर्में?ट|टरमं?ट",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final int ARMED_FOR_MS = 15 * 1000;
     private static final int MOST_ERRORS = 5;
+    /** The phone speech service applies its own timeout. */
+    private static final int HEAR_MS = 15_000;
 
     private final Context context;
     private final Sink sink;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private SpeechRecognizer recognizer;
+    private Mic mic;
     private boolean wanted;
     private boolean suspended;
     private boolean armed;
@@ -91,13 +98,13 @@ final class Wake implements RecognitionListener {
 
     void destroy() {
         stop();
-        if (recognizer != null) {
+        if (mic != null) {
             try {
-                recognizer.destroy();
+                mic.destroy();
             } catch (Exception e) {
                 // already gone
             }
-            recognizer = null;
+            mic = null;
         }
     }
 
@@ -108,17 +115,16 @@ final class Wake implements RecognitionListener {
         }
     };
 
-    /** Asks the speech service to listen once more; it ends after every answer. */
+    /** Asks the engine to listen once more; it ends after every answer. */
     private void listening() {
         if (!wanted || suspended) return;
         if (!Voice.available(context)) {
             giveUp("no speech service");
             return;
         }
-        if (recognizer == null) {
+        if (mic == null) {
             try {
-                recognizer = SpeechRecognizer.createSpeechRecognizer(context);
-                recognizer.setRecognitionListener(this);
+                mic = Mic.create(context, HEAR_MS);
             } catch (Exception e) {
                 giveUp(String.valueOf(e.getMessage()));
                 return;
@@ -127,7 +133,7 @@ final class Wake implements RecognitionListener {
         errors = 0;
         ignoring = false;
         try {
-            recognizer.startListening(Voice.request(context));
+            mic.listen(this);
         } catch (Exception e) {
             fail(e);
         }
@@ -151,10 +157,10 @@ final class Wake implements RecognitionListener {
     }
 
     private void cancelRec() {
-        if (recognizer == null) return;
+        if (mic == null) return;
         ignoring = true;
         try {
-            recognizer.cancel();
+            mic.cancel();
         } catch (Exception e) {
             // already gone
         }
@@ -205,7 +211,7 @@ final class Wake implements RecognitionListener {
     }
 
     private void command(String raw) {
-        String text = raw.replaceFirst("^[^A-Za-z0-9]+", "").trim();
+        String text = raw.replaceFirst("^[^\\p{L}\\p{N}]+", "").trim();
         if (norm(text).length() < 2) return;
         armed = false;
         main.removeCallbacks(disarm);
@@ -213,11 +219,20 @@ final class Wake implements RecognitionListener {
         sink.onCommand(text);
     }
 
+    /** Combining vowel signs and virama are essential parts of Devanagari words. */
+    private static boolean isWordChar(char c) {
+        int type = Character.getType(c);
+        return Character.isLetterOrDigit(c) || type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK || type == Character.ENCLOSING_MARK;
+    }
+
     private static String norm(String s) {
+        // Any script's letters and digits count: the offline Hindi model
+        // writes what it hears in Devanagari, and that is words too.
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = Character.toLowerCase(s.charAt(i));
-            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out.append(c);
+            if (isWordChar(c)) out.append(c);
         }
         return out.toString();
     }
@@ -227,9 +242,7 @@ final class Wake implements RecognitionListener {
         int seen = 0;
         for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);
-            boolean countedChar = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-                    || (c >= '0' && c <= '9');
-            if (countedChar) {
+            if (isWordChar(c)) {
                 if (seen == counted) return raw.substring(i);
                 seen++;
             }

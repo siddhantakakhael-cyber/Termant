@@ -19,9 +19,9 @@ termant_turn() {
   [ -n "$t" ] || t="by-hand-$(date +%Y%m%d)"
   printf '%s' "$t"
 }
-# A text message costs money and cannot be taken back. Sent by the agent in a chat, the user
-# says yes on the screen first; in a job the agent does alone there is nobody to say yes.
-# Typed by the user, or run by a rule the user set up, it goes out as before.
+# A text message costs money and cannot be taken back. The Android bridge always
+# asks for consent, including commands typed by hand or called without this wrapper.
+# A job the agent does alone is refused here before opening any approval prompt.
 # The run that went unattended names itself in the alone file, not just its presence:
 # another chat may run at the same time, and its run is attended.
 if [ "$1" = sms ] && [ -n "$TERMANT_CHAT" ] && [ -z "$TERMANT_UNATTENDED" ]; then

@@ -1,13 +1,8 @@
 package com.termant.app;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 
-/**
- * Three palettes: dark (default), light and ember. Picked from Settings →
- * Theme, which goes dark, light, ember, dark... Screens read the colours
- * when they are built, so the activity rebuilds itself after a switch.
- */
+/** Termant’s quiet, conversational dark palette. */
 final class Theme {
     private Theme() {
     }
@@ -15,20 +10,20 @@ final class Theme {
     // Deep space: the phone at night with a live line on it — a black with a
     // blue-violet undertone, and an accent that glows instead of shouts.
     static final int[] DARK = {
-            0xff05070d, // BG
-            0xff0d1420, // SURFACE
-            0xff16202f, // SURFACE_HIGH
-            0xffe9f1fb, // TEXT
-            0xff7f8ca6, // MUTED
-            0xff2fd6ff, // ACCENT
-            0xff03121c, // ON_ACCENT
+            0xff141414, // BG
+            0xff222223, // SURFACE
+            0xff303031, // SURFACE_HIGH
+            0xfff1f2f5, // TEXT
+            0xffa0a5ae, // MUTED
+            0xffb9d8ff, // ACCENT
+            0xff101114, // ON_ACCENT
             0xffff6b81, // ERROR
             0xffc6d3ec, // KEY_TEXT
             0xff79e6a4, // CODE
             0x29ffffff, // RIPPLE
-            0xff1c2840, // OUTLINE
-            0x262fd6ff, // ACCENT_SOFT
-            0xff8b5cf6, // ACCENT2
+            0xff39393b, // OUTLINE
+            0x2698b9f8, // ACCENT_SOFT
+            0xff98b9f8, // ACCENT2
     };
     static final int[] LIGHT = {
             0xfff3f6fb, // BG
@@ -99,13 +94,12 @@ final class Theme {
     }
 
     static String currentName(Context c) {
-        return c.getSharedPreferences("termant", Context.MODE_PRIVATE)
-                .getString("theme", "dark");
+        return "dark";
     }
 
     static void set(Context c, String name) {
         c.getSharedPreferences("termant", Context.MODE_PRIVATE)
-                .edit().putString("theme", name).apply();
+                .edit().putString("theme", "dark").apply();
         apply(c);
     }
 

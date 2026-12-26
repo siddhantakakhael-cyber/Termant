@@ -11,9 +11,12 @@ check() { # <name> <command...>
 }
 
 A=android
-check "the ember theme exists" grep -q "EMBER = {" $A/src/com/termant/app/Theme.java
-check "the theme can be chosen (English)" grep -q "theme_ember" $A/res/values/strings.xml
-check "the theme can be chosen (Hindi)" grep -q "theme_ember" $A/res/values-hi/strings.xml
+check "the reference dark palette is used" grep -q 'current = DARK' $A/src/com/termant/app/Theme.java
+check "the chat has a three-dot menu" grep -q 'showMore(View anchor)' $A/src/com/termant/app/ChatView.java
+check "the top chat and voice tabs stay hidden" grep -q 'segmentWrap.setVisibility(View.GONE)' $A/src/com/termant/app/MainActivity.java
+check "the floating card is not shown" grep -q 'Overlay.hide();' $A/src/com/termant/app/TermService.java
+check "agent startup is not always called an installation" grep -q 'name="activity_setup">Preparing the AI agent' $A/res/values/strings.xml
+check "the Hindi startup label describes preparation" grep -q 'name="activity_setup">AI agent taiyaar ho raha hai' $A/res/values-hi/strings.xml
 check "the fast answer speaks to the model" grep -q "streamGenerateContent" $A/src/com/termant/app/Fast.java
 check "the fast answer keeps a work smell" grep -q "WORK" $A/src/com/termant/app/Fast.java
 check "the chat may take the fast road" grep -q "Fast.eligible" $A/src/com/termant/app/Conversation.java
@@ -25,19 +28,17 @@ check "the @ offer rises from the bottom" grep -q "SheetMotion" $A/res/values/st
 check "a picked skill is pointed at with @" grep -q "Skills.offer" $A/src/com/termant/app/ChatView.java
 check "the agent knows an @ is a skill" grep -q "@name" $A/assets/guest/AGENTS.md
 check "the microphone is declared" grep -q "RECORD_AUDIO" $A/AndroidManifest.xml
+check "chat microphone delegates to its activity without recursion" grep -q 'MainActivity.this.onVoiceToggle();' $A/src/com/termant/app/MainActivity.java
+check "composer controls are vertically centered" grep -q 'pill.setGravity(Gravity.CENTER_VERTICAL)' $A/src/com/termant/app/ChatView.java
+check "screen agent is offered from the chat menu" grep -q 'R.string.screen_agent_title' $A/src/com/termant/app/ChatView.java
+check "screen agent checks the screen before actions" grep -q 'AccessibilityNodeInfo root = safeRoot()' $A/src/com/termant/app/ScreenService.java
+check "screen agent makes the capsule pass gestures through" grep -q 'Capsule.letThrough(aside)' $A/src/com/termant/app/ScreenService.java
 
-# The model that runs on the phone itself: downloaded from the settings, served by
-# llama.cpp built in the guest, and reached by OpenCode through the loopback.
-check "the local model keeps its own engine and weights" grep -q "/opt/llama.cpp" $A/src/com/termant/app/LocalModel.java
-check "the local weights are checked against their hash" grep -q "sha256sum" $A/src/com/termant/app/LocalModel.java
-check "the local model answers on the loopback only" grep -q "127.0.0.1" $A/src/com/termant/app/LocalModel.java
-check "OpenCode is told how to reach the local model" grep -q "LocalModel.opencodeProvider" $A/src/com/termant/app/Config.java
-check "a message for the local model takes a fresh server" grep -q 'local/\*' $A/src/com/termant/app/Chat.java
-check "the local model can be chosen (English)" grep -q "local_title" $A/res/values/strings.xml
-check "the local model can be chosen (Hindi)" grep -q "local_title" $A/res/values-hi/strings.xml
-check "the local model is in the settings" grep -q "onLocalModel" $A/src/com/termant/app/SettingsView.java
-check "a message that is for the local model waits for it" grep -q "LocalModel.ensureServer" $A/src/com/termant/app/Conversation.java
-check "the local model is the last model in the line" grep -q "models.add(Config.LOCAL_MODEL_ID)" $A/src/com/termant/app/Conversation.java
+# Removed options remain hidden, but downloaded data is left alone.
+check "local model row is hidden" bash -c "! grep -q 'row(c.getString(R.string.local_title)' android/src/com/termant/app/SettingsView.java"
+check "fallback does not append the local model" bash -c "! grep -q 'models.add(Config.LOCAL_MODEL_ID)' android/src/com/termant/app/Conversation.java"
+check "free backup excludes paid model endpoints" grep -q 'isFree(m) && !all.contains(m)' $A/src/com/termant/app/Config.java
+check "tool work is not automatically replayed" grep -q '!done.isEmpty() || !ran.isEmpty()' $A/src/com/termant/app/Conversation.java
 
 # The earlier chats can be found by their words, and one of them can leave
 # the app as a note; the agent's face sits on the home screen.
@@ -87,6 +88,9 @@ check "the check-in is kept in the chat it was asked in" grep -q "askedIn" $A/sr
 G=$A/assets/guest/AGENTS.md
 check "a picture question asks about smol" grep -q "ask in one line whether to install it" $G
 check "the persona is checked before a reply" grep -q "check it before you reply" $G
+check "all current personas survive config validation" grep -q 'Persona.valid(prefs(c).getString("persona", ""))' $A/src/com/termant/app/Config.java
+check "each agent request carries its own selected persona" grep -q 'Persona.request(personaInstruction, modelRequest)' $A/src/com/termant/app/Conversation.java
+check "the model launch has its own progress marker" grep -q 'out.indexOf(Chat.MODEL_MARKER)' $A/src/com/termant/app/Conversation.java
 
 # The voice call: the line in Ubuntu, the call as its own activity, and the
 # ring the app answers by itself while it is in front.
@@ -94,8 +98,35 @@ check "the call is its own activity" grep -q "class CallActivity" $A/src/com/ter
 check "the call activity is declared" grep -q '.CallActivity' $A/AndroidManifest.xml
 check "the call's WebView is never recreated mid-call" grep -A3 'CallActivity' $A/AndroidManifest.xml | grep -q "configChanges"
 check "the call's mic is granted in place" grep -q "RESOURCE_AUDIO_CAPTURE" $A/src/com/termant/app/CallActivity.java
+check "the call's WebView mic can open the audio settings" grep -q "MODIFY_AUDIO_SETTINGS" $A/AndroidManifest.xml
+check "the wake word is quiet while the call has the mic" grep -q "pauseWake" $A/src/com/termant/app/CallActivity.java
+check "the call page asks for the mic again if it is busy" grep -q "askMic" gvoice/index.html
+# The screen share: the model's own window on the phone (Skydive-style).
+check "the call can share the screen live" grep -q "screenOn" $A/src/com/termant/app/CallActivity.java
+check "the frames come from the screen service" grep -q "liveFrame" $A/src/com/termant/app/ScreenService.java
+check "the call page sends the frames to Gemini" grep -q "mimeType: 'image/jpeg'" gvoice/index.html
+check "the call may tap and type on the screen" grep -q "'tap', 'swipe', 'type', 'key'" gvoice/server.py
+# The capsule over other apps: the pill, its full view, and the mic the call asks for.
+check "the capsule's full view opens on three taps" grep -q "toggleExpanded" $A/src/com/termant/app/Capsule.java
+check "the task capsule yields to the call capsule" grep -q 'CallActivity.blocksAgentCapsule()' $A/src/com/termant/app/Capsule.java
+check "the capsule carries the short word of the task" grep -q "Capsule.running(shortTask, Conversation.this.id)" $A/src/com/termant/app/Conversation.java
+check "the capsule can show the user's name" grep -q "user_name" $A/res/values/strings.xml
+check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Capsule.java
+check "the call asks Android for the mic it needs" grep -q "REQ_MIC" $A/src/com/termant/app/CallActivity.java
+check "the call page asks for the mic again when it is allowed" grep -q "micReady" gvoice/index.html
+check "Vosk libraries are not included in the build" bash -c "! grep -Eq 'fetch_vosk|vosk.jar|libvosk' android/build.sh"
+check "browser menu opens the user's Android browser" grep -q 'CATEGORY_APP_BROWSER' $A/src/com/termant/app/MainActivity.java
+check "browser menu delegates to the activity" grep -q 'case 10: host.onOpenBrowser()' $A/src/com/termant/app/ChatView.java
+check "continuous Vosk menu is removed" bash -c "! grep -q 'handsfree_menu_start' android/src/com/termant/app/ChatView.java"
+check "screen-only Hindi still uses the local recognizer" grep -q 'new HindiScreenVoice' $A/src/com/termant/app/OfflineScreenAgent.java
+check "dictation uses the Google speech service" grep -q "new PhoneMic(context, true)" $A/src/com/termant/app/Voice.java
+check "offline speech row is hidden" bash -c "! grep -q 'row(c.getString(R.string.offline_title)' android/src/com/termant/app/SettingsView.java"
+check "voice orb is present" grep -q "class VoiceOrb" $A/src/com/termant/app/VoiceOrb.java
 check "the call page stays inside the app" grep -q "127.0.0.1" $A/src/com/termant/app/CallActivity.java
 check "the call's end is the page's own close" grep -q "window.termant" gvoice/index.html
+check "the call has accessible mute and end buttons" grep -q 'id="mute" type="button" aria-label="Mute"' gvoice/index.html
+check "screen sharing remains accessible in the call header" grep -q 'id="scr" type="button"' gvoice/index.html
+check "the call transcript comes from the real transcript" grep -q "onTranscript('me'" gvoice/index.html
 check "the line runs in Ubuntu" grep -q "gvoice/server.py" $A/src/com/termant/app/Gvoice.java
 check "a ring finds the call by itself" grep -q "startWatching" $A/src/com/termant/app/TermService.java
 check "a miss books the retry, a decline does not" grep -q "def decline_call" gvoice/server.py

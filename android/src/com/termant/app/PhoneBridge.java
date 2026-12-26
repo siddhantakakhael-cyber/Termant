@@ -101,12 +101,13 @@ final class PhoneBridge {
                     + "                              (screen, tap, type, swipe, key and seq need Screen control: Termant Settings)\n"
                     + "  phone wifi on|off           Wi-Fi\n"
                     + "  phone volume 0-100          media volume\n"
-                    + "  phone sms NUMBER TEXT       send a text message (costs what an SMS costs). When the\n"
-                    + "                              agent sends it, the user is asked on the screen first\n"
+                    + "  phone sms NUMBER TEXT       send a text message (costs what an SMS costs); the\n"
+                    + "                              user is always asked first; max 400 characters\n"
                     + "  phone wa NUMBER|NAME TEXT   a WhatsApp message, ready in WhatsApp for the user to\n"
                     + "                              press send (the user is the one who sends)\n"
                     + "  phone call NUMBER|NAME      the dialer with that number ready; the user presses the\n"
                     + "                              green button (the call goes out from this phone's SIM)\n"
+                    + "  phone ui ...                configure reversible chat UI and draft shortcuts (phone ui help)\n"
                     + "  phone rule ...              automation: run a command when something happens (phone rule help)\n"
                     + "  phone care ...              write to the user first, now or later (phone care help)\n"
                     + "  phone job TASK              the agent does TASK by itself now and reports as a notification\n"
@@ -221,6 +222,12 @@ final class PhoneBridge {
                     } else {
                         text = "play".equals(args.get(0)) ? play(args.get(2), sent) : look(args.get(2), sent);
                     }
+                } else if (mayAwaitApproval(args.get(0))) {
+                    // A cancelled/timed-out caller must not leave an approval
+                    // that can execute later after its socket is gone.
+                    try (ClientLiveness ignored = new ClientLiveness(c, in, Thread.currentThread())) {
+                        text = run(args);
+                    }
                 } else {
                     text = run(args);
                 }
@@ -241,6 +248,12 @@ final class PhoneBridge {
         } catch (Exception e) {
             // broken request: nothing to answer
         }
+    }
+
+    private static boolean mayAwaitApproval(String command) {
+        return "tap".equals(command) || "key".equals(command) || "seq".equals(command)
+                || "sms".equals(command) || "sms-ask".equals(command)
+                || "ui".equals(command) || "ask".equals(command);
     }
 
     private static String field(InputStream in) throws IOException {
@@ -356,6 +369,9 @@ final class PhoneBridge {
             }
             case "torch":
                 return torch(args);
+            case "ui":
+                // UI changes may require the user's answer; never block the main thread.
+                return DynamicUi.command(service, args);
             case "rule":
                 return onMain(new Action() {
                     @Override
@@ -384,7 +400,6 @@ final class PhoneBridge {
             case "volume":
                 return volume(args);
             case "sms":
-                return sms(args, false);
             case "sms-ask":
                 // the agent sends it: the user says yes on the screen first (the `phone` script picks this)
                 return sms(args, true);
@@ -447,19 +462,23 @@ final class PhoneBridge {
             }
             case "tap": {
                 ScreenService screen = screen();
-                return screen.tap(args.subList(1, args.size())) + after(screen, 900);
+                int before = screen.screenHash();
+                return screen.tap(args.subList(1, args.size())) + after(screen, 900, before);
             }
             case "type": {
                 ScreenService screen = screen();
-                return screen.type(rest(args, 1)) + after(screen, 400);
+                int before = screen.screenHash();
+                return screen.type(rest(args, 1)) + after(screen, 400, before);
             }
             case "swipe": {
                 ScreenService screen = screen();
-                return screen.swipe(args.size() > 1 ? args.get(1) : "") + after(screen, 700);
+                int before = screen.screenHash();
+                return screen.swipe(args.size() > 1 ? args.get(1) : "") + after(screen, 700, before);
             }
             case "key": {
                 ScreenService screen = screen();
-                return screen.key(args.size() > 1 ? args.get(1) : "") + after(screen, 900);
+                int before = screen.screenHash();
+                return screen.key(args.size() > 1 ? args.get(1) : "") + after(screen, 900, before);
             }
             case "find": {
                 // Straight to the item with these words, without reading the whole screen first.
@@ -740,12 +759,14 @@ final class PhoneBridge {
         return "Media volume " + percent + "%.";
     }
 
-    private String sms(List<String> args, boolean askFirst) throws Exception {
+    private String sms(List<String> args) throws Exception {
         String number = args.size() > 1 ? args.get(1) : "";
         String text = rest(args, 2);
         if (!number.matches("\\+?[0-9][0-9 -]{2,18}") || text.isEmpty()) {
             throw new Refused("usage: phone sms NUMBER TEXT   (for example: phone sms +919876543210 Ghar pahunch gaya)");
         }
+        if (text.length() > 400)
+            throw new Refused("SMS is too long to show in full for approval (400 characters maximum). It was not sent.");
         if (service.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             main.post(new Runnable() {
                 @Override
@@ -756,21 +777,20 @@ final class PhoneBridge {
             throw new Refused("Termant is not allowed to send SMS yet. The phone is asking the user now "
                     + "(or: Settings > Automation > Allow SMS). Ask the user to allow it, then try again.");
         }
-        if (askFirst) {
-            String shown = text.length() > 400 ? text.substring(0, 400) + "\u2026" : text;
-            List<String> choices = new ArrayList<>();
-            choices.add("Haan, bhejo");
-            choices.add("Nahi");
-            String answer = Ask.ask(service, "SMS bhejna hai " + number + " ko?\n\n" + shown, choices);
-            if (!"Haan, bhejo".equals(answer.trim())) {
-                android.util.Log.i("Termant", "sms not sent: the user said no");
-                throw new Refused("The user did not say yes, so the SMS was NOT sent. Do not try again; "
-                        + "tell the user it was not sent.");
-            }
+        List<String> choices = new ArrayList<>();
+        choices.add("Haan, bhejo");
+        choices.add("Nahi");
+        String answer = Ask.askPrivate(service, "SMS bhejna hai " + number + " ko?\n\n" + text, choices);
+        if (!"Haan, bhejo".equals(answer.trim())) {
+            android.util.Log.i("Termant", "sms not sent: the user said no");
+            throw new Refused("The user did not say yes, so the SMS was NOT sent. Do not try again; "
+                    + "tell the user it was not sent.");
         }
+        if (Thread.currentThread().isInterrupted())
+            throw new Refused("The request was cancelled; the SMS was not sent.");
         SmsManager sm = SmsManager.getDefault();
         sm.sendMultipartTextMessage(number.replaceAll("[ -]", ""), null, sm.divideMessage(text), null, null);
-        android.util.Log.i("Termant", "sms handed to the phone for " + number);
+        android.util.Log.i("Termant", "sms handed to the phone");
         return "SMS handed to the phone for sending to " + number + ".";
     }
 
@@ -1009,8 +1029,31 @@ final class PhoneBridge {
 
     /** What the screen shows once an action has had time to take effect, so the agent need not ask. */
     private static String after(ScreenService screen, long ms) throws InterruptedException {
-        // the screen says when it is done moving; the delay is only the longest it may take
-        return "\nThe screen now (" + screen.settle(ms) + "):\n" + screen.describe(80);
+        long start = android.os.SystemClock.uptimeMillis();
+        String status = screen.settle(ms);
+        long remaining = Math.max(0, ms - (android.os.SystemClock.uptimeMillis() - start));
+        return afterDescription(screen, remaining, status);
+    }
+
+    private static String after(ScreenService screen, long ms, int before) throws InterruptedException {
+        long start = android.os.SystemClock.uptimeMillis();
+        String status = screen.settleAfter(before, ms);
+        long remaining = Math.max(0, ms - (android.os.SystemClock.uptimeMillis() - start));
+        return afterDescription(screen, remaining, status);
+    }
+
+    private static String afterDescription(ScreenService screen, long ms, String status) throws InterruptedException {
+        // A transition can briefly expose an empty accessibility tree. Wait for
+        // a later event within the remaining budget; never repeat the gesture.
+        long deadline = android.os.SystemClock.uptimeMillis() + ms;
+        String description;
+        while (true) {
+            long generation = screen.screenEventGeneration();
+            description = screen.describe(80);
+            if (!description.contains("(nothing readable here;")
+                    || !screen.awaitScreenEvent(generation, deadline)) break;
+        }
+        return "\nThe screen now (" + status + "):\n" + description;
     }
 
     private String open(final String url) throws Exception {

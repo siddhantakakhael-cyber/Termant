@@ -72,7 +72,8 @@ browser, hosted on your own server with Docker.
 - It carries the phone for you: a **WhatsApp message** it writes and you press send, a **phone call** it dials ready and you press the green button (from this phone's SIM), and it knows a **name** for a number from your contacts. It never sends or calls by itself — the press is yours.
 - With Screen control turned on: opens any app, reads the screen, taps, types and swipes. Where an app tells nothing about its screen (games, pictures), it reads a picture of it on the phone with the small [Mirage](https://huggingface.co/Cactus-Compute/mirage) model (Latin letters only, Android 11 or newer).
 - Looks at a photo and says what is in it and where: the scene, each thing with its place (left, top right, across the bottom), the writing. It happens on the phone with the same small model; names can be wrong, the places are about right.
-- A small card over other apps shows what the agent is doing, with a stop button, and asks you when it needs a decision.
+- A small capsule in the status bar shows what the agent is doing from any app — the short words of the task inside it, its answer hanging transparently under it — with a stop button; it asks you when it needs a decision, and three taps on it open the app fully.
+- The wake word and the microphone's dictation can hear through a Hindi [Vosk](https://alphacephei.com/vosk/models/) model on the phone itself: no network, nothing said leaves the device (`Settings → Offline speech`, one 42 MB download).
 - While a command runs, the chat shows the newest line it has printed, so you see how far a download or an install is (`45% of 22.3 MB · 12s left`).
 
 </td>
@@ -90,7 +91,7 @@ browser, hosted on your own server with Docker.
 - It speaks with ElevenLabs if you give it keys; several keys take turns when one has used up its limit.
 - **Call it.** The little phone in the chat's typing line opens a live voice call to Termant, inside the app: you talk, it answers out loud, and the first word is its own "Hello". A ring reaches you even while the app is behind — the notification's button is the pickup; a missed call rings again after 3 minutes, a declined one does not. The same line is a browser page on the same Wi-Fi (`?call=1` one tap, `?idle=1` waits and rings) and a `curl` anyone can ring from; the call itself can be told "call me in 9 minutes". One key, in `~/.config/termant/gemini.key` inside Ubuntu. Android; details in [the guide](docs/android.md#a-call-to-termant-voice-to-voice).
 - It checks in: asks how the exam went the next day, by notification you can answer.
-- Hindi (Hinglish) or English interface, dark or light theme.
+- Hindi (Hinglish) or English interface, with a consistent dark theme.
 
 </td>
 </tr>

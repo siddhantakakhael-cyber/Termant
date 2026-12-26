@@ -84,7 +84,8 @@ final class Config {
 
     /** "provider/model", or "" to let OpenCode choose (a free model unless a key is set). */
     static String model(Context c) {
-        return prefs(c).getString("model", "");
+        String value = prefs(c).getString("model", "");
+        return removedModel(value) ? "" : value;
     }
 
     static void setModel(Context c, String model) {
@@ -98,7 +99,7 @@ final class Config {
     static String activeModel(Context c) {
         SharedPreferences p = prefs(c);
         String switched = p.getString("switched", "");
-        if (!switched.isEmpty() && autoSwitch(c)
+        if (!switched.isEmpty() && isFree(switched) && autoSwitch(c)
                 && System.currentTimeMillis() - p.getLong("switched_at", 0) < SWITCH_LASTS_MS) {
             return switched;
         }
@@ -117,25 +118,24 @@ final class Config {
 
     // ------------------------------------------------------------ persona
 
-    /**
-     * The chat persona: "" (Termant as usual), "gf", "employee", "secretary" or "manager".
-     * It changes how the agent speaks and behaves, never what it may do.
-     */
+    /** The selected response style, including legacy choices from earlier versions. */
     static String persona(Context c) {
-        String name = prefs(c).getString("persona", "");
-        switch (name) {
-            case "gf":
-            case "employee":
-            case "secretary":
-            case "manager":
-                return name;
-            default:
-                return "";
-        }
+        return Persona.valid(prefs(c).getString("persona", ""));
     }
 
     static void setPersona(Context c, String name) {
-        prefs(c).edit().putString("persona", name).apply();
+        prefs(c).edit().putString("persona", Persona.valid(name)).apply();
+    }
+
+    // ------------------------------------------------------------ the user's name
+
+    /** What the agent may call the user; the capsule's full view shows it too. */
+    static String userName(Context c) {
+        return prefs(c).getString("user_name", "").trim();
+    }
+
+    static void setUserName(Context c, String name) {
+        prefs(c).edit().putString("user_name", name == null ? "" : name.trim()).apply();
     }
 
     // ------------------------------------------------------------ the speaking voice
@@ -150,7 +150,7 @@ final class Config {
 
     /** How fast the voice speaks: 0.8 to 1.5, the phone's own default is 1.0. */
     static float ttsRate(Context c) {
-        float rate = prefs(c).getFloat("tts_rate", 1.0f);
+        float rate = prefs(c).getFloat("tts_rate", 1.1f);
         if (rate < 0.8f) rate = 0.8f;
         if (rate > 1.5f) rate = 1.5f;
         return rate;
@@ -327,8 +327,28 @@ final class Config {
         prefs(c).edit().putBoolean("wake_word", on).apply();
     }
 
+    /** Use the shared offline multilingual speech model for normal Termant voice input. */
+    static boolean nemotronVoice(Context c) {
+        return false;
+    }
+
+    static void setNemotronVoice(Context c, boolean on) {
+        prefs(c).edit().putBoolean("nemotron_voice", on).apply();
+    }
+
+    static boolean removedModel(String model) {
+        if (model == null) return true;
+        String m = model.toLowerCase(java.util.Locale.ROOT);
+        return m.equals(LOCAL_MODEL_ID.toLowerCase(java.util.Locale.ROOT))
+                || m.contains("nemotron-3-ultra") || m.contains("nemotron-ultra");
+    }
+
+    /** Only explicitly known free endpoints qualify as automatic backups. */
     static boolean isFree(String model) {
-        return model.startsWith("opencode/") || model.endsWith(":free") || model.endsWith("-free");
+        if (model == null || removedModel(model)) return false;
+        return model.equals("opencode/big-pickle")
+                || (model.startsWith("opencode/") && model.endsWith("-free"))
+                || (model.startsWith("openrouter/") && model.endsWith(":free"));
     }
 
     /** Backup models the user picked; empty means "all free models". */
@@ -348,12 +368,22 @@ final class Config {
         String first = activeModel(c);
         // With a key saved, OpenCode's own choice could be a model that costs
         // money; "Automatic" must stay free, so name the free default.
-        if (first.isEmpty() && hasModelKey(c)) first = KNOWN_FREE[0];
+        if (first.isEmpty()) first = KNOWN_FREE[0];
         List<String> known = cachedModels(c);
         List<String> gone = forgottenModels(c);
         known.removeAll(gone);
-        return order(first, autoSwitch(c), chosenBackups(c), known, freeLimitUntil(c) > 0, gone,
-                hasModelKey(c));
+        java.util.Map<String, String> keys = keys(c);
+        if (keys.containsKey("OPENROUTER_API_KEY")) {
+            known.add("openrouter/recursive/flint-v1.1:free");
+            known.add("openrouter/baidu/ernie-5.5-flash-preview:free");
+        }
+        known.removeAll(gone);
+        java.util.List<String> allowed = new ArrayList<>();
+        for (String m : known) if (isFree(m) && (!m.startsWith("openrouter/")
+                || keys.containsKey("OPENROUTER_API_KEY"))) allowed.add(m);
+        java.util.List<String> chosen = chosenBackups(c);
+        chosen.retainAll(allowed);
+        return order(first, autoSwitch(c), chosen, allowed, freeLimitUntil(c) > 0, gone, false);
     }
 
     /**
@@ -372,7 +402,8 @@ final class Config {
         List<String> all = new ArrayList<>();
         all.add(first);
         if (!autoSwitch) return all;
-        List<String> backups = new ArrayList<>(chosen);
+        List<String> backups = new ArrayList<>();
+        for (String m : chosen) if (isFree(m)) backups.add(m);
         if (backups.isEmpty()) {
             List<String> free = new ArrayList<>();
             for (String m : known) if (isFree(m)) free.add(m);
@@ -383,14 +414,9 @@ final class Config {
             // "Automatic" most likely means this one already, so it goes last
             if (first.isEmpty() && free.remove("opencode/big-pickle")) free.add("opencode/big-pickle");
             backups = mixed(free);
-            if (keys) {
-                // "Automatic" with the user's own keys saved: the free models lead,
-                // free while they last; the models behind the keys follow, and when
-                // the free allowance is used up the line moves on to them.
-                for (String m : known) if (!isFree(m) && !backups.contains(m)) backups.add(m);
-            }
+
         }
-        for (String m : backups) if (!all.contains(m)) all.add(m);
+        for (String m : backups) if (isFree(m) && !all.contains(m)) all.add(m);
         if (freeUsedUp) {
             // Do not start with models that are known to refuse: the others go first.
             List<String> usable = new ArrayList<>(), waiting = new ArrayList<>();
@@ -468,7 +494,9 @@ final class Config {
 
     static List<String> cachedModels(Context c) {
         String all = prefs(c).getString("models", "");
-        return all.isEmpty() ? new ArrayList<String>() : new ArrayList<>(Arrays.asList(all.split("\n")));
+        List<String> out = all.isEmpty() ? new ArrayList<String>() : new ArrayList<>(Arrays.asList(all.split("\n")));
+        for (java.util.Iterator<String> it = out.iterator(); it.hasNext();) if (removedModel(it.next())) it.remove();
+        return out;
     }
 
     static void setCachedModels(Context c, List<String> models) {

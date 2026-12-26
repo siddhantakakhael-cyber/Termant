@@ -292,12 +292,16 @@ echo "the first chat messages went: $(tr '\n' ';' < "$OUT/server-history-3.txt")
 echo "Model and workspace"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
 sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
+sleep 1
 tap_on 'content-desc="Model"' || finish "FAIL model chip not found"
 sleep 12
 shot 11-models
 tap_on 'text="opencode/big-pickle"' || finish "FAIL model list did not show big-pickle"
 sleep 2
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
 tap_on 'content-desc="Workspace folder"' || finish "FAIL workspace chip not found"
 sleep 2
@@ -341,6 +345,8 @@ sleep 3
 
 echo "Arena button"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
 tap_on 'content-desc="Open Arena.ai in the browser"' || finish "FAIL Arena button not found"
 sleep 8
@@ -393,17 +399,19 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'content-desc=\\\"Read replies aloud\\\"' /sdcard/ui.xml" \
     || { shot 15c-voice; finish "FAIL the voice settings are missing their reading"; }
 shot 15c-voice
-# The model that runs on the phone itself: the settings offer its download
-# (the download itself is not run in the test: it is 2.7 GB).
-scroll_to 'Local model' || finish "FAIL the Local model row is not in Settings"
-# the row's card can be in the dump with only its top edge on screen: the dump keeps
-# the card and drops the words inside it, so one more small scroll puts the row's
-# words on screen before reading them
-adb shell input swipe 160 450 160 250 400; sleep 1
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'text=\"Download (2.7 GB)\"' /sdcard/ui.xml" || { shot 14b-local-model; finish "FAIL the local model row does not offer the download"; }
-shot 14b-local-model
-scroll_to GitHub || finish "FAIL GitHub row not found in Settings"
+# The removed local-model row must not reappear while navigating Settings.
+scroll_to_without_local() {
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    if adb shell "grep -q 'content-desc=.Local model.' /sdcard/ui.xml"; then
+      finish "FAIL removed Local model row is visible"
+    fi
+    adb shell "grep -q 'content-desc=.$1.' /sdcard/ui.xml" && return 0
+    adb shell input swipe 160 450 160 250 400; sleep 1
+  done
+  return 1
+}
+scroll_to_without_local GitHub || finish "FAIL GitHub row not found in Settings"
 shot 14-settings-tools
 scroll_to 'Web search' || finish "FAIL Web search row not found in Settings"
 scroll_to 'Screen control' || finish "FAIL Screen control row not found in Settings"
@@ -430,12 +438,16 @@ sleep 2
 # the modes, one tap deep in the menu: the builder goes on, the plain chat comes back
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the modes"
 sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
+sleep 1
 tap_on 'content-desc="Chat mode: Builder"' || finish "FAIL the modes are not in the menu"
 sleep 1
 shot 15d-mode-builder
 run_as cat shared_prefs/termant.xml > "$OUT/prefs-mode.xml" 2>/dev/null
 grep -q '<string name="chat_mode">builder</string>' "$OUT/prefs-mode.xml" || finish "FAIL the mode was not kept"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the chat mode"
+sleep 1
+tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
 tap_on 'content-desc="Chat mode: Chat"' || finish "FAIL back to the plain chat"
 sleep 1
@@ -490,9 +502,9 @@ ask() { # <text with %s for spaces>
   sleep 3
 }
 
-echo "Free limit in the middle of the work: a model of another service carries on"
-# OpenCode's "Free usage limit reached" cannot be caused on purpose, so a stand-in
-# (ci/fake-limit.sh) ends the first model's run that way after the first half of the work.
+echo "Simulated busy model: a silent retry switches to a free backup"
+# A local stand-in simulates a silent retry and a free-limit error after a tool.
+# The named free backup is simulated too; no provider or paid endpoint is contacted.
 change_prefs() { # <name=value, or name= to remove it> ...: stops the app and changes its settings
   sleep 2
   adb shell am force-stop "$PKG"
@@ -514,6 +526,28 @@ open(path, "w").write(x)
 PY
   adb shell "run-as $PKG sh -c 'cat > shared_prefs/termant.xml'" < "$OUT/prefs-now.xml"
 }
+# Unlike wait_for_reply, wait until the send button has actually returned: a
+# streamed partial can otherwise look like a finished reply in chat.json.
+wait_for_idle_reply() {
+  for _ in $(seq 1 "$1"); do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'content-desc="Send"'; then
+      run_as cat files/chat.json > "$OUT/chat.json" 2>/dev/null || true
+      if python3 - "$OUT/chat.json" <<'PYIDLE'
+import json, sys
+try:
+    messages = json.load(open(sys.argv[1]))['messages']
+    m = messages[-1]
+    sys.exit(0 if not m.get('user') and m.get('text', '').strip() else 1)
+except Exception:
+    sys.exit(1)
+PYIDLE
+      then return 0; fi
+    fi
+    sleep 2
+  done
+  return 1
+}
 limit_check() { # <calls expected, space separated> <python condition on the last message "m">
   run_as cat "$CACHE/ci-calls.txt" > "$OUT/limit-calls.txt"
   python3 - "$OUT/chat.json" "$OUT/limit-calls.txt" "$1" "$2" <<'PY'
@@ -532,69 +566,70 @@ sleep 2
 adb shell am force-stop "$PKG"
 run_as cat shared_prefs/termant.xml > "$OUT/prefs-before-limit.xml"
 grep -q '</map>' "$OUT/prefs-before-limit.xml" || finish "FAIL free limit: could not read the settings"
-change_prefs model=opencode/big-pickle switched= switched_at= free_limit_until= backups=ci/other-free || finish "FAIL free limit: could not prepare the settings"
-run_as mv "$BIN/opencode" "$BIN/opencode-real" || finish "FAIL free limit: OpenCode is not where the test expects it"
+change_prefs model=opencode/big-pickle switched= switched_at= free_limit_until= backups=openrouter/recursive/flint-v1.1:free || finish "FAIL busy: could not prepare settings"
+run_as mv "$BIN/opencode" "$BIN/opencode-real" || finish "FAIL busy: OpenCode is not where the test expects it"
 adb shell "run-as $PKG sh -c 'cat > $BIN/opencode'" < android/ci/fake-limit.sh
 run_as chmod 755 "$BIN/opencode"
 run_as rm -f "$CACHE/ci-calls.txt" files/rootfs/root/limit-one files/rootfs/root/limit-two
+run_as touch "$CACHE/ci-busy"
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+sleep 8
+tap_on 'content-desc="Start a new chat"' || finish "FAIL busy: New chat button not found"
+sleep 2
+ask 'Reply%swith%sa%sgreeting' || finish "FAIL busy: could not send request"
+wait_for_idle_reply 60 || { shot 17b-busy-timeout; finish "FAIL busy: silent retry did not end"; }
+adb logcat -d -s Termant:I > "$OUT/phone-log.txt"
+grep -q 'model retry timed out; stopping this attempt' "$OUT/phone-log.txt" || finish "FAIL busy: watchdog did not stop the stalled attempt"
+limit_check "opencode/big-pickle openrouter/recursive/flint-v1.1:free" \
+  'not m["failed"] and "BUSY_BACKUP_OK" in m["text"] and "Switched to" in m["note"]' \
+  || finish "FAIL busy: the simulated backup did not answer"
+echo 'busy-retry=PASS (silent fake provider; simulated free backup)'
+
+# A prior tool action must not be repeated when the provider limit is reached.
+echo "Free limit after a tool: preserve work and never replay it"
+run_as rm -f "$CACHE/ci-busy" "$CACHE/ci-calls.txt"
+change_prefs model=opencode/big-pickle switched= switched_at= free_limit_until= backups=openrouter/recursive/flint-v1.1:free || finish "FAIL free limit: could not prepare settings"
 run_as touch "$CACHE/ci-limit" "$CACHE/ci-limit-first"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
 tap_on 'content-desc="Start a new chat"' || finish "FAIL free limit: New chat button not found"
 sleep 2
-ask 'First%srun%sthe%scommand:%stouch%s/root/limit-one%s%s%sThen%srun%sthe%scommand:%stouch%s/root/limit-two%s%s%sThen%sreply%swith%sthe%sword%sFINISHED' || finish "FAIL free limit: could not send the request"
-wait_for_reply 120 || { shot 17b-limit-timeout; adb logcat -d -s Termant:I | tail -30; finish "FAIL free limit: no reply"; }
-sleep 2
-shot 17b-limit-midway
+ask 'First%srun%sthe%scommand:%stouch%s/root/limit-one%sThen%srun%sthe%scommand:%stouch%s/root/limit-two' || finish "FAIL free limit: could not send request"
+wait_for_idle_reply 80 || { shot 17b-limit-timeout; finish "FAIL free limit: no reply"; }
 adb logcat -d -s Termant:I > "$OUT/phone-log.txt"
-cp "$OUT/chat.json" "$OUT/chat-limit.json"
-grep 'free limit:\|in the middle of the work\|gave no answer\| session: ' "$OUT/phone-log.txt" | tail -6
-grep -q "free limit: OpenCode refused 'opencode/big-pickle'" "$OUT/phone-log.txt" || finish "FAIL free limit: the app did not recognise the refusal"
-grep -q "stopped in the middle of the work .* with ci/other-free" "$OUT/phone-log.txt" || finish "FAIL free limit: the work was not handed on in the middle"
-limit_check "opencode/big-pickle ci/other-free" \
-  'not m["failed"] and m["text"].strip() and "Free usage limit" not in m["text"] and "in the middle of the work" in m["note"] and "limit-one" in " ".join(m["steps"]) and "limit-two" in " ".join(m["steps"])' \
-  || finish "FAIL free limit: the reply after the switch is not right"
-run_as test -e files/rootfs/root/limit-one || finish "FAIL free limit: the first half of the work was not done"
-run_as test -e files/rootfs/root/limit-two || finish "FAIL free limit: the second model did not finish the work"
-python3 - "$OUT/phone-log.txt" <<'PY' || finish "FAIL free limit: the second model did not carry on in the same conversation"
-import re, sys
-log = open(sys.argv[1], errors="replace").read()
-handed = re.findall(r"carrying on in (ses_\w+)", log)
-ended = re.findall(r" session: (ses_\w+)", log)
-print("free limit: handed on in", handed[-1:], "and the chat ended in", ended[-1:])
-sys.exit(0 if handed and ended and handed[-1] == ended[-1] else 1)
-PY
+grep -q "free limit: OpenCode refused 'opencode/big-pickle'" "$OUT/phone-log.txt" || finish "FAIL free limit: refusal not recognised"
+limit_check "opencode/big-pickle" \
+  'm["failed"] and "limit-one" in " ".join(m["steps"]) and "free usage is limited" in m["note"].lower()' \
+  || finish "FAIL free limit: tool work was replayed or lost"
+run_as test -e files/rootfs/root/limit-one || finish "FAIL free limit: first action not performed"
+if run_as test -e files/rootfs/root/limit-two; then finish "FAIL free limit: second action unexpectedly performed"; fi
 
-echo "Free limit known: the next message starts with the other service, no error first"
-change_prefs switched= switched_at= || finish "FAIL free limit: could not change the settings"
-grep -q 'name="free_limit_until"' "$OUT/prefs-now.xml" || finish "FAIL free limit: how long it lasts was not remembered"
+echo "Free limit known: next new message starts with the other free service"
+change_prefs switched= switched_at= || finish "FAIL free limit: could not change settings"
+grep -q 'name="free_limit_until"' "$OUT/prefs-now.xml" || finish "FAIL free limit: reset time not remembered"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
-ask 'Reply%sonly%swith%sthe%sword%sAGAIN' || finish "FAIL free limit: could not send the second message"
-wait_for_reply 80 || finish "FAIL free limit: no reply to the second message"
-adb logcat -d -s Termant:I > "$OUT/phone-log.txt"
-grep -q "free limit: OpenCode's free models wait until .* starting with ci/other-free" "$OUT/phone-log.txt" || finish "FAIL free limit: the app did not start with the other service"
-limit_check "opencode/big-pickle ci/other-free ci/other-free" \
-  'not m["failed"] and "AGAIN" in m["text"].upper() and "Free usage limit" not in m["text"]' \
-  || finish "FAIL free limit: the second message was not answered by the other service straight away"
+ask 'Reply%sonly%swith%sthe%sword%sAGAIN' || finish "FAIL free limit: could not send second message"
+wait_for_idle_reply 60 || finish "FAIL free limit: no second reply"
+limit_check "opencode/big-pickle openrouter/recursive/flint-v1.1:free" \
+  'not m["failed"] and "AGAIN" in m["text"].upper()' \
+  || finish "FAIL free limit: simulated free backup did not answer"
 
-echo "Free limit with no other service: one clear message, the other free models are not tried"
-change_prefs switched= switched_at= backups=opencode/glm-5.3-flash-free || finish "FAIL free limit: could not change the settings"
+echo "Free limit without another service: one clear failure"
+change_prefs model=opencode/big-pickle switched= switched_at= backups=opencode/big-pickle || finish "FAIL free limit: could not change settings"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
-ask 'Reply%sonly%swith%sthe%sword%sLAST' || finish "FAIL free limit: could not send the third message"
-wait_for_reply 60 || finish "FAIL free limit: no message when nothing can take over"
-sleep 2
-shot 17c-limit-message
-limit_check "opencode/big-pickle ci/other-free ci/other-free opencode/big-pickle" \
-  'm["failed"] and "free limit is used up until" in m["text"] and "Free usage limit reached" not in m["text"]' \
-  || finish "FAIL free limit: the message when nothing can take over is not right"
+ask 'Reply%sonly%swith%sthe%sword%sLAST' || finish "FAIL free limit: could not send third message"
+wait_for_idle_reply 60 || finish "FAIL free limit: no final reply"
+limit_check "opencode/big-pickle openrouter/recursive/flint-v1.1:free opencode/big-pickle" \
+  'm["failed"] and "free usage is limited" in m["text"].lower()' \
+  || finish "FAIL free limit: missing clear failure"
 cp "$OUT/chat.json" "$OUT/chat-limit-end.json"
 
 # Back to the real OpenCode and the settings from before.
 sleep 2
 adb shell am force-stop "$PKG"
-run_as rm -f "$CACHE/ci-limit" "$CACHE/ci-limit-first"
+run_as rm -f "$CACHE/ci-limit" "$CACHE/ci-limit-first" "$CACHE/ci-busy"
 run_as mv "$BIN/opencode-real" "$BIN/opencode" || finish "FAIL free limit: could not put OpenCode back"
 adb shell "run-as $PKG sh -c 'cat > shared_prefs/termant.xml'" < "$OUT/prefs-before-limit.xml"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
@@ -603,44 +638,51 @@ sleep 8
 echo "Chat history: an earlier chat can be reopened and continued"
 tap_on 'content-desc="Start a new chat"' || finish "FAIL New chat button not found"
 sleep 2
-ask 'Remember%sthis%ssecret%sword:%smango.%sReply%sonly%sOK' || finish "FAIL could not send in a new chat"
+ask 'Remember%sthis%sfruit:%smango.%sReply%sonly%sOK' || finish "FAIL could not send in a new chat"
 shot 18-thinking
-wait_for_reply 80 || finish "FAIL history: no reply in chat one"
+wait_for_idle_reply 80 || finish "FAIL history: no completed reply in chat one"
 tap_on 'content-desc="Start a new chat"'
 sleep 2
 shot 19-new-chat-with-recent
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'Remember this secret' /sdcard/ui.xml" || finish "FAIL the earlier chat is not shown after New chat"
+adb shell "grep -q 'Remember this fruit' /sdcard/ui.xml" || finish "FAIL the earlier chat is not shown after New chat"
 ask 'Say%shi%sin%sone%sword' || finish "FAIL could not send in chat two"
-wait_for_reply 80 || finish "FAIL history: no reply in chat two"
+wait_for_idle_reply 80 || finish "FAIL history: no completed reply in chat two"
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the history"
 sleep 1
-tap_on 'content-desc="Chat history"' || finish "FAIL history button not found"
+# The redesigned Menu button directly opens the history drawer.
 sleep 2
 shot 20-history
 # the search finds the earlier chat by its own words, and the list comes back when it is cleared
 tap_on 'content-desc="Search chats"' || finish "FAIL the search box is not in the history"
-adb shell input text 'secret'
+adb shell input text 'fruit'
 sleep 2
 shot 20b-history-search
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'Remember this secret' /sdcard/ui.xml" || { shot 20c-history-search-fail; finish "FAIL the search did not find the earlier chat"; }
-for _ in 1 2 3 4 5 6 7 8; do adb shell input keyevent 67; sleep 0.2; done
+adb shell "grep -q 'Remember this fruit' /sdcard/ui.xml" || { shot 20c-history-search-fail; finish "FAIL the search did not find the earlier chat"; }
+for _ in 1 2 3 4 5; do adb shell input keyevent 67; sleep 0.2; done
 sleep 1
-tap_on 'Remember this secret' || finish "FAIL the earlier chat is not in the history list"
+tap_on 'Remember this fruit' || finish "FAIL the earlier chat is not in the history list"
 sleep 3
 run_as cat files/chat.json > "$OUT/chat-reopened.json"
-grep -q 'secret word: mango' "$OUT/chat-reopened.json" || finish "FAIL the earlier chat did not reopen"
-ask 'Which%ssecret%sword%sdid%sI%stell%syou?%sAnswer%swith%sthat%sword%sonly' || finish "FAIL could not send in the reopened chat"
-wait_for_reply 80 || finish "FAIL history: no reply in the reopened chat"
+grep -q 'fruit: mango' "$OUT/chat-reopened.json" || finish "FAIL the earlier chat did not reopen"
+ask 'Which%sfruit%sdid%sI%stell%syou%sin%sthis%sconversation?%sAnswer%swith%sthat%sfruit%sonly' || finish "FAIL could not send in the reopened chat"
+wait_for_idle_reply 80 || finish "FAIL history: no completed reply in the reopened chat"
 sleep 2
 shot 21-reopened
 adb logcat -d -s Termant:I | grep 'session:' > "$OUT/sessions.txt"
-python3 - "$OUT/chat.json" <<'PY' || finish "FAIL the reopened chat did not remember what was said in it"
+python3 - "$OUT/chat.json" "$OUT/chat-reopened.json" <<'PY' || finish "FAIL the reopened chat did not continue its previous session"
 import json, sys
-m = json.load(open(sys.argv[1]))["messages"]
+current = json.load(open(sys.argv[1]))
+reopened = json.load(open(sys.argv[2]))
+m = current["messages"]
 print("reopened chat:", len(m), "messages; last:", m[-1]["text"])
-sys.exit(0 if len(m) == 4 and "mango" in m[-1]["text"].lower() else 1)
+# Verify session continuity and retained messages as well as the live model's
+# response. The fruit is an ordinary test fact, not a password or secret.
+ok = (bool(reopened.get("session")) and current.get("session") == reopened["session"]
+      and len(m) == 4 and m[:2] == reopened["messages"] and not m[-1]["failed"]
+      and "mango" in m[-1]["text"].lower())
+sys.exit(0 if ok else 1)
 PY
 
 echo "Learning: notes and own tools are kept across chats"
@@ -749,23 +791,16 @@ tap_on 'content-desc="Back to the chat"' || finish "FAIL care: Chat button not f
 sleep 2
 tap_on 'content-desc="Start a new chat"' || finish "FAIL care: New chat button not found"
 sleep 2
-# The user is elsewhere when the planned moment comes: the message must arrive as a notification,
-# and as a card over the other app when that is allowed. No "working" card: nobody is waiting.
-adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+# The old floating card was deliberately removed. A background check-in must
+# still reach the user through its notification and be saved in the chat below.
 adb shell input keyevent 3
-care_cards() { adb logcat -d -s Termant:I | grep -c "overlay: $1"; }
-working=$(care_cards 'status shown'); results=$(care_cards 'result shown')
 if ! care_wait 'care: asked:' 1 130; then
   care_log; cat "$OUT/care-log.txt"; shot 21d-care-nothing
   finish "FAIL care: the agent did not write at the moment it had planned"
 fi
 sleep 3
-shot 21c-care-card
+shot 21c-care-background
 care_log; cat "$OUT/care-log.txt"
-adb logcat -d -s Termant:I | grep 'overlay:' | tail -n 6
-[ "$(care_cards 'result shown')" -gt "$results" ] || finish "FAIL care: no card over the other app with the agent's message"
-[ "$(care_cards 'status shown')" -eq "$working" ] || finish "FAIL care: a working card was shown for a check-in nobody asked for"
-adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW default
 grep -q 'care: check-in started about: which colour' "$OUT/care-log.txt" || finish "FAIL care: the check-in was not about what was planned"
 grep -q 'care: shown as a notification' "$OUT/care-log.txt" || finish "FAIL care: no notification while Termant was not on screen"
 adb shell dumpsys notification --noredact > "$OUT/care-notification.txt" 2>&1
@@ -937,7 +972,7 @@ had_keys=; run_as test -f "$KEYS" && had_keys=1 && run_as cat "$KEYS" > "$keys_b
 } | adb shell "run-as $PKG sh -c 'mkdir -p files/rootfs/root/.config/termant && cat > $KEYS'"
 # the token of the pretend Puter account, as "draw puter add" would save it
 adb shell "run-as $PKG sh -c 'umask 077 && echo ci-puter-token > files/rootfs/root/.config/termant/puter.token'"
-change_prefs model=termanttest/fake switched= switched_at= free_limit_until= || finish "FAIL helpers: could not prepare the settings"
+change_prefs model=termanttest/fake fast=on switched= switched_at= free_limit_until= || finish "FAIL helpers: could not prepare the settings"
 run_as rm -f files/rootfs/root/helper-ran.txt
 # a helper of the user's own, as "team add poet ..." writes it
 adb shell "run-as $PKG sh -c 'mkdir -p files/rootfs/root/.config/opencode/agents && cat > files/rootfs/root/.config/opencode/agents/poet.md'" <<'POET'
@@ -951,6 +986,34 @@ Do not touch the screen. Do not ask the user anything. Your last message is your
 POET
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
+# A synthetic model first claims to act without any tool call. The app must
+# not present that as success. No Instagram app or real account is involved.
+tap_on 'content-desc="Start a new chat"' || finish "FAIL phone routing: New chat button not found"
+sleep 2
+ask 'Instagram%skholkar%s10%svideo%slagakar%sFIR%sWapas%sYahan%sa%sjao' || finish "FAIL phone routing: could not send task"
+wait_for_reply 100 || finish "FAIL phone routing: no reply to synthetic task"
+cp "$OUT/chat.json" "$OUT/chat-phone-fiction.json"
+python3 - "$OUT/chat-phone-fiction.json" <<'PY' || finish "FAIL phone routing: a fictional action appeared successful"
+import json, sys
+m = json.load(open(sys.argv[1]))['messages'][-1]
+print('synthetic phone action:', m)
+sys.exit(0 if m['failed'] and 'Executing:' not in m['text'] and m['text'].strip() else 1)
+PY
+# A second deterministic model response chooses the real, read-only phone
+# battery command; it proves that this ordinary Hinglish request can reach the
+# real agent and bridge, not that any real model will always choose correctly.
+tap_on 'content-desc="Start a new chat"' || finish "FAIL phone routing: second chat not found"
+sleep 2
+ask 'phone%sbattery%sdikhao' || finish "FAIL phone routing: could not send battery request"
+wait_for_reply 100 || finish "FAIL phone routing: no battery reply"
+cp "$OUT/chat.json" "$OUT/chat-phone-attempt.json"
+python3 - "$OUT/chat-phone-attempt.json" <<'PY' || finish "FAIL phone routing: phone tool attempt not shown"
+import json, sys
+m = json.load(open(sys.argv[1]))['messages'][-1]
+print('synthetic provider phone attempt:', m)
+sys.exit(0 if not m['failed'] and any('phone battery' in s for s in m.get('steps', [])) else 1)
+PY
+
 tap_on 'content-desc="Start a new chat"' || finish "FAIL helpers: New chat button not found"
 sleep 2
 ask 'TEAM%splease' || finish "FAIL helpers: could not send the request"
@@ -1254,108 +1317,34 @@ sleep 1
 tap_on 'content-desc="Back to the chat"' || finish "FAIL Back arrow not found after the tools rows"
 sleep 2
 
-echo "Over other apps: a card says what the agent is doing while Termant is not on screen"
-wait_log() { # <text in the app's log> <how many such lines there must be> <tries of 1 s>: prints "X Y" from the last one
+echo "Over other apps: the capsule survives two separate work cycles"
+count_log() { adb logcat -d -s Termant:I | grep -c "$1"; }
+wait_count() { # <log text> <minimum number of lines> <seconds>
   for _ in $(seq 1 "$3"); do
-    if [ "$(adb logcat -d -s Termant:I | grep -c "$1")" -ge "$2" ]; then
-      adb logcat -d -s Termant:I | grep "$1" | tail -n 1 | grep -o '[0-9]*,[0-9]*$' | tr ',' ' '
-      return 0
-    fi
+    [ "$(count_log "$1")" -ge "$2" ] && return 0
     sleep 1
   done
   return 1
 }
-count_log() { adb logcat -d -s Termant:I | grep -c "$1"; }
-ask_and_leave() { # <text with %s for spaces>: sends it and goes to the home screen at once, as someone who does not wait would
-  tap_on 'class="android.widget.EditText"' || return 1
-  sleep 2
-  adb shell input text "$1"
-  sleep 1
-  tap_on 'content-desc="Send"' || return 1
-  adb shell input keyevent 3
-}
-last_overlay_line() { adb logcat -d -s Termant:I | grep 'overlay:' | tail -n 1; }
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
-tap_on 'content-desc="Start a new chat"'
-sleep 2
-tap_on 'class="android.widget.EditText"' || finish "FAIL message box not found for the card test"
-sleep 2
-adb shell input text 'Write%sa%sstory%sof%sabout%s400%swords%sabout%sa%sriver.%sDo%snot%srun%sany%scommand'
-sleep 1
-tap_on 'content-desc="Send"' || finish "FAIL Send button not found for the card test"
-adb shell input keyevent 3 # Home: the user goes elsewhere while the agent works
-sleep 3
-shot 42-card-over-home
-adb logcat -d -s Termant:I | grep 'overlay:' > "$OUT/overlay.txt"
-grep -q 'overlay: over other apps' "$OUT/overlay.txt" || finish "FAIL no card over other apps while the agent works"
-grep -q 'overlay: status shown' "$OUT/overlay.txt" || finish "FAIL the card does not show what the agent is doing"
-if stop=$(wait_log 'overlay: stop at' 1 5); then adb shell input tap $stop; fi
-sleep 3
-shot 43-card-stopped
-adb logcat -d -s Termant:I | grep 'overlay:' > "$OUT/overlay.txt"
-if grep -q 'overlay: stopped by the user' "$OUT/overlay.txt"; then echo "stop button on the card: worked"; else echo "stop button on the card: not reached (the reply may have ended first)"; fi | tee "$OUT/overlay-stop.txt"
-grep -q 'overlay: hidden' "$OUT/overlay.txt" || finish "FAIL the card stayed after the agent had stopped"
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-sleep 3
-wait_for_reply 20 || finish "FAIL the chat did not end after the card's stop button"
-shot 43b-after-stop
+for cycle in 1 2; do
+  shown=$(count_log 'capsule: shown')
+  hidden=$(count_log 'capsule: hidden')
+  tap_on 'content-desc="Start a new chat"' || finish "FAIL could not start capsule test chat $cycle"
+  sleep 2
+  tap_on 'class="android.widget.EditText"' || finish "FAIL message box not found for capsule test $cycle"
+  adb shell input text 'Write%sa%sshort%sstory%sabout%sa%sriver.%sDo%snot%srun%sany%scommand'
+  tap_on 'content-desc="Send"' || finish "FAIL send not found for capsule test $cycle"
+  adb shell input keyevent 3
+  wait_count 'capsule: shown' $((shown + 1)) 25 || { shot "42-no-capsule-$cycle"; finish "FAIL capsule was not shown in cycle $cycle"; }
+  shot "42-capsule-$cycle"
+  adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+  wait_count 'capsule: hidden' $((hidden + 1)) 15 || finish "FAIL capsule did not hide when returning to chat in cycle $cycle"
+  wait_for_reply 40 || finish "FAIL capsule test chat did not finish in cycle $cycle"
+  # Let the result expire and the scheduler become idle before starting again.
+  sleep 12
+done
 
-echo "Over other apps: the answer stays for 10 seconds, takes the next message, and can be swiped away"
-tap_on 'content-desc="Start a new chat"'
-sleep 2
-results=$(count_log 'overlay: result shown')
-ask_and_leave 'Reply%sonly%swith%sthe%sword%sOK' || finish "FAIL could not send the request for the answer card"
-wait_log 'overlay: result shown' $((results + 1)) 80 >/dev/null || { shot 48-no-result; finish "FAIL the answer did not appear over the other app"; }
-sleep 2
-shot 48-result-card
-sleep 12
-adb logcat -d -s Termant:I | grep 'overlay:' > "$OUT/overlay-result.txt"
-python3 - "$OUT/overlay-result.txt" <<'PY' || finish "FAIL the answer did not stay for about 10 seconds"
-import datetime, sys
-lines = open(sys.argv[1]).read().splitlines()
-at = lambda line: datetime.datetime.strptime(line[:18], "%m-%d %H:%M:%S.%f")
-shown = max(i for i, line in enumerate(lines) if "overlay: result shown" in line)
-gone = [line for line in lines[shown + 1:] if "overlay: hidden" in line]
-if not gone:
-    print("the answer card is still there after 14 seconds")
-    sys.exit(1)
-stayed = (at(gone[0]) - at(lines[shown])).total_seconds()
-print("the answer stayed for %.1f seconds" % stayed)
-sys.exit(0 if 9.5 <= stayed <= 12 else 1)
-PY
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-sleep 3
-results=$(count_log 'overlay: result shown'); replies=$(count_log 'overlay: reply at')
-boxes=$(count_log 'overlay: box at'); sends=$(count_log 'overlay: send at')
-ask_and_leave 'Reply%sonly%swith%sthe%sword%sYES' || finish "FAIL could not send the second request for the answer card"
-wait_log 'overlay: result shown' $((results + 1)) 80 >/dev/null || finish "FAIL the second answer did not appear over the other app"
-at=$(wait_log 'overlay: reply at' $((replies + 1)) 5) || finish "FAIL the answer card has no place to type the next message"
-adb shell input tap $at
-at=$(wait_log 'overlay: box at' $((boxes + 1)) 10) || { shot 49-no-box; finish "FAIL the box for the next message did not open on the card"; }
-adb shell input tap $at
-sleep 1
-adb shell input text 'Reply%sonly%swith%sthe%sword%sBYE'
-sleep 12 # longer than the 10 seconds: a card someone is typing on must stay
-shot 49-result-typing
-last_overlay_line | grep -q 'overlay: hidden' && finish "FAIL the card went away while a message was being typed on it"
-at=$(wait_log 'overlay: send at' $((sends + 1)) 5) || finish "FAIL no send button on the answer card"
-adb shell input tap $at
-wait_log 'overlay: sent from the card' 1 10 >/dev/null || finish "FAIL the message typed on the card was not sent"
-wait_log 'overlay: result shown' $((results + 2)) 80 >/dev/null || { shot 50-no-answer; finish "FAIL no answer came to the message typed on the card"; }
-sleep 1
-shot 50-result-after-card-message
-at=$(wait_log 'overlay: reply at' $((replies + 2)) 5) || finish "FAIL the last answer card was not laid out"
-set -- $at
-adb shell input swipe "$1" "$2" "$1" $(( $2 > 130 ? $2 - 120 : 5 )) 150
-wait_log 'overlay: swiped away' 1 5 >/dev/null || { shot 51-not-swiped; finish "FAIL swiping the card up did not take it away"; }
-sleep 1
-shot 51-after-swipe
-last_overlay_line | grep -q 'overlay: hidden' || finish "FAIL the card is still there after the swipe"
-adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-sleep 3
-run_as cat files/chat.json > "$OUT/chat-card.json" 2>/dev/null
-grep -q 'only with the word BYE' "$OUT/chat-card.json" || finish "FAIL the message typed on the card is not in the chat"
-shot 52-chat-after-card
 echo "gvoice: the voice call inside the app — the server in Ubuntu, the ring, the miss, the retry"
 tap_on 'content-desc="Call Termant"' || finish "FAIL the Call button is not on the chat screen"
 # the server starts inside Ubuntu, the screen waits for its answer, and the page opens in the
@@ -1590,40 +1579,42 @@ grep -q '"provider": *"exa"' "$OUT/result5.txt" || finish "FAIL web search has n
 grep -q '^persona-file=kept' "$OUT/result5.txt" || finish "FAIL the persona file was not written before the agent"
 grep -q '^persona-bytes=0' "$OUT/result5.txt" || finish "FAIL the persona file is not empty though no persona is chosen"
 
-echo "Questions from the agent: over another app, then inside Termant"
-choices=$(count_log 'overlay: choice 1 at'); boxes=$(count_log 'overlay: box at')
-sends=$(count_log 'overlay: send at'); closes=$(count_log 'overlay: close at')
+echo "Questions from the agent: notification outside, answers inside Termant"
+notices=$(count_log 'ask: shown as a notification')
 type_line 'sh%st6.sh'
-at=$(wait_log 'overlay: choice 1 at' $((choices + 1)) 40) || { shot 44-no-question; finish "FAIL the question did not appear over the other app"; }
-sleep 1
-shot 44-question-choices
-adb shell input tap $at
-at=$(wait_log 'overlay: box at' $((boxes + 1)) 30) || { shot 45-no-box; finish "FAIL the question with a box to type in did not appear"; }
-sleep 1
-adb shell input tap $at
-sleep 1
+wait_count 'ask: shown as a notification' $((notices + 1)) 40 || finish "FAIL no notification for the background question"
+adb shell dumpsys notification --noredact > "$OUT/ask-notification.txt" 2>&1
+grep -q 'CI: which one?' "$OUT/ask-notification.txt" || finish "FAIL background question notification missing text"
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
+wait_for_tap() { # <UI selector> <seconds>
+  for _ in $(seq 1 "$2"); do
+    tap_on "$1" && return 0
+    sleep 1
+  done
+  return 1
+}
+wait_for_tap 'text="Alpha"' 30 || finish "FAIL the first question was not shown in Termant"
+wait_for_question() { # <question text> <seconds>
+  for _ in $(seq 1 "$2"); do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb shell "grep -Fq '$1' /sdcard/ui.xml" && return 0
+    sleep 1
+  done
+  return 1
+}
+wait_for_question 'CI: type a word' 30 || finish "FAIL the typed question was not shown"
+tap_on 'class="android.widget.EditText"' || finish "FAIL no answer field on the typed question"
 adb shell input text 'hello'
-sleep 1
-shot 45-question-typing
-at=$(wait_log 'overlay: send at' $((sends + 1)) 5) || finish "FAIL no send button on the question"
-adb shell input tap $at
-at=$(wait_log 'overlay: close at' $((closes + 3)) 30) || { shot 46-no-third; finish "FAIL the third question did not appear"; }
-sleep 1
-shot 46-question-to-skip
-adb shell input tap $at
-# the last question is asked with Termant on screen: a dialog there
-answered=
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  sleep 2
-  if tap_on 'text="One"'; then answered=1; break; fi
-done
-shot 47-question-in-termant
-[ -n "$answered" ] || finish "FAIL the question did not appear inside Termant"
+adb shell input keyevent 4 # hide keyboard if it obscures Send
+wait_for_tap 'resource-id="android:id/button1"' 15 || finish "FAIL no send button on typed question"
+wait_for_question 'CI: skip this one' 30 || finish "FAIL the third question did not appear"
+wait_for_tap 'resource-id="android:id/button2"' 15 || finish "FAIL no skip button on the third question"
+wait_for_tap 'text="One"' 30 || finish "FAIL the inside-Termant question did not appear"
 wait_for_end files/rootfs/root/result6.txt 20 || { run_as cat files/rootfs/root/result6.txt > "$OUT/result6.txt"; finish "FAIL the questions test did not finish"; }
 run_as cat files/rootfs/root/result6.txt > "$OUT/result6.txt"
 cat "$OUT/result6.txt"
-adb logcat -d -s Termant:I | grep 'overlay:\|ask:' > "$OUT/overlay.txt"
-grep -q 'overlay: with screen control' "$OUT/overlay.txt" || finish "FAIL the card was not shown through screen control"
+adb logcat -d -s Termant:I | grep 'capsule:\|ask:' > "$OUT/overlay.txt"
+grep -q 'ask: shown as a notification' "$OUT/overlay.txt" || finish "FAIL no background question notification"
 grep -q '^ask1-exit=0 answer=Alpha$' "$OUT/result6.txt" || finish "FAIL the chosen answer did not come back"
 grep -q '^ask2-exit=0 answer=hello$' "$OUT/result6.txt" || finish "FAIL the typed answer did not come back"
 grep -q '^ask3-exit=1' "$OUT/result6.txt" || finish "FAIL a skipped question still gave an answer"
@@ -1745,38 +1736,27 @@ adb shell rm -f /sdcard/look-back.xml
 adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
 adb shell "grep -q 'content-desc=\"Call Termant\"' /sdcard/look-back.xml" 2>/dev/null || { shot 25-no-chat; finish "FAIL the chat's face did not come back before the look test"; }
 
-echo "Look: light theme, then Hindi"
+echo "Look: reference dark theme, then Hindi"
+tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found for the look test"
+sleep 4
+shot 28-terminal-dark
+python3 android/ci/pixel.py "$OUT/28-terminal-dark.png" 90 20 90 28 90 36 60 40 40 30 > "$OUT/terminal-dark.txt" 2>&1
+cat "$OUT/terminal-dark.txt"
+[ "$(tail -n 1 "$OUT/terminal-dark.txt")" = dark ] || finish "FAIL the terminal is not in the reference dark theme"
+tap_on 'content-desc="Back to the chat"' || finish "FAIL Chat button not found in the dark theme"
+sleep 2
 tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the look test"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the look test"
-sleep 2
-tap_on 'content-desc="Theme"' || finish "FAIL Theme row not found"
-sleep 5
-shot 26-settings-light
-run_as cat shared_prefs/termant.xml > "$OUT/prefs3.xml"
-grep -q 'name="theme">light<' "$OUT/prefs3.xml" || finish "FAIL the light theme was not saved"
-tap_on 'content-desc="Back to the chat"' || finish "FAIL Settings did not come back after the theme change"
-sleep 2
-shot 27-chat-light
-tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found in the light theme"
-sleep 4
-shot 28-terminal-light
-python3 android/ci/pixel.py "$OUT/28-terminal-light.png" 90 20 90 28 90 36 60 40 40 30 > "$OUT/terminal-light.txt" 2>&1
-cat "$OUT/terminal-light.txt"
-[ "$(tail -n 1 "$OUT/terminal-light.txt")" = light ] || finish "FAIL the terminal stayed dark in the light theme"
-tap_on 'content-desc="Back to the chat"' || finish "FAIL Chat button not found in the light theme"
-sleep 2
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found in the light theme"
-sleep 1
-tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found in the light theme"
 sleep 2
 tap_on 'content-desc="Language"' || finish "FAIL Language row not found"
 sleep 5
 shot 29-settings-hindi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'Bhasha aur rang' /sdcard/ui.xml" || finish "FAIL Settings are not in Hindi after choosing it"
-adb shell "grep -q 'Rang (Theme)' /sdcard/ui.xml" || finish "FAIL the Theme row is not in Hindi"
-adb shell "grep -q 'Kaam ka folder' /sdcard/ui.xml" || adb shell "grep -q 'AI model' /sdcard/ui.xml" || finish "FAIL the agent rows are not in Hindi"
+adb shell "grep -q 'Bhasha (Language)' /sdcard/ui.xml" || finish "FAIL Language row is not in Hindi"
+# Section headings are rendered in uppercase; match the exact localized label,
+# case-insensitively, rather than accepting an unrelated occurrence of "kaam".
+adb shell "grep -iq 'text=\"kaam\"' /sdcard/ui.xml" || finish "FAIL Settings sections are not in Hindi"
 tap_on 'content-desc="Chat par wapas jayein"' || finish "FAIL Hindi back button not found"
 sleep 2
 shot 30-chat-hindi
@@ -1787,7 +1767,7 @@ sleep 2
 shot 31-welcome-hindi
 tap_on 'content-desc="Menu"'
 sleep 1
-tap_on 'content-desc="Purani chats"' || tap_on 'content-desc="Chat history"'
+# Menu opens history directly in the redesigned drawer.
 sleep 2
 shot 41-history-hindi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1

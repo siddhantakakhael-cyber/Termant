@@ -43,6 +43,8 @@ import android.widget.TextView;
 public class CallActivity extends Activity {
 
     static final String EXTRA_URL = "url";
+    /** The call's own ask to Android for the microphone (a call picked up from a notification). */
+    private static final int REQ_MIC = 41;
 
     private FrameLayout root;
     private WebView web;
@@ -53,6 +55,15 @@ public class CallActivity extends Activity {
     private boolean pageAlive;
     /** Whether the line is live, so leaving the phone mid-call shrinks to a window, not the home screen. */
     private boolean inCall;
+    // Both surfaces use the status bar. The agent capsule waits while the call
+    // screen or its live call pill is visible, rather than drawing over it.
+    private static boolean callScreenVisible, callLive;
+    static boolean blocksAgentCapsule() { return callScreenVisible || callLive; }
+    private CallPill callPill;
+    /** Whether this screen paused the wake word's ear for the life of the call. */
+    private boolean heldWake;
+    /** The page's mic ask, held while Android is asked the same thing. */
+    private PermissionRequest pendingMic;
 
     /** Sends this phone to the call screen showing this page. */
     static void open(Context c, String url) {
@@ -86,6 +97,15 @@ public class CallActivity extends Activity {
         setContentView(root);
 
         poller = new Handler(Looper.getMainLooper());
+        // The wake word listens through the phone's speech service the whole
+        // time the service lives; while the call has the screen, the call's
+        // WebView must have the microphone to itself.
+        heldWake = false;
+        TermService svc = TermService.get();
+        if (svc != null) {
+            svc.pauseWake();
+            heldWake = true;
+        }
         // the url rides the intent, not the saved state; a recreation keeps the intent too
         Intent it = getIntent();
         pendingUrl = it != null ? it.getStringExtra(EXTRA_URL) : (b != null ? b.getString(EXTRA_URL) : null);
@@ -107,10 +127,8 @@ public class CallActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url == null) return true;
-                String u = url.toLowerCase();
-                // the gvoice page stays inside; everything else goes to the browser
-                if (u.startsWith("http://127.0.0.1:" + Gvoice.PORT)
-                        || u.startsWith("http://localhost:" + Gvoice.PORT)) return false;
+                // Only the local call origin may use this WebView's JavaScript bridge.
+                if (trustedCallOrigin(url)) return false;
                 openExternal(url);
                 return true;
             }
@@ -147,23 +165,91 @@ public class CallActivity extends Activity {
         w.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                // The page asks for the mic; the app holds RECORD_AUDIO. Grant it
-                // here, in place — a system dialog would leave the call screen.
+                // The page asks for the mic. Two layers must say yes: the app
+                // holds RECORD_AUDIO, and the WebView gets its own grant here,
+                // in place — a system dialog on the call screen would be wrong,
+                // but if Android has never been asked (a call picked up from a
+                // notification), it is asked now and the page's ask waits.
+                if (request.getOrigin() == null || !trustedCallOrigin(request.getOrigin().toString())
+                        || web == null || !trustedCallOrigin(web.getUrl())) {
+                    Log.w("Termant", "microphone requested by an untrusted call origin");
+                    request.deny();
+                    return;
+                }
                 boolean asksMic = false;
                 for (String r : request.getResources()) {
                     if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) asksMic = true;
                 }
+                if (!asksMic) {
+                    Log.i("Termant", "the call page asks for something that is not the mic; denied");
+                    request.deny();
+                    return;
+                }
                 boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         == PackageManager.PERMISSION_GRANTED;
-                if (asksMic && hasMic) request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                else request.deny();
+                if (hasMic) {
+                    Log.i("Termant", "the call page asks for the mic (granted=true)");
+                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    return;
+                }
+                Log.i("Termant", "the call page asks for the mic; Android has not been asked yet");
+                if (pendingMic != null) {
+                    try {
+                        pendingMic.deny(); // only one ask at a time; this one is newer
+                    } catch (Exception e) {
+                        // it was already answered
+                    }
+                }
+                pendingMic = request;
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
             }
         });
         return w;
     }
 
+    /**
+     * Android's answer to the call's own mic ask: the page's held ask is
+     * answered with it, and the page, which was told to wait, asks again.
+     */
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request != REQ_MIC) {
+            super.onRequestPermissionsResult(request, permissions, results);
+            return;
+        }
+        boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        Log.i("Termant", "the call's mic permission: " + (ok ? "granted" : "denied"));
+        PermissionRequest held = pendingMic;
+        pendingMic = null;
+        if (held != null) {
+            try {
+                if (ok) held.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                else held.deny();
+            } catch (Exception e) {
+                // the page went away while Android was thinking
+            }
+        }
+        if (ok && web != null) {
+            // the page's own ask failed once for want of this permission; it may go again
+            web.evaluateJavascript("if (typeof micReady === 'function') micReady();", null);
+        }
+    }
+
+    private boolean trustedCallOrigin(String url) {
+        if (url == null) return false;
+        try {
+            android.net.Uri uri = android.net.Uri.parse(url);
+            String host = uri.getHost();
+            return "http".equalsIgnoreCase(uri.getScheme()) && uri.getUserInfo() == null
+                    && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host))
+                    && uri.getPort() == Gvoice.PORT;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean pageLoaded(String url) {
-        return url != null && url.startsWith(Gvoice.BASE);
+        return trustedCallOrigin(url);
     }
 
     /**
@@ -216,6 +302,11 @@ public class CallActivity extends Activity {
 
     private void startLine() {
         if (pendingUrl == null || web == null) return;
+        if (!trustedCallOrigin(pendingUrl)) {
+            Log.w("Termant", "untrusted call address rejected");
+            showNoLine();
+            return;
+        }
         pageAlive = false;
         lineTries = 0;
         restarted = false;
@@ -469,6 +560,22 @@ public class CallActivity extends Activity {
      */
     @Override
     protected void onUserLeaveHint() {
+        if (inCall) {
+            callPill = CallPill.show(this, new CallPill.Actions() {
+                @Override public void open() {
+                    startActivity(new Intent(CallActivity.this, CallActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                }
+                @Override public void mute() {
+                    if (web != null) web.evaluateJavascript("document.getElementById('mute').click()", null);
+                }
+                @Override public void end() {
+                    if (web != null) web.evaluateJavascript("document.getElementById('end').click()", null);
+                    hideCallPill();
+                }
+            });
+            if (callPill != null) { super.onUserLeaveHint(); return; }
+        }
         if (inCall && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             try {
                 android.app.PictureInPictureParams params =
@@ -484,6 +591,21 @@ public class CallActivity extends Activity {
         super.onUserLeaveHint();
     }
 
+    private void hideCallPill() {
+        if (callPill != null) { callPill.hide(); callPill = null; }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        callScreenVisible = true;
+        hideCallPill();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        callScreenVisible = false;
+    }
+
     /** Leaving the small window brings the full call screen back. */
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, android.content.res.Configuration newConfig) {
@@ -493,8 +615,19 @@ public class CallActivity extends Activity {
     /** The back key is a cut: it says so with a tone, then the line ends. */
     @Override
     public void onBackPressed() {
-        if (inCall || pageAlive) cutTone();
-        finish();
+        if (pageAlive && web != null) {
+            // Let the page close its socket, release the microphone and notify
+            // the local call server before its bridge finishes this activity.
+            web.evaluateJavascript("if (typeof endCall === 'function') endCall();", null);
+            poller.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (!isFinishing()) finish();
+                }
+            }, 2000);
+        } else {
+            if (inCall) cutTone();
+            finish();
+        }
     }
 
     /** The app-side cut tone, for ends that do not go through the page. */
@@ -536,8 +669,19 @@ public class CallActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        callScreenVisible = false;
+        callLive = false;
+        hideCallPill();
         if (poller != null) poller.removeCallbacksAndMessages(null);
         stopPulse();
+        // the call had the microphone to itself; the wake word may hear again
+        if (heldWake) {
+            heldWake = false;
+            TermService svc = TermService.get();
+            if (svc != null) svc.resumeWake();
+        }
+        // the screen was shared for this call only; the loop stops with it
+        ScreenService.liveStop();
         if (web != null) {
             try {
                 web.loadUrl("about:blank");
@@ -576,6 +720,8 @@ public class CallActivity extends Activity {
                 @Override
                 public void run() {
                     inCall = "in-call".equals(state);
+                    callLive = inCall;
+                    if (!inCall) hideCallPill();
                 }
             });
         }
@@ -585,15 +731,36 @@ public class CallActivity extends Activity {
          * goes to the main chat, where the agent has the terminal and the files.
          */
         @JavascriptInterface
-        public void chatSend(final String text) {
-            if (text == null || text.trim().isEmpty()) return;
+        public boolean chatSend(final String text) {
+            if (text == null || text.trim().isEmpty()) return false;
+            TermService service = TermService.get();
+            if (service == null || service.chat == null) return false;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    TermService service = TermService.get();
-                    if (service != null && service.chat != null) service.chat.send(text.trim());
+                    TermService current = TermService.get();
+                    if (current != null && current.chat != null) current.chat.send(text.trim());
                 }
             });
+            return true;
+        }
+
+        /** The screen's newest frame for the call's live view, as JSON. */
+        @JavascriptInterface
+        public String screen() {
+            return ScreenService.liveFrame();
+        }
+
+        /** Starts the live view of the screen (one frame a second). JSON answer. */
+        @JavascriptInterface
+        public String screenOn() {
+            return ScreenService.liveStart();
+        }
+
+        /** The call no longer needs the screen. */
+        @JavascriptInterface
+        public void screenOff() {
+            ScreenService.liveStop();
         }
     }
 }

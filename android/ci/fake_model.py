@@ -61,6 +61,15 @@ def answer(body):
         said = [re.sub(r"\s+", " ", re.sub(r"</?(?:subagent|background-result)[^>]*>", " ", r)).strip() for r in reports]
         return {"who": "main", "text": "TEAM RESULT (%d): %s" % (len(reports), " | ".join(said))}
     asked = users[-1] if users else ""
+    # Synthetic tests of chat routing and honest reporting; these do not touch
+    # Instagram or rely on an external model choosing a tool.
+    if "Instagram kholkar 10 video lagakar FIR Wapas Yahan a jao" in asked:
+        return {"who": "main", "text": "Executing: Opening Instagram and returning."}
+    if "phone battery dikhao" in asked:
+        shell = next((name for name in ("shell", "bash") if name in tools), None)
+        if not results and shell:
+            return {"who": "main", "calls": [(shell, {"command": "phone battery"})]}
+        return {"who": "main", "text": "Phone battery tool was attempted."}
     wanted = re.search(r"^RUN (.+)$", asked, re.M)
     if wanted:
         shell = next((name for name in ("shell", "bash") if name in tools), None)
