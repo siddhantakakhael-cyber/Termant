@@ -1785,8 +1785,16 @@ sleep 5
 shot 29-settings-hindi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'Bhasha (Language)' /sdcard/ui.xml" || finish "FAIL Language row is not in Hindi"
-# The localized Agent heading has an expansion arrow before its Hindi label.
-adb shell "grep -iq 'text=\".*AI AGENT\"' /sdcard/ui.xml" || finish "FAIL Settings sections are not in Hindi"
+# Parse on the host: Android's grep can crash on the long single-line UI XML.
+# The Agent heading retains its expansion arrow in Hindi mode.
+adb shell cat /sdcard/ui.xml > "$OUT/settings-hindi.xml"
+python3 - "$OUT/settings-hindi.xml" <<'PYXML' || finish "FAIL Settings sections are not in Hindi"
+import sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+assert any(node.get('text', '').upper() in ('▸ AI AGENT', '▾ AI AGENT')
+           for node in root.iter('node'))
+PYXML
 tap_on 'content-desc="Chat par wapas jayein"' || finish "FAIL Hindi back button not found"
 sleep 2
 shot 30-chat-hindi
