@@ -155,7 +155,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         // top bar: the menu, the name with the line's status, a new chat, the terminal
         LinearLayout bar = new LinearLayout(context);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(6), dp(6), dp(10), dp(6));
+        bar.setPadding(dp(8), dp(10), dp(8), dp(10));
 
         ImageView menu = Ui.iconButton(context, R.drawable.ic_menu,
                 context.getString(R.string.menu_title), TEXT, 36, 22);
@@ -168,6 +168,14 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         pressScale(menu);
         bar.addView(menu, new LayoutParams(dp(36), dp(40)));
 
+        // An original decorative mark, not a talking avatar.
+        ImageView mark = Ui.image(context, R.drawable.ic_sparkle, 0xff183147);
+        mark.setPadding(dp(8), dp(8), dp(8), dp(8));
+        mark.setBackground(Ui.gradient(context, 0xffd0e7ff, 0xffa8c7ec, 18));
+        LayoutParams markSize = new LayoutParams(dp(34), dp(34));
+        markSize.leftMargin = dp(6);
+        bar.addView(mark, markSize);
+
         TextView title = new TextView(context);
         dynamicTitle = title;
         title.setText("Termant");
@@ -176,8 +184,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         title.setTypeface(Ui.medium());
         title.setSingleLine(true);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(dp(6), 0, 0, 0);
-        Ui.leading(title, R.drawable.ic_sparkle, ACCENT, 17, 7);
+        title.setPadding(dp(8), 0, 0, 0);
         bar.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         // the line's status: a saved key means the paid API, otherwise the free allowance
@@ -293,7 +300,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         // message box
         LinearLayout pill = new LinearLayout(context);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setBackground(Ui.card(context, 26));
+        pill.setBackground(Ui.rounded(context, SURFACE_HIGH, 28));
         pill.setPadding(dp(5), dp(5), dp(5), dp(5));
         ImageView plus = Ui.iconButton(context, R.drawable.ic_plus, context.getString(R.string.attach_file), MUTED, 42, 22);
         plus.setOnClickListener(new OnClickListener() {
@@ -405,7 +412,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         addView(statusRow, statusSize);
 
         FrameLayout wrap = new FrameLayout(context);
-        wrap.setPadding(dp(10), dp(4), dp(10), dp(10));
+        wrap.setPadding(dp(12), dp(4), dp(12), dp(12));
         wrap.addView(pill, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addView(wrap);
@@ -1414,15 +1421,15 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             }
         }
         list.addView(sectionTitle(R.string.chat_try));
-        LinearLayout ideas = group();
+        LinearLayout ideas = new LinearLayout(c);
+        ideas.setOrientation(VERTICAL);
         String[] texts = getResources().getStringArray(R.array.chat_ideas);
         for (int i = 0; i < texts.length; i++) {
             final String idea = texts[i];
-            if (i > 0) ideas.addView(Ui.divider(c), dividerSize(50));
             LinearLayout row = new LinearLayout(c);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), dp(12), dp(10), dp(12));
-            row.setBackground(Ui.pressable(c, 0x00000000, 0));
+            row.setBackground(Ui.pressable(c, SURFACE, 18));
             row.addView(Ui.image(c, IDEA_ICONS[i % IDEA_ICONS.length], ACCENT), new LayoutParams(dp(20), dp(20)));
             TextView words = new TextView(c);
             words.setText(idea);
@@ -1437,7 +1444,10 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                     if (chat != null && !chat.isBusy()) chat.send(idea);
                 }
             });
-            ideas.addView(row);
+            LayoutParams ideaSize = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            ideaSize.bottomMargin = dp(7);
+            ideas.addView(row, ideaSize);
         }
         list.addView(ideas, rowSize());
     }
@@ -1849,7 +1859,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         rowTexts.add(bubble);
     }
 
-    /** An answer: no bubble, the words stand on the page under the name of who wrote them. */
+    /** An answer and its separate actions, progress and approval controls. */
     private void addReply(Chat.Message m, boolean working, String prompt) {
         Context c = getContext();
         LinearLayout bubble = new LinearLayout(c);
@@ -1897,6 +1907,9 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             text.setTextSize(dynamicBodySize);
             text.setLineSpacing(dp(3), 1);
             text.setTextIsSelectable(true);
+            // The reply is a soft message bubble; actions and approvals remain separate.
+            text.setPadding(dp(14), dp(11), dp(14), dp(11));
+            text.setBackground(Ui.rounded(c, SURFACE, 20));
             bubble.addView(text);
             if (working) writing = text;
         }

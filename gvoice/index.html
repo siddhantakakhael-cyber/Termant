@@ -146,6 +146,21 @@ body::before { display:none; }
 #s-call .call-action button:focus-visible, #s-call .call-head button:focus-visible { outline:2px solid #98b9f8; outline-offset:3px; }
 #s-call .call-action button:active { transform:scale(.97); }
 #s-call .call-action #end { background:#f04c51; }
+/* A quieter conversation-first call surface. The orb is decorative, not an avatar. */
+body { background:#141414; }
+#s-call .call-head { color:#f3f3f3; }
+#s-call .call-head button { background:#29292b; border-radius:50%; color:#e8e8e9; }
+#s-call .avatar {
+  width:clamp(96px,32vw,132px); height:clamp(96px,32vw,132px);
+  background:radial-gradient(circle at 30% 25%,#e4f1ff 0%,#bfdcff 45%,#9eade4 100%);
+  box-shadow:0 10px 42px rgba(150,187,235,.18), 0 0 0 16px rgba(190,215,249,.05);
+}
+#s-call .call-captions { display:flex; flex-direction:column; gap:6px; }
+#s-call .call-transcript { max-width:94%; padding:9px 13px; margin:0;
+  background:#272729; border-radius:16px; color:#f1f1f1; }
+#s-call #callTranscript { align-self:flex-end; background:#bedbff; color:#172433; }
+#s-call .call-result { background:#29292b; border-color:#424244; }
+#s-call .call-action button { background:#303032; }
 @media (max-height:400px) {
  #s-call { height:calc(100vh - 24px); }
  #s-call .call-head { height:36px; font-size:14px; }

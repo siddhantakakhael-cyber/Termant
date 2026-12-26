@@ -2,7 +2,7 @@ package com.termant.app;
 
 import android.content.Context;
 
-/** A single dark palette based on the Termant reference screens. */
+/** Termant’s quiet, conversational dark palette. */
 final class Theme {
     private Theme() {
     }
@@ -10,18 +10,18 @@ final class Theme {
     // Deep space: the phone at night with a live line on it — a black with a
     // blue-violet undertone, and an accent that glows instead of shouts.
     static final int[] DARK = {
-            0xff101114, // BG
-            0xff191a1e, // SURFACE
-            0xff25262b, // SURFACE_HIGH
+            0xff141414, // BG
+            0xff222223, // SURFACE
+            0xff303031, // SURFACE_HIGH
             0xfff1f2f5, // TEXT
             0xffa0a5ae, // MUTED
-            0xff98b9f8, // ACCENT
+            0xffb9d8ff, // ACCENT
             0xff101114, // ON_ACCENT
             0xffff6b81, // ERROR
             0xffc6d3ec, // KEY_TEXT
             0xff79e6a4, // CODE
             0x29ffffff, // RIPPLE
-            0xff383a40, // OUTLINE
+            0xff39393b, // OUTLINE
             0x2698b9f8, // ACCENT_SOFT
             0xff98b9f8, // ACCENT2
     };
