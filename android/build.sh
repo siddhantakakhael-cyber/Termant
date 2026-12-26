@@ -1,1 +1,1 @@
-ci/mirage-check.sh
+tools/build_mirage.sh
