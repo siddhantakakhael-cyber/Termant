@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="aubergine">#170a2e</color>
-    <color name="background">#05070d</color>
-    <color name="accent">#2fd6ff</color>
-    <color name="background_light">#f3f6fb</color>
-    <color name="accent_light">#0891b2</color>
-    <color name="dialog">#0d1420</color>
+    <color name="background">#101211</color>
+    <color name="accent">#c7a75d</color>
+    <color name="background_light">#f5f2ec</color>
+    <color name="accent_light">#8a6b2d</color>
+    <color name="dialog">#1c201e</color>
     <color name="dialog_light">#ffffff</color>
 
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">

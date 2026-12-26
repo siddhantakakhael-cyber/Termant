@@ -161,6 +161,15 @@ body { background:#141414; }
 #s-call #callTranscript { align-self:flex-end; background:#bedbff; color:#172433; }
 #s-call .call-result { background:#29292b; border-color:#424244; }
 #s-call .call-action button { background:#303032; }
+/* Black and warm gold; the call remains live behind the chat. */
+#s-call { background:#101211; }
+#s-call .avatar { background:#26241c; border:2px solid #c7a75d; box-shadow:0 0 0 14px rgba(199,167,93,.08); }
+#s-call .call-name { position:absolute; top:49%; width:100%; color:#f5f2e9; text-align:center; font-size:21px; font-weight:600; }
+#s-call #timer { position:absolute; top:55%; left:0; width:100%; height:auto; clip:auto; overflow:visible; text-align:center; color:#c7a75d; font-size:14px; }
+#s-call #status { top:60%; }
+#s-call .call-captions { top:65%; max-height:14%; }
+#s-call #callTranscript { background:#205c48; color:#fff; }
+#s-call .call-action span { display:none; }
 @media (max-height:400px) {
  #s-call { height:calc(100vh - 24px); }
  #s-call .call-head { height:36px; font-size:14px; }
@@ -204,7 +213,7 @@ body { background:#141414; }
   <!-- in call: labels and icons are separate so changing mute never removes the icon -->
   <section id="s-call" class="screen">
     <div class="call-head">
-      <button class="call-back" type="button" aria-label="End call and go back" onclick="endCall()">
+      <button class="call-back" type="button" aria-label="Back to chat without ending the call" onclick="backToChat()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6M9 12h12"/></svg>
       </button>
       Termant
@@ -213,6 +222,7 @@ body { background:#141414; }
       </button>
     </div>
     <div class="avatar" aria-hidden="true"></div>
+    <div class="call-name">Termant</div>
     <div id="timer" aria-label="Call duration">00:00</div>
     <div id="status" role="status">call shuru ho rahi…</div>
     <div class="call-captions" aria-label="Live call captions">
@@ -1018,6 +1028,14 @@ async function poll() {
 setInterval(poll, 600);
 document.addEventListener('visibilitychange', function () { poll(); });
 window.addEventListener('focus', function () { poll(); });
+
+function backToChat() {
+  if (EMBED && window.termant && window.termant.minimize) {
+    window.termant.minimize();
+  } else {
+    $('status').textContent = 'Return to chat from the app to keep this call open.';
+  }
+}
 
 /* ---------------- buttons ---------------- */
 $('go').onclick = function () {

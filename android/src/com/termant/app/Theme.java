@@ -10,36 +10,16 @@ final class Theme {
     // Deep space: the phone at night with a live line on it — a black with a
     // blue-violet undertone, and an accent that glows instead of shouts.
     static final int[] DARK = {
-            0xff141414, // BG
-            0xff222223, // SURFACE
-            0xff303031, // SURFACE_HIGH
-            0xfff1f2f5, // TEXT
-            0xffa0a5ae, // MUTED
-            0xffb9d8ff, // ACCENT
-            0xff101114, // ON_ACCENT
-            0xffff6b81, // ERROR
-            0xffc6d3ec, // KEY_TEXT
-            0xff79e6a4, // CODE
-            0x29ffffff, // RIPPLE
-            0xff39393b, // OUTLINE
-            0x2698b9f8, // ACCENT_SOFT
-            0xff98b9f8, // ACCENT2
+            0xff101211, 0xff1c201e, 0xff292e2b, 0xfff5f2e9,
+            0xffa8aaa3, 0xffc7a75d, 0xff16130c, 0xffd86767,
+            0xffe8ddc4, 0xff9ebfa7, 0x29ffffff, 0xff3a403c,
+            0x33c7a75d, 0xffa98848,
     };
     static final int[] LIGHT = {
-            0xfff3f6fb, // BG
-            0xffffffff, // SURFACE
-            0xffe8edf5, // SURFACE_HIGH
-            0xff182030, // TEXT
-            0xff5c6880, // MUTED
-            0xff0891b2, // ACCENT
-            0xffffffff, // ON_ACCENT
-            0xffcb2431, // ERROR
-            0xff4a5568, // KEY_TEXT
-            0xff0e7a4f, // CODE
-            0x24000000, // RIPPLE
-            0xffd4dcea, // OUTLINE
-            0x260891b2, // ACCENT_SOFT
-            0xff7c3aed, // ACCENT2
+            0xfff5f2ec, 0xffffffff, 0xffeeefea, 0xff202825,
+            0xff65716a, 0xff8a6b2d, 0xffffffff, 0xffb52f36,
+            0xff49554c, 0xff35775d, 0x24000000, 0xffdcded8,
+            0x268a6b2d, 0xffa78543,
     };
     // The one that is not quiet: a warm black that glows, for the user who wants
     // the phone to feel like it is on fire while it works.
@@ -85,20 +65,23 @@ final class Theme {
 
     private static int[] current = DARK;
 
-    /** Reads the saved theme preference; call once early (e.g. in onCreate). */
+    /** Saved preferences are retained; old colour names render as the dark palette. */
     static void apply(Context c) {
         String theme = currentName(c);
-        current = theme.equals("light") ? LIGHT : theme.equals("ember") ? EMBER
-                : theme.equals("ultron") ? ULTRON : DARK;
+        boolean systemDark = (c.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        current = theme.equals("light") || (theme.equals("auto") && !systemDark) ? LIGHT : DARK;
     }
 
     static String currentName(Context c) {
-        String name = c.getSharedPreferences("termant", Context.MODE_PRIVATE).getString("theme", "dark");
-        return "light".equals(name) || "ember".equals(name) || "ultron".equals(name) ? name : "dark";
+        String name = c.getSharedPreferences("termant", Context.MODE_PRIVATE).getString("theme", "light");
+        return "light".equals(name) || "dark".equals(name) || "auto".equals(name)
+                || "ember".equals(name) || "ultron".equals(name) ? name : "light";
     }
 
     static void set(Context c, String name) {
-        if (!"dark".equals(name) && !"light".equals(name) && !"ember".equals(name) && !"ultron".equals(name)) return;
+        if (!"dark".equals(name) && !"light".equals(name) && !"auto".equals(name)) return;
         c.getSharedPreferences("termant", Context.MODE_PRIVATE)
                 .edit().putString("theme", name).apply();
         apply(c);
@@ -108,9 +91,9 @@ final class Theme {
         return current == LIGHT;
     }
 
-    /** The terminal's background: the app's background, in both themes. */
+    /** The terminal stays dark even when the surrounding app is light. */
     static int terminalBg() {
-        return current[IDX_BG];
+        return 0xff101211;
     }
 
     static int code() {

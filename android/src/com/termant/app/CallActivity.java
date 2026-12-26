@@ -58,6 +58,18 @@ public class CallActivity extends Activity {
     // Both surfaces use the status bar. The agent capsule waits while the call
     // screen or its live call pill is visible, rather than drawing over it.
     private static boolean callScreenVisible, callLive;
+    private static long callStartedAt;
+    static boolean isCallLive() { return callLive; }
+    static long callElapsedMillis() {
+        return callLive && callStartedAt > 0 ? android.os.SystemClock.elapsedRealtime() - callStartedAt : 0;
+    }
+    static void returnToCall(Context c) {
+        if (!callLive) return;
+        Intent intent = new Intent(c, CallActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (!(c instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        c.startActivity(intent);
+    }
     static boolean blocksAgentCapsule() { return callScreenVisible || callLive; }
     private CallPill callPill;
     /** Whether this screen paused the wake word's ear for the life of the call. */
@@ -612,20 +624,21 @@ public class CallActivity extends Activity {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
     }
 
-    /** The back key is a cut: it says so with a tone, then the line ends. */
+    /** A live call stays owned by this activity while chat is brought to the front. */
     @Override
     public void onBackPressed() {
+        if (inCall) {
+            Intent chat = new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(chat);
+            return;
+        }
         if (pageAlive && web != null) {
-            // Let the page close its socket, release the microphone and notify
-            // the local call server before its bridge finishes this activity.
             web.evaluateJavascript("if (typeof endCall === 'function') endCall();", null);
             poller.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (!isFinishing()) finish();
-                }
+                @Override public void run() { if (!isFinishing()) finish(); }
             }, 2000);
         } else {
-            if (inCall) cutTone();
             finish();
         }
     }
@@ -671,6 +684,7 @@ public class CallActivity extends Activity {
     protected void onDestroy() {
         callScreenVisible = false;
         callLive = false;
+        callStartedAt = 0;
         hideCallPill();
         if (poller != null) poller.removeCallbacksAndMessages(null);
         stopPulse();
@@ -714,12 +728,22 @@ public class CallActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void minimize() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { onBackPressed(); }
+            });
+        }
+
+        @JavascriptInterface
         public void busy(String state) {
             // the page says whether the line is live; that decides the picture-in-picture
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    inCall = "in-call".equals(state);
+                    boolean next = "in-call".equals(state);
+                    if (next && !inCall) callStartedAt = android.os.SystemClock.elapsedRealtime();
+                    if (!next) callStartedAt = 0;
+                    inCall = next;
                     callLive = inCall;
                     if (!inCall) hideCallPill();
                 }

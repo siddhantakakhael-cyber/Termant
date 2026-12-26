@@ -66,11 +66,33 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private static final Pattern INLINE = Pattern.compile("\\*\\*(.+?)\\*\\*|`([^`\n]+)`");
 
     private TextView dynamicTitle;
+    private TextView callBanner;
+    private final android.os.Handler callBannerHandler = new android.os.Handler();
+    private final Runnable callBannerTick = new Runnable() {
+        @Override public void run() {
+            if (callBanner == null) return;
+            boolean live = CallActivity.isCallLive();
+            callBanner.setVisibility(live ? VISIBLE : GONE);
+            if (live) {
+                long seconds = CallActivity.callElapsedMillis() / 1000;
+                callBanner.setText(String.format(java.util.Locale.US, "Call in progress  ·  %02d:%02d   ›", seconds / 60, seconds % 60));
+                callBannerHandler.postDelayed(this, 1000);
+            }
+        }
+    };
+    void refreshCallBanner() {
+        callBannerHandler.removeCallbacks(callBannerTick);
+        callBannerTick.run();
+    }
+    @Override protected void onDetachedFromWindow() {
+        callBannerHandler.removeCallbacks(callBannerTick);
+        super.onDetachedFromWindow();
+    }
     private View dynamicNewChat, dynamicTerminal, dynamicAttach, dynamicCall;
     private LinearLayout dynamicShortcuts;
     private android.widget.HorizontalScrollView dynamicShortcutsScroll;
     private float dynamicBodySize = Ui.BODY;
-    private int dynamicBubbleColor = Theme.accent();
+    private int dynamicBubbleColor = Theme.isLight() ? 0xffd9f2d3 : 0xff205c48;
     private boolean dynamicCompact, dynamicBubbleLeft;
 
     private final Host host;
@@ -169,9 +191,9 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         bar.addView(menu, new LayoutParams(dp(36), dp(40)));
 
         // An original decorative mark, not a talking avatar.
-        ImageView mark = Ui.image(context, R.drawable.ic_sparkle, 0xff183147);
+        ImageView mark = Ui.image(context, R.drawable.ic_sparkle, 0xffc7a75d);
         mark.setPadding(dp(8), dp(8), dp(8), dp(8));
-        mark.setBackground(Ui.gradient(context, 0xffd0e7ff, 0xffa8c7ec, 18));
+        mark.setBackground(Ui.rounded(context, 0xff25251e, 18));
         LayoutParams markSize = new LayoutParams(dp(34), dp(34));
         markSize.leftMargin = dp(6);
         bar.addView(mark, markSize);
@@ -244,6 +266,18 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         });
         bar.addView(more, new LayoutParams(dp(34), dp(40)));
         addView(bar);
+        callBanner = new TextView(context);
+        callBanner.setTextColor(0xffffffff);
+        callBanner.setTextSize(13);
+        callBanner.setTypeface(Ui.medium());
+        callBanner.setGravity(Gravity.CENTER);
+        callBanner.setBackgroundColor(0xff216d50);
+        callBanner.setContentDescription("Return to call");
+        callBanner.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) { CallActivity.returnToCall(getContext()); }
+        });
+        addView(callBanner, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)));
+        callBanner.setVisibility(GONE);
 
         // the menu under the bar: everything that used to fill the screen —
         // the earlier chats, the settings, the model, the folder, Arena,
@@ -430,7 +464,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         dynamicBodySize = config.optInt("body_sp", (int) Ui.BODY);
         input.setTextSize(config.has("body_sp") ? dynamicBodySize : 16);
         setBackgroundColor(config.has("background") ? android.graphics.Color.parseColor(config.optString("background")) : BG);
-        dynamicBubbleColor = config.has("bubble") ? android.graphics.Color.parseColor(config.optString("bubble")) : ACCENT;
+        dynamicBubbleColor = config.has("bubble") ? android.graphics.Color.parseColor(config.optString("bubble")) : (Theme.isLight() ? 0xffd9f2d3 : 0xff205c48);
         dynamicCompact = "compact".equals(config.optString("density"));
         dynamicBubbleLeft = "left".equals(config.optString("bubble_side"));
         list.setPadding(dp(dynamicCompact ? 8 : 14), dp(dynamicCompact ? 4 : 8),
@@ -1839,7 +1873,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         list.setGravity(Gravity.TOP);
         TextView bubble = new TextView(getContext());
         bubble.setText(shown(m.text));
-        bubble.setTextColor(ON_ACCENT);
+        bubble.setTextColor(Theme.isLight() ? 0xff192a21 : 0xfff2f6f0);
         bubble.setTextSize(dynamicBodySize);
         bubble.setLineSpacing(dp(2), 1);
         bubble.setTextIsSelectable(true);

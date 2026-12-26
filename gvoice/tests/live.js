@@ -64,6 +64,12 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   ws.message({setupComplete:{}}); assert.equal(micRequests,1);
   assert.equal(ws.sent[1].realtimeInput.text,'Say hello briefly to start the call.');
   micResolve(stream); await flush();
+  // Returning to chat must not stop the socket, microphone or call.
+  let minimized = 0; ctx.EMBED = true; ctx.termant.minimize = () => minimized++;
+  const beforeBack = ws.sent.length;
+  ctx.backToChat();
+  assert.equal(minimized, 1); assert.equal(ws.readyState, 1); assert(ctx.S.inCall);
+  assert.equal(ws.sent.length, beforeBack); assert.equal(stopped, 0);
   processor.onaudioprocess({inputBuffer:{getChannelData(){return new Float32Array(2048).fill(0.25);}}});
   let audio=ws.sent.at(-1); assert.equal(audio.realtimeInput.audio.mimeType,'audio/pcm;rate=16000');
   assert(Buffer.from(audio.realtimeInput.audio.data,'base64').length>0);

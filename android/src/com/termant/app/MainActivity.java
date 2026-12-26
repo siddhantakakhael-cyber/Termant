@@ -444,6 +444,14 @@ public class MainActivity extends Activity
         setupPanel.setVisibility(View.GONE);
         setContentView(rootView);
         showChat();
+        // Only a fresh launcher opening gets the intro. Notification/call returns
+        // and theme or configuration recreations must never obscure the task.
+        Intent launch = getIntent();
+        if (state == null && launch != null && Intent.ACTION_MAIN.equals(launch.getAction())
+                && launch.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            FrameLayout contentRoot = findViewById(android.R.id.content);
+            contentRoot.addView(new IntroView(this), match());
+        }
         applyKeepScreenOn();
 
         Intent intent = new Intent(this, TermService.class);
@@ -460,6 +468,7 @@ public class MainActivity extends Activity
         super.onStart();
         onScreen = true;
         visible = this;
+        if (chatPanel != null) chatPanel.refreshCallBanner();
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
@@ -476,6 +485,20 @@ public class MainActivity extends Activity
         if (voiceWanted && Voice.available(this)
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             if (voice == null || !voice.isListening()) listen();
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (chatPanel != null) chatPanel.refreshCallBanner();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if ("auto".equals(Theme.currentName(this))) {
+            boolean light = (config.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    != android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            if (light != Theme.isLight()) recreate();
         }
     }
 

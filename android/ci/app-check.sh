@@ -94,6 +94,11 @@ check "the model launch has its own progress marker" grep -q 'out.indexOf(Chat.M
 
 # The voice call: the line in Ubuntu, the call as its own activity, and the
 # ring the app answers by itself while it is in front.
+check "a live call can return to chat without ending" grep -q 'if (inCall) {' $A/src/com/termant/app/CallActivity.java
+check "chat can return to a running call" grep -q 'CallActivity.returnToCall(getContext())' $A/src/com/termant/app/ChatView.java
+check "theme has a follow-system mode" grep -q 'UI_MODE_NIGHT_MASK' $A/src/com/termant/app/Theme.java
+check "theme defaults to light for new installs" grep -q 'getString("theme", "light")' $A/src/com/termant/app/Theme.java
+check "launch intro can be skipped" grep -q 'performClick()' $A/src/com/termant/app/IntroView.java
 check "the call is its own activity" grep -q "class CallActivity" $A/src/com/termant/app/CallActivity.java
 check "the call activity is declared" grep -q '.CallActivity' $A/AndroidManifest.xml
 check "the call's WebView is never recreated mid-call" grep -A3 'CallActivity' $A/AndroidManifest.xml | grep -q "configChanges"
