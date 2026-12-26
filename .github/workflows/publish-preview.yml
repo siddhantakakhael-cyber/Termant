@@ -1,0 +1,39 @@
+name: Publish verified Android preview
+
+on:
+  push:
+    paths: ['.github/workflows/publish-preview.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/arena/ec251531-termant' && contains(github.event.head_commit.message, '[publish-apk]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve and verify the tested APK
+        run: |
+          git fetch origin 55d4ddb682014ba66cb951fee677d7a3bf2cd1ae
+          git show FETCH_HEAD:ui-commit.txt | grep -Fx '40dc95dd10d5e08362d4d45bd30483ab6d591189 run 51904650465'
+          git show FETCH_HEAD:ui-Termant-preview.apk > Termant.apk
+          echo '6542a25c8544743ce1ad750152cca0734efdb075697c2b75accea5ea759871a5  Termant.apk' | sha256sum -c -
+      - name: Publish preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > release-notes.txt <<'NOTES'
+          Android 7.0+ preview build from PR #40. Download Termant.apk below.
+
+          - Muse-inspired chat and voice-call styling, including message bubbles and call captions. The call orb is decorative, not an animated Meta avatar.
+          - Hindi offline screen voice, Gemini Live calling and optional Supertonic reply voice remain available. Vosk has been removed. Optional offline reply voice requires consent and a one-time approximately 123 MiB download. Gemini Live needs a configured key, internet and microphone permission.
+          - The browser opens externally; a shared in-app or cloud browser and automatic user takeover are not implemented. Screen-action risk detection is heuristic, not guaranteed.
+
+          Android build, targeted emulator fixtures and UI capture passed. The full emulator suite for this exact build was still running at publication; a preceding build passed it. Real-phone voice quality, speed and live Gemini calls have not been verified.
+
+          This APK uses the repository's public test signing key, not a private production key. Install only from this repository's releases. First start downloads Ubuntu.
+
+          SHA-256: 6542a25c8544743ce1ad750152cca0734efdb075697c2b75accea5ea759871a5
+          NOTES
+          gh release create v0.44.2 Termant.apk --target 40dc95dd10d5e08362d4d45bd30483ab6d591189 --prerelease --title 'Termant v0.44.2 (preview)' --notes-file release-notes.txt
