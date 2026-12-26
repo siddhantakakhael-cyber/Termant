@@ -21,6 +21,6 @@ jobs:
           import re
           lines = open('failures.log', errors='replace').read().splitlines()
           relevant = lines[-45:]
-          for line in relevant[-40:]:
+          for line in reversed(relevant[-10:]):
               print('::warning::' + line.replace('%', '%25').replace('\r', '%0D')[-1600:])
           PY
