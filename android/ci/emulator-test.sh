@@ -383,7 +383,29 @@ scroll_to() { # <content-desc of a Settings row>: scrolls down until it is on sc
   done
   return 1
 }
-# The voice: one voice, the line's own Gemini voice; the speed and the reading stay in the settings
+# Open a collapsible Settings section and verify it actually expanded.
+open_section() { # <uppercase localized heading>
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    if adb shell cat /sdcard/ui.xml | grep -Fq "text=\"▾ $1\""; then return 0; fi
+    if adb shell cat /sdcard/ui.xml | grep -Fq "text=\"▸ $1\""; then
+      tap_on "text=\"▸ $1\"" || return 1
+      sleep 1
+      adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+      adb shell cat /sdcard/ui.xml | grep -Fq "text=\"▾ $1\"" && return 0
+      return 1
+    fi
+    adb shell input swipe 160 450 160 250 400; sleep 1
+  done
+  return 1
+}
+# The voice: one voice, the line's own Gemini voice; the speed and the reading stay in the settings.
+open_section 'VOICE' || finish "FAIL the Voice section did not expand"
+tap_on 'text="▾ VOICE"' || finish "FAIL the Voice section could not be collapsed"
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml | grep -Fq 'text="▸ VOICE"' || finish "FAIL the Voice section did not collapse"
+open_section 'VOICE' || finish "FAIL the Voice section did not reopen"
 scroll_to 'Voice' || finish "FAIL the Voice row is not in Settings"
 # the row's card can be in the dump with only its top edge on screen: the dump keeps
 # the card and drops the words inside it, so one more small scroll puts the row's
@@ -411,6 +433,7 @@ scroll_to_without_local() {
   done
   return 1
 }
+open_section 'TOOLS FOR THE AGENT' || finish "FAIL the Tools section did not expand"
 scroll_to_without_local GitHub || finish "FAIL GitHub row not found in Settings"
 shot 14-settings-tools
 scroll_to 'Web search' || finish "FAIL Web search row not found in Settings"
@@ -1290,6 +1313,7 @@ tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the tools
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the tools test"
 sleep 2
+open_section 'TOOLS FOR THE AGENT' || finish "FAIL the Tools section did not expand"
 scroll_to GitHub || finish "FAIL GitHub row not found"
 tap_on 'content-desc="GitHub"' || finish "FAIL GitHub row could not be tapped"
 sleep 2
@@ -1627,7 +1651,8 @@ tap_on 'content-desc="Menu"'
 sleep 1
 tap_on 'content-desc="Settings"' || { tap_on 'content-desc="Back to the chat"'; sleep 2; tap_on 'content-desc="Menu"'; sleep 1; tap_on 'content-desc="Settings"'; }
 sleep 2
-scroll_to 'Screen control'
+open_section 'TOOLS FOR THE AGENT' || finish "FAIL the Tools section did not expand"
+scroll_to 'Screen control' || finish "FAIL Screen control row not found"
 shot 36-screen-control-on
 tap_on 'content-desc="Back to the chat"'
 sleep 2
@@ -1754,9 +1779,8 @@ sleep 5
 shot 29-settings-hindi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'Bhasha (Language)' /sdcard/ui.xml" || finish "FAIL Language row is not in Hindi"
-# Section headings are rendered in uppercase; match the exact localized label,
-# case-insensitively, rather than accepting an unrelated occurrence of "kaam".
-adb shell "grep -iq 'text=\"kaam\"' /sdcard/ui.xml" || finish "FAIL Settings sections are not in Hindi"
+# The localized Agent heading has an expansion arrow before its Hindi label.
+adb shell "grep -iq 'text=\".*AI AGENT\"' /sdcard/ui.xml" || finish "FAIL Settings sections are not in Hindi"
 tap_on 'content-desc="Chat par wapas jayein"' || finish "FAIL Hindi back button not found"
 sleep 2
 shot 30-chat-hindi

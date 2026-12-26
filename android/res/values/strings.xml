@@ -451,7 +451,7 @@
     <string name="dynamic_ui_reset_confirm">Restore the default chat appearance and remove custom shortcuts? Chats, drafts, attachments, keys and installed models are not deleted. You can undo with phone ui undo.</string>
     <string name="dynamic_ui_save_failed">Could not save the chat UI change.</string>
     <string name="fast_title">Fast answers</string>
-    <string name="fast_note">Short greetings can use a model without tools. Other requests go to the tool-capable agent; this may be slower.</string>
+    <string name="fast_note">Short greetings and some standalone knowledge questions can use a model without tools. Other requests go to the tool-capable agent; this may be slower.</string>
     <string name="chat_rate_limit">The AI provider rate limit was reached, so the answer may be incomplete. Check any actions already taken before trying again.</string>
     <string name="chat_rate_limit_wait">The AI provider asked to retry in about %1$d seconds. Check any actions already taken before trying again; the wait may have already passed.</string>
     <string name="chat_phone_unverified">I could not verify a phone-tool attempt from the activity record, so I cannot say the task was done. Check the screen before trying again; an action may already have happened.</string>
