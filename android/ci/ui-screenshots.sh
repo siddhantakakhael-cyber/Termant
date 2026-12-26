@@ -98,10 +98,19 @@ for _ in $(seq 1 15); do
 done
 if [ -n "$ready" ]; then
   shot call-SIMULATED
+  # A live call stays alive when the user returns to chat. The test page is
+  # simulated: it validates Android activity navigation, not Gemini audio.
+  adb shell input keyevent 4; sleep 3
+  adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q 'MainActivity' || { echo 'Back did not return to chat'; exit 1; }
+  tap 'content-desc="Return to call"' || { shot call-banner-missing; echo 'Live call banner missing'; exit 1; }
+  sleep 3
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -q 'Simulation - no live call' || { shot call-return-failed; echo 'Returning to call lost the existing page'; exit 1; }
+  echo 'simulated-call-return=PASS'
   adb shell input keyevent 3; sleep 2; shot call-pill-compact-SIMULATED
   adb shell input tap 150 42; sleep 1; shot call-pill-expanded-SIMULATED
 else
-  echo 'Simulated call screen not found: call pill screenshots skipped.'
+  echo 'Simulated call screen not found'; exit 1
 fi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
 adb pull /sdcard/ui.xml "$OUT/ui-last.xml" >/dev/null 2>&1 || true
