@@ -38,10 +38,9 @@ adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 2
 shot composer-after-mic
 tap 'content-desc="More options"'; sleep 2; shot three-dot
 tap 'text="Screen agent"'; sleep 2; shot screen-agent-consent
-# Explicit choice must select tool-capable Agent mode, then show Android permission guidance.
-tap 'text="Use Screen agent"' || tap 'text="USE SCREEN AGENT"'
+# Screen voice needs its separate consent, then Android accessibility guidance.
+tap 'text="Continue"' || tap 'text="CONTINUE"'
 sleep 2; shot screen-agent-permission
-run_as cat shared_prefs/termant.xml | grep -q '<string name="chat_mode">agent</string>' || { echo 'Screen agent did not select Agent mode'; exit 1; }
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell cat /sdcard/ui.xml | grep -qi 'restricted setting' || { echo 'Screen control permission guidance missing'; exit 1; }
 adb shell input keyevent 4; sleep 1

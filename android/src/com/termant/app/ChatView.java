@@ -175,6 +175,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         LayoutParams markSize = new LayoutParams(dp(34), dp(34));
         markSize.leftMargin = dp(6);
         bar.addView(mark, markSize);
+        // Keep the name and actions readable on narrow phones and split screens.
+        if (getResources().getConfiguration().screenWidthDp < 360) mark.setVisibility(GONE);
 
         TextView title = new TextView(context);
         dynamicTitle = title;
