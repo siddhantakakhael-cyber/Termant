@@ -152,3 +152,37 @@ adb shell cat /sdcard/ui.xml | grep -q 'text="Play"' || { echo 'Paused reply did
 tap 'text="Play"'; sleep 1
 
 grep -q '^persona=ultron$' "$OUT/ui-reply-ui-server.log" || { echo 'Listen did not use the selected persona'; exit 1; }
+
+# The persona list is exercised after the voice fixture, with synthetic data only.
+tap 'content-desc="Chats"' || { echo 'Chats back button missing'; exit 1; }
+sleep 2; shot persona-chats
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml > "$OUT/ui-persona-chats.xml"
+python3 - "$OUT/ui-persona-chats.xml" <<'PYHOME'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+descriptions = {node.get('content-desc') for node in root.iter()}
+for name in ('Termant', 'Ultron', 'Jarvis', 'Miss Minute', 'Friday'):
+    assert 'Open ' + name + ' chat' in descriptions, name
+PYHOME
+tap 'content-desc="Open Friday chat"' || { echo 'Friday chat row missing'; exit 1; }
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml > "$OUT/ui-friday.xml"
+python3 - "$OUT/ui-friday.xml" <<'PYFRIDAY'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+assert any(n.get('text') == 'Friday' for n in root.iter()), 'Friday heading missing'
+PYFRIDAY
+shot persona-friday
+tap 'content-desc="Chats"'; sleep 1
+tap 'content-desc="Search personas"'; adb shell input text 'Miss'; sleep 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml > "$OUT/ui-persona-filter.xml"
+python3 - "$OUT/ui-persona-filter.xml" <<'PYFILTER'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+rows = [n.get('content-desc', '') for n in root.iter() if n.get('content-desc', '').startswith('Open ') and n.get('content-desc', '').endswith(' chat')]
+assert rows == ['Open Miss Minute chat'], rows
+PYFILTER
+echo 'persona-navigation-and-filter=PASS (synthetic conversations)'

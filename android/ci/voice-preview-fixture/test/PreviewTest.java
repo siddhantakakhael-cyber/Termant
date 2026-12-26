@@ -106,6 +106,7 @@ public final class PreviewTest extends Instrumentation {
             checkAutoSpokenReply(loader);
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
+            checkPersonaChats(loader);
             checkWakeAndCapsule(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)\n"
@@ -118,6 +119,7 @@ public final class PreviewTest extends Instrumentation {
                     + "direct-navigation=PASS (mock app; no model or microphone)\n"
                     + "hindi-screen-marker=PASS (mock app; no Hindi model or microphone)\n"
                     + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
+                    + "persona-chats=PASS (isolated persistence and running-task preservation)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
                     + "screen-approval=PASS (routine swipe and taps; serious/unknown deny; allow; stale; enter)\n");
@@ -459,6 +461,83 @@ public final class PreviewTest extends Instrumentation {
             SystemClock.sleep(700);
             if (watching.getBoolean(null)) throw new AssertionError("capsule watcher did not stop");
         }
+    }
+
+    /** Separate persona chats preserve legacy messages and never cancel two running jobs. */
+    private void checkPersonaChats(ClassLoader loader) throws Exception {
+        final android.content.Context target = getTargetContext();
+        final String prefsName = "persona_fixture_" + System.nanoTime();
+        final java.io.File dir = new java.io.File(target.getCacheDir(), prefsName);
+        if (!dir.mkdirs()) throw new AssertionError("cannot create persona test directory");
+        android.content.Context isolated = new android.content.ContextWrapper(target) {
+            @Override public android.content.Context getApplicationContext() { return this; }
+            @Override public java.io.File getFilesDir() { return dir; }
+            @Override public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+                return target.getSharedPreferences(prefsName + "_" + name, mode);
+            }
+        };
+        Class<?> chatClass = loader.loadClass("com.termant.app.Chat");
+        Class<?> convClass = loader.loadClass("com.termant.app.Conversation");
+        Class<?> msgClass = loader.loadClass("com.termant.app.Chat$Message");
+        Constructor<?> chatCtor = chatClass.getDeclaredConstructor(android.content.Context.class); chatCtor.setAccessible(true);
+        Constructor<?> msgCtor = msgClass.getDeclaredConstructor(); msgCtor.setAccessible(true);
+        Method select = chatClass.getDeclaredMethod("selectPersonaChat", String.class); select.setAccessible(true);
+        Method onScreen = chatClass.getDeclaredMethod("onScreen"); onScreen.setAccessible(true);
+        Method messages = convClass.getDeclaredMethod("messages"); messages.setAccessible(true);
+        Method save = convClass.getDeclaredMethod("save"); save.setAccessible(true);
+        Method id = convClass.getDeclaredMethod("id"); id.setAccessible(true);
+        java.lang.reflect.Field body = msgClass.getDeclaredField("text"); body.setAccessible(true);
+        java.lang.reflect.Field user = msgClass.getDeclaredField("user"); user.setAccessible(true);
+        java.lang.reflect.Field busy = convClass.getDeclaredField("busy"); busy.setAccessible(true);
+        java.lang.reflect.Field parked = chatClass.getDeclaredField("parked"); parked.setAccessible(true);
+        final Throwable[] failure = {null};
+        try {
+            try (java.io.FileOutputStream legacy = new java.io.FileOutputStream(new java.io.File(dir, "chat.json"))) {
+                legacy.write("{\"id\":\"c12345\",\"messages\":[{\"user\":true,\"text\":\"legacy chat\"}]}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            runOnMainSync(() -> {
+                try {
+                    Object chat = chatCtor.newInstance(isolated);
+                    Object main = onScreen.invoke(chat);
+                    String mainId = String.valueOf(id.invoke(main));
+                    if (!"c12345".equals(mainId)) throw new AssertionError("legacy chat not migrated");
+                    if (!(Boolean) select.invoke(chat, "friday")) throw new AssertionError("Friday not opened");
+                    Object friday = onScreen.invoke(chat);
+                    if (mainId.equals(id.invoke(friday)) || !((java.util.List) messages.invoke(friday)).isEmpty())
+                        throw new AssertionError("Friday reused the legacy chat");
+                    Object fm = msgCtor.newInstance(); body.set(fm, "Friday only"); user.setBoolean(fm, true);
+                    ((java.util.List) messages.invoke(friday)).add(fm); save.invoke(friday);
+                    if (!(Boolean) select.invoke(chat, "ultron")) throw new AssertionError("Ultron not opened");
+                    if (!(Boolean) select.invoke(chat, "")) throw new AssertionError("Termant not reopened");
+                    Object reopened = onScreen.invoke(chat);
+                    if (!mainId.equals(id.invoke(reopened)) || !"legacy chat".equals(body.get(((java.util.List) messages.invoke(reopened)).get(0))))
+                        throw new AssertionError("legacy messages changed");
+                    if (!(Boolean) select.invoke(chat, "friday")) throw new AssertionError("Friday not reopened");
+                    friday = onScreen.invoke(chat);
+                    if (!"Friday only".equals(body.get(((java.util.List) messages.invoke(friday)).get(0))))
+                        throw new AssertionError("Friday history was not restored");
+                    Object other = parked.get(chat);
+                    busy.setBoolean(friday, true); busy.setBoolean(other, true);
+                    if ((Boolean) select.invoke(chat, "miss_minute")) throw new AssertionError("third persona replaced a busy task");
+                    if (!busy.getBoolean(friday) || !busy.getBoolean(other)) throw new AssertionError("running task was stopped");
+                    busy.setBoolean(friday, false); busy.setBoolean(other, false);
+                    Object restarted = chatCtor.newInstance(isolated);
+                    if (!(Boolean) select.invoke(restarted, "friday")) throw new AssertionError("Friday not restored after restart");
+                    Object restored = onScreen.invoke(restarted);
+                    if (!"Friday only".equals(body.get(((java.util.List) messages.invoke(restored)).get(0))))
+                        throw new AssertionError("persona history did not persist");
+                } catch (Throwable e) { failure[0] = e; }
+            });
+            if (failure[0] != null) throw new AssertionError("persona chats", failure[0]);
+        } finally {
+            target.deleteSharedPreferences(prefsName + "_termant");
+            deleteFixtureFiles(dir);
+        }
+    }
+    private static void deleteFixtureFiles(java.io.File f) {
+        java.io.File[] children = f.listFiles();
+        if (children != null) for (java.io.File child : children) deleteFixtureFiles(child);
+        f.delete();
     }
 
     /** Tests the installed renderer and consent path; never runs shortcut commands. */

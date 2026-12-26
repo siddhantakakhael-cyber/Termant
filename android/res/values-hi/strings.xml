@@ -122,6 +122,7 @@
     <string name="persona_manager">Manager</string>
     <string name="persona_jarvis">Jarvis</string>
     <string name="persona_friday">Friday</string>
+    <string name="persona_miss_minute">Miss Minute</string>
     <string name="persona_sonic">Sonic</string>
     <string name="persona_lora">Lora</string>
     <string name="persona_ultron">Ultron</string>

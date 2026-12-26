@@ -7,7 +7,7 @@ final class PersonaVoice {
     private PersonaVoice() { }
     static boolean feminine(String persona) {
         return "gf".equals(persona) || "friday".equals(persona)
-                || "lora".equals(persona) || "secretary".equals(persona);
+                || "lora".equals(persona) || "secretary".equals(persona) || "miss_minute".equals(persona);
     }
     static float pitch(String persona) {
         if (feminine(persona)) return 1.15f;

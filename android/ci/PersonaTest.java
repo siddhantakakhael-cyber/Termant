@@ -4,7 +4,7 @@ public final class PersonaTest {
     private static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     public static void main(String[] args) {
         for (String id : new String[]{"jarvis", "friday", "sonic", "lora", "ultron", "mark2",
-                "gf", "employee", "secretary", "manager"}) check(id.equals(Persona.valid(id)));
+                "gf", "employee", "secretary", "manager", "miss_minute"}) check(id.equals(Persona.valid(id)));
         check("".equals(Persona.valid(""))); check("".equals(Persona.valid("invalid")));
         check("".equals(Persona.valid(null)));
         String original = "Open WhatsApp\n[file: /tmp/test image.png]";

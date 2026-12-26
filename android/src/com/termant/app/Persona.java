@@ -10,7 +10,7 @@ final class Persona {
             // Preserve choices saved by earlier versions as well as the current picker.
             case "gf": case "employee": case "secretary": case "manager":
             case "jarvis": case "friday": case "sonic": case "lora":
-            case "ultron": case "mark2":
+            case "ultron": case "mark2": case "miss_minute":
                 return name;
             default:
                 return "";

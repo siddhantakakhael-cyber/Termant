@@ -32,6 +32,7 @@ import java.util.regex.Pattern;
 /** The chat screen: messages, suggestions when empty, and the message box. */
 final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.Listener {
     interface Host {
+        void onChats();
         void onOpenTerminal();
 
         /** The voice row's own hand: the listening that keeps listening. */
@@ -179,6 +180,9 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(8), dp(10), dp(8), dp(10));
 
+        ImageView backToChats = Ui.iconButton(context, R.drawable.ic_back, "Chats", TEXT, 34, 20);
+        backToChats.setOnClickListener(v -> ChatView.this.host.onChats());
+        bar.addView(backToChats, new LayoutParams(dp(34), dp(40)));
         ImageView menu = Ui.iconButton(context, R.drawable.ic_menu,
                 context.getString(R.string.menu_title), TEXT, 36, 22);
         menu.setOnClickListener(new OnClickListener() {
@@ -459,7 +463,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     void applyDynamicUi() {
         Context c = getContext();
         org.json.JSONObject config = DynamicUi.load(c);
-        dynamicTitle.setText(config.optString("title", "Termant"));
+        dynamicTitle.setText(config.optString("title", c.getString(Chat.personaLabelRes(Config.persona(c), false))));
         input.setHint(earOpen ? c.getString(R.string.voice_listening) : config.optString("hint", c.getString(R.string.ask_hint)));
         dynamicBodySize = config.optInt("body_sp", (int) Ui.BODY);
         input.setTextSize(config.has("body_sp") ? dynamicBodySize : 16);
@@ -549,6 +553,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private void refreshApiChip() {
         if (apiChip == null) return;
         Context c = getContext();
+        if (dynamicTitle != null && !DynamicUi.load(c).has("title"))
+            dynamicTitle.setText(c.getString(Chat.personaLabelRes(Config.persona(c), false)));
         boolean key = Config.hasModelKey(c);
         int green = 0xFF2FA860;
         int soft = key ? 0x222FA860 : 0x1F8A8A8A;
@@ -1590,7 +1596,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     }
 
     /** All earlier chats, in a panel that slides in from the left edge. */
-    private void showHistory() {
+    void showHistory() {
         if (chat == null) return;
         Context c = getContext();
         final android.app.Dialog dialog = new android.app.Dialog(c,

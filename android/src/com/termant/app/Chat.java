@@ -60,6 +60,12 @@ final class Chat {
         current = id.isEmpty() ? new Conversation(this, Conversation.newId(), null)
                 : new Conversation(this, id, store);
         if (!current.messages().isEmpty()) current.save(); // a chat from an older version joins the list
+        // Migrate the current chat once without moving or rewriting existing data.
+        android.content.SharedPreferences p = context.getSharedPreferences("termant", Context.MODE_PRIVATE);
+        if (!p.getBoolean("persona_chats_initialized", false)) {
+            p.edit().putString(personaKey(Config.persona(context)), current.id())
+                    .putBoolean("persona_chats_initialized", true).apply();
+        }
     }
 
     // ------------------------------------------------------------ the two slots
@@ -136,6 +142,13 @@ final class Chat {
             if (other != null && other != c && other.isBusy()) return false;
         }
         return true;
+    }
+
+    /** Running work only; a queued or interrupted task is never presented as done. */
+    List<Conversation> activeTasks() {
+        List<Conversation> all = new ArrayList<>();
+        for (Conversation c : live()) if (c != null && c.isBusy()) all.add(c);
+        return all;
     }
 
     /** The tasks running behind the chat on screen, for the strip above the messages. */
@@ -309,6 +322,87 @@ final class Chat {
         current.startOver();
     }
 
+    private static String personaKey(String persona) {
+        return "persona_chat_" + (persona.isEmpty() ? "termant" : persona);
+    }
+
+    /** A saved persona chat ID, if one has actually been created. */
+    String personaChatId(String persona) {
+        if (persona == null || !persona.equals(Persona.valid(persona))) return "";
+        String id = context.getSharedPreferences("termant", Context.MODE_PRIVATE)
+                .getString(personaKey(persona), "");
+        return id.matches("c[A-Za-z0-9-]{1,80}") ? id : "";
+    }
+
+    /** Select a persona without cancelling either of the two running jobs. */
+    boolean selectPersonaChat(String persona) {
+        if (persona == null || !persona.equals(Persona.valid(persona))) return false;
+        String id = personaChatId(persona);
+        if (!id.isEmpty() && id.equals(current.id())) {
+            Config.setPersona(context, persona);
+            changed();
+            return true;
+        }
+        if (parked != null && id.equals(parked.id())) {
+            current.save();
+            Conversation previous = current;
+            current = parked;
+            parked = previous;
+        } else {
+            // Do not silently stop a task just because another persona was tapped.
+            if (current.isBusy() && parked != null && parked.isBusy()) return false;
+            current.save();
+            if (id.isEmpty()) id = Conversation.newId();
+            if (current.isBusy() || parked == null || !parked.isBusy()) parked = current;
+            File file = archiveFile(id);
+            current = new Conversation(this, id, file.isFile() ? file : null);
+        }
+        context.getSharedPreferences("termant", Context.MODE_PRIVATE).edit()
+                .putString(personaKey(persona), id).apply();
+        Config.setPersona(context, persona);
+        if (!current.workspace().isEmpty()) Config.setWorkspace(context, current.workspace());
+        current.save();
+        changed();
+        return true;
+    }
+
+    /** Open running work in its associated persona without stopping a task. */
+    void openTask(String chatId) {
+        for (String persona : PERSONAS) {
+            if (!chatId.isEmpty() && chatId.equals(personaChatId(persona))) {
+                selectPersonaChat(persona);
+                return;
+            }
+        }
+        open(chatId);
+    }
+
+    /** Last real message and saved time for a persona; no fabricated online/unread state. */
+    Summary personaSummary(String persona) {
+        Summary result = new Summary();
+        result.id = personaChatId(persona);
+        result.title = "";
+        if (result.id.isEmpty()) return result;
+        Conversation live = liveConversation(result.id);
+        if (live != null && !live.messages().isEmpty()) {
+            Message m = live.messages().get(live.messages().size() - 1);
+            result.title = m.text == null ? "" : m.text;
+        }
+        File f = archiveFile(result.id);
+        if (f.isFile()) {
+            try {
+                JSONObject saved = new JSONObject(readText(f));
+                result.updated = saved.optLong("updated");
+                if (live == null) {
+                    JSONArray messages = saved.optJSONArray("messages");
+                    JSONObject last = messages == null || messages.length() == 0 ? null : messages.optJSONObject(messages.length() - 1);
+                    if (last != null) result.title = last.optString("text");
+                }
+            } catch (Exception e) { android.util.Log.w("Termant", "cannot read persona summary", e); }
+        }
+        return result;
+    }
+
     /**
      * Brings an earlier chat back on screen, to read it or carry on with it.
      * A task that runs on screen goes on behind the screen; a task running
@@ -317,7 +411,6 @@ final class Chat {
     void open(String chatId) {
         if (chatId.equals(current.id())) return;
         File f = archiveFile(chatId);
-        if (!f.isFile()) return;
         if (parked != null && chatId.equals(parked.id())) {
             Conversation swap = current;
             current = parked;
@@ -326,6 +419,7 @@ final class Chat {
             changed();
             return;
         }
+        if (!f.isFile()) return;
         makeRoom();
         parked = current;
         current = new Conversation(this, chatId, f);
@@ -361,9 +455,16 @@ final class Chat {
 
     /** Starts a new, empty chat on screen. The one it goes to keeps running behind the screen. */
     void clear() {
+        String persona = Config.persona(context);
+        boolean replacingPersonaChat = personaChatId(persona).equals(current.id());
         makeRoom();
         parked = current;
         current = new Conversation(this, Conversation.newId(), null);
+        if (replacingPersonaChat) {
+            context.getSharedPreferences("termant", Context.MODE_PRIVATE).edit()
+                    .putString(personaKey(persona), current.id()).apply();
+            current.save();
+        }
         changed();
     }
 
@@ -726,6 +827,11 @@ final class Chat {
                         + "name), keep answers crisp, and keep a steady tone even when things go wrong "
                         + "— a small 'I see' where a lesser AI would panic.";
                 break;
+            case "miss_minute":
+                name = "Miss Minute";
+                role = "Miss Minute, a cheerful, warm and helpful assistant: upbeat, kind and clear, "
+                        + "without hiding uncertainty or pretending a task is complete.";
+                break;
             case "friday":
                 name = "Friday";
                 role = "the faster, sharper of the workshop's AIs, Friday: quick to the point with a "
@@ -768,7 +874,7 @@ final class Chat {
     }
 
     /** The personas on the pickers, in the order they stand: Termant first, the six names after. */
-    static final String[] PERSONAS = {"", "jarvis", "friday", "sonic", "lora", "ultron", "mark2"};
+    static final String[] PERSONAS = {"", "jarvis", "friday", "sonic", "lora", "ultron", "mark2", "miss_minute"};
 
     /** What a picker shows for a persona: "Off" is the none of it, the name is the role. */
     static int personaLabelRes(String persona, boolean noneAsOff) {
@@ -777,6 +883,8 @@ final class Chat {
                 return noneAsOff ? R.string.persona_off : R.string.persona_termant;
             case "jarvis":
                 return R.string.persona_jarvis;
+            case "miss_minute":
+                return R.string.persona_miss_minute;
             case "friday":
                 return R.string.persona_friday;
             case "sonic":

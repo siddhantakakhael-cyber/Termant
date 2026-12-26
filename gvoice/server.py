@@ -204,6 +204,7 @@ def tts_audio(text):
 REPLY_VOICES = {
     'gf': ('Kore', 'warm, friendly and conversational'),
     'friday': ('Aoede', 'clear, composed and friendly'),
+    'miss_minute': ('Kore', 'cheerful, warm and clear'),
     'lora': ('Kore', 'warm and conversational'),
     'secretary': ('Aoede', 'clear and professional'),
     'jarvis': ('Charon', 'calm, clear and composed'),

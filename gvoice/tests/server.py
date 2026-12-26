@@ -63,6 +63,9 @@ class ServerTest(unittest.TestCase):
         with wave.open(io.BytesIO(audio), 'rb') as wav:
             self.assertEqual((wav.getnchannels(), wav.getsampwidth(), wav.getframerate()), (1, 2, 24000))
 
+    def test_miss_minute_has_reply_voice(self):
+        self.assertEqual(server.REPLY_VOICES['miss_minute'][0], 'Kore')
+
     def test_reply_key_prefers_voice_key_then_google_settings_key(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(server, 'CFG', directory):
             keys = pathlib.Path(directory) / 'keys.env'

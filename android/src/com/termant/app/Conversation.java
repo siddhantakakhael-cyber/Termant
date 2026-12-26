@@ -42,7 +42,8 @@ final class Conversation {
     }
 
     static String newId() {
-        return "c" + System.currentTimeMillis();
+        // Unique even when two persona chats are opened in the same millisecond.
+        return "c" + java.util.UUID.randomUUID().toString().replace("-", "");
     }
 
     String id() {

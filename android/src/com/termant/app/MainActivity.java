@@ -127,6 +127,8 @@ public class MainActivity extends Activity
 
     private View terminalPanel;
     private ChatView chatPanel;
+    private HomeView homePanel;
+    private boolean useHome, homeOnReady, settingsFromHome;
     private VoiceView voicePanel;
     private SettingsView settingsPanel;
     /** The two faces of the app: the chat, and the voice. The terminal and the settings open from the chat. */
@@ -189,6 +191,9 @@ public class MainActivity extends Activity
         super.onSaveInstanceState(state);
         state.putBoolean("screen_voice_permission_pending", startOfflineScreenAfterPermission);
         state.putBoolean("screen_voice_hindi", screenHindiRequested);
+        state.putBoolean("use_persona_home", useHome);
+        state.putBoolean("home_visible", homePanel != null && homePanel.getVisibility() == View.VISIBLE);
+        state.putBoolean("settings_from_home", settingsFromHome);
     }
 
     @Override
@@ -199,6 +204,14 @@ public class MainActivity extends Activity
         if (state != null) {
             startOfflineScreenAfterPermission = state.getBoolean("screen_voice_permission_pending", false);
             screenHindiRequested = state.getBoolean("screen_voice_hindi", false);
+            useHome = state.getBoolean("use_persona_home", false);
+            homeOnReady = state.getBoolean("home_visible", false);
+            settingsFromHome = state.getBoolean("settings_from_home", false);
+        } else {
+            Intent opening = getIntent();
+            homeOnReady = opening != null && Intent.ACTION_MAIN.equals(opening.getAction())
+                    && opening.hasCategory(Intent.CATEGORY_LAUNCHER);
+            useHome = homeOnReady;
         }
         if (Theme.isLight() && Build.VERSION.SDK_INT >= 26) {
             // dark icons in the navigation bar too; the status bar's come from the style
@@ -237,6 +250,7 @@ public class MainActivity extends Activity
         terminalPanel = buildTerminalPanel();
         setupPanel = buildSetupPanel();
         chatPanel = new ChatView(this, new ChatView.Host() {
+            @Override public void onChats() { useHome = true; showHome(); }
             @Override
             public void onOpenTerminal() {
                 showTerminal();
@@ -288,13 +302,32 @@ public class MainActivity extends Activity
             }
 
         });
+        homePanel = new HomeView(this, new HomeView.Host() {
+            @Override public void openPersona(String persona) {
+                if (service == null) return;
+                if (!service.chat.selectPersonaChat(persona)) {
+                    Toast.makeText(MainActivity.this, "Two tasks are already running. Wait for one to finish before opening another chat.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                showChat();
+            }
+            @Override public void openConversation(String id) {
+                if (service == null) return;
+                service.chat.openTask(id);
+                showChat();
+            }
+            @Override public void openSettings() { settingsFromHome = true; showSettings(); }
+            @Override public void openHistory() { showChat(); chatPanel.post(() -> chatPanel.showHistory()); }
+            @Override public void openTerminal() { showTerminal(); }
+            @Override public void showQuestion() { syncQuestion(); }
+        });
         settingsPanel = new SettingsView(this, new SettingsView.Host() {
             @Override
             public void onOpenTerminal() { showTerminal(); }
 
             @Override
             public void onCloseSettings() {
-                showChat();
+                if (settingsFromHome) showHome(); else showChat();
             }
 
             @Override
@@ -434,11 +467,13 @@ public class MainActivity extends Activity
         // and the tabs are gone now.
         settingsPanel.setVisibility(View.GONE);
         panels.addView(chatPanel, match());
+        panels.addView(homePanel, match());
         panels.addView(voicePanel, match());
         panels.addView(settingsPanel, match());
         panels.addView(terminalPanel, match());
         panels.addView(setupPanel, match());
         chatPanel.setVisibility(View.GONE);
+        homePanel.setVisibility(View.GONE);
         voicePanel.setVisibility(View.GONE);
         terminalPanel.setVisibility(View.GONE);
         setupPanel.setVisibility(View.GONE);
@@ -469,6 +504,7 @@ public class MainActivity extends Activity
         onScreen = true;
         visible = this;
         if (chatPanel != null) chatPanel.refreshCallBanner();
+        if (homePanel != null) homePanel.refresh();
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
@@ -507,6 +543,12 @@ public class MainActivity extends Activity
         super.onNewIntent(intent);
         setIntent(intent);
         noteOpenChat(intent);
+        if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
+                && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            useHome = true;
+            if (service != null && Ubuntu.isInstalled(this) && !Installer.isRunning()) showHome();
+            else homeOnReady = true;
+        }
     }
 
     /** A tapped notification may name the chat its question is in (see Care.EXTRA_OPEN_CHAT). */
@@ -666,10 +708,12 @@ public class MainActivity extends Activity
 
     @Override
     public void onBackPressed() {
+        if (settingsPanel.getVisibility() == View.VISIBLE && settingsFromHome) { showHome(); return; }
         if (terminalPanel.getVisibility() == View.VISIBLE || settingsPanel.getVisibility() == View.VISIBLE) {
             showChat();
             return;
         }
+        if (useHome && chatPanel.getVisibility() == View.VISIBLE) { showHome(); return; }
         // Leave without ending the sessions; the notification brings them back.
         moveTaskToBack(true);
     }
@@ -703,7 +747,7 @@ public class MainActivity extends Activity
      * untouched, so showing the same place twice is as quiet as it was.
      */
     private void swapPanel(final View in) {
-        for (View v : new View[]{setupPanel, chatPanel, voicePanel, terminalPanel, settingsPanel}) {
+        for (View v : new View[]{setupPanel, chatPanel, homePanel, voicePanel, terminalPanel, settingsPanel}) {
             if (v == in || v.getVisibility() != View.VISIBLE) continue;
             if (v.getAlpha() < 1f) {
                 v.animate().cancel();
@@ -1491,6 +1535,7 @@ public class MainActivity extends Activity
         }
         service.onUbuntuReady();
         chatPanel.attach(service.chat);
+        homePanel.bind(service.chat);
         voicePanel.attach(service.chat);
         settingsPanel.attach(service.rules);
         prewarmCallMic(); // the call asks for the mic before the first call, not during it
@@ -1500,6 +1545,7 @@ public class MainActivity extends Activity
             styleSegment(true);
         }
         if (service.terminalShown) showTerminal();
+        else if (homeOnReady) { homeOnReady = false; showHome(); }
         else showChat();
         if (backToSettings) {
             backToSettings = false;
@@ -1511,7 +1557,19 @@ public class MainActivity extends Activity
         }
     }
 
+    private void showHome() {
+        if (homePanel == null) return;
+        leaveVoice();
+        if (service != null) { service.terminalShown = false; homePanel.bind(service.chat); }
+        hideKeyboard();
+        settingsFromHome = false;
+        useHome = true;
+        homePanel.refresh();
+        swapPanel(homePanel);
+    }
+
     private void showChat() {
+        settingsFromHome = false;
         leaveVoice();
         if (service != null) service.terminalShown = false;
         hideKeyboard();
