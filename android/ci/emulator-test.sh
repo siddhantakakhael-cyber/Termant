@@ -772,6 +772,7 @@ tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for learning"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL learning: Settings button not found"
 sleep 2
+open_section 'WHAT THE AGENT HAS LEARNED' || finish "FAIL learning: section did not expand"
 found=
 for _ in $(seq 1 45); do
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
@@ -895,6 +896,7 @@ tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for care"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL care: Settings button not found"
 sleep 2
+open_section 'LOOKING AFTER YOU' || finish "FAIL care: section did not expand"
 care_row 'Ask me now' || { shot 21g-care-settings; finish "FAIL care: Settings does not show the check-ins"; }
 shot 21g-care-settings
 asked=$(adb logcat -d -s Termant:I | grep -c 'care: asked:')
@@ -924,6 +926,7 @@ tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for care, the
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL care: Settings button not found the second time"
 sleep 2
+open_section 'LOOKING AFTER YOU' || finish "FAIL care: section did not expand the second time"
 care_row 'Ask me by itself' || finish "FAIL care: the switch is not in Settings"
 tap_on 'text="Ask me by itself"' || finish "FAIL care: the switch was not found"
 sleep 2
