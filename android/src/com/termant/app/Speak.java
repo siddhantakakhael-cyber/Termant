@@ -255,7 +255,7 @@ final class Speak {
             @Override
             public void run() {
                 try {
-                    while (mp.isPlaying()) Thread.sleep(150);
+                    while (mp.isPlaying()) Thread.sleep(50);
                 } catch (Exception e) {
                     // the audio is already over
                 }
