@@ -273,6 +273,7 @@ if (!TAB) { TAB = Math.random().toString(36).slice(2, 10); sessionStorage.setIte
 
 var cfg = null;
 var ws = null, setupReady = false, callEpoch = 0, beginRequest = null, setupTimer = null;
+var resumeHandle = null, reconnecting = false;
 var mic = null, micCtx = null, outCtx = null, nextT = 0;
 var micPendingEpoch = -1, playingSources = [];
 var micTries = 0, micTimer = null;
@@ -623,11 +624,13 @@ function openWs() {
           parameters: { type: 'OBJECT', properties: {
             key: { type: 'STRING', enum: ['back', 'home', 'recents', 'notifications', 'enter'] }
           }, required: ['key'] } },
-        { name: 'send_to_chat', description: 'Bada kaam (app/code/site banana, research) main chat ke agent ko bhejo; jawab wahan aayega',
+        { name: 'send_to_chat', description: 'Bada kaam (app/code/site banana, research) main chat ke agent ko bhejo; jawab isi call me wapas aayega',
           parameters: { type: 'OBJECT', properties: { request: { type: 'STRING' } }, required: ['request'] } }
       ] }],
       inputAudioTranscription: {},
-      outputAudioTranscription: {}
+      outputAudioTranscription: {},
+      sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
+      contextWindowCompression: { slidingWindow: {} }
     } }));
   };
   socket.onmessage = function (event) { if (socket === ws) onMsg(event); };
@@ -636,12 +639,52 @@ function openWs() {
     if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
     setupReady = false;
     stopMic();
+    if (resumeHandle && S.inCall && !S.ended) { reconnectWs(); return; }
     $('status').textContent = 'Call connection closed — key aur model check karein';
     setTimeout(function () { if (socket === ws && S.inCall && !S.ended) endCall(); }, 3000);
   };
   socket.onerror = function () {
     if (socket === ws && !S.ended && S.inCall) $('status').textContent = 'connection problem…';
   };
+}
+/* 15-min limit par session resume karke call bina toote aage badhti hai */
+function reconnectWs() {
+  if (reconnecting || !S.inCall || S.ended) return;
+  reconnecting = true;
+  $('status').textContent = 'connection dobara jod raha hoon…';
+  var old = ws; ws = null;
+  if (old) { old.onclose = null; try { old.close(); } catch (e) {} }
+  setTimeout(function () {
+    reconnecting = false;
+    if (S.inCall && !S.ended) openWs();
+  }, 600);
+}
+/* send_to_chat ka jawab chat se uthakar isi call me bolwana */
+var chatWatch = null;
+function chatSnapshot() {
+  try {
+    if (window.termant && termant.chatResult) return JSON.parse(termant.chatResult());
+  } catch (e) {}
+  return null;
+}
+function watchChatResult() {
+  var base = chatSnapshot();
+  var baseText = base ? (base.text || '') : '';
+  if (chatWatch) clearInterval(chatWatch);
+  var tries = 0;
+  chatWatch = setInterval(function () {
+    tries++;
+    if (!S.inCall || S.ended || tries > 200) { clearInterval(chatWatch); chatWatch = null; return; }
+    var r = chatSnapshot();
+    if (r && !r.busy && r.text && r.text !== baseText) {
+      clearInterval(chatWatch); chatWatch = null;
+      if (setupReady && ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ realtimeInput: { text:
+          'CHAT AGENT KA KAAM HO GAYA. User ko short me Hinglish me batao: ' +
+          String(r.text).slice(0, 1200) } }));
+      }
+    }
+  }, 3000);
 }
 function onTranscript(who, text) {
   var t = String(text || '').trim();
@@ -665,9 +708,12 @@ function onMsg(ev) {
     startMic();
     // The call begins with its own greeting and avoids an idle setup timeout.
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: {
-      text: 'Say hello briefly to start the call.'
+      text: resumeHandle ? 'Connection resume ho gaya hai. Hello mat bolo, baat wahi se aage badhao jahan ruki thi.' : 'Say hello briefly to start the call.'
     } }));
   }
+  if (m.sessionResumptionUpdate && m.sessionResumptionUpdate.newHandle)
+    resumeHandle = m.sessionResumptionUpdate.newHandle;
+  if (m.goAway && S.inCall && !S.ended) reconnectWs();
   if (m.serverContent) {
     var sc = m.serverContent;
     if (sc.interrupted) stopPlayback();
@@ -710,8 +756,9 @@ function onMsg(ev) {
         if (req && window.termant && window.termant.chatSend) {
           try { sent = window.termant.chatSend(req) === true; } catch (e) {}
         }
-        replyTool('send_to_chat', sent ? 'ok — main chat ke agent ko bhej diya, jawab wahan aayega'
+        replyTool('send_to_chat', sent ? 'ok — kaam shuru ho gaya, jawab isi call me aayega; user se baat aage badhao'
           : 'fail: main chat available nahi hai', fc.id);
+        if (sent) watchChatResult();
       } else {
         replyTool(fc.name, 'fail: unknown tool', fc.id);
       }
