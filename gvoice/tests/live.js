@@ -69,7 +69,8 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   const count=ws.sent.length; processor.onaudioprocess({inputBuffer:{getChannelData(){throw Error('muted mic read');}}});
   assert.equal(ws.sent.length,count); el('mute').onclick();
   ws.message({serverContent:{inputTranscription:{text:'hello'},outputTranscription:{text:'hi'}}});
-  assert.equal(el('callTranscript').textContent,'“hello”'); assert.equal(ctx.herBuf,'hi');
+  assert.equal(el('callTranscript').textContent,'You: hello');
+  assert.equal(el('callReply').textContent,'Termant: hi'); assert.equal(ctx.herBuf,'hi');
   ws.message({serverContent:{modelTurn:{parts:[{inlineData:{data:Buffer.from([0,128,255,127]).toString('base64'),mimeType:'audio/pcm;rate=24000'}}]}}});
   assert.equal(lastBuffer[0],-1); assert(lastBuffer[1]>0.99);
   ws.message({serverContent:{interrupted:true}}); assert.equal(stoppedOutput,1);
@@ -93,7 +94,9 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   toolResolve(response({ok:true,out:'late'})); await flush(); assert.equal(ws.sent.length,before);
   ctx.endCall(); assert.equal(stopped,1); assert.equal(ws.readyState,3); assert(!ctx.S.inCall);
   // A late microphone grant must not resurrect the call.
-  ctx.cfg=null; await ctx.beginCall(); ws=sockets.at(-1); ws.onopen(); ws.message({setupComplete:{}});
+  ctx.cfg=null; await ctx.beginCall(); ws=sockets.at(-1);
+  assert.equal(el('callTranscript').textContent, ''); assert.equal(el('callReply').textContent, '');
+  ws.onopen(); ws.message({setupComplete:{}});
   ctx.endCall(); micResolve(stream); await flush(); assert.equal(stopped,2);
   // Ending while configuration is pending must not create a WebSocket later.
   ctx.cfg=null; configResolve=()=>{}; const starting=ctx.beginCall(); const n=sockets.length;
