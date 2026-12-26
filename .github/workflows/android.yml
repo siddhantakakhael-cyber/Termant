@@ -196,7 +196,7 @@ jobs:
           disk-size: 6000M
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
-          script: bash android/ci/voice-preview-fixture/run.sh ci-out
+          script: bash -o pipefail -c "bash android/ci/install-upgrade-check.sh ci-out 2>&1 | tee ci-out/ui-install-upgrade.log && bash android/ci/voice-preview-fixture/run.sh ci-out"
 
       - name: Publish pointer fixture result
         if: always()
