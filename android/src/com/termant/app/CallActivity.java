@@ -745,6 +745,21 @@ public class CallActivity extends Activity {
             return true;
         }
 
+        /** Chat agent ka haal: busy hai ya jawab tayyar, taaki call me bol sake. */
+        @JavascriptInterface
+        public String chatResult() {
+            TermService service = TermService.get();
+            if (service == null || service.chat == null) return "{\"busy\":false,\"text\":\"\"}";
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("busy", service.chat.isBusy());
+                o.put("text", service.chat.lastAgentText());
+                return o.toString();
+            } catch (Exception e) {
+                return "{\"busy\":false,\"text\":\"\"}";
+            }
+        }
+
         /** The screen's newest frame for the call's live view, as JSON. */
         @JavascriptInterface
         public String screen() {

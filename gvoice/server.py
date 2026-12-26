@@ -14,7 +14,7 @@ Default listener sirf loopback hai; optional GVOICE_HOST se bind badalta hai.
 
 Key:      ~/.config/termant/gemini.key      (ek line)
 Persona:  ~/.config/opencode/persona        (optional)
-Model:    GVOICE_MODEL env (default gemini-3.8-live)
+Model:    GVOICE_MODEL env (default gemini-live-1)
 Voice:    GVOICE_VOICE env (default Puck)
 
 Design notes (traps se bachne ke liye):
@@ -51,7 +51,7 @@ BUILD_MEMORY = os.path.join(DIR, 'build-memory.py')
 INDEX_FILE = os.path.join(DIR, 'index.html')
 CHAT_CANDIDATES = (os.path.join(DIR, 'chat.txt'), os.path.join(CFG, 'chat.txt'))
 
-MODEL = os.environ.get('GVOICE_MODEL', 'gemini-3.8-live')
+MODEL = os.environ.get('GVOICE_MODEL', 'gemini-live-1')
 VOICE = os.environ.get('GVOICE_VOICE', 'Puck')
 # The words the app wants read aloud (the `Listen` button) come from the TTS model,
 # not the live call.
@@ -87,7 +87,7 @@ BASE_RULES = """RULES:
   SMS ya call se pehle user se ek line me poochh lo ("bhej doon?"); haan ke baad hi do_tool.
 - Bada kaam — app/code/site banana, research, koi lambi baat — ke liye send_to_chat karo
   (request = poora kaam apne shabdon me). Wahan Termant ka agent hai jo terminal aur files
-  ke saath kaam karta hai; use bata do ki jawab chat me aayega, call yahan aage badho.
+  ke saath kaam karta hai; jawab call me hi wapas aayega; user ko bolo kaam shuru ho gaya, baat aage badho.
 - Naam ya facts ke liye neeche MEMORY / RECENT CHAT / PICHHLI CALLS padho; wahan na mile to pakka mat bolo, puchh lo."""
 
 _lock = threading.Lock()
