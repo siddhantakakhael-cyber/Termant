@@ -20,7 +20,7 @@ jobs:
           python3 - <<'PY'
           import re
           lines = open('failures.log', errors='replace').read().splitlines()
-          relevant = [line for line in lines if re.search(r'FAIL|RESULT|error|failed|fatal|permission|no such|not found|missing|HTTP|403|429|500|502|503|curl:', line, re.I)]
+          relevant = lines[-45:]
           for line in relevant[-40:]:
               print('::warning::' + line.replace('%', '%25').replace('\r', '%0D')[-1600:])
           PY
