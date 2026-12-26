@@ -1650,9 +1650,12 @@ grep -q '^ask-many-exit=1' "$OUT/result6.txt" || finish "FAIL phone ask accepted
 grep -q '^ask4-exit=0 answer=One$' "$OUT/result6.txt" || finish "FAIL the answer given inside Termant did not come back"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 3
-tap_on 'content-desc="Menu"'
+# The question test returns to the terminal, whose own Menu is not the chat drawer.
+# Close the terminal first when it is visible, then require the chat controls.
+if tap_on 'content-desc="Back to the chat"'; then sleep 2; fi
+tap_on 'content-desc="Menu"' || finish "FAIL chat menu not found after the questions test"
 sleep 1
-tap_on 'content-desc="Settings"' || { tap_on 'content-desc="Back to the chat"'; sleep 2; tap_on 'content-desc="Menu"'; sleep 1; tap_on 'content-desc="Settings"'; }
+tap_on 'content-desc="Settings"' || finish "FAIL Settings not found after the questions test"
 sleep 2
 open_section 'TOOLS FOR THE AGENT' || finish "FAIL the Tools section did not expand"
 scroll_to 'Screen control' || finish "FAIL Screen control row not found"
