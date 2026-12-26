@@ -239,7 +239,7 @@ jobs:
           echo "${GITHUB_SHA} run ${GITHUB_RUN_ID}" > ui-commit.txt
           git init -q
           git add ui-* || true
-          git -c user.name=ci -c user.email=ci@localhost commit -qm "UI screenshots for ${GITHUB_SHA}"
+          git -c user.name=ci -c user.email=ci@localhost commit --allow-empty -qm "UI screenshots for ${GITHUB_SHA}"
           git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/ci/termant-ui
 
       - name: Test on an emulator (installs Ubuntu, runs apt)

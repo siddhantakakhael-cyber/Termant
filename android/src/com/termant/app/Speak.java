@@ -32,7 +32,6 @@ final class Speak {
     private static MediaPlayer player;
     private static File playing;
     private static boolean speakingNow;
-    private static int generation;
     private static volatile Chime chime;
     private static volatile int generation;
 
@@ -93,13 +92,13 @@ final class Speak {
                                 }
                             }, "termant-speak-fetch");
                             fetch.start();
-                            playAndWait(f);
+                            playAndWait(f, gen);
                             fetch.join();
                             next = box[0];
                         } else {
-                            playAndWait(f);
+                            playAndWait(f, gen);
                         }
-                        if (gen != generation) return; // stopped by the user
+                        if (gen != generation) { delete(next); return; } // stopped by the user
                     }
                 } catch (Exception e) {
                     Log.i("Termant", "speak: " + e);
@@ -130,11 +129,11 @@ final class Speak {
     }
 
     /** Plays one piece and waits for it to finish (or be stopped). */
-    private static void playAndWait(File f) throws Exception {
-        play(f, generation);
+    private static void playAndWait(File f, int ticket) throws Exception {
+        play(f, ticket);
         MediaPlayer mp;
         synchronized (LOCK) {
-            mp = player;
+            mp = playing == f ? player : null;
         }
         if (mp == null) {
             delete(f);
