@@ -67,7 +67,7 @@ public class CallActivity extends Activity {
         if (!callLive) return;
         Intent intent = new Intent(c, CallActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if (!(c instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(intent);
     }
     static boolean blocksAgentCapsule() { return callScreenVisible || callLive; }
@@ -82,7 +82,7 @@ public class CallActivity extends Activity {
         Intent i = new Intent(c, CallActivity.class);
         i.putExtra(EXTRA_URL, url);
         // the service's wake is not an activity; from it the system wants the flag
-        if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
     }
 
@@ -629,7 +629,7 @@ public class CallActivity extends Activity {
     public void onBackPressed() {
         if (inCall) {
             Intent chat = new Intent(this, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(chat);
             return;
         }
