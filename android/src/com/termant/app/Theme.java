@@ -65,6 +65,24 @@ final class Theme {
             0xffffb25c, // ACCENT2
     };
 
+    // Ultron: deep purple black, glowing violet seam, lavender rings.
+    static final int[] ULTRON = {
+            0xff0a0614, // BG
+            0xff170f2b, // SURFACE
+            0xff241740, // SURFACE_HIGH
+            0xfff1eafd, // TEXT
+            0xff9d8fc4, // MUTED
+            0xffa855f7, // ACCENT
+            0xffffffff, // ON_ACCENT
+            0xffff6b81, // ERROR
+            0xffd9ccf5, // KEY_TEXT
+            0xffc084fc, // CODE
+            0x29ffffff, // RIPPLE
+            0xff35245e, // OUTLINE
+            0x26a855f7, // ACCENT_SOFT
+            0xffe879f9, // ACCENT2
+    };
+
     static final int IDX_BG = 0, IDX_SURFACE = 1, IDX_SURFACE_HIGH = 2,
             IDX_TEXT = 3, IDX_MUTED = 4, IDX_ACCENT = 5, IDX_ON_ACCENT = 6,
             IDX_ERROR = 7, IDX_KEY_TEXT = 8, IDX_CODE = 9, IDX_RIPPLE = 10, IDX_OUTLINE = 11,
@@ -76,7 +94,8 @@ final class Theme {
     static void apply(Context c) {
         SharedPreferences p = c.getSharedPreferences("termant", Context.MODE_PRIVATE);
         String theme = p.getString("theme", "dark");
-        current = theme.equals("light") ? LIGHT : theme.equals("ember") ? EMBER : DARK;
+        current = theme.equals("light") ? LIGHT : theme.equals("ember") ? EMBER
+                : theme.equals("ultron") ? ULTRON : DARK;
     }
 
     static String currentName(Context c) {

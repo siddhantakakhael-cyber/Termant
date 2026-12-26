@@ -33,6 +33,7 @@ final class Speak {
     private static File playing;
     private static boolean speakingNow;
     private static volatile Chime chime;
+    private static volatile int generation;
 
     private Speak() {
     }
@@ -55,6 +56,8 @@ final class Speak {
         if (!speakable(text)) return;
         host = c.getApplicationContext();
         stop();
+        final int gen = generation;
+        final String[] parts = sentences(clean(text));
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -63,12 +66,40 @@ final class Speak {
                         Log.i("Termant", "speak: the line did not answer");
                         return;
                     }
-                    File f = download(clean(text));
-                    if (f == null) {
-                        Log.i("Termant", "speak: the line gave no audio");
-                        return;
+                    // Fast path: fetch the first sentence and start speaking it
+                    // while the next one is already downloading, so a long
+                    // answer is heard almost at once instead of after the
+                    // whole audio has arrived.
+                    File next = download(parts[0]);
+                    for (int i = 0; i < parts.length; i++) {
+                        File f = next;
+                        next = null;
+                        if (f == null) {
+                            Log.i("Termant", "speak: the line gave no audio");
+                            return;
+                        }
+                        if (i + 1 < parts.length) {
+                            final String upcoming = parts[i + 1];
+                            final File[] box = new File[1];
+                            Thread fetch = new Thread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    try {
+                                        box[0] = download(upcoming);
+                                    } catch (Exception e) {
+                                        box[0] = null;
+                                    }
+                                }
+                            }, "termant-speak-fetch");
+                            fetch.start();
+                            playAndWait(f);
+                            fetch.join();
+                            next = box[0];
+                        } else {
+                            playAndWait(f);
+                        }
+                        if (gen != generation) return; // stopped by the user
                     }
-                    play(f);
                 } catch (Exception e) {
                     Log.i("Termant", "speak: " + e);
                 }
@@ -76,8 +107,49 @@ final class Speak {
         }, "termant-speak").start();
     }
 
+    /** The words split into sentences, so speech can start on the first one. */
+    private static String[] sentences(String text) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            cur.append(ch);
+            boolean end = ch == '.' || ch == '!' || ch == '?' || ch == '।' || ch == '\n';
+            if (end && cur.length() >= 12) {
+                out.add(cur.toString().trim());
+                cur.setLength(0);
+            } else if (cur.length() >= 220) {
+                out.add(cur.toString().trim());
+                cur.setLength(0);
+            }
+        }
+        if (cur.toString().trim().length() > 0) out.add(cur.toString().trim());
+        if (out.isEmpty()) out.add(text);
+        return out.toArray(new String[0]);
+    }
+
+    /** Plays one piece and waits for it to finish (or be stopped). */
+    private static void playAndWait(File f) throws Exception {
+        play(f);
+        MediaPlayer mp;
+        synchronized (LOCK) {
+            mp = player;
+        }
+        if (mp == null) {
+            delete(f);
+            return;
+        }
+        while (true) {
+            synchronized (LOCK) {
+                if (player != mp) return; // finished, or a newer voice took over
+            }
+            Thread.sleep(80);
+        }
+    }
+
     /** Stops whatever is speaking. A word of the user's own is a stop too. */
     static void stop() {
+        generation++;
         File gone;
         boolean was;
         synchronized (LOCK) {
@@ -183,7 +255,7 @@ final class Speak {
             @Override
             public void run() {
                 try {
-                    while (mp.isPlaying()) Thread.sleep(150);
+                    while (mp.isPlaying()) Thread.sleep(50);
                 } catch (Exception e) {
                     // the audio is already over
                 }
