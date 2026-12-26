@@ -914,18 +914,19 @@ on a Linux PC it was 1.5 to 1.7 seconds per message before and 0.2 after. The
 model's own thinking time is not changed.
 
 There is a faster road than the kept one. A small, fixed set of standalone
-greetings goes straight to `gemini-2.5-flash` without Ubuntu or tools. Other
+greetings and self-contained knowledge questions goes straight to `gemini-2.5-flash`
+without starting Ubuntu or tools. It does not cover every ordinary question. Other
 messages, including ambiguous requests and follow-ups, go to the tool-capable
 agent. This conservative choice reduces false "doing it" answers for Hindi,
 Hinglish and English tasks, at the cost of starting the agent more often. If
-the fast model fails, the greeting goes to the agent. A fast answer is marked
+the fast model fails, the request goes to the agent. A fast answer is marked
 **fast answer** under it.
 
 The road needs the free Gemini key (the same one the free voice uses; it
 starts with `AIza`). Without it, every message takes the agent's way.
 
 Settings → **Fast answers** chooses how often the road is taken:
-**Smart (auto)** uses it for a small set of greetings; **More casual chat**
+**Smart (auto)** uses it for a small set of greetings and knowledge questions; **More casual chat**
 adds a few more fixed small-talk phrases; **Off** never uses it. Even in the
 more-casual setting, other requests go to the agent. For some detected phone
 tasks, speculative streaming is hidden; without a phone-tool attempt in the

@@ -114,6 +114,7 @@ class ServerTest(unittest.TestCase):
     def test_config_has_no_wildcard_cors(self):
         result, headers = self.request('/config', headers={'Origin': 'https://other.example'})
         self.assertEqual(result['key'], 'test-key')
+        self.assertEqual(result['model'], 'gemini-live-1')
         self.assertIsNone(headers.get('Access-Control-Allow-Origin'))
 
     def test_begin_and_back_clear_call_state(self):

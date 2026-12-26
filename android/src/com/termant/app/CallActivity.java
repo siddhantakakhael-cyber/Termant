@@ -733,31 +733,35 @@ public class CallActivity extends Activity {
         @JavascriptInterface
         public boolean chatSend(final String text) {
             if (text == null || text.trim().isEmpty()) return false;
-            TermService service = TermService.get();
-            if (service == null || service.chat == null) return false;
-            runOnUiThread(new Runnable() {
-                @Override
-                public void run() {
-                    TermService current = TermService.get();
-                    if (current != null && current.chat != null) current.chat.send(text.trim());
-                }
-            });
-            return true;
+            return onMain(() -> {
+                TermService service = TermService.get();
+                if (service == null || service.chat == null || service.chat.isBusy()) return false;
+                service.chat.send(text.trim());
+                return true;
+            }, false);
         }
 
-        /** Chat agent ka haal: busy hai ya jawab tayyar, taaki call me bol sake. */
+        /** Read and write chat state on its owner thread, not the WebView thread. */
+        private <T> T onMain(java.util.concurrent.Callable<T> action, T fallback) {
+            java.util.concurrent.FutureTask<T> task = new java.util.concurrent.FutureTask<>(action);
+            runOnUiThread(task);
+            try { return task.get(2, java.util.concurrent.TimeUnit.SECONDS); }
+            catch (Exception e) { task.cancel(false); return fallback; }
+        }
+
+        /** Chat identity and reply position prevent attributing an older reply to a new task. */
         @JavascriptInterface
         public String chatResult() {
-            TermService service = TermService.get();
-            if (service == null || service.chat == null) return "{\"busy\":false,\"text\":\"\"}";
-            try {
+            return onMain(() -> {
+                TermService service = TermService.get();
+                if (service == null || service.chat == null) return "{}";
                 org.json.JSONObject o = new org.json.JSONObject();
                 o.put("busy", service.chat.isBusy());
+                o.put("id", service.chat.id());
+                o.put("index", service.chat.lastAgentIndex());
                 o.put("text", service.chat.lastAgentText());
                 return o.toString();
-            } catch (Exception e) {
-                return "{\"busy\":false,\"text\":\"\"}";
-            }
+            }, "{}");
         }
 
         /** The screen's newest frame for the call's live view, as JSON. */

@@ -73,7 +73,7 @@ Call ab Chrome/app-switch ke bina **apne aap ke andar** hoti hai:
   isliye socket kabhi nahi atakta
 - **Key zaroori hai** — `~/.config/termant/gemini.key` (Ubuntu ke andar ki HOME
   me); na ho to call screen "API key nahi mila" dikhata hai
-- Model live model hona chahiye — default `gemini-3.8-live`
+- Model live model hona chahiye — default `gemini-live-1`
 
 ## Server routes (sab JSON)
 

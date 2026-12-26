@@ -439,7 +439,7 @@
     <string name="dynamic_ui_reset_confirm">Default chat look laakar custom shortcuts hatayein? Chats, draft, attachments, keys aur installed models delete nahi honge. Phone ui undo se wapas la sakte hain.</string>
     <string name="dynamic_ui_save_failed">Chat UI ka badlav save nahi hua.</string>
     <string name="fast_title">Tez jawab</string>
-    <string name="fast_note">Chhoti dua-salaam bina tools wale model se ho sakti hai. Baaki requests agent ko jaati hain; ismein zyada waqt lag sakta hai.</string>
+    <string name="fast_note">Chhoti dua-salaam aur kuch seedhe gyaan ke sawaal bina tools wale model se ho sakte hain. Baaki requests agent ko jaati hain; ismein zyada waqt lag sakta hai.</string>
     <string name="chat_rate_limit">AI provider ki rate limit pahunch gayi, isliye jawab adhoora ho sakta hai. Dobara koshish se pehle check karein ki koi action pehle to nahi hua.</string>
     <string name="chat_rate_limit_wait">AI provider ne lagbhag %1$d seconds baad retry karne ko kaha. Dobara koshish se pehle hue actions check karein; itna samay shayad beet chuka ho.</string>
     <string name="chat_phone_unverified">Activity record mein phone tool chalne ki pushti nahi mili, isliye kaam poora hua nahi keh sakta. Dobara koshish se pehle screen check karein; koi action pehle ho chuka ho sakta hai.</string>

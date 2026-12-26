@@ -402,7 +402,7 @@ final class PhoneBridge {
             case "sms":
             case "sms-ask":
                 // the agent sends it: the user says yes on the screen first (the `phone` script picks this)
-                return sms(args, true);
+                return sms(args);
             case "theme": {
                 String name = args.size() > 1 ? args.get(1).toLowerCase() : "";
                 if (!name.equals("dark") && !name.equals("light")

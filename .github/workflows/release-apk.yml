@@ -24,7 +24,7 @@ jobs:
           python3 gvoice/tests/server.py
           bash android/ci/app-check.sh
       - name: Build and verify APK signature
-        run: android/build.sh
+        run: bash android/build.sh
       - name: Publish preview APK
         env:
           GH_TOKEN: ${{ github.token }}

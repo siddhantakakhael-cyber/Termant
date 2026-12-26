@@ -214,6 +214,16 @@ final class Chat {
         return "";
     }
 
+    /** Position identifies a new reply even when its text matches an earlier reply. */
+    int lastAgentIndex() {
+        List<Message> list = current.messages();
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Message m = list.get(i);
+            if (!m.user && m.text != null && !m.text.trim().isEmpty()) return i;
+        }
+        return -1;
+    }
+
     /** Whether the agent is writing a check-in of its own right now, which nobody asked for. */
     boolean quiet() {
         return current.quiet();

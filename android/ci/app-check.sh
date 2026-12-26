@@ -114,7 +114,7 @@ check "the capsule can show the user's name" grep -q "user_name" $A/res/values/s
 check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Capsule.java
 check "the call asks Android for the mic it needs" grep -q "REQ_MIC" $A/src/com/termant/app/CallActivity.java
 check "the call page asks for the mic again when it is allowed" grep -q "micReady" gvoice/index.html
-check "Vosk libraries are not included in the build" bash -c "! grep -Eq 'fetch_vosk|vosk.jar|libvosk' android/build.sh"
+check "Vosk libraries are not included in the build" bash -c "! grep -Eq 'fetch_vosk|vosk.jar|libvosk' android/build.sh android/build-real.sh"
 check "browser menu opens the user's Android browser" grep -q 'CATEGORY_APP_BROWSER' $A/src/com/termant/app/MainActivity.java
 check "browser menu delegates to the activity" grep -q 'case 10: host.onOpenBrowser()' $A/src/com/termant/app/ChatView.java
 check "continuous Vosk menu is removed" bash -c "! grep -q 'handsfree_menu_start' android/src/com/termant/app/ChatView.java"

@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# android/build.sh is a symlink to this file: the merge push stripped its
-# executable bit and the GitHub App cannot edit workflows to call it via
-# bash, so when invoked as build.sh, run the real build script instead.
-# Remove this dispatch (and the symlink) once build.sh is executable again.
-if [ "$(basename "$0")" = "build.sh" ]; then
-  exec bash "$(dirname "$0")/build-real.sh" "$@"
-fi
 # Runs the reader of pictures as built for one kind of processor, on this machine: on a real
 # screenshot of the phone (docs/screenshots/question.png) it must read the writing, and in a
 # photo it must find the dog and where it is.

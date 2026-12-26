@@ -87,19 +87,20 @@ final class Theme {
 
     /** Reads the saved theme preference; call once early (e.g. in onCreate). */
     static void apply(Context c) {
-        SharedPreferences p = c.getSharedPreferences("termant", Context.MODE_PRIVATE);
-        String theme = p.getString("theme", "dark");
+        String theme = currentName(c);
         current = theme.equals("light") ? LIGHT : theme.equals("ember") ? EMBER
                 : theme.equals("ultron") ? ULTRON : DARK;
     }
 
     static String currentName(Context c) {
-        return "dark";
+        String name = c.getSharedPreferences("termant", Context.MODE_PRIVATE).getString("theme", "dark");
+        return "light".equals(name) || "ember".equals(name) || "ultron".equals(name) ? name : "dark";
     }
 
     static void set(Context c, String name) {
+        if (!"dark".equals(name) && !"light".equals(name) && !"ember".equals(name) && !"ultron".equals(name)) return;
         c.getSharedPreferences("termant", Context.MODE_PRIVATE)
-                .edit().putString("theme", "dark").apply();
+                .edit().putString("theme", name).apply();
         apply(c);
     }
 

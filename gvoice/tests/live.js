@@ -29,7 +29,7 @@ class WebSocket {
   message(m){this.onmessage({data:JSON.stringify(m)});}
 }
 let toolResolve, configResolve, scheduleOk = true;
-let nextTimer = 0; const timers = new Map();
+let nextTimer = 0; const timers = new Map(), intervals = new Map();
 const calls=[];
 function response(json){return {ok:true,json:()=>Promise.resolve(json)};}
 function fetch(url,opts){
@@ -46,7 +46,9 @@ const ctx = {console, URL, Uint8Array, Int16Array, Float32Array, Math, Date, JSO
   navigator:{mediaDevices:{getUserMedia(){micRequests++;return new Promise(r=>micResolve=r);}}},
   fetch,WebSocket,AudioContext,
   setTimeout(fn,ms){const id=++nextTimer; timers.set(id,{fn,ms}); return id;},
-  clearTimeout(id){timers.delete(id);},setInterval(){return 1;},clearInterval(){},
+  clearTimeout(id){timers.delete(id);},
+  setInterval(fn,ms){const id=++nextTimer; intervals.set(id,{fn,ms}); return id;},
+  clearInterval(id){intervals.delete(id);},
   requestAnimationFrame(){},btoa:s=>Buffer.from(s,'binary').toString('base64'),atob:s=>Buffer.from(s,'base64').toString('binary'),
   addEventListener(){},termant:{busy(){},close(){},screenOff(){}} };
 ctx.window=ctx;
@@ -76,7 +78,9 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   ws.message({serverContent:{interrupted:true}}); assert.equal(stoppedOutput,1);
   ws.message({toolCall:{functionCalls:[{id:'no-chat',name:'send_to_chat',args:{request:'build a site'}}]}});
   assert.match(ws.sent.at(-1).toolResponse.functionResponses[0].response.result,/^fail:/);
-  ctx.termant.chatSend=()=>true;
+  let chatState={id:'chat-1',index:2,busy:false,text:'same answer'};
+  ctx.termant.chatResult=()=>JSON.stringify(chatState);
+  ctx.termant.chatSend=()=>{chatState.busy=true; return true;};
   ws.message({toolCall:{functionCalls:[{id:'chat',name:'send_to_chat',args:{request:'build a site'}}]}});
   assert.match(ws.sent.at(-1).toolResponse.functionResponses[0].response.result,/^ok/);
   ws.message({toolCall:{functionCalls:[{id:'schedule',name:'schedule_call',args:{minutes:2}}]}});
@@ -92,12 +96,30 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   ws.message({toolCall:{functionCalls:[{id:'cancel',name:'do_tool',args:{name:'wifi'}}]}});
   ws.message({toolCallCancellation:{ids:['cancel']}}); let before=ws.sent.length;
   toolResolve(response({ok:true,out:'late'})); await flush(); assert.equal(ws.sent.length,before);
-  ctx.endCall(); assert.equal(stopped,1); assert.equal(ws.readyState,3); assert(!ctx.S.inCall);
+  // Session resumption retains the handle and does not restart with a greeting.
+  ws.message({sessionResumptionUpdate:{newHandle:'resume-1',resumable:true}});
+  ws.message({goAway:{timeLeft:'20s'}});
+  assert.equal(ws.readyState,3); assert.equal(stopped,1); assert(!ctx.setupReady);
+  chatState={id:'chat-1',index:4,busy:false,text:'same answer'};
+  const watcher=[...intervals.values()].find(t=>t.ms===3000); assert(watcher);
+  watcher.fn(); assert(ctx.chatWatch, 'result waits while disconnected');
+  const resume=[...timers.entries()].find(([,t])=>t.ms===600);
+  assert(resume); timers.delete(resume[0]); resume[1].fn();
+  ws=sockets.at(-1); ws.onopen();
+  assert.equal(ws.sent[0].setup.model,'models/gemini-live-1');
+  assert.equal(ws.sent[0].setup.sessionResumption.handle,'resume-1');
+  ws.message({setupComplete:{}}); assert.match(ws.sent[1].realtimeInput.text,/resume/);
+  micResolve(stream); await flush();
+  watcher.fn();
+  assert.match(ws.sent.at(-1).realtimeInput.text,/same answer/);
+  assert.equal(ctx.chatWatch,null, 'new reply delivered once even if text repeats');
+  ctx.endCall(); assert.equal(stopped,2); assert.equal(ws.readyState,3); assert(!ctx.S.inCall);
   // A late microphone grant must not resurrect the call.
   ctx.cfg=null; await ctx.beginCall(); ws=sockets.at(-1);
   assert.equal(el('callTranscript').textContent, ''); assert.equal(el('callReply').textContent, '');
-  ws.onopen(); ws.message({setupComplete:{}});
-  ctx.endCall(); micResolve(stream); await flush(); assert.equal(stopped,2);
+  ws.onopen(); assert.deepStrictEqual(Object.keys(ws.sent[0].setup.sessionResumption), [], 'new call must not reuse old handle');
+  ws.message({setupComplete:{}});
+  ctx.endCall(); micResolve(stream); await flush(); assert.equal(stopped,3);
   // Ending while configuration is pending must not create a WebSocket later.
   ctx.cfg=null; configResolve=()=>{}; const starting=ctx.beginCall(); const n=sockets.length;
   ctx.endCall(); configResolve(response({key:'key',model:'gemini-live-1'})); await starting;
