@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Termant</string>
+    <string name="screen_action_approve">Allow</string>
+    <string name="screen_action_deny">Deny</string>
+    <string name="screen_action_confirm">Allow this screen action?\n\n%1$s\n\nOnly allow it if you understand the result. The screen will be checked again.</string>
+    <string name="screen_action_point">Tap the screen at %1$d, %2$d (target may be unknown)</string>
+    <string name="screen_action_tap">Tap: %1$s</string>
+    <string name="screen_action_enter">Press Enter (this may submit or send)</string>
 
     <!-- used by the vendored terminal view -->
     <string name="paste_text">Paste</string>
@@ -56,7 +62,7 @@
     <string name="call_noline_note">The call server is not responding right now. Give it a moment — or try again.</string>
     <string name="call_retry">Try again</string>
     <string name="call_live">live</string>
-    <string name="voice_missing">This phone has no voice typing app. Use the microphone key on your keyboard instead.</string>
+    <string name="voice_missing">Google speech recognition is unavailable. Install or enable the Google app and try again.</string>
     <string name="rule_failed">Rule failed: %1$s</string>
     <string name="model_auto">Auto</string>
     <string name="model_title">Model</string>
@@ -74,11 +80,11 @@
     <string name="settings_agent">Agent</string>
     <string name="settings_model_note">Which AI model answers in the chat.</string>
     <string name="settings_local">Local model</string>
-    <string name="settings_local_note">A model that runs on this phone alone: no internet, no one reads your words, and it does not say no. It answers slower than the online models.</string>
+    <string name="settings_local_note">The language model runs on this phone. Other chat tools or connected services can still use the internet.</string>
     <string name="local_title">Local model</string>
     <string name="local_note">Qwen 3.5 4B, with the refusals removed, running on this phone. Private and offline, but slower.</string>
     <string name="ctx_title">Local model memory</string>
-    <string name="ctx_note">How much of the earlier chat the phone\'s model keeps in front of it. More keeps more, but starts slower and uses more battery.</string>
+    <string name="ctx_note">The context size controls memory use. A running local server uses the new size after it restarts.</string>
     <string name="clean_title">Ubuntu shelf</string>
     <string name="clean_new">—</string>
     <string name="clean_note">What apt and the finished jobs left behind: the shelf\'s packages, its index and the scratch. One tap takes the space back.</string>
@@ -95,16 +101,20 @@
     <string name="local_step_download">Downloading the model</string>
     <string name="local_step_test">First words</string>
     <string name="local_step_done">Finishing</string>
+    <string name="local_start_failed">Local model could not start. Check Settings → Local model, available memory and free space. No online model was used.</string>
     <string name="local_starting">Starting the local model…</string>
-    <string name="local_none_msg">This downloads Qwen 3.5 4B (2.7 GB) and builds its engine in Termant\'s own Ubuntu. Needs about 5 GB free. It runs only on this phone: no internet, nothing is read by anyone, and it does not say no. It is slower than the online models, and a message may take a minute. The download goes on from where it stopped, even if the phone sleeps in the middle.</string>
-    <string name="local_ready_msg">The model is on the phone and works. Use it as the chat model, or take it away again.</string>
+    <string name="local_none_msg">Downloads Qwen 3.5 4B (2.7 GB) and builds its engine in Termant’s Ubuntu. A new install needs about 5 GB free; a resumed download needs less. The model runs locally, but optional chat tools may use the internet. Startup and answers may be slow.</string>
+    <string name="local_ready_msg">The model and engine are installed. Select it for chat; the first start can take time. Chat tools may still use the internet.</string>
     <string name="local_paused">The download stopped in the middle (the phone slept, or the app closed). It goes on from where it stopped.</string>
     <string name="local_use">Use this model</string>
     <string name="local_remove">Remove</string>
     <string name="local_remove_msg">This deletes the model and its engine (2.7 GB) from the phone. The chats and the other models are not touched.</string>
     <string name="local_download_btn">Download</string>
     <string name="local_cancel_install">Stop the download</string>
-    <string name="local_no_room">There is not enough free space: about 5 GB is needed.</string>
+    <string name="local_install_failed_short">Local model installation could not start. Please try again.</string>
+    <string name="local_install_failed">Local model installation stopped during %1$s. Tap Continue to retry; the downloaded file is kept. Check free space, memory and internet if it fails again.</string>
+    <string name="local_repair_msg">The saved model or its engine is missing or incomplete. Continue to repair it without deleting a complete model file.</string>
+    <string name="local_no_room">Not enough free space for the remaining download, engine and a safety margin.</string>
     <string name="local_needs_ubuntu">The local model needs Termant\'s Ubuntu first: finish the setup, then come back here.</string>
     <string name="persona_title">Chat persona</string>
     <string name="persona_note">The role the agent plays in the chat: it changes how it speaks, not what it can do.</string>
@@ -155,6 +165,25 @@
     <string name="speed_note">How fast the voice speaks; a tap goes to the next speed, from 0.8 to 1.5.</string>
     <string name="speak_title">Read replies aloud</string>
     <string name="speak_note">Every finished answer of the agent is read in the voice above.</string>
+    <string name="reply_voice_preparing">Preparing voice…</string>
+    <string name="reply_voice_pause">Pause</string>
+    <string name="reply_voice_play">Play</string>
+    <string name="reply_voice_long">Long reply: the first 4,000 characters will be read.</string>
+    <string name="reply_voice_phone">Using phone voice; persona tone is approximate.</string>
+    <string name="reply_voice_failed">Voice unavailable. Install a phone TTS voice or add a Gemini key in Settings.</string>
+    <string name="reply_offline_title">Free offline AI voice</string>
+    <string name="reply_offline_explain">Download Supertonic 3 int8 once (123 MiB; allow 350 MiB free for installation). It runs on the phone without an API key or internet after setup. Hindi and English are supported; mixed and Roman Hindi pronunciation and phone speed vary. This is machine-generated speech.\n\nThe model has an Open RAIL-M license with use restrictions. By downloading, you agree to its terms. If offline voice fails, the existing Gemini or phone voice is used; those may send text over the network.</string>
+    <string name="reply_offline_accept">Agree and download</string>
+    <string name="reply_offline_license">View model license</string>
+    <string name="reply_offline_license_error">Could not open the model license.</string>
+    <string name="reply_offline_current">Use current voice</string>
+    <string name="reply_offline_cancel_download">Cancel download</string>
+    <string name="reply_offline_progress">Offline voice downloading or installing: %1$d%%. Installation can take a while. Tap Listen again when ready.</string>
+    <string name="reply_offline_started">Downloading and installing offline voice. Tap Listen again when it is ready.</string>
+    <string name="reply_offline_ready">Offline voice is ready. Tap Listen to play.</string>
+    <string name="reply_offline_error">Offline voice download failed. Check internet and free space, then retry.</string>
+    <string name="reply_offline_cancelled">Offline voice download cancelled.</string>
+    <string name="reply_offline_fallback">Offline voice failed; using existing online or phone voice instead.</string>
     <string name="speak_listen">Listen</string>
     <string name="voice_set">Voice: %1$s</string>
     <string name="voice_confirm">Voice set to %1$s</string>
@@ -209,19 +238,20 @@
     <string name="sms_allow">Allow SMS</string>
     <string name="sms_note">Needed only for rules or requests that send a text message.</string>
     <string name="chat_provider_error">The model\'s provider refused the request. With an OpenRouter key this usually means: the model is not free and the account has no credit, the free daily limit is used up, or free models are blocked in OpenRouter\'s privacy settings. Pick a model whose name ends in :free, or another provider.</string>
-    <string name="chat_switched">Switched to %1$s: %2$s did not answer (limit reached or not available).</string>
+    <string name="chat_switched">Switched to %1$s: %2$s did not answer.</string>
+    <string name="chat_retry_timeout">The model kept retrying without answering. Check your connection, try again later or choose another free model. If any tool ran, review its work before retrying.</string>
     <string name="chat_all_failed">Other models were tried too; none answered.</string>
     <string name="chat_switched_midway">Switched to %1$s in the middle of the work: %2$s reached its limit. The work carried on from where it was.</string>
-    <string name="chat_free_limit">OpenCode\'s free limit is used up until about %1$s. It counts for all of OpenCode\'s free models together, and no model of another service is set up to take over. To keep working without this stop: Settings → add a key of another service (OpenRouter has free models, their names end in :free). The app then moves to it by itself, also in the middle of a task.</string>
+    <string name="chat_free_limit">OpenCode free usage is limited until about %1$s. Add an OpenRouter key in Settings for its free models. Quotas are limited. If a tool already ran, review the work before continuing.</string>
     <string name="model_switched_now">%1$s (switched automatically)</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="switch_title">Auto-switch</string>
-    <string name="switch_note">When a model stops answering, usually because its free limit is used up, try the next backup model by itself. In the middle of a task the next model carries on from where the work stopped. It stays on the model that worked for 3 hours. OpenCode\'s free models share one limit: add a key of another service below to have somewhere to switch to.</string>
+    <string name="switch_note">When a model stops answering, usually because its free limit is used up, try the next backup model by itself. If an answer or tool already started, it does not replay the work automatically. It stays on the model that worked for 3 hours. OpenCode\'s free models share one limit: add a key of another service below to have somewhere to switch to.</string>
     <string name="retry_timeout_title">Retry timeout</string>
     <string name="retry_timeout_note">How long a failing model may keep retrying before the line moves to the next one. The countdown stands in the status bar capsule. Tap to change.</string>
     <string name="settings_fallback">Fallback</string>
-    <string name="settings_fallback_note">What the line does when one model stops: it waits a little, then moves on to the next.</string>
+    <string name="settings_fallback_note">Model lists refresh about daily when Android permits and internet is available. Your selected model is kept; automatic backups remain free only.</string>
     <string name="api_models_title">API &amp; Models</string>
     <string name="api_models_note">Which model answers, the keys behind it, and how the line falls over when one stops.</string>
     <string name="api_status_paid">Paid API active · %1$d restarts</string>
@@ -230,7 +260,7 @@
     <string name="switch_off_short">Auto-fallback off</string>
     <string name="backups_title">Backup models</string>
     <string name="backups_all_free">All free</string>
-    <string name="backups_note">Models to switch to, tried from the top of the list. Tick none to use all free models. Models from a provider with your key may cost money unless that key is on a free plan.</string>
+    <string name="backups_note">Automatic backups use free models only. OpenRouter free models require your OpenRouter key; free quotas and availability are limited.</string>
     <string name="arena_title">Arena.ai</string>
     <string name="compare_arena">Compare on Arena</string>
     <string name="arena_description">Open Arena.ai in the browser</string>
@@ -271,7 +301,7 @@
     <string name="widget_ready">Ready</string>
     <string name="chat_stopped">Stopped.</string>
     <string name="chat_done">Done.</string>
-    <string name="chat_no_answer">The agent gave no answer. Check your internet connection and try again.</string>
+    <string name="chat_no_answer">The agent gave no answer. The provider or connection may have failed. Check any actions already taken before trying again.</string>
     <string name="chat_setup_failed">The agent could not be set up. Check your internet connection and try again.</string>
     <string name="chat_welcome">Namaste. What should I do?</string>
     <string name="chat_welcome_text">Ask in Hindi or English. I can set alarms and timers, control the phone, and write and run code in Ubuntu. The first request downloads the agent (about 120 MB).</string>
@@ -314,11 +344,45 @@
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
     <string name="lang_note">Bhasha badlein / the language of the app\'s buttons and messages. You can ask the agent in Hindi or English either way.</string>
+    <string name="browser_open">Open phone browser</string>
+    <string name="browser_unavailable">No browser is available on this phone.</string>
+    <string name="handsfree_menu_start">Continuous Vosk: ON</string>
+    <string name="handsfree_menu_stop">Continuous Vosk: OFF</string>
+    <string name="handsfree_model_title">Download Vosk model?</string>
+    <string name="handsfree_model_note">Downloads the offline Indian-English Vosk model (about 36 MiB). It is not a Hindi model and Hindi or Hinglish recognition may be poor. After download, open Continuous Vosk again.</string>
+    <string name="handsfree_downloading">Downloading. When finished, open Continuous Vosk again.</string>
+    <string name="handsfree_font_changed">Reply overlay font: %1$d sp</string>
+    <string name="handsfree_no_overlay_reply">No reply available over other apps. Open the chat or allow the overlay.</string>
+    <string name="handsfree_title">Continuous Vosk listening</string>
+    <string name="handsfree_confirm">This is separate from the normal chat mic and screen-only mode. The microphone stays on in other apps until stopped. The Indian-English model can mishear Hindi, Hinglish, other people or media; it does not identify speakers. Apart from a few filler sounds, completed phrases are automatically sent to the chat agent and may go to your selected AI provider. Screen actions can be triggered and may be wrong. With Screen control on, a stable partial mention of WhatsApp can open the app or an exact visible chat before the sentence ends; preview never sends a message. Pending commands wait while the agent is busy or needs approval. Switching chats or stopping listening discards unsent commands. Starting this mode stops the separate screen-only mic. Stop with the chat mic, menu or notification.</string>
+    <string name="handsfree_start">Start listening</string>
+    <string name="handsfree_notification">Vosk mic on · %1$d queued</string>
+    <string name="handsfree_paused">Vosk mic paused · %1$d queued</string>
+    <string name="handsfree_unavailable">Vosk or microphone unavailable. Listening stopped.</string>
+    <string name="handsfree_chat_changed">Voice chat is no longer available. Listening and pending commands stopped.</string>
+    <string name="handsfree_dropped">Listening stopped; %1$d queued requests were discarded.</string>
+    <string name="handsfree_queue_full">Voice queue is full. Listening stopped; please repeat any unsent requests.</string>
+    <string name="handsfree_start_failed">Vosk could not start. Check the model, microphone permission and other voice modes.</string>
     <string name="voice_listening">Listening… speak now</string>
     <string name="voice_stop">Stop listening</string>
     <string name="voice_denied">The microphone was not allowed, so voice input cannot listen.</string>
     <string name="voice_nothing">Did not catch that. Tap the microphone and try again.</string>
     <string name="voice_failed">Voice input stopped (%1$s). Check the internet connection and try again.</string>
+    <string name="nemotron_title">Offline speech (Nemotron)</string>
+    <string name="nemotron_note">Download the Hindi and English model (475 MB; allow at least 1.5 GiB free). After download, tap ON to use it for Termant voice input. Screen agent uses this model separately even if this switch is OFF. Recognition is offline; normal chat requests may still use your chosen online provider. Accuracy, speed and memory depend on the phone.</string>
+    <string name="offline_screen_intro">Offline Screen agent listens in other apps and can open apps, tap visible labels, scroll and type. Simple commands run directly. Other requests can send the transcript and visible screen text to Termant’s local Qwen model on this phone; they do not go to chat or an online provider. Qwen must already be installed. This experimental planner is limited, may be slow or wrong, and reads only accessible text. WhatsApp and an exact chat can open before you finish speaking. Speech from other people or media can trigger actions. Send, delete and payment actions are blocked where recognised, but labels and safeguards can miss dangerous actions; confirmation is not implemented. Do not use on sensitive screens. Stop from the mic or notification; an action already sent to Android may still finish. Screen control and downloaded Nemotron are required.</string>
+    <string name="offline_screen_missing">Download Offline speech (Nemotron) in Settings first.</string>
+    <string name="offline_screen_start">Start offline screen control</string>
+    <string name="offline_screen_notification">Offline screen mic on</string>
+    <string name="offline_screen_paused">Offline screen mic paused</string>
+    <string name="offline_screen_failed">Offline screen listening stopped. Check microphone, model and available memory.</string>
+    <string name="offline_screen_unknown">Command not supported. Try click, scroll, type, open, back or home.</string>
+    <string name="offline_screen_busy">Screen action busy; repeat the command.</string>
+    <string name="offline_title">Offline speech (Vosk)</string>
+    <string name="offline_note">English (India) speech recognition runs on the phone. Download the English model (about 36 MiB), then enable it here if not already on. If Vosk was on before, it will be on after downloading. If you previously installed the Hindi model, this is a separate download. Recognised text may be sent to your chosen AI provider when used as a command. Switch off to use the phone\'s speech service for ordinary dictation.</string>
+    <string name="offline_not">Not downloaded — tap to get it</string>
+    <string name="offline_downloading">Downloading</string>
+    <string name="offline_error">Download failed — tap to try again</string>
     <string name="wake_title">Listen for "hey Termant"</string>
     <string name="wake_note">Say "hey Termant", then the task, without touching the phone; Termant does it and answers in the chat. The microphone must be allowed once — tap the microphone button in the chat first. While it waits, the notification says so; when it hears the words, it says to speak.</string>
     <string name="wake_armed">Now listening — say the task</string>
@@ -326,8 +390,8 @@
     <string name="notification_wake_off">hey Termant is off (%1$s)</string>
     <!-- What the agent is doing right now; same order as Chat.ACT_*. -->
     <string-array name="activity_titles">
-        <item>Starting the agent</item>
-        <item>Asking the model</item>
+        <item>Preparing request</item>
+        <item>Processing request</item>
         <item>Thinking</item>
         <item>Writing the answer</item>
         <item>Running a command</item>
@@ -343,12 +407,12 @@
         <item>Planning the steps</item>
         <item>A helper agent is working</item>
         <item>Using a tool</item>
-        <item>The model is busy, trying again</item>
+        <item>Connection or model is retrying</item>
         <item>Looking at the result</item>
         <item>Waiting for your answer</item>
         <item>Thinking fast</item>
     </string-array>
-    <string name="activity_setup">Installing the AI agent (once only)</string>
+    <string name="activity_setup">Preparing the AI agent</string>
     <string-array name="tips">
         <item>💡 You can tap the microphone and say it</item>
         <item>☕ Time for a sip of tea</item>
@@ -381,32 +445,45 @@
     <string name="github_rejected">GitHub did not accept this token. Copy it again, or make a new one.</string>
     <string name="github_saved">Connected to GitHub as @%1$s</string>
     <string name="github_saved_unchecked">Token saved. GitHub could not be reached to check it.</string>
+    <string name="dynamic_ui_preview">Review shortcut</string>
+    <string name="dynamic_ui_add_draft">Add to draft</string>
+    <string name="dynamic_ui_reset">Reset custom chat UI</string>
+    <string name="dynamic_ui_reset_confirm">Restore the default chat appearance and remove custom shortcuts? Chats, drafts, attachments, keys and installed models are not deleted. You can undo with phone ui undo.</string>
+    <string name="dynamic_ui_save_failed">Could not save the chat UI change.</string>
     <string name="fast_title">Fast answers</string>
-    <string name="fast_note">Simple questions go straight to the model, without the agent or a download. Work still goes to the agent.</string>
+    <string name="fast_note">Short greetings can use a model without tools. Other requests go to the tool-capable agent; this may be slower.</string>
+    <string name="chat_rate_limit">The AI provider rate limit was reached, so the answer may be incomplete. Check any actions already taken before trying again.</string>
+    <string name="chat_rate_limit_wait">The AI provider asked to retry in about %1$d seconds. Check any actions already taken before trying again; the wait may have already passed.</string>
+    <string name="chat_phone_unverified">I could not verify a phone-tool attempt from the activity record, so I cannot say the task was done. Check the screen before trying again; an action may already have happened.</string>
+    <string name="chat_phone_attempt_only">Phone tool attempted; completion is not independently verified</string>
     <string name="idle_title">Keep agent ready</string>
     <string name="idle_unit">min</string>
     <string name="idle_note">How long the agent\'s engine waits for your next message after a reply, before it goes to sleep. Shorter saves battery; longer means the next answer starts sooner.</string>
     <string name="fast_auto">Smart (auto)</string>
-    <string name="fast_on">Always (no tools)</string>
+    <string name="fast_on">More casual chat (no tools)</string>
     <string name="fast_off">Off</string>
     <string name="note_fast">fast answer</string>
     <string name="search_title">Web search</string>
     <string name="search_note">The agent looks things up on the internet when it needs fresh facts. Free, no key needed.</string>
     <string name="search_key">%1$s search key (optional)</string>
     <string name="search_key_none">Not needed</string>
+    <string name="screen_agent_title">Screen agent</string>
+    <string name="screen_agent_intro">Ask Termant to open and use apps. It can read the screen, tap, type and scroll while it works. Screen text may be sent to your chosen AI provider. Sensitive actions need your review; confirmation is not guaranteed for every control.\n\nUse Screen agent selects Agent mode. Android will separately ask you to enable Screen control if it is off. Stop a task with the capsule; an already dispatched action may still finish.</string>
+    <string name="screen_agent_use">Use Screen agent</string>
+    <string name="screen_agent_ready">Agent mode is on. Ask for a phone task.</string>
     <string name="screen_title">Screen control</string>
     <string name="screen_note">Lets the agent read the screen and tap, type and swipe in other apps, like a person would.</string>
     <string name="screen_blocked_title">Do-not-read apps</string>
     <string name="screen_blocked_note">Apps whose screens the agent must never read or touch: the banks and the password keepers. One app per line, by its package name.</string>
     <string name="screen_blocked_hint">com.example.bank</string>
     <string name="screen_blocked_reset">Default list</string>
-    <string name="screen_ask_text">With this on, the agent can open any app, read what it shows and tap, type and swipe for you.\n\n• It acts only when you ask in the chat.\n• It never types into password boxes.\n• Turn it off here whenever you like.\n\nOn the next screen choose “Termant screen control” (under Installed or Downloaded apps) and switch it on.\n\nIf Android says “Restricted setting”: open App info for Termant, tap ⋮ at the top right, choose “Allow restricted settings”, then come back here.</string>
-    <string name="screen_on_text">Screen control is on. The agent can read the screen and tap, type and swipe in other apps when you ask it to.</string>
+    <string name="screen_ask_text">Screen agent can inspect and operate other apps when a task uses Screen control. Android asks you to enable its accessibility service.\n\nScreen text can be sent to your selected AI provider; live call screen sharing sends frames when you turn it on. Do not use it for secrets or banking. Android and app protections can limit what it sees.\n\nReview sensitive actions yourself: the agent is instructed to ask before sending, paying, deleting or changing accounts, but recognition and confirmation are not guaranteed for every control. You can stop a task in the capsule and turn Screen control off here. A tap already sent may still finish.\n\nNext choose “Termant screen control” and switch it on. If Android says “Restricted setting”, open Termant App info → ⋮ → Allow restricted settings first.</string>
+    <string name="screen_on_text">Screen control is on. Ask in chat or speak a phone task. Screen text may go to the selected AI provider. Review sensitive actions yourself; stop the task in the capsule or turn Screen control off here.</string>
     <string name="screen_open">Open settings</string>
     <string name="screen_stop">Turn off</string>
     <string name="screen_no_settings">Open Android Settings → Accessibility yourself.</string>
     <string name="screen_service_label">Termant screen control</string>
-    <string name="screen_service_description">Lets Termant’s AI agent read what is on the screen and tap, type and swipe in other apps when you ask it to in the chat. Where an app does not say what it shows, Termant takes a picture of the screen and reads the writing in it on the phone itself; the picture is not kept or sent anywhere. It does nothing on its own, records nothing, and never types into password boxes.</string>
+    <string name="screen_service_description">Lets Termant inspect and operate other apps for requested tasks. Screen text may be sent to the selected AI provider; live call screen sharing sends images only when enabled. The service tries to block protected apps and secret fields, but cannot identify every sensitive screen. Review sensitive actions yourself. Turn it off in Accessibility settings.</string>
     <!-- Over other apps: what the agent is doing, and its questions. -->
     <string name="ask_from">Termant asks</string>
     <string name="ask_close">Skip</string>
@@ -415,7 +492,12 @@
     <string name="ask_channel">Questions from the agent</string>
     <string name="ask_notification">The agent has a question for you</string>
     <string name="capsule_title">Status bar capsule</string>
-    <string name="capsule_note">A small pill in the status bar, centred on the camera, says what the agent is doing from any app: the retry countdown, the running work, a command waiting for your Allow or Deny, and the finished result.</string>
+    <string name="capsule_note">A small pill in the status bar, centred on the camera, says what the agent is doing from any app: the retry countdown, the running work with its short words, a command waiting for your Allow or Deny, and the finished result. One tap opens Termant; three taps open it fully — the chat so far, Settings, the persona and your name.</string>
+    <string name="user_name_title">Your name</string>
+    <string name="user_name_note">What the agent may call you. It shows on the capsule\'s full view, with the chat and the persona.</string>
+    <string name="full_you">You:</string>
+    <string name="full_chat">Chat</string>
+    <string name="full_empty">Nothing said yet — the chat fills in here.</string>
     <string name="approvals_title">Command approvals</string>
     <string name="approvals_note">Before a command that destroys things (rm -rf, dd, mkfs, wiping a disk …), the agent stops and asks. You tap Allow or Deny, on the chat card or on the pill. Turn this off to let it run without asking.</string>
     <string name="overlay_title">Show over other apps</string>
@@ -461,4 +543,59 @@
     <string name="task_title">Chat</string>
     <string name="task_running">Running behind this chat: %1$s · %2$s</string>
     <string name="task_stop">Stop this task</string>
+    <string name="chat_more">More options</string>
+    <string name="chat_clear">Clear chat</string>
+    <string name="chat_clear_confirm">Delete this chat and its history?</string>
+    <string name="chat_options">Chat options</string>
+    <string name="settings_intelligence">Intelligence</string>
+    <string name="settings_execution">Execution</string>
+    <string name="settings_safety">System &amp; safety</string>
+    <string name="settings_ubuntu">Ubuntu (PRoot)</string>
+    <string name="settings_ubuntu_value">On-demand startup</string>
+    <string name="call_expand">Expand call controls</string>
+    <string name="call_muted">Call muted</string>
+    <string name="call_listening">Listening…</string>
+    <string name="call_pill_open">Open call</string>
+    <string name="call_unmute">Unmute</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_end">End call</string>
+    <string name="capsule_review">Review the full command before allowing</string>
+    <string name="capsule_short_note">Camera-cutout overlay</string>
+    <string name="approvals_short_note">Ask before destructive commands</string>
+    <string name="voice_saved_draft">Speech saved as a draft. Review and tap send.</string>
+    <string name="screen_voice_stop">Stop screen voice control</string>
+    <string name="screen_voice_tap_stop">Screen voice listening · tap to stop</string>
+    <string name="screen_voice_executed">Done</string>
+    <string name="screen_voice_not_executed">Not done — check and repeat</string>
+    <string name="screen_voice_stopped">Screen voice stopped.</string>
+    <string name="screen_voice_consent">This experimental mode listens in other apps until stopped and may tap, scroll or type. It uses experimental offline Hindi recognition. Other voices or media may trigger commands. It does not speak or send commands to chat. If installed, the small local model may receive the command and a compact list of visible labels for one tap decision; no screenshot or XML is sent. Do not use around sensitive information. Sending, deleting and payments are blocked where recognised; check every action. Stop from the floating control or notification. Return to Termant to pause listening.</string>
+    <string name="screen_voice_language">Screen voice language</string>
+    <string name="screen_voice_language_note">Choose one offline recognizer. Hindi is experimental; English uses the existing Indian-English model. Mixed-language accuracy is not guaranteed.</string>
+    <string name="screen_hindi">Hindi</string>
+    <string name="screen_english">English</string>
+    <string name="screen_hindi_title">Download Hindi screen voice?</string>
+    <string name="screen_hindi_note">Download the IndicConformer Hindi model and tokens (about 189 MiB). Both files are checked using SHA-256. Recognition stays on this phone. Hindi accuracy, timing and battery use still need real-phone testing; background voices can trigger actions. Return to Screen agent when the download finishes.</string>
+    <string name="screen_hindi_downloading">Hindi model downloading; reopen Screen agent when it finishes.</string>
+    <string name="screen_hindi_ready">Hindi model ready. Reopen Screen agent and select Hindi.</string>
+    <string name="screen_hindi_error">Hindi model download failed. Check network and free space; existing files were kept.</string>
+    <string name="screen_hindi_cancel_download">Cancel download</string>
+    <string name="screen_hindi_cancelling">Cancelling the download; the connection may take a moment to stop.</string>
+    <string name="screen_hindi_cancelled">Hindi model download cancelled. Existing files were kept.</string>
+    <string name="screen_hindi_notification">Hindi model %1$d%%</string>
+    <string name="screen_hindi_existing">An incomplete or corrupt Hindi model was kept, not replaced. Contact support before retrying.</string>
+    <string name="screen_hindi_space">Not enough free space for the Hindi model. Free space and retry.</string>
+    <string name="screen_voice_enable">Continue</string>
+    <string name="screen_voice_not_ready">Service is not ready. Try again.</string>
+    <string name="screen_voice_accessibility">Turn on Screen control, then open Screen agent again.</string>
+    <string name="screen_voice_overlay">Allow display over other apps, then open Screen agent again.</string>
+    <string name="screen_voice_model_title">Download screen-voice model?</string>
+    <string name="screen_voice_model_note">Download the offline Indian-English Vosk model (about 36 MiB). Hindi recognition is not supported by this model. Return to Screen agent after the download finishes.</string>
+    <string name="screen_small_title">Optional small local tap model</string>
+    <string name="screen_small_note">Download Qwen2.5 0.5B (469 MiB) for short local JSON tap decisions. The model and engine stay on this phone and may load in the background while screen voice is on. If the engine is not installed, building it also needs extra storage, internet and time. Existing models are kept. Direct commands work without it. Only one safe, visible item may be tapped; no guarantee of speed or accuracy.</string>
+    <string name="screen_small_direct">Direct commands only</string>
+    <string name="screen_small_installing">Small model installation started; direct commands work meanwhile.</string>
+    <string name="screen_small_ready">Small screen model installed. Reopen Screen agent if needed.</string>
+    <string name="screen_small_failed">Small screen model could not be installed. Finish Ubuntu setup and check storage and internet; partial files are kept.</string>
+    <string name="screen_voice_download">Download</string>
+    <string name="screen_voice_downloading">Downloading. Reopen Screen agent after the download finishes.</string>
 </resources>

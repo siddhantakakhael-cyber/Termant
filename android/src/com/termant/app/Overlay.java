@@ -161,6 +161,34 @@ final class Overlay {
         shown.show(mode, q);
     }
 
+    /** Voice controls apply only to Termant's reply card, never system or other-app fonts. */
+    static void adjustReplyFont(TermService service, int delta) {
+        android.content.SharedPreferences prefs = service.getSharedPreferences("termant", Context.MODE_PRIVATE);
+        int size = Math.max(12, Math.min(28, prefs.getInt("reply_overlay_font", 15) + delta));
+        prefs.edit().putInt("reply_overlay_font", size).apply();
+        android.widget.Toast.makeText(service, service.getString(R.string.handsfree_font_changed, size),
+                android.widget.Toast.LENGTH_SHORT).show();
+        if (shown != null && shown.mode == RESULT) { shown.mode = NONE; service.surfacesChanged(); }
+    }
+
+    /** Explicit replay of the current chat's last answer; never replaces a question or active task. */
+    static void showLastAnswer(TermService service) {
+        if (service.chat == null || MainActivity.isOnScreen() || service.chat.isBusy()
+                || Ask.pending() != null || !hasAnswer(service.chat) || !possible(service)) {
+            android.widget.Toast.makeText(service, R.string.handsfree_no_overlay_reply,
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Chat.Message answer = last(service.chat);
+        if (answer.approve != null && !answer.approve.isEmpty()) return;
+        resultStays = RESULT_STAYS_MS;
+        resultUntil = SystemClock.elapsedRealtime() + resultStays;
+        main.removeCallbacks(look);
+        main.postDelayed(look, resultStays + 60);
+        if (shown != null && shown.mode == RESULT) shown.mode = NONE;
+        service.surfacesChanged();
+    }
+
     static void hide() {
         if (shown == null) return;
         try {
@@ -213,16 +241,20 @@ final class Overlay {
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         int bar = host.getResources().getIdentifier("status_bar_height", "dimen", "android");
-        params.y = (bar > 0 ? host.getResources().getDimensionPixelSize(bar) : px(24)) + px(6);
+        // under the pill, which stands 36dp at the very top: the card is the
+        // capsule's own lower half now, not a card of its own
+        int status = bar > 0 ? host.getResources().getDimensionPixelSize(bar) : px(24);
+        params.y = Math.max(status, px(36)) + px(6);
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
         params.setTitle("Termant");
 
         card = new Card(context);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable back = new GradientDrawable();
-        back.setColor(Theme.surface());
+        // transparent, so whatever is said hangs under the pill in the air
+        back.setColor(0xB807090C);
         back.setCornerRadius(px(18));
-        back.setStroke(Math.max(1, px(1)), Theme.accent());
+        back.setStroke(Math.max(1, px(1)), (Theme.accent() & 0x00FFFFFF) | 0x59000000);
         card.setBackground(back);
         card.setElevation(px(8));
         windows.addView(card, params);
@@ -251,6 +283,12 @@ final class Overlay {
         if (q != question) typing = false;
         keyboard = (mode == QUESTION && (typing || q.choices.isEmpty())) || (mode == RESULT && replying);
         this.mode = mode;
+        // Keep questions and approvals higher-contrast; only answers use the lighter glass.
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(mode == RESULT ? 0xA007090C : 0xB807090C);
+        background.setCornerRadius(px(18));
+        background.setStroke(Math.max(1, px(1)), (Theme.accent() & 0x00FFFFFF) | 0x59000000);
+        card.setBackground(background);
         question = q;
         typingShown = keyboard;
         card.removeAllViews();
@@ -505,7 +543,8 @@ final class Overlay {
         TextView text = new TextView(context);
         text.setText(ChatView.format(answer.text.trim()));
         text.setTextColor(answer.failed ? Theme.error() : Theme.text());
-        text.setTextSize(15);
+        text.setTextSize(Math.max(12, Math.min(28, service.getSharedPreferences("termant", Context.MODE_PRIVATE)
+                .getInt("reply_overlay_font", 15))));
         text.setMaxLines(replying ? 3 : 6);
         text.setEllipsize(TextUtils.TruncateAt.END);
         text.setPadding(0, px(2), 0, px(4));

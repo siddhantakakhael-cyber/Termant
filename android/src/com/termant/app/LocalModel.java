@@ -40,9 +40,6 @@ final class LocalModel {
     static final String CLI = "/opt/llama.cpp/build/bin/llama-cli";
     static final String WEIGHTS = "/root/models/Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf";
 
-    /** Free space the install needs: the weights, the build, and a margin. */
-    static final long NEEDS_BYTES = 5L * 1024 * 1024 * 1024;
-
     static final int NONE = 0, INSTALLING = 1, READY = 2;
 
     /** Weights, in bytes, from the published listing (checked after the download). */
@@ -66,7 +63,7 @@ final class LocalModel {
             + "for t in git cmake g++ make curl ca-certificates; do command -v \"$t\" >/dev/null 2>&1 || apt-get install -y -qq \"$t\"; done\n"
             + "echo TERMANT_LOCAL 2 0\n"
             + "FLAGS='-DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=on -DLLAMA_CURL=off'\n"
-            + "if [ ! -x " + SERVER + " ] || [ \"$(cat /opt/llama.cpp/build-flags 2>/dev/null)" + "\" != \"$FLAGS\" ]; then\n"
+            + "if [ ! -x " + SERVER + " ] || [ ! -x " + CLI + " ] || [ \"$(cat /opt/llama.cpp/build-flags 2>/dev/null)" + "\" != \"$FLAGS\" ]; then\n"
             + "  if [ ! -d /opt/llama.cpp/.git ]; then rm -rf /opt/llama.cpp; git clone --depth 1 https://github.com/ggml-org/llama.cpp /opt/llama.cpp; fi\n"
             + "  cmake -B /opt/llama.cpp/build -S /opt/llama.cpp $FLAGS >/dev/null\n"
             + "  cmake --build /opt/llama.cpp/build --config Release -j\"$(nproc)\" --target llama-server >/dev/null\n"
@@ -74,23 +71,17 @@ final class LocalModel {
             + "  echo \"$FLAGS\" > /opt/llama.cpp/build-flags\n"
             + "fi\n"
             + "echo TERMANT_LOCAL 3 0\n"
-            + "mkdir -p /root/models\n"
-            + "[ -s " + WEIGHTS + " ] || : > " + WEIGHTS + "\n"
-            + "( while :; do s=$(stat -c%s " + WEIGHTS + " 2>/dev/null || echo 0); p=$((s * 100 / " + WEIGHTS_BYTES + "));"
-            + " [ \"$p\" -gt 100 ] && p=100; echo TERMANT_LOCAL 3 \"$p\"; [ \"$s\" -ge " + WEIGHTS_BYTES + " ] && break; sleep 2; done ) & poll=$!\n"
-            + "curl -fsSL -C - -o " + WEIGHTS + " " + WEIGHTS_URL + " || { kill \"$poll\" 2>/dev/null; exit 1; }\n"
-            + "wait \"$poll\"\n"
-            + "echo " + WEIGHTS_HASH + "  " + WEIGHTS + " | sha256sum -c - >/dev/null 2>&1 || exit 1\n"
+            + LocalModelInstallScript.download(WEIGHTS, WEIGHTS_BYTES, WEIGHTS_HASH, WEIGHTS_URL)
             + "echo TERMANT_LOCAL 4 0\n"
             + "mkdir -p \"$HOME/.cache/termant\"\n"
-            + "if ! " + CLI + " -m " + WEIGHTS + " -p 'Reply with exactly: OK' -n 24 --no-display-prompt --reasoning off >\"$HOME/.cache/termant/local-test.out\" 2>&1; then exit 1; fi\n"
-            + "grep -q OK \"$HOME/.cache/termant/local-test.out\" || exit 1\n"
+            + "if ! " + CLI + " -m " + WEIGHTS + " -c 2048 --threads 2 -p 'Reply with exactly: OK' -n 24 --no-display-prompt --reasoning off >\"$HOME/.cache/termant/local-test.out\" 2>&1; then exit 1; fi\n"
             + "echo TERMANT_LOCAL 5 100\n";
 
     private static volatile int state = NONE;
     private static volatile int step;
     private static volatile int percent;
     private static volatile Process installProcess;
+    private static volatile Process cancelledInstall;
     private static volatile Process serverProcess;
     private static volatile boolean removing;
     private static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
@@ -125,8 +116,10 @@ final class LocalModel {
     }
 
     static boolean isReady(Context c) {
-        return state(c) == READY
-                && new java.io.File(Ubuntu.rootfs(c).getPath(), "root/models/Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf").exists();
+        File root = Ubuntu.rootfs(c);
+        File weights = new File(root, WEIGHTS.substring(1));
+        File server = new File(root, SERVER.substring(1));
+        return state(c) == READY && weights.isFile() && weights.length() == WEIGHTS_BYTES && server.isFile();
     }
 
     /** Watch the changes; the listener may be called from a worker thread. */
@@ -151,7 +144,12 @@ final class LocalModel {
     static boolean hasRoom(Context c) {
         try {
             StatFs fs = new StatFs(Ubuntu.rootfs(c).getPath());
-            return (long) fs.getAvailableBlocks() * fs.getBlockSize() >= NEEDS_BYTES;
+            File root = Ubuntu.rootfs(c);
+            File weights = new File(root, WEIGHTS.substring(1));
+            boolean engineReady = new File(root, SERVER.substring(1)).isFile()
+                    && new File(root, CLI.substring(1)).isFile();
+            long need = LocalModelInstallScript.requiredBytes(WEIGHTS_BYTES, weights.length(), engineReady);
+            return (long) fs.getAvailableBlocks() * fs.getBlockSize() >= need;
         } catch (Exception e) {
             return false;
         }
@@ -166,6 +164,7 @@ final class LocalModel {
         if (installProcess != null && installProcess.isAlive()) return true;
         if (!hasRoom(c)) return false;
         state(c, INSTALLING);
+        c.getSharedPreferences("termant", Context.MODE_PRIVATE).edit().putBoolean("local_install_failed", false).apply();
         step = 0;
         percent = 0;
         try {
@@ -194,23 +193,48 @@ final class LocalModel {
                             line.append(buf, 0, n);
                             int nl;
                             while ((nl = line.indexOf("\n")) >= 0) {
-                                handle(line.substring(0, nl).trim());
+                                if (installProcess == me) handle(line.substring(0, nl).trim());
                                 line.delete(0, nl + 1);
                             }
                         }
                         // a cancelled run may have a newer one going on: only the run that
                         // is still the one to know may announce the model as ready
-                        if (me.waitFor() == 0 && installProcess == me) state(app, READY);
+                        finishInstall(app, me, me.waitFor() == 0);
                     } catch (Exception e) {
-                        android.util.Log.e("Termant", "local model install: " + e);
+                        android.util.Log.e("Termant", "local model install failed", e);
+                        finishInstall(app, me, false);
                     }
                 }
             }.start();
             return true;
         } catch (Exception e) {
             android.util.Log.e("Termant", "local model install: " + e);
+            c.getSharedPreferences("termant", Context.MODE_PRIVATE).edit().putBoolean("local_install_failed", true).apply();
+            change();
             return false;
         }
+    }
+
+    private static synchronized void finishInstall(Context c, Process me, boolean success) {
+        if (installProcess != me) return;
+        installProcess = null;
+        boolean cancelled = cancelledInstall == me;
+        cancelledInstall = null;
+        File root = Ubuntu.rootfs(c);
+        File weights = new File(root, WEIGHTS.substring(1));
+        if (success && weights.isFile() && weights.length() == WEIGHTS_BYTES
+                && new File(root, SERVER.substring(1)).isFile()) {
+            c.getSharedPreferences("termant", Context.MODE_PRIVATE).edit().putBoolean("local_install_failed", false).apply();
+            state(c, READY);
+        } else {
+            c.getSharedPreferences("termant", Context.MODE_PRIVATE).edit().putBoolean("local_install_failed", !cancelled).apply();
+            android.util.Log.w("Termant", "local model installation stopped at step " + step);
+            change();
+        }
+    }
+
+    static boolean installFailed(Context c) {
+        return c.getSharedPreferences("termant", Context.MODE_PRIVATE).getBoolean("local_install_failed", false);
     }
 
     private static void handle(String l) {
@@ -233,7 +257,10 @@ final class LocalModel {
 
     /** Stops the install; the partial download stays, and the next start goes on from it. */
     static synchronized void cancelInstall() {
-        if (installProcess != null) installProcess.destroy();
+        if (installProcess != null) {
+            cancelledInstall = installProcess;
+            installProcess.destroy();
+        }
         change();
     }
 
@@ -265,6 +292,7 @@ final class LocalModel {
             try {
                 Thread.sleep(2000);
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 return false;
             }
         }
@@ -310,7 +338,7 @@ final class LocalModel {
         try {
             Ubuntu.prepareHost(c);
             ProcessBuilder pb = new ProcessBuilder(Ubuntu.command(c,
-                    SERVER, "-m", WEIGHTS, "--host", "127.0.0.1", "--port", String.valueOf(PORT),
+                    SERVER, "-m", WEIGHTS, "--alias", "qwen3.5-4b", "--jinja", "--host", "127.0.0.1", "--port", String.valueOf(PORT),
                     "--ctx-size", String.valueOf(Config.localCtx(c)),
                     "--threads", String.valueOf(fastCores()),
                     "--reasoning", "off", "--parallel", "1"));
@@ -333,7 +361,7 @@ final class LocalModel {
 
     private static boolean healthy() {
         try {
-            HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + PORT + "/v1/models").openConnection();
+            HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + PORT + "/health").openConnection(java.net.Proxy.NO_PROXY);
             h.setConnectTimeout(1500);
             h.setReadTimeout(3000);
             int code = h.getResponseCode();

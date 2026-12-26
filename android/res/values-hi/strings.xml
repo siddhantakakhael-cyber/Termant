@@ -2,6 +2,12 @@
 <!-- Hindi in Roman letters (Hinglish), the way it is typed on most phones.
      Anything missing here falls back to the English text in values/. -->
 <resources>
+    <string name="screen_action_approve">Allow</string>
+    <string name="screen_action_deny">Deny</string>
+    <string name="screen_action_confirm">Kya yeh screen action karne dein?\n\n%1$s\n\nSirf tab Allow karein jab natija samajh aaye. Screen dobara check hogi.</string>
+    <string name="screen_action_point">Screen par %1$d, %2$d tap (target anjaan ho sakta hai)</string>
+    <string name="screen_action_tap">Tap: %1$s</string>
+    <string name="screen_action_enter">Enter dabayein (isse message ya form bheja ja sakta hai)</string>
     <string name="text_selection_more">Aur…</string>
 
     <string name="setup_title">Ubuntu 24.04 taiyaar ho raha hai</string>
@@ -53,7 +59,7 @@
     <string name="call_noline_note">Call ka server abhi jawab nahi de raha. Ek pal do — ya phir se koshish karo.</string>
     <string name="call_retry">Phir se koshish karo</string>
     <string name="call_live">live</string>
-    <string name="voice_missing">Is phone mein voice typing app nahi hai. Keyboard ka microphone button istemal karein.</string>
+    <string name="voice_missing">Google speech recognition nahi mila. Google app install ya enable karke dobara koshish karein.</string>
     <string name="rule_failed">Rule fail hua: %1$s</string>
     <string name="model_auto">Auto</string>
     <string name="model_title">AI model</string>
@@ -71,11 +77,11 @@
     <string name="settings_agent">AI agent</string>
     <string name="settings_model_note">Chat mein kaunsa AI model jawab dega.</string>
     <string name="settings_local">Local model</string>
-    <string name="settings_local_note">Ek model jo sirf is phone par chalta hai: na internet chahiye, na koi tumhari baat padhta hai, aur wo mana nahi karta. Online models se dheema hai.</string>
+    <string name="settings_local_note">Language model is phone par chalta hai. Chat ke doosre tools ya connected services internet istemal kar sakte hain.</string>
     <string name="local_title">Local model</string>
     <string name="local_note">Qwen 3.5 4B, refusals hata kar, sirf is phone par. Private aur offline, par dheema.</string>
     <string name="ctx_title">Local model ka memory</string>
-    <string name="ctx_note">Pichhli chat mein se kitna phone ka model samne rakhta hai. Zyada = zyada yaad, par dheela chalu hota hai aur battery jyada jaati hai.</string>
+    <string name="ctx_note">Context size se memory badalti hai. Chal rahe local server par naya size restart ke baad lagega.</string>
     <string name="clean_title">Ubuntu shelf</string>
     <string name="clean_new">—</string>
     <string name="clean_note">Jis jagah apt aur khatam hue kaam chhod gaye: shelf ke packages, index aur scratch. Ek tap par wapas aati hai.</string>
@@ -92,16 +98,20 @@
     <string name="local_step_download">Model aa raha hai</string>
     <string name="local_step_test">Pehle shabd</string>
     <string name="local_step_done">Aakhri kaam</string>
+    <string name="local_start_failed">Local model shuru nahi hua. Settings → Local model, khali memory aur storage dekhein. Online model istemal nahi hua.</string>
     <string name="local_starting">Local model suru ho raha hai…</string>
-    <string name="local_none_msg">Isse Qwen 3.5 4B (2.7 GB) download hoga aur uska engine Termant ke apne Ubuntu mein banega. Lagbhag 5 GB khali jagah chahiye. Ye sirf is phone par chalta hai: na internet jaata hai, na koi kuchh padhta hai, aur wo mana nahi karta. Online models se dheema hai, ek jawab mein ek minute lag sakta hai. Phone beech mein so bhi jaaye toh download wahi se aage badhta hai.</string>
-    <string name="local_ready_msg">Model phone par hai aur kaam karta hai. Use chat ka model banao, ya phir wapas hata do.</string>
+    <string name="local_none_msg">Qwen 3.5 4B (2.7 GB) download aur Termant ke Ubuntu mein engine build hoga. Naye install ke liye lagbhag 5 GB khali jagah chahiye; resume ke liye kam. Model phone par chalta hai, par optional chat tools internet istemal kar sakte hain. Shuru hone aur jawab dene mein samay lag sakta hai.</string>
+    <string name="local_ready_msg">Model aur engine installed hain. Chat ke liye use chunein; pehli baar shuru hone mein samay lag sakta hai. Chat tools internet istemal kar sakte hain.</string>
     <string name="local_paused">Download beech mein ruk gaya (phone so gaya, ya app band hua). Woh wahi se aage badhega.</string>
     <string name="local_use">Yahi model chalu karo</string>
     <string name="local_remove">Hatao</string>
     <string name="local_remove_msg">Isse model aur uska engine (2.7 GB) phone se hategi. Chats aur baaki models par asar nahi hoga.</string>
     <string name="local_download_btn">Download</string>
     <string name="local_cancel_install">Download roko</string>
-    <string name="local_no_room">Itni khali jagah nahi hai: lagbhag 5 GB chahiye.</string>
+    <string name="local_install_failed_short">Local model install shuru nahi hua. Dobara koshish karein.</string>
+    <string name="local_install_failed">Local model install %1$s par ruk gaya. Continue se dobara koshish karein; downloaded file rakhi jayegi. Phir ruke to khali storage, memory aur internet dekhein.</string>
+    <string name="local_repair_msg">Model ya uska engine adhoora ya gayab hai. Continue se repair karein; poori model file bina delete kiye rakhi jayegi.</string>
+    <string name="local_no_room">Baaki download, engine aur zaroori khali jagah ke liye storage kam hai.</string>
     <string name="local_needs_ubuntu">Local model ke liye pehle Termant ka Ubuntu chahiye: setup poora karo, phir yahan wapas aao.</string>
     <string name="persona_title">Chat persona</string>
     <string name="persona_note">Agent chat mein kaunsa role khelta hai: ye sirf uski baat badalta hai, na ki uski taakat.</string>
@@ -152,6 +162,25 @@
     <string name="speed_note">Awaaz kitni tez bolegi; tap karne par aglee tez par, 0.8 se 1.5 tak.</string>
     <string name="speak_title">Jawab padh ke sunao</string>
     <string name="speak_note">Agent ka har mukammal jawab upar wali awaaz mein padh ke sunaya jayega.</string>
+    <string name="reply_voice_preparing">Awaaz taiyaar ho rahi hai…</string>
+    <string name="reply_voice_pause">Roko</string>
+    <string name="reply_voice_play">Chalao</string>
+    <string name="reply_voice_long">Lamba jawab: pehle 4,000 akshar padhe jayenge.</string>
+    <string name="reply_voice_phone">Phone ki awaaz chal rahi hai; persona ka andaaz anumanit hai.</string>
+    <string name="reply_voice_failed">Awaaz nahi mili. Phone mein TTS voice install karein ya Settings mein Gemini key add karein.</string>
+    <string name="reply_offline_title">Free offline AI awaaz</string>
+    <string name="reply_offline_explain">Supertonic 3 int8 ek baar download hoga (123 MiB; installation ke liye 350 MiB jagah rakhein). Uske baad phone par bina API key aur internet chalega. Hindi aur English hain; mixed aur Roman Hindi ka uchcharan aur phone ki speed alag ho sakti hai. Yeh AI se bani awaaz hai.\n\nModel ka Open RAIL-M license kuch istemal par pabandi lagata hai. Download karke aap uski sharton se sahmat hain. Offline awaaz fail hui to purani Gemini ya phone voice chalegi; unmein text internet par ja sakta hai.</string>
+    <string name="reply_offline_accept">Maan kar download karein</string>
+    <string name="reply_offline_license">Model license dekhein</string>
+    <string name="reply_offline_license_error">Model license nahi khula.</string>
+    <string name="reply_offline_current">Purani awaaz chalao</string>
+    <string name="reply_offline_cancel_download">Download roko</string>
+    <string name="reply_offline_progress">Offline awaaz download ya install ho rahi hai: %1$d%%. Installation mein waqt lag sakta hai. Taiyaar hone par Listen dabayein.</string>
+    <string name="reply_offline_started">Offline awaaz download aur install ho rahi hai. Taiyaar hone par Listen dabayein.</string>
+    <string name="reply_offline_ready">Offline awaaz taiyaar hai. Sunne ke liye Listen dabayein.</string>
+    <string name="reply_offline_error">Offline awaaz download nahi hui. Internet aur khaali jagah dekh kar phir koshish karein.</string>
+    <string name="reply_offline_cancelled">Offline awaaz download rok di gayi.</string>
+    <string name="reply_offline_fallback">Offline awaaz nahi chali; purani online ya phone voice chal rahi hai.</string>
     <string name="speak_listen">Suniye</string>
     <string name="voice_set">Awaaz: %1$s</string>
     <string name="voice_confirm">%1$s ki awaaz laga di gayi</string>
@@ -205,19 +234,20 @@
     <string name="sms_allow">SMS ki ijazat dein</string>
     <string name="sms_note">Sirf un rules ya requests ke liye chahiye jo text message bhejte hain.</string>
     <string name="chat_provider_error">Model ke provider ne request mana kar di. OpenRouter key ke saath iska matlab aksar yeh hota hai: model free nahi hai aur account mein credit nahi hai, aaj ki free limit khatam ho gayi hai, ya OpenRouter ki privacy settings mein free models band hain. Aisa model chunein jiske naam ke aakhir mein :free ho, ya koi doosra provider.</string>
-    <string name="chat_switched">%1$s par switch kiya: %2$s ne jawab nahi diya (limit khatam ya model uplabdh nahi).</string>
+    <string name="chat_switched">%1$s par switch kiya: %2$s ne jawab nahi diya.</string>
+    <string name="chat_retry_timeout">Model baar-baar koshish ke baad bhi jawab nahi de saka. Connection check karein, baad mein dobara koshish karein ya doosra free model chunein. Agar koi tool chala ho, dobara koshish se pehle uska kaam check karein.</string>
     <string name="chat_all_failed">Doosre models bhi try kiye; kisi ne jawab nahi diya.</string>
     <string name="chat_switched_midway">Kaam ke beech mein %1$s par switch kiya: %2$s ki limit khatam ho gayi. Kaam wahin se aage badha.</string>
-    <string name="chat_free_limit">OpenCode ki free limit lagbhag %1$s tak khatam hai. Yeh limit OpenCode ke sabhi free models ki ek saath hoti hai, aur kisi doosri service ka model juda nahi hai jo kaam sambhal le. Bina ruke kaam chalta rahe, iske liye: Settings → kisi doosri service ki key jodein (OpenRouter par free models hain, unke naam ke aakhir mein :free hota hai). Phir app khud us par chala jayega, kaam ke beech mein bhi.</string>
+    <string name="chat_free_limit">OpenCode ki free limit lagbhag %1$s tak hai. Settings mein OpenRouter key jodein. Free quota simit hai. Agar tool chal chuka hai to aage badhne se pehle kaam check karein.</string>
     <string name="model_switched_now">%1$s (apne aap switch hua)</string>
     <string name="on">Chalu</string>
     <string name="off">Band</string>
     <string name="switch_title">Model apne aap badlein</string>
-    <string name="switch_note">Jab koi model jawab dena band kar de, aksar free limit khatam hone par, app khud agla backup model try karta hai. Kaam ke beech mein ho to agla model wahin se kaam aage badhata hai. Jo model chal jaye, 3 ghante tak wahi rehta hai. OpenCode ke sabhi free models ki limit ek hi hai: switch hone ke liye neeche kisi doosri service ki key jodein.</string>
+    <string name="switch_note">Jab koi model jawab dena band kar de, aksar free limit khatam hone par, app khud agla backup model try karta hai. Agar jawab ya tool shuru ho chuka ho toh kaam automatically dobara nahi chalaya jaata. Jo model chal jaye, 3 ghante tak wahi rehta hai. OpenCode ke sabhi free models ki limit ek hi hai: switch hone ke liye neeche kisi doosri service ki key jodein.</string>
     <string name="retry_timeout_title">Retry timeout</string>
     <string name="retry_timeout_note">Koi bhi fail hota model kitna retry kar sakta hai, agle model par jaane se pehle. Yeh countdown status bar ke capsule mein dikhta hai. Badalne ke liye dabayein.</string>
     <string name="settings_fallback">Fallback</string>
-    <string name="settings_fallback_note">Jab ek model ruk jaaye toh line kya karta hai: thoda intezaar karta hai, phir agle model par badh jaata hai.</string>
+    <string name="settings_fallback_note">Internet aur Android ki ijazat par model list lagbhag roz update hoti hai. Aapka chuna model rehta hai; automatic backup sirf free hote hain.</string>
     <string name="api_models_title">API &amp; Models</string>
     <string name="api_models_note">Kaun sa model jawab deta hai, uske peeche ki keys, aur jab ek model ruke toh line kaise aage badhti hai.</string>
     <string name="api_status_paid">Paid API active · %1$d restarts</string>
@@ -226,7 +256,7 @@
     <string name="switch_off_short">Auto-fallback off</string>
     <string name="backups_title">Backup ke models</string>
     <string name="backups_all_free">Sabhi free</string>
-    <string name="backups_note">Jin models par switch karna hai; list mein upar se neeche try hote hain. Kuch bhi tick na karein to sabhi free models istemal honge. Jis provider ki key aapne daali hai uske models ka paisa lag sakta hai, agar woh key free plan par na ho.</string>
+    <string name="backups_note">Automatic backup sirf free model use karta hai. OpenRouter ki key zaroori hai; free quota aur availability simit hain.</string>
     <string name="arena_title">Arena.ai</string>
     <string name="compare_arena">Arena pe compare karo</string>
     <string name="arena_description">Arena.ai browser mein kholein</string>
@@ -267,7 +297,7 @@
     <string name="widget_ready">Taiyaar</string>
     <string name="chat_stopped">Rok diya.</string>
     <string name="chat_done">Ho gaya.</string>
-    <string name="chat_no_answer">Agent ne koi jawab nahi diya. Internet connection check karke dobara koshish karein.</string>
+    <string name="chat_no_answer">Agent ne jawab nahi diya. Provider ya connection mein dikkat ho sakti hai. Dobara koshish se pehle hue actions check karein.</string>
     <string name="chat_setup_failed">Agent setup nahi ho paya. Internet connection check karke dobara koshish karein.</string>
     <string name="chat_welcome">Namaste. Kya karna hai?</string>
     <string name="chat_welcome_text">Hindi ya English mein poochein. Main alarm aur timer laga sakta hoon, phone control kar sakta hoon, aur Ubuntu mein code likhkar chala sakta hoon. Pehli request par agent download hoga (lagbhag 120 MB).</string>
@@ -302,11 +332,45 @@
     <string name="lang_hindi">Hindi (Hinglish)</string>
     <string name="lang_english">English</string>
     <string name="lang_note">App ke buttons aur messages ki bhasha. Agent se aap dono mein se kisi bhi bhasha mein pooch sakte hain.</string>
+    <string name="browser_open">Phone browser kholein</string>
+    <string name="browser_unavailable">Phone mein browser nahi mila.</string>
+    <string name="handsfree_menu_start">Continuous Vosk: ON</string>
+    <string name="handsfree_menu_stop">Continuous Vosk: OFF</string>
+    <string name="handsfree_model_title">Vosk model download karein?</string>
+    <string name="handsfree_model_note">Offline Indian-English Vosk model download hoga (lagbhag 36 MiB). Yeh Hindi model nahi hai; Hindi ya Hinglish samajhne mein galti ho sakti hai. Download ke baad Continuous Vosk dobara kholein.</string>
+    <string name="handsfree_downloading">Download ho raha hai. Poora hone par Continuous Vosk dobara kholein.</string>
+    <string name="handsfree_font_changed">Reply overlay font: %1$d sp</string>
+    <string name="handsfree_no_overlay_reply">Doosri app ke upar dikhane ke liye reply nahi mila. Chat kholein ya overlay ki permission dein.</string>
+    <string name="handsfree_title">Lagataar Vosk sunna</string>
+    <string name="handsfree_confirm">Yeh normal chat mic aur screen-only mode se alag hai. Mic band karne tak doosri apps mein bhi sunega. Indian-English model Hindi, Hinglish, doosre logon ya media ko galat sun sakta hai; bolne wale ko nahi pehchanta. Kuch filler awaazon ke alawa poori baatein apne aap chat agent aur aapke chune hue AI provider tak ja sakti hain. Screen actions galat ho sakte hain. Screen control on ho to baat khatam hone se pehle WhatsApp ya ek exact visible chat khul sakta hai; preview message nahi bhejta. Agent vyast ho ya approval maange to kaam intezar karenge. Chat badalne ya sunna rokne par na bheje kaam hatenge. Yeh mode shuru karne se alag screen-only mic band hoga. Chat mic, menu ya notification se band karein.</string>
+    <string name="handsfree_start">Sunna shuru karein</string>
+    <string name="handsfree_notification">Vosk mic chalu · %1$d intezar mein</string>
+    <string name="handsfree_paused">Vosk mic ruka hai · %1$d intezar mein</string>
+    <string name="handsfree_unavailable">Vosk ya mic nahi mila. Sunna band hua.</string>
+    <string name="handsfree_chat_changed">Voice chat ab nahi hai. Sunna aur pending kaam band hue.</string>
+    <string name="handsfree_dropped">Sunna band hua; %1$d intezar karte kaam hata diye gaye.</string>
+    <string name="handsfree_queue_full">Voice queue bhar gayi. Sunna band hua; na bheje kaam dobara bolein.</string>
+    <string name="handsfree_start_failed">Vosk shuru nahi hua. Model, mic permission aur doosre voice modes check karein.</string>
     <string name="voice_listening">Sun raha hoon… boliye</string>
     <string name="voice_stop">Sunna band karein</string>
     <string name="voice_denied">Microphone ki ijazat nahi mili, isliye bolkar likhna kaam nahi karega.</string>
     <string name="voice_nothing">Samajh nahi aaya. Microphone dabakar dobara bolein.</string>
     <string name="voice_failed">Voice input ruk gaya (%1$s). Internet connection check karke dobara koshish karein.</string>
+    <string name="nemotron_title">Offline speech (Nemotron)</string>
+    <string name="nemotron_note">Hindi aur English model download karein (475 MB; kam se kam 1.5 GiB jagah). Download ke baad Termant ke voice input ke liye ON karein. Screen agent is switch ke OFF hone par bhi isi model ko alag se use karta hai. Pehchan offline hai; normal chat aapke online provider ko ja sakti hai. Speed aur accuracy phone par nirbhar hain.</string>
+    <string name="offline_screen_intro">Offline Screen agent doosri apps mein sun kar open, tap, scroll aur type kar sakta hai. Seedhe commands turant chalenge; baaki ke liye transcript aur dikhne wala screen text phone ke local Qwen model ko diya ja sakta hai, chat ya online provider ko nahi. Qwen pehle se installed hona chahiye. Yeh experimental planner dheema ya galat ho sakta hai aur sirf accessible text padhta hai. WhatsApp aur exact chat baat poori hone se pehle khul sakti hai. Doosre log ya media bhi actions chala sakte hain. Pehchane gaye send, delete aur payment roke jaate hain, lekin safety har khatra nahi pehchanti; confirmation abhi nahi hai. Sensitive screen par istemal na karein. Mic ya notification se rokein; Android ko bheja action poora ho sakta hai. Screen control aur downloaded Nemotron zaroori hain.</string>
+    <string name="offline_screen_missing">Pehle Settings mein Offline speech (Nemotron) download karein.</string>
+    <string name="offline_screen_start">Offline screen control shuru karein</string>
+    <string name="offline_screen_notification">Offline screen mic chalu</string>
+    <string name="offline_screen_paused">Offline screen mic ruka hai</string>
+    <string name="offline_screen_failed">Offline screen listening band hui. Mic, model aur phone ki memory dekhein.</string>
+    <string name="offline_screen_unknown">Command samajh nahi aayi. Click, scroll, type, open, back ya home kahein.</string>
+    <string name="offline_screen_busy">Screen kaam kar rahi hai; command dobara kahein.</string>
+    <string name="offline_title">ऑफ़लाइन स्पीच (Vosk)</string>
+    <string name="offline_note">English (India) speech phone par pehchani jayegi. English model (lagbhag 36 MiB) download karein, phir agar OFF ho to ON karein. Vosk pehle ON tha to download ke baad ON rahega. Pehle Hindi model download kiya tha to English model alag se download hoga. Command ka text aapke AI provider ko bheja ja sakta hai. OFF karne par aam dictation phone ki speech service se hogi.</string>
+    <string name="offline_not">डाउनलोड नहीं — टैप करके लाएँ</string>
+    <string name="offline_downloading">डाउनलोड हो रहा है</string>
+    <string name="offline_error">डाउनलोड विफल — फिर कोशिश करें</string>
     <string name="wake_title">"hey Termant" ke liye suno</string>
     <string name="wake_note">Phone chhue bina "hey Termant" bolo, phir apna kaam; Termant karke chit mein jawab dega. Microphone ki ijazat ek baar chahiye — pehle chit ka microphone button dabayein. Jab tak sunta hai, notification mein likha rehta hai; "hey Termant" sunte hi bolein kahunega.</string>
     <string name="wake_armed">Ab sun raha hoon — kaam bolein</string>
@@ -314,8 +378,8 @@
     <string name="notification_wake_off">hey Termant band hai (%1$s)</string>
     <!-- What the agent is doing right now; same order as Chat.ACT_*. -->
     <string-array name="activity_titles">
-        <item>Agent shuru ho raha hai</item>
-        <item>Model se pooch raha hoon</item>
+        <item>Kaam taiyar ho raha hai</item>
+        <item>Request process ho rahi hai</item>
         <item>Soch raha hoon</item>
         <item>Jawab likh raha hoon</item>
         <item>Command chala raha hoon</item>
@@ -331,12 +395,12 @@
         <item>Kaam ke steps bana raha hoon</item>
         <item>Sahayak agent kaam kar raha hai</item>
         <item>Tool chala raha hoon</item>
-        <item>Model busy hai, dobara koshish kar raha hoon</item>
+        <item>Connection ya model dobara koshish kar raha hai</item>
         <item>Nateeja dekh raha hoon</item>
         <item>Aapke jawab ka intezaar hai</item>
         <item>Tez se soch raha hoon</item>
     </string-array>
-    <string name="activity_setup">AI agent install ho raha hai (sirf ek baar)</string>
+    <string name="activity_setup">AI agent taiyaar ho raha hai</string>
     <string-array name="tips">
         <item>💡 Mic dabakar bol bhi sakte hain</item>
         <item>☕ Chai pee lo tab tak</item>
@@ -369,32 +433,45 @@
     <string name="github_rejected">GitHub ne yeh token nahi maana. Dobara copy karein ya naya banayein.</string>
     <string name="github_saved">GitHub se jud gaya: @%1$s</string>
     <string name="github_saved_unchecked">Token save ho gaya. Jaanch ke liye GitHub tak pahunch nahi hui.</string>
+    <string name="dynamic_ui_preview">Shortcut check karein</string>
+    <string name="dynamic_ui_add_draft">Draft mein jodein</string>
+    <string name="dynamic_ui_reset">Custom chat UI reset karein</string>
+    <string name="dynamic_ui_reset_confirm">Default chat look laakar custom shortcuts hatayein? Chats, draft, attachments, keys aur installed models delete nahi honge. Phone ui undo se wapas la sakte hain.</string>
+    <string name="dynamic_ui_save_failed">Chat UI ka badlav save nahi hua.</string>
     <string name="fast_title">Tez jawab</string>
-    <string name="fast_note">Sade sawaal seedha model ko jaate hain, bina agent ke aur bina download ke. Kaam phir bhi agent se hota hai.</string>
+    <string name="fast_note">Chhoti dua-salaam bina tools wale model se ho sakti hai. Baaki requests agent ko jaati hain; ismein zyada waqt lag sakta hai.</string>
+    <string name="chat_rate_limit">AI provider ki rate limit pahunch gayi, isliye jawab adhoora ho sakta hai. Dobara koshish se pehle check karein ki koi action pehle to nahi hua.</string>
+    <string name="chat_rate_limit_wait">AI provider ne lagbhag %1$d seconds baad retry karne ko kaha. Dobara koshish se pehle hue actions check karein; itna samay shayad beet chuka ho.</string>
+    <string name="chat_phone_unverified">Activity record mein phone tool chalne ki pushti nahi mili, isliye kaam poora hua nahi keh sakta. Dobara koshish se pehle screen check karein; koi action pehle ho chuka ho sakta hai.</string>
+    <string name="chat_phone_attempt_only">Phone tool chalane ki koshish hui; kaam poora hone ki alag se pushti nahi hai</string>
     <string name="idle_title">Agent taiyaar rakhna</string>
     <string name="idle_unit">min</string>
     <string name="idle_note">Jawab ke baad agent ka engine aapke agle message ka kitna intezaar karta hai, phir sota hai. Kam = battery bachti hai; zyada = agla jawab jaldi shuru hota hai.</string>
     <string name="fast_auto">Smart (khud)</string>
-    <string name="fast_on">Hamesha (bina kaam)</string>
+    <string name="fast_on">Zyada halki baat (bina tools)</string>
     <string name="fast_off">Band</string>
     <string name="note_fast">tez jawab</string>
     <string name="search_title">Web par khoj</string>
     <string name="search_note">Taaza jaankari chahiye ho to agent internet par dhoondh leta hai. Muft, koi key nahi chahiye.</string>
     <string name="search_key">%1$s search key (zaroori nahi)</string>
     <string name="search_key_none">Zaroorat nahi</string>
+    <string name="screen_agent_title">Screen agent</string>
+    <string name="screen_agent_intro">Termant ko apps kholne aur chalane ka kaam kahein. Yeh screen padh, tap, type aur scroll kar sakta hai. Screen ka text chune hue AI provider tak ja sakta hai. Sensitive kaam khud check karein; har control par confirmation pakki nahi hai.\n\nScreen agent chunein to Agent mode lagega. Screen control band ho to Android ki permission alag se deni hogi. Capsule se kaam rokein; pehle bheja action poora ho sakta hai.</string>
+    <string name="screen_agent_use">Screen agent use karein</string>
+    <string name="screen_agent_ready">Agent mode chalu hai. Phone ka kaam kahein.</string>
     <string name="screen_title">Screen control</string>
     <string name="screen_note">Agent screen padh sakta hai aur doosre apps mein tap, type aur swipe kar sakta hai, jaise aap karte hain.</string>
     <string name="screen_blocked_title">Jin apps ki screen na padhe</string>
     <string name="screen_blocked_note">Apps jinki screen agent kabhi na padhe ya na chhue: banks aur password apps. Ek line par ek app, uska package name.</string>
     <string name="screen_blocked_hint">com.example.bank</string>
     <string name="screen_blocked_reset">Default list</string>
-    <string name="screen_ask_text">Ise chalu karne par agent koi bhi app khol sakta hai, usme jo dikh raha hai padh sakta hai, aur aapke liye tap, type aur swipe kar sakta hai.\n\n• Yeh tabhi kaam karta hai jab aap chat mein kahein.\n• Password wale box mein kabhi type nahi karta.\n• Jab chahein yahin se band kar dein.\n\nAgli screen par “Termant screen control” chunein (Installed ya Downloaded apps ke neeche) aur chalu karein.\n\nAgar Android “Restricted setting” kahe: Termant ki App info kholein, upar daayein ⋮ dabayein, “Allow restricted settings” chunein, phir yahan wapas aayein.</string>
-    <string name="screen_on_text">Screen control chalu hai. Aapke kehne par agent screen padh sakta hai aur doosre apps mein tap, type aur swipe kar sakta hai.</string>
+    <string name="screen_ask_text">Screen agent aapke kaam ke liye doosri apps dekh aur chala sakta hai. Android ki accessibility permission aapko khud deni hogi.\n\nScreen ka text chune hue AI provider tak ja sakta hai; live call mein screen share on karne par images bhi bheji jaati hain. Secrets ya banking ke liye use na karein. Android aur apps kuch screens rok sakte hain.\n\nMessage bhejne, payment, delete ya account badalne se pehle khud check karein: agent ko poochhne ki hidayat hai, par har control par confirmation pakki nahi hai. Kaam capsule se rokein ya Screen control yahan band karein. Pehle bheja tap poora ho sakta hai.\n\nAgli screen par “Termant screen control” chalu karein. Agar Android “Restricted setting” kahe to Termant App info → ⋮ → Allow restricted settings chunein.</string>
+    <string name="screen_on_text">Screen control chalu hai. Chat ya awaaz se phone ka kaam kahein. Screen ka text AI provider tak ja sakta hai. Sensitive kaam khud check karein; capsule se kaam rokein ya yahan Screen control band karein.</string>
     <string name="screen_open">Settings kholein</string>
     <string name="screen_stop">Band karein</string>
     <string name="screen_no_settings">Android Settings → Accessibility khud kholein.</string>
     <string name="screen_service_label">Termant screen control</string>
-    <string name="screen_service_description">Aapke chat mein kehne par Termant ka AI agent screen padh sakta hai aur doosre apps mein tap, type aur swipe kar sakta hai. Jahan koi app nahi batata ki usmein kya dikh raha hai, wahan Termant screen ki picture lekar uski likhawat phone par hi padhta hai; picture na rakhi jaati hai, na kahin bheji jaati hai. Yeh apne aap kuch nahi karta, kuch record nahi karta, aur password wale box mein kabhi type nahi karta.</string>
+    <string name="screen_service_description">Termant aapke kaam ke liye doosri apps dekh aur chala sakta hai. Screen ka text chune hue AI provider tak ja sakta hai; live call mein screen share on karne par images bheji jaati hain. Protected apps aur secret fields rokne ki koshish hoti hai, par har sensitive screen pehchanna mumkin nahi. Sensitive kaam khud check karein. Accessibility settings mein band kar sakte hain.</string>
     <string name="paste_text">Paste karein</string>
     <string name="copy_text">Copy karein</string>
     <string-array name="chat_ideas">
@@ -412,7 +489,12 @@
     <string name="ask_channel">Agent ke sawaal</string>
     <string name="ask_notification">Agent aapse kuch poochna chahta hai</string>
     <string name="capsule_title">Status bar capsule</string>
-    <string name="capsule_note">Status bar mein camera ke beech mein ek chhota pill batata hai ki agent kya kar raha hai — kisi bhi app se: retry ka countdown, chal raha kaam, aapke Allow ya Deny ka intezaar karna wala command, aur mukammal hua natija.</string>
+    <string name="capsule_note">Status bar mein camera ke beech mein ek chhota pill batata hai ki agent kya kar raha hai — kisi bhi app se: retry ka countdown, chal raha kaam (uska chhota shabd andar), aapke Allow ya Deny ka intezaar karna wala command, aur mukammal hua natija. Ek tap Termant kholta hai; teen tap poori view — abhi tak ka chat, Settings, persona aur aapka naam.</string>
+    <string name="user_name_title">Aapka naam</string>
+    <string name="user_name_note">Agent aapko kya bulaye. Capsule ki poori view me chat aur persona ke saath dikhta hai.</string>
+    <string name="full_you">Aap:</string>
+    <string name="full_chat">Chat</string>
+    <string name="full_empty">Abhi tak kuch nahi — chat yahin bharega.</string>
     <string name="approvals_title">Command approvals</string>
     <string name="approvals_note">Koi bhi aisa command jo cheezein khatam kare (rm -rf, dd, mkfs, disk wipe …) — pehle agent ruke aur pooche. Aap chat card par ya pill par Allow ya Deny dabate hain. Yeh band karne par woh bina pooche chalata hai.</string>
     <string name="overlay_title">Doosre apps ke upar dikhayein</string>
@@ -458,4 +540,59 @@
     <string name="task_title">Chat</string>
     <string name="task_running">Is chat ke peeche chal rahi task: %1$s · %2$s</string>
     <string name="task_stop">Is task ko rokein</string>
+    <string name="chat_more">Aur vikalp</string>
+    <string name="chat_clear">Chat mitaayein</string>
+    <string name="chat_clear_confirm">Kya yeh chat aur iska itihaas mitaana hai?</string>
+    <string name="chat_options">Chat vikalp</string>
+    <string name="settings_intelligence">Intelligence</string>
+    <string name="settings_execution">Kaam</string>
+    <string name="settings_safety">System aur suraksha</string>
+    <string name="settings_ubuntu">Ubuntu (PRoot)</string>
+    <string name="settings_ubuntu_value">Zaroorat par shuru</string>
+    <string name="call_expand">Call controls kholein</string>
+    <string name="call_muted">Call mute hai</string>
+    <string name="call_listening">Sun raha hoon…</string>
+    <string name="call_pill_open">Call kholein</string>
+    <string name="call_unmute">Unmute</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_end">Call samaapt</string>
+    <string name="capsule_review">Allow karne se pehle poora command dekhein</string>
+    <string name="capsule_short_note">Camera ke paas capsule</string>
+    <string name="approvals_short_note">Nuksaan waale command se pehle poochein</string>
+    <string name="voice_saved_draft">Baat draft mein rakhi hai. Check karke send dabayein.</string>
+    <string name="screen_voice_stop">Screen voice control band karein</string>
+    <string name="screen_voice_tap_stop">Screen voice sun raha hai · band karne ke liye dabayein</string>
+    <string name="screen_voice_executed">Ho gaya</string>
+    <string name="screen_voice_not_executed">Nahi hua — check karke dobara bolein</string>
+    <string name="screen_voice_stopped">Screen voice band hai.</string>
+    <string name="screen_voice_consent">Yeh experimental mode doosre apps mein sunta hai aur tap, scroll ya type kar sakta hai. Ismein experimental offline Hindi recognition hai. Doosri awaaz ya media se galti ho sakti hai. Yeh bolta nahi aur chat ko commands nahi bhejta. Optional local model ko sirf command aur chhote screen labels milte hain, screenshot ya XML nahi. Sensitive screen par use na karein. Send, delete aur payment jahan pehchane jaate hain wahan block hote hain; har action check karein. Floating control ya notification se band karein. Termant par lautne se listening pause hogi.</string>
+    <string name="screen_voice_language">Screen voice ki bhasha</string>
+    <string name="screen_voice_language_note">Ek offline recognizer chunein. Hindi experimental hai; English purana Indian-English model use karta hai. Dono bhasha mila kar bolne ki accuracy ki guarantee nahi hai.</string>
+    <string name="screen_hindi">Hindi</string>
+    <string name="screen_english">English</string>
+    <string name="screen_hindi_title">Hindi screen voice download karein?</string>
+    <string name="screen_hindi_note">IndicConformer Hindi model aur tokens download honge (lagbhag 189 MiB). Dono ka SHA-256 check hoga. Recognition phone par hi hogi. Hindi accuracy, speed aur battery ki asli phone par jaanch baaki hai; aaspaas ki awaaz se galti ho sakti hai. Download ke baad Screen agent dobara kholein.</string>
+    <string name="screen_hindi_downloading">Hindi model download ho raha hai; poora hone par Screen agent dobara kholein.</string>
+    <string name="screen_hindi_ready">Hindi model taiyar hai. Screen agent dobara khol kar Hindi chunein.</string>
+    <string name="screen_hindi_error">Hindi model download nahi hua. Network aur free space check karein; purani files nahi hatayi gayi.</string>
+    <string name="screen_hindi_cancel_download">Download rokein</string>
+    <string name="screen_hindi_cancelling">Download ruk raha hai; connection band hone mein thoda samay lag sakta hai.</string>
+    <string name="screen_hindi_cancelled">Hindi model download rok diya gaya. Purani files rakhi gayi hain.</string>
+    <string name="screen_hindi_notification">Hindi model %1$d%%</string>
+    <string name="screen_hindi_existing">Adhoora ya kharab Hindi model surakshit rakha hai, badla nahi gaya. Dobara koshish se pehle support se baat karein.</string>
+    <string name="screen_hindi_space">Hindi model ke liye free space kam hai. Jagah banakar dobara koshish karein.</string>
+    <string name="screen_voice_enable">Aage badhein</string>
+    <string name="screen_voice_not_ready">Service taiyar nahi hai. Dobara koshish karein.</string>
+    <string name="screen_voice_accessibility">Screen control on karein, phir Screen agent dobara kholein.</string>
+    <string name="screen_voice_overlay">Doosri apps ke upar dikhane ki permission dein, phir Screen agent dobara kholein.</string>
+    <string name="screen_voice_model_title">Screen voice model download karein?</string>
+    <string name="screen_voice_model_note">Offline Indian-English Vosk model download hoga (lagbhag 36 MiB). Is model mein Hindi recognition support nahi hai. Download ke baad Screen agent dobara kholein.</string>
+    <string name="screen_small_title">Chhota local tap model (optional)</string>
+    <string name="screen_small_note">Chhote local JSON tap faisle ke liye Qwen2.5 0.5B (469 MiB) download karein. Model aur engine phone par rahenge aur screen voice ON hone par background mein load ho sakte hain. Engine na ho toh use banane mein extra storage, internet aur waqt lagega. Purane models rahenge. Iske bina direct commands chalenge. Ek baar mein sirf ek safe visible item tap hoga; speed aur accuracy ki guarantee nahi hai.</string>
+    <string name="screen_small_direct">Sirf direct commands</string>
+    <string name="screen_small_installing">Chhota model install ho raha hai; direct commands abhi bhi chalenge.</string>
+    <string name="screen_small_ready">Chhota screen model install ho gaya. Zarurat ho toh Screen agent dobara kholein.</string>
+    <string name="screen_small_failed">Chhota model install nahi hua. Ubuntu setup, storage aur internet check karein; partial files rakhi gayi hain.</string>
+    <string name="screen_voice_download">Download</string>
+    <string name="screen_voice_downloading">Download ho raha hai. Poora hone ke baad Screen agent dobara kholein.</string>
 </resources>

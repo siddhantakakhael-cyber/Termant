@@ -32,11 +32,13 @@ import java.util.concurrent.TimeUnit;
  *
  * Android keeps this off until the user turns it on by hand in Settings →
  * Accessibility. It does nothing by itself: it only acts when a
- * `phone screen|tap|type|swipe|key` command arrives. It refuses to type
+ * `phone screen|tap|type|swipe|key` command arrives, or when the call's
+ * Screen button asks for its live view of the screen. It refuses to type
  * into password boxes, and Android hides what is typed there.
  */
 public final class ScreenService extends AccessibilityService {
     private static volatile ScreenService instance;
+    private ScreenPointer pointer;
 
     /** The running service, or null while screen control is off. */
     static ScreenService get() {
@@ -69,6 +71,9 @@ public final class ScreenService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(Intent intent) {
+        liveStop(); // the call's frame loop goes with the service
+        if (pointer != null) pointer.close();
+        clearSnapshot();
         instance = null;
         android.util.Log.i("Termant", "screen control: off");
         TermService.pokeSurfaces();
@@ -77,12 +82,171 @@ public final class ScreenService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        liveStop();
+        if (pointer != null) pointer.close();
+        clearSnapshot();
         instance = null;
         super.onDestroy();
     }
 
-    /** The moment the screen last changed on its own; a wait for settling counts from here. */
-    private volatile long lastMotion = 0;
+    // ------------------------------------------------------------ the call's live view
+
+    // The call's own window on the screen: the newest picture, kept here so
+    // the call page can pull it without waiting. Android allows one screenshot
+    // a second, so the loop asks a little slower than that, and only while the
+    // Screen button on the call screen is on.
+    private static volatile byte[] liveJpeg;
+    private static volatile long liveAt;   // uptime of the newest frame
+    private static volatile int liveFw, liveFh; // the frame's own size, as sent
+    private static volatile int liveSw, liveSh; // the screen's real size
+    private static volatile String liveErr = "";
+    private Thread liveThread;
+    private volatile boolean liveOn;
+
+    /** Starts the call's frame loop. The answer is JSON, for the call page. */
+    static String liveStart() {
+        final ScreenService s = instance;
+        if (s == null) {
+            return "{\"ok\":0,\"err\":\"Screen control off hai — Termant → Settings → Screen control on karo\"}";
+        }
+        if (Build.VERSION.SDK_INT < 30) {
+            return "{\"ok\":0,\"err\":\"screen share Android 11 ya usse naye par chalta hai\"}";
+        }
+        synchronized (s) {
+            if (!s.liveOn) {
+                s.liveOn = true;
+                liveErr = "";
+                s.liveThread = new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        s.liveLoop();
+                    }
+                }, "screen-live");
+                s.liveThread.start();
+            }
+        }
+        return "{\"ok\":1}";
+    }
+
+    /** The call no longer needs the screen: the loop stops, the frame goes. */
+    static void liveStop() {
+        ScreenService s = instance;
+        if (s != null) {
+            synchronized (s) {
+                s.liveOn = false;
+                if (s.liveThread != null) {
+                    try {
+                        s.liveThread.interrupt();
+                    } catch (Exception e) {
+                        // it was already still
+                    }
+                    s.liveThread = null;
+                }
+            }
+        }
+        liveJpeg = null;
+        liveAt = 0;
+        liveErr = "";
+    }
+
+    /**
+     * The newest frame as JSON: the picture (base64), its own size, and the
+     * screen's real size — the page maps the model's taps from one to the
+     * other. No frame yet says wait; a screen that forbids pictures says why.
+     */
+    static String liveFrame() {
+        ScreenService current = instance;
+        if (current == null) {
+            return "{\"ok\":0,\"gone\":1,\"err\":\"Screen control band ho gaya\"}";
+        }
+        if (current.isScreenBlocked()) {
+            liveJpeg = null;
+            return "{\"ok\":0,\"err\":\"screen unavailable or protected\"}";
+        }
+        byte[] jpeg = liveJpeg;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            if (jpeg == null) {
+                if (!liveErr.isEmpty()) {
+                    o.put("ok", 0);
+                    o.put("err", liveErr);
+                } else {
+                    o.put("ok", 1);
+                    o.put("wait", 1); // the first frame is still being taken
+                }
+                return o.toString();
+            }
+            o.put("ok", 1);
+            o.put("fw", liveFw);
+            o.put("fh", liveFh);
+            o.put("sw", liveSw);
+            o.put("sh", liveSh);
+            o.put("at", liveAt);
+            // the picture goes last: a reader that sees it sees the sizes before it
+            o.put("jpeg", android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP));
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"ok\":0,\"err\":\"screen ka frame nahi ban paya\"}";
+        }
+    }
+
+    /**
+     * Takes a picture about every 1.3 seconds while the call shares the
+     * screen and keeps only the newest. A screen that forbids pictures (a
+     * bank, a secret field) leaves the last frame be and says so; when the
+     * user leaves that screen the frames start again by themselves.
+     */
+    private void liveLoop() {
+        while (liveOn) {
+            try {
+                AccessibilityNodeInfo before = safeRoot();
+                String packageBefore = String.valueOf(before.getPackageName());
+                Bitmap big = ScreenPicture.take(this);
+                AccessibilityNodeInfo after = root();
+                if (!liveOn || blocked(after) || !packageBefore.equals(String.valueOf(after.getPackageName()))) {
+                    big.recycle();
+                    throw new PhoneBridge.Refused("Screen changed or became protected; frame discarded.");
+                }
+                int sw = big.getWidth(), sh = big.getHeight();
+                float scale = Math.min(1f, 640f / sw); // one frame's tokens stay small
+                Bitmap frame = scale < 1f
+                        ? Bitmap.createScaledBitmap(big, Math.round(sw * scale), Math.round(sh * scale), true)
+                        : big;
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                frame.compress(Bitmap.CompressFormat.JPEG, 45, out);
+                int fw = frame.getWidth(), fh = frame.getHeight();
+                if (frame != big) frame.recycle();
+                big.recycle();
+                liveFw = fw;
+                liveFh = fh;
+                liveSw = sw;
+                liveSh = sh;
+                liveErr = "";
+                liveAt = android.os.SystemClock.uptimeMillis();
+                liveJpeg = out.toByteArray(); // newest, and last: a reader sees the sizes above
+            } catch (Exception e) {
+                liveJpeg = null; // never continue sharing an older frame after an error
+                if (!liveOn) return;
+                String why = e.getMessage() == null ? e.toString() : e.getMessage();
+                liveErr = "screen ki tasveer nahi aa rahi: " + why;
+            }
+            try {
+                Thread.sleep(1300);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
+    // Only event timing/generation is retained, never screen contents.
+    private final ScreenEventMonitor screenEvents =
+            new ScreenEventMonitor(android.os.SystemClock::uptimeMillis);
+
+    long screenEventGeneration() { return screenEvents.generation(); }
+
+    boolean awaitScreenEvent(long generation, long deadline) throws InterruptedException {
+        return screenEvents.await(generation, deadline);
+    }
 
     // The newest small picture of the screen, as the agent last saw it: the chat
     // shows it while the screen is worked. It never adds a picture of its own —
@@ -128,7 +292,7 @@ public final class ScreenService extends AccessibilityService {
         if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 || t == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            lastMotion = android.os.SystemClock.uptimeMillis();
+            screenEvents.signal();
         }
     }
 
@@ -137,26 +301,19 @@ public final class ScreenService extends AccessibilityService {
      * delay either guesses the screen wrong or waits past it; a moving screen
      * says so itself.
      */
-    String settle(long capMs) {
-        long from = android.os.SystemClock.uptimeMillis();
-        long motionBefore = lastMotion;
-        long until = from + capMs;
-        while (android.os.SystemClock.uptimeMillis() < until) {
-            // The screen may still show what was there before the action: the
-            // action's own change has not started yet. Only a motion newer than
-            // this call is the action's; if none comes, the cap is the answer.
-            long ref = lastMotion > motionBefore ? lastMotion : from;
-            if (android.os.SystemClock.uptimeMillis() - ref >= 250)
-                return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
-            try {
-                Thread.sleep(60);
-            } catch (InterruptedException e) {
-                return "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
-            }
-        }
-        return lastMotion > motionBefore
-                ? "still moving after " + capMs + " ms"
-                : "settled in " + (android.os.SystemClock.uptimeMillis() - from) + " ms";
+    String settle(long capMs) throws InterruptedException {
+        ScreenEventMonitor.Result result = screenEvents.settle(capMs, 250);
+        return !result.quiet && result.changed
+                ? "still moving after " + Math.max(0, capMs) + " ms"
+                : "settled in " + result.elapsed + " ms";
+    }
+
+    /** Wait for a visible change after an action, then a quiet interval, within one budget. */
+    String settleAfter(int before, long capMs) throws InterruptedException {
+        ScreenEventMonitor.Result result = screenEvents.settleAfter(before, capMs, 250, this::screenHash);
+        if (!result.changed) return "no visible change observed within " + result.elapsed + " ms; it may still change";
+        return result.quiet ? "quiet for 250 ms after a change; it may still change"
+                : "screen changed; still settling after " + result.elapsed + " ms";
     }
 
     @Override
@@ -173,6 +330,22 @@ public final class ScreenService extends AccessibilityService {
     /** The items of the last description, so that "tap 7" finds item 7 again. */
     private final List<Rect> items = new ArrayList<>();
     private final List<String> labels = new ArrayList<>();
+    // Keep both accessibility text and description for the approval policy.
+    private final List<String> safetyLabels = new ArrayList<>();
+    private final List<Boolean> contextItems = new ArrayList<>();
+    private final List<Boolean> editableItems = new ArrayList<>();
+    private int itemsHash;
+
+    private synchronized void clearSnapshot() {
+        items.clear();
+        labels.clear();
+        safetyLabels.clear();
+        contextItems.clear();
+        editableItems.clear();
+        itemsHash = 0;
+        previewJpeg = null;
+        previewAt = 0;
+    }
 
     private static String str(CharSequence s) {
         return s == null ? "" : s.toString().replaceAll("\\s+", " ").trim();
@@ -236,10 +409,13 @@ public final class ScreenService extends AccessibilityService {
         }
     }
 
-    /** Termant's own card over another app is not part of that app's screen. */
+    /** Termant's own accessibility overlay is not the foreground app. */
     private boolean isCard(AccessibilityNodeInfo root) {
-        return Overlay.isShown() && !MainActivity.isOnScreen()
-                && getPackageName().contentEquals(root.getPackageName() == null ? "" : root.getPackageName());
+        if (MainActivity.isOnScreen() || !getPackageName().contentEquals(
+                root.getPackageName() == null ? "" : root.getPackageName())) return false;
+        // Termant may own an accessibility cursor or an application-overlay stop
+        // button. Neither is the other app that screen voice is allowed to control.
+        return true;
     }
 
     /** The same, waiting a moment when a screen is just changing over. */
@@ -268,29 +444,39 @@ public final class ScreenService extends AccessibilityService {
     /** How far a description goes: only what the app tells; or also a picture when that is next to nothing; or always both. */
     static final int LOOK = 0, PICTURE_IF_NEEDED = 1, PICTURE = 2;
 
-    /** This screen is not to be read: its app is on the do-not-read list, or a secret field is in front. */
+    /** Refuse unknown, locked, protected or credential screens; never infer safety from a missing tree. */
     boolean isScreenBlocked() {
-        AccessibilityNodeInfo root = front();
-        if (root == null) return false;
-        CharSequence pkg = root.getPackageName();
-        if (pkg != null && Config.screenBlocked(getApplication()).contains(pkg.toString())) return true;
-        return hasSecretHint(root);
+        return blocked(front());
     }
 
-    /** A box whose hint says it holds a secret: a password, PIN, passcode or OTP. */
-    private static boolean hasSecretHint(AccessibilityNodeInfo n) {
-        if (n == null) return false;
-        CharSequence hint = n.getHintText();
-        if (hint != null) {
-            String h = str(hint).toLowerCase(Locale.ROOT);
-            if (h.contains("password") || h.contains("passcode")) return true;
-            // pin and otp only as whole words: "Search Pinterest" is not a secret
-            for (String word : h.split("[^a-z]+")) {
-                if (word.equals("pin") || word.equals("otp")) return true;
-            }
+    private boolean blocked(AccessibilityNodeInfo root) {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (root == null || keyguard == null || keyguard.isKeyguardLocked()) return true;
+        CharSequence pkg = root.getPackageName();
+        if (pkg == null || Config.screenBlocked(getApplication()).contains(pkg.toString())) return true;
+        return hasSecretHint(root, 0);
+    }
+
+    private AccessibilityNodeInfo safeRoot() throws PhoneBridge.Refused {
+        AccessibilityNodeInfo root = root();
+        if (blocked(root)) {
+            clearSnapshot();
+            throw new PhoneBridge.Refused("Screen unavailable, locked, protected, or showing a secret field. "
+                    + "Ask the user to handle it and switch to a safe screen; do not work around this.");
+        }
+        return root;
+    }
+
+    /** Android may mark a password even without a hint; inspect visible editable fields. */
+    private static boolean hasSecretHint(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 50 || !n.isVisibleToUser()) return false;
+        if (n.isPassword()) return true;
+        if (n.isEditable()) {
+            CharSequence hint = Build.VERSION.SDK_INT >= 26 ? n.getHintText() : null;
+            if (ScreenSafety.secretHint(str(hint)) || ScreenSafety.secretHint(str(n.getContentDescription()))) return true;
         }
         for (int i = 0; i < n.getChildCount(); i++)
-            if (hasSecretHint(n.getChild(i))) return true;
+            if (hasSecretHint(n.getChild(i), depth + 1)) return true;
         return false;
     }
 
@@ -301,14 +487,19 @@ public final class ScreenService extends AccessibilityService {
     /** The words of the screen as a number: the same number means the same screen. */
     int screenHash() {
         AccessibilityNodeInfo root = root();
-        if (root == null) return 0;
+        if (blocked(root)) return 0;
         StringBuilder out = new StringBuilder();
+        out.append(root.getPackageName()).append('|');
         hashWalk(root, out, 0);
         return out.toString().hashCode();
     }
 
     private static void hashWalk(AccessibilityNodeInfo n, StringBuilder out, int depth) {
         if (n == null || depth > 50) return;
+        if (!n.isVisibleToUser()) return;
+        android.graphics.Rect bounds = new android.graphics.Rect();
+        n.getBoundsInScreen(bounds);
+        out.append(bounds.toShortString()).append('|').append(n.isEnabled()).append('|');
         CharSequence t = n.getText();
         if (t != null && t.length() > 0) out.append(t).append('|');
         CharSequence d = n.getContentDescription();
@@ -317,14 +508,14 @@ public final class ScreenService extends AccessibilityService {
     }
 
     /** The first item that has these words (case does not matter), or null. */
-    AccessibilityNodeInfo findNode(String text) {
+    AccessibilityNodeInfo findNode(String text) throws PhoneBridge.Refused {
         if (text == null || text.trim().isEmpty()) return null;
-        AccessibilityNodeInfo root = root();
+        AccessibilityNodeInfo root = safeRoot();
         return findNode(root, text.trim().toLowerCase(Locale.ROOT), 0);
     }
 
     private static AccessibilityNodeInfo findNode(AccessibilityNodeInfo n, String want, int depth) {
-        if (n == null || depth > 50) return null;
+        if (n == null || depth > 50 || !n.isVisibleToUser() || !n.isEnabled()) return null;
         String t = str(n.getText()).toLowerCase(Locale.ROOT);
         String d = str(n.getContentDescription()).toLowerCase(Locale.ROOT);
         if (!t.isEmpty() && (t.equals(want) || t.contains(want))) return n;
@@ -337,12 +528,10 @@ public final class ScreenService extends AccessibilityService {
     }
 
     synchronized String describe(int limit, int how) {
-        if (isScreenBlocked()) {
-            return "This screen is not for Termant to read: the app is on the do-not-read list, or a secret field is in front. Ask the user to switch away from it.";
-        }
-        AccessibilityNodeInfo root = root();
-        items.clear();
-        labels.clear();
+        AccessibilityNodeInfo root;
+        try { root = safeRoot(); }
+        catch (PhoneBridge.Refused e) { return e.getMessage(); }
+        clearSnapshot();
         int h = screenHash();
         boolean same = h != 0 && h == lastLookHash && android.os.SystemClock.uptimeMillis() - lastLookMs < 20000;
         if (root == null) {
@@ -363,6 +552,8 @@ public final class ScreenService extends AccessibilityService {
             else seen(out);
         } else if (told < 3 && Build.VERSION.SDK_INT >= 30) out.append("(the app tells next to nothing; phone screen ocr reads a picture of it)\n");
         if (items.isEmpty()) out.append("(nothing readable here; try: phone swipe up, or phone key back)\n");
+        // Numeric targets are valid only for exactly the view we described.
+        itemsHash = ScreenSafety.sameSnapshot(h, screenHash()) ? h : 0;
         lastLookHash = h;
         lastLookMs = android.os.SystemClock.uptimeMillis();
         return out.toString();
@@ -395,6 +586,9 @@ public final class ScreenService extends AccessibilityService {
                 if (shown++ >= 120) break;
                 items.add(p.box);
                 labels.add(p.text);
+                safetyLabels.add(p.text);
+                contextItems.add(ScreenActionPolicy.contextDependent(p.text));
+                editableItems.add(false);
                 out.append(items.size()).append(". [seen] \"").append(shorten(p.text, 140)).append("\" @")
                         .append(p.box.centerX()).append(',').append(p.box.centerY()).append('\n');
             }
@@ -421,14 +615,19 @@ public final class ScreenService extends AccessibilityService {
 
     /** A picture of the whole screen, without Termant's own card. It is never saved. */
     private Bitmap picture() throws Exception {
+        AccessibilityNodeInfo before = safeRoot();
+        String packageBefore = String.valueOf(before.getPackageName());
         if (Build.VERSION.SDK_INT < 30) throw new java.io.IOException("it needs Android 11 or newer");
-        boolean card = Overlay.isShown() && !MainActivity.isOnScreen();
-        if (card) {
-            showCard(false);
-            Thread.sleep(250); // until the screen is drawn without it
-        }
+        boolean card = (Overlay.isShown() || Capsule.isShown()) && !MainActivity.isOnScreen();
+        if (card) showCard(false);
         try {
+            if (card) Thread.sleep(250); // until the screen is drawn without it
             Bitmap taken = ScreenPicture.take(this);
+            AccessibilityNodeInfo after = root();
+            if (blocked(after) || !packageBefore.equals(String.valueOf(after.getPackageName()))) {
+                taken.recycle(); clearSnapshot();
+                throw new PhoneBridge.Refused("Screen changed or became protected; the picture was discarded.");
+            }
             rememberPreview(taken); // the chat's little window shows what the agent is seeing
             return taken;
         } finally {
@@ -441,6 +640,7 @@ public final class ScreenService extends AccessibilityService {
             @Override
             public void run() {
                 Overlay.setSeen(show);
+                Capsule.setSeen(show);
             }
         });
     }
@@ -457,6 +657,9 @@ public final class ScreenService extends AccessibilityService {
             if (!r.isEmpty()) {
                 items.add(r);
                 labels.add(label);
+                safetyLabels.add(text.isEmpty() ? desc : desc.isEmpty() || desc.equals(text) ? text : text + " " + desc);
+                contextItems.add(ScreenActionPolicy.contextDependent(text) || ScreenActionPolicy.contextDependent(desc));
+                editableItems.add(n.isEditable());
                 String kind = n.isEditable() ? "input" : n.isCheckable() ? (n.isChecked() ? "switch, on" : "switch, off")
                         : n.isClickable() ? "button" : "text";
                 out.append(items.size()).append(". [").append(kind).append("] ");
@@ -475,11 +678,11 @@ public final class ScreenService extends AccessibilityService {
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
 
     /** Termant's card over the app must not catch the agent's own taps: they are meant for what is under it. */
-    private boolean gesture(Path path, long ms) throws InterruptedException {
-        if (!Overlay.isShown()) return touch(path, ms);
+    private synchronized boolean gesture(Path path, long ms) throws InterruptedException {
+        if (!Overlay.isShown() && !Capsule.isShown()) return touch(path, ms);
         setCardAside(true);
-        Thread.sleep(150); // until Android has taken note
         try {
+            Thread.sleep(150); // until Android has taken note
             return touch(path, ms);
         } finally {
             setCardAside(false);
@@ -491,6 +694,7 @@ public final class ScreenService extends AccessibilityService {
             @Override
             public void run() {
                 Overlay.letThrough(aside);
+                Capsule.letThrough(aside);
             }
         });
     }
@@ -517,30 +721,105 @@ public final class ScreenService extends AccessibilityService {
         return ok[0];
     }
 
+    /** Persistent pointer belongs only to the separately enabled screen-voice session. */
+    void voicePointer(boolean show) {
+        if (!show) {
+            if (pointer != null) pointer.close();
+            return;
+        }
+        if (pointer == null) pointer = new ScreenPointer(this);
+        pointer.setPinned(true);
+        Point screen = size();
+        pointer.moveTo(screen.x / 2, screen.y / 2);
+    }
+
+    void voicePointerAt(int x, int y) {
+        if (pointer != null) { pointer.moveTo(x, y); pointer.clicked(); }
+    }
+
+    interface PreviewGuard { boolean allowed(); }
+
     private String tapAt(int x, int y, String what) throws Exception {
+        return tapAt(x, y, what, null);
+    }
+
+    private synchronized String tapAt(int x, int y, String what, PreviewGuard guard) throws Exception {
+        AccessibilityNodeInfo before = safeRoot();
+        String pkg = String.valueOf(before.getPackageName());
         Point size = size();
         if (x < 0 || y < 0 || x >= size.x || y >= size.y) {
             throw new PhoneBridge.Refused("That point is outside the screen (" + size.x + "x" + size.y + ").");
         }
-        int before = screenHash();
-        Path p = new Path();
-        p.moveTo(x, y);
-        if (!gesture(p, 60)) throw new PhoneBridge.Refused("The tap did not go through. Look again with: phone screen");
-        // A busy system (a picture being read, an app coming up) can lose an event
-        // it has accepted. The screen says whether it noticed; a tap that made no
-        // change goes once more.
-        settle(300);
-        if (screenHash() == before) {
+        if (guard != null && !guard.allowed()) throw new PhoneBridge.Refused("The target changed or the action was cancelled. Look again with: phone screen");
+        if (pointer == null) pointer = new ScreenPointer(this);
+        pointer.moveTo(x, y);
+        try {
+            Thread.sleep(360); // the cursor moves before the real tap, not a simulated click
+            AccessibilityNodeInfo now = safeRoot();
+            if (!pkg.equals(String.valueOf(now.getPackageName())) || (guard != null && !guard.allowed()))
+                throw new PhoneBridge.Refused("The screen changed or the action was cancelled. Look again with: phone screen");
+            Path p = new Path();
+            p.moveTo(x, y);
+            pointer.clicked();
             if (!gesture(p, 60)) throw new PhoneBridge.Refused("The tap did not go through. Look again with: phone screen");
-            settle(300);
+            return "Tapped " + what + " at " + x + "," + y + ".";
+        } finally {
+            pointer.finish();
         }
-        return "Tapped " + what + " at " + x + "," + y + ".";
+    }
+
+    /** Collect all actionable nodes under a point. Ambiguous or unlabelled hits stay gated. */
+    private static void pointTargets(AccessibilityNodeInfo node, int x, int y, List<String> labels, int depth) {
+        if (node == null || depth > 50 || !node.isVisibleToUser() || !node.isEnabled()) return;
+        Rect bounds = new Rect();
+        node.getBoundsInScreen(bounds);
+        if (bounds.contains(x, y) && (node.isClickable() || node.isCheckable() || node.isEditable())) {
+            String text = str(node.getText()).trim(), desc = str(node.getContentDescription()).trim();
+            String combined = text.isEmpty() ? desc : desc.isEmpty() || desc.equals(text) ? text : text + " " + desc;
+            if (!ScreenActionPolicy.needsTapApproval(combined)) {
+                if (ScreenActionPolicy.contextDependent(text)) combined = text;
+                else if (ScreenActionPolicy.contextDependent(desc)) combined = desc;
+            }
+            labels.add(combined);
+        }
+        // Children may extend outside their parent's rectangle.
+        for (int i = 0; i < node.getChildCount(); i++) pointTargets(node.getChild(i), x, y, labels, depth + 1);
+    }
+
+    /** Generic buttons can confirm a serious action described elsewhere on the same screen. */
+    private static boolean seriousScreenContext(AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 50 || !node.isVisibleToUser()) return false;
+        if (!node.isEditable() && (ScreenActionPolicy.seriousContext(str(node.getText()))
+                || ScreenActionPolicy.seriousContext(str(node.getContentDescription())))) return true;
+        for (int i = 0; i < node.getChildCount(); i++)
+            if (seriousScreenContext(node.getChild(i), depth + 1)) return true;
+        return false;
     }
 
     /** Taps item N of the last description, the item with these words, or a point. */
     String tap(List<String> target) throws Exception {
+        safeRoot();
         if (target.size() == 2 && target.get(0).matches("\\d+") && target.get(1).matches("\\d+")) {
-            return tapAt(Integer.parseInt(target.get(0)), Integer.parseInt(target.get(1)), "the point");
+            int x = Integer.parseInt(target.get(0)), y = Integer.parseInt(target.get(1));
+            Point size = size();
+            if (x < 0 || y < 0 || x >= size.x || y >= size.y)
+                throw new PhoneBridge.Refused("That point is outside the screen.");
+            final int snapshot = screenHash();
+            AccessibilityNodeInfo current = safeRoot();
+            List<String> hit = new ArrayList<>();
+            pointTargets(current, x, y, hit, 0);
+            boolean serious = hit.size() == 1 && ScreenActionPolicy.contextDependent(hit.get(0))
+                    && seriousScreenContext(current, 0);
+            if (!ScreenSafety.sameSnapshot(snapshot, screenHash()))
+                throw new PhoneBridge.Refused("Screen changed; the point was not tapped. Look again with: phone screen");
+            if (ScreenActionPolicy.needsPointApproval(hit, serious)) {
+                Context words = Lang.of(this);
+                String action = words.getString(R.string.screen_action_point, x, y);
+                if (hit.size() == 1 && !hit.get(0).trim().isEmpty())
+                    action += "\n" + words.getString(R.string.screen_action_tap, shorten(hit.get(0), 100));
+                ScreenActionApproval.require(this, snapshot, action);
+            }
+            return tapAt(x, y, "the point", () -> ScreenSafety.sameSnapshot(snapshot, screenHash()));
         }
         StringBuilder joined = new StringBuilder();
         for (String t : target) joined.append(joined.length() == 0 ? "" : " ").append(t);
@@ -548,56 +827,193 @@ public final class ScreenService extends AccessibilityService {
         if (words.isEmpty()) throw new PhoneBridge.Refused("usage: phone tap N | phone tap TEXT | phone tap X Y");
         Rect r;
         String what;
+        final String targetLabel;
+        final String safetyLabel;
+        final boolean contextual;
+        final int targetHash;
         synchronized (this) {
             if (words.matches("\\d+")) {
                 int n = Integer.parseInt(words);
                 if (items.isEmpty()) describe(200);
+                if (!ScreenSafety.sameSnapshot(itemsHash, screenHash())) {
+                    clearSnapshot();
+                    throw new PhoneBridge.Refused("The screen changed since the last list. Look again with: phone screen");
+                }
                 if (n < 1 || n > items.size()) {
                     throw new PhoneBridge.Refused("There is no item " + n + ". Look first with: phone screen");
                 }
                 r = items.get(n - 1);
-                what = "item " + n + (labels.get(n - 1).isEmpty() ? "" : " \"" + shorten(labels.get(n - 1), 40) + "\"");
+                targetLabel = labels.get(n - 1);
+                safetyLabel = safetyLabels.get(n - 1);
+                contextual = contextItems.get(n - 1);
+                what = "item " + n + (targetLabel.isEmpty() ? "" : " \"" + shorten(targetLabel, 40) + "\"");
             } else {
                 describe(400);
-                String want = words.toLowerCase(Locale.ROOT);
-                int found = -1;
-                for (int i = 0; i < labels.size() && found < 0; i++) {
-                    if (labels.get(i).toLowerCase(Locale.ROOT).equals(want)) found = i;
-                }
-                for (int i = 0; i < labels.size() && found < 0; i++) {
-                    if (labels.get(i).toLowerCase(Locale.ROOT).contains(want)) found = i;
-                }
+                int found = ScreenSafety.uniqueLabel(labels, words);
+                if (found == -2) throw new PhoneBridge.Refused("More than one item matches \"" + words
+                        + "\". Look with phone screen and choose the correct number.");
                 if (found < 0) {
                     throw new PhoneBridge.Refused("Nothing on the screen says \"" + words
                             + "\". Look with: phone screen (it may need: phone swipe up)");
                 }
                 r = items.get(found);
-                what = "\"" + shorten(labels.get(found), 40) + "\"";
+                targetLabel = labels.get(found);
+                safetyLabel = safetyLabels.get(found);
+                contextual = contextItems.get(found);
+                what = "\"" + shorten(targetLabel, 40) + "\"";
             }
+            targetHash = itemsHash;
+            if (!ScreenSafety.sameSnapshot(targetHash, screenHash())) {
+                clearSnapshot();
+                throw new PhoneBridge.Refused("The screen changed since the last list. Look again with: phone screen");
+            }
+            r = new Rect(r);
         }
-        return tapAt(r.centerX(), r.centerY(), what);
+        boolean approval = ScreenActionPolicy.needsTapApproval(safetyLabel);
+        if (!approval && contextual) {
+            approval = seriousScreenContext(safeRoot(), 0);
+            if (!ScreenSafety.sameSnapshot(targetHash, screenHash()))
+                throw new PhoneBridge.Refused("Screen changed; the target was not tapped. Look again with: phone screen");
+        }
+        if (approval) {
+            String label = safetyLabel == null || safetyLabel.trim().isEmpty() ? "(unlabelled)" : shorten(str(safetyLabel), 100);
+            ScreenActionApproval.require(this, targetHash, Lang.of(this).getString(R.string.screen_action_tap, label));
+        }
+        return tapAt(r.centerX(), r.centerY(), what, new PreviewGuard() {
+            @Override public boolean allowed() { return ScreenSafety.sameSnapshot(targetHash, screenHash()); }
+        });
     }
 
-    private static AccessibilityNodeInfo firstEditable(AccessibilityNodeInfo n, int depth) {
-        if (n == null || depth > 50) return null;
-        if (n.isEditable() && n.isVisibleToUser()) return n;
-        for (int i = 0; i < n.getChildCount(); i++) {
-            AccessibilityNodeInfo found = firstEditable(n.getChild(i), depth + 1);
-            if (found != null) return found;
+    /** A small, local-only list: no XML, screenshot, coordinates or editable text. */
+    static final class TapSnapshot {
+        final int hash;
+        final java.util.List<String> labels;
+        final String json;
+        TapSnapshot(int hash, java.util.List<String> labels, String json) {
+            this.hash = hash; this.labels = labels; this.json = json;
         }
-        return null;
+    }
+
+    synchronized TapSnapshot compactTapSnapshot() throws Exception {
+        describe(80);
+        int hash = itemsHash;
+        if (hash == 0 || !ScreenSafety.sameSnapshot(hash, screenHash()))
+            throw new PhoneBridge.Refused("Screen changed or is unavailable");
+        java.util.List<String> targets = new java.util.ArrayList<>();
+        org.json.JSONArray data = new org.json.JSONArray();
+        for (int i = 0; i < labels.size() && targets.size() < 20; i++) {
+            String label = labels.get(i).trim();
+            if (editableItems.get(i) || label.length() > 48 || !OfflinePlannerSafety.safeLabel(label)) continue;
+            if (ScreenSafety.uniqueLabel(labels, label) < 0) continue; // no ambiguous duplicate
+            targets.add(label);
+            data.put(new org.json.JSONObject().put("id", targets.size()).put("label", label));
+        }
+        if (!ScreenSafety.sameSnapshot(hash, screenHash())) throw new PhoneBridge.Refused("Screen changed");
+        return new TapSnapshot(hash, targets, data.toString());
+    }
+
+    /** Offline planner taps only an exact, unambiguous label from its unchanged snapshot. */
+    synchronized String offlinePlannerTap(String task, String label, int snapshot, PreviewGuard session) throws Exception {
+        if (!OfflinePlannerSafety.targetAllowed(task, label) || !ScreenSafety.sameSnapshot(snapshot, itemsHash)
+                || !ScreenSafety.sameSnapshot(snapshot, screenHash()) || !session.allowed())
+            throw new PhoneBridge.Refused("Unsafe or stale target; stopping.");
+        int found = -1;
+        for (int i = 0; i < labels.size(); i++) {
+            // A search input containing a name is not the matching contact row.
+            if (!editableItems.get(i) && labels.get(i).equalsIgnoreCase(label.trim())) {
+                if (found >= 0) throw new PhoneBridge.Refused("Ambiguous target; stopping.");
+                found = i;
+            }
+        }
+        if (found < 0) throw new PhoneBridge.Refused("Target is not on the screen; stopping.");
+        Rect r = new Rect(items.get(found));
+        return tapAt(r.centerX(), r.centerY(), "offline target", new PreviewGuard() {
+            @Override public boolean allowed() {
+                return session.allowed() && ScreenSafety.sameSnapshot(snapshot, screenHash());
+            }
+        });
+    }
+
+    private static void editableBoxes(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
+        if (n == null || depth > 50 || !n.isVisibleToUser()) return;
+        if (n.isEditable() && n.isEnabled()) out.add(n);
+        for (int i = 0; i < n.getChildCount(); i++) editableBoxes(n.getChild(i), out, depth + 1);
     }
 
     private AccessibilityNodeInfo inputBox() throws Exception {
-        AccessibilityNodeInfo root = root();
-        AccessibilityNodeInfo box = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-        if (box == null || !box.isEditable()) box = firstEditable(root, 0);
-        if (box == null) throw new PhoneBridge.Refused("There is no text box on the screen. Tap one first.");
-        return box;
+        AccessibilityNodeInfo root = safeRoot();
+        AccessibilityNodeInfo box = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (box != null && box.isEditable() && box.isEnabled() && box.isVisibleToUser()) return box;
+        List<AccessibilityNodeInfo> boxes = new ArrayList<>();
+        editableBoxes(root, boxes, 0);
+        if (boxes.size() == 1) return boxes.get(0);
+        if (boxes.isEmpty()) throw new PhoneBridge.Refused("There is no text box on the screen. Tap one first.");
+        throw new PhoneBridge.Refused("More than one text box is visible. Tap the intended box first.");
+    }
+
+    /** A voice target must still be on the same safe screen immediately before tapping. */
+    synchronized String voiceTap(String utterance, String requested, PreviewGuard session) throws Exception {
+        String result = matchedVoiceTap(utterance, requested, session);
+        if (result == null) throw new PhoneBridge.Refused("No unique safe target; repeat the command");
+        return result;
+    }
+
+    /** False means no unique target was found; never fall back after a tap or error. */
+    synchronized boolean tryVoiceNavigation(String utterance, PreviewGuard session) throws Exception {
+        String requested = com.termant.app.screenvoice.CommandDispatcher.Companion.directNavigationTarget(utterance);
+        return requested != null && matchedVoiceTap(utterance, requested, session) != null;
+    }
+
+    private String matchedVoiceTap(String utterance, String requested, PreviewGuard session) throws Exception {
+        if (!OfflinePlannerSafety.taskAllowed(utterance) || !session.allowed())
+            throw new PhoneBridge.Refused("Unsafe voice request");
+        describe(200);
+        final int snapshot = itemsHash;
+        if (!ScreenSafety.sameSnapshot(snapshot, screenHash()) || !session.allowed())
+            throw new PhoneBridge.Refused("Screen changed; repeat the command");
+        List<String> candidates = new ArrayList<>();
+        for (int i = 0; i < labels.size(); i++) {
+            String label = labels.get(i);
+            candidates.add(!editableItems.get(i) && OfflinePlannerSafety.safeLabel(label) ? label : "");
+        }
+        int index = com.termant.app.screenvoice.CommandDispatcher.Companion.fuzzyMatchIndex(requested, candidates);
+        if (index == -2) throw new PhoneBridge.Refused("Ambiguous target; repeat the command");
+        if (index < 0) return null;
+        final Rect target = new Rect(items.get(index));
+        return tapAt(target.centerX(), target.centerY(), "voice target", new PreviewGuard() {
+            @Override public boolean allowed() {
+                return session.allowed() && ScreenSafety.sameSnapshot(snapshot, screenHash());
+            }
+        });
+    }
+
+    /** Append final speech only; never clear an existing draft or type into a secret field. */
+    synchronized String voiceType(String text, PreviewGuard session) throws Exception {
+        AccessibilityNodeInfo root = safeRoot();
+        String pkg = String.valueOf(root.getPackageName());
+        int snapshot = screenHash();
+        AccessibilityNodeInfo box = inputBox();
+        if (box.isPassword() || !session.allowed()) throw new PhoneBridge.Refused("Input unavailable");
+        Rect bounds = new Rect();
+        box.getBoundsInScreen(bounds);
+        voicePointerAt(bounds.centerX(), bounds.centerY());
+        CharSequence existing = box.getText();
+        String before = existing == null ? "" : existing.toString();
+        if (before.length() > 5000 || text.length() > 240) throw new PhoneBridge.Refused("Input is too long");
+        if (!session.allowed() || !pkg.equals(String.valueOf(safeRoot().getPackageName()))
+                || !ScreenSafety.sameSnapshot(snapshot, screenHash()) || !box.refresh())
+            throw new PhoneBridge.Refused("Screen changed or cancelled");
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                before.isEmpty() ? text : before + " " + text);
+        if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+            throw new PhoneBridge.Refused("This box did not take the text");
+        return "Typed";
     }
 
     /** Puts text into the box that has the cursor (or the only box there is). */
     String type(String text) throws Exception {
+        safeRoot();
         if (text.isEmpty()) throw new PhoneBridge.Refused("usage: phone type TEXT");
         AccessibilityNodeInfo box = inputBox();
         if (box.isPassword()) {
@@ -613,8 +1029,17 @@ public final class ScreenService extends AccessibilityService {
         return "Typed.";
     }
 
+    String voiceScroll(String direction, PreviewGuard guard) throws Exception {
+        if (!guard.allowed()) throw new PhoneBridge.Refused("Screen changed or cancelled");
+        Point size = size();
+        voicePointerAt(size.x / 2, size.y / 2);
+        if (!guard.allowed()) throw new PhoneBridge.Refused("Screen changed or cancelled");
+        return swipe(direction);
+    }
+
     /** up = the finger moves up, so the page moves on to what is below. */
     String swipe(String direction) throws Exception {
+        safeRoot();
         Point s = size();
         float cx = s.x / 2f, cy = s.y / 2f, dx = s.x * 0.32f, dy = s.y * 0.26f;
         Path p = new Path();
@@ -643,6 +1068,8 @@ public final class ScreenService extends AccessibilityService {
     }
 
     String key(String name) throws Exception {
+        // Back and home remain usable to leave a protected screen; they read no screen content.
+        if (!name.equals("back") && !name.equals("home") && !name.equals("recents")) safeRoot();
         int action;
         switch (name) {
             case "back":
@@ -672,7 +1099,12 @@ public final class ScreenService extends AccessibilityService {
                 if (Build.VERSION.SDK_INT < 30) {
                     throw new PhoneBridge.Refused("Enter needs Android 11 or newer. Tap the search or send button instead.");
                 }
-                if (!inputBox().performAction(android.R.id.accessibilityActionImeEnter)) {
+                final int snapshot = screenHash();
+                ScreenActionApproval.require(this, snapshot, Lang.of(this).getString(R.string.screen_action_enter));
+                AccessibilityNodeInfo box = inputBox();
+                if (!ScreenSafety.sameSnapshot(snapshot, screenHash()) || !box.refresh())
+                    throw new PhoneBridge.Refused("Screen changed; Enter was not pressed.");
+                if (!box.performAction(android.R.id.accessibilityActionImeEnter)) {
                     throw new PhoneBridge.Refused("Enter did nothing here. Tap the search or send button instead.");
                 }
                 return "Pressed enter.";
@@ -687,17 +1119,126 @@ public final class ScreenService extends AccessibilityService {
             }
             throw new PhoneBridge.Refused("The phone did not accept '" + name + "'.");
         }
-        // back, home, recents and notifications must change the screen; if a busy
-        // system lost the press it accepted, the screen says so, and it goes again.
-        if (name.equals("back") || name.equals("home") || name.equals("recents") || name.equals("notifications")) {
-            int before = screenHash();
-            settle(400);
-            if (screenHash() == before) {
-                performGlobalAction(action);
-                settle(400);
+        // Never send a second key just because the screen looks unchanged.
+        return "Pressed " + name + ".";
+    }
+
+    /** Preview only: search WhatsApp and open one exact, unique name. Never type or send a message. */
+    boolean previewWhatsAppPerson(String name, PreviewGuard guard) throws Exception {
+        long end = android.os.SystemClock.elapsedRealtime() + 3500;
+        AccessibilityNodeInfo root;
+        Rect search = null;
+        while (android.os.SystemClock.elapsedRealtime() < end && guard.allowed()) {
+            root = safeRoot();
+            if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+            AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (isSearchInput(focused)) break;
+            List<Rect> found = new ArrayList<>();
+            collectSearchButtons(root, found, 0);
+            if (found.size() == 1) { search = found.get(0); break; }
+            Thread.sleep(200);
+        }
+        if (!guard.allowed()) return false;
+        if (search != null) tapAt(search.centerX(), search.centerY(), "WhatsApp search", guard);
+        AccessibilityNodeInfo box = null;
+        while (android.os.SystemClock.elapsedRealtime() < end && guard.allowed()) {
+            root = safeRoot();
+            if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+            box = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (isSearchInput(box)) break;
+            box = null;
+            Thread.sleep(150);
+        }
+        if (box == null || !guard.allowed()) return false;
+        String latin = latinName(name);
+        String[] searches = latin.equalsIgnoreCase(name) ? new String[]{name} : new String[]{latin, name};
+        String expected = nameKey(name);
+        for (String query : searches) {
+            if (!guard.allowed() || expected.isEmpty()) return false;
+            root = safeRoot();
+            if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+            box = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (!isSearchInput(box)) return false;
+            Bundle args = new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query);
+            if (!box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false;
+            long until = Math.min(end, android.os.SystemClock.elapsedRealtime() + 1800);
+            while (android.os.SystemClock.elapsedRealtime() < until && guard.allowed()) {
+                Thread.sleep(180);
+                root = safeRoot();
+                if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+                List<Rect> exact = new ArrayList<>();
+                collectExactPeople(root, expected, exact, 0);
+                if (exact.size() > 1) return false; // ambiguous contacts: the final request handles it
+                if (exact.size() == 1) {
+                    final Rect r = exact.get(0);
+                    // Search results can arrive in batches. Do not tap a transient
+                    // singleton, or one whose bounds change during pointer motion.
+                    Thread.sleep(250);
+                    if (!guard.allowed() || !sameWhatsAppResult(expected, r)) return false;
+                    tapAt(r.centerX(), r.centerY(), "matching WhatsApp chat", new PreviewGuard() {
+                        @Override public boolean allowed() {
+                            return guard.allowed() && sameWhatsAppResult(expected, r);
+                        }
+                    });
+                    return true;
+                }
             }
         }
-        return "Pressed " + name + ".";
+        return false;
+    }
+
+    private boolean sameWhatsAppResult(String expected, Rect bounds) {
+        try {
+            AccessibilityNodeInfo root = safeRoot();
+            if (!"com.whatsapp".contentEquals(root.getPackageName())) return false;
+            List<Rect> current = new ArrayList<>();
+            collectExactPeople(root, expected, current, 0);
+            return current.size() == 1 && bounds.equals(current.get(0));
+        } catch (Exception e) { return false; }
+    }
+
+    private static boolean isSearchInput(AccessibilityNodeInfo n) {
+        if (n == null || !n.isVisibleToUser() || !n.isEditable() || n.isPassword()) return false;
+        String id = str(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+        String hint = Build.VERSION.SDK_INT >= 26 ? str(n.getHintText()).toLowerCase(Locale.ROOT) : "";
+        String desc = str(n.getContentDescription()).toLowerCase(Locale.ROOT);
+        return id.contains("search") || hint.contains("search") || hint.contains("खोज")
+                || desc.contains("search") || desc.contains("खोज");
+    }
+
+    private static void collectSearchButtons(AccessibilityNodeInfo n, List<Rect> out, int depth) {
+        if (n == null || depth > 50 || !n.isVisibleToUser()) return;
+        String id = str(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+        String label = str(n.getContentDescription()).toLowerCase(Locale.ROOT);
+        if (n.isEnabled() && !n.isEditable() &&
+                (id.endsWith(":id/menuitem_search") || label.equals("search") || label.equals("खोजें") || label.equals("खोज"))) {
+            Rect r = new Rect(); n.getBoundsInScreen(r);
+            if (!r.isEmpty() && !out.contains(r)) out.add(r);
+        }
+        for (int i = 0; i < n.getChildCount(); i++) collectSearchButtons(n.getChild(i), out, depth + 1);
+    }
+
+    private static void collectExactPeople(AccessibilityNodeInfo n, String wanted, List<Rect> out, int depth) {
+        if (n == null || depth > 50 || !n.isVisibleToUser()) return;
+        if (!n.isEditable() && n.isEnabled() && wanted.equals(nameKey(str(n.getText())))) {
+            AccessibilityNodeInfo click = n;
+            for (int i = 0; i < 5 && click != null && !click.isClickable(); i++) click = click.getParent();
+            if (click != null && click.isClickable()) {
+                Rect r = new Rect(); click.getBoundsInScreen(r);
+                if (!r.isEmpty() && !out.contains(r)) out.add(r);
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) collectExactPeople(n.getChild(i), wanted, out, depth + 1);
+    }
+
+    private static String latinName(String s) {
+        try { return android.icu.text.Transliterator.getInstance("Any-Latin; Latin-ASCII").transliterate(s).trim(); }
+        catch (Exception e) { return s; }
+    }
+
+    private static String nameKey(String s) {
+        return latinName(s).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
     // ------------------------------------------------------------ apps
@@ -718,6 +1259,12 @@ public final class ScreenService extends AccessibilityService {
         return out.toString();
     }
 
+    boolean foregroundIs(String pkg) {
+        AccessibilityNodeInfo root = front();
+        return root != null && pkg.contentEquals(root.getPackageName() == null ? "" : root.getPackageName())
+                && !blocked(root);
+    }
+
     /** Waits until this app's window is the one in front (a first start takes a few seconds). */
     void waitForApp(String pkg, long ms) throws InterruptedException {
         long until = android.os.SystemClock.elapsedRealtime() + ms;
@@ -727,6 +1274,26 @@ public final class ScreenService extends AccessibilityService {
             Thread.sleep(250);
         }
         Thread.sleep(700); // let it draw its first screen
+    }
+
+    /** Offline voice refuses ambiguous app names and never opens Termant itself. */
+    static String[] openAppExact(Context from, String name) throws Exception {
+        PackageManager pm = from.getPackageManager();
+        ResolveInfo found = null;
+        for (ResolveInfo r : launchable(from)) {
+            if (str(r.loadLabel(pm)).equalsIgnoreCase(name) || r.activityInfo.packageName.equals(name)) {
+                if (found != null && !found.activityInfo.packageName.equals(r.activityInfo.packageName))
+                    throw new PhoneBridge.Refused("Multiple apps have that name.");
+                found = r;
+            }
+        }
+        if (found == null || found.activityInfo.packageName.equals(from.getPackageName()))
+            throw new PhoneBridge.Refused("No unique external app matches that name.");
+        Intent open = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(found.activityInfo.packageName, found.activityInfo.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        from.startActivity(open);
+        return new String[]{"Opened " + str(found.loadLabel(pm)) + ".", found.activityInfo.packageName};
     }
 
     /** Opens the app with this name (or package name). Returns what to say, and the app's package. */

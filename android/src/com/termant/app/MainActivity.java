@@ -99,11 +99,19 @@ public class MainActivity extends Activity
         return Theme.keyText();
     }
 
-    private static boolean onScreen;
+    private static volatile boolean onScreen;
 
     /** Android only lets an app open other apps (Clock, browser) while it is visible. */
     static boolean isOnScreen() {
         return onScreen;
+    }
+
+    /** Refresh only the configurable chat surface; keep draft, attachments and running tasks. */
+    static void dynamicUiChanged() {
+        MainActivity activity = visible;
+        if (activity != null) activity.runOnUiThread(() -> {
+            if (visible == activity && activity.chatPanel != null) activity.chatPanel.applyDynamicUi();
+        });
     }
 
     private SharedPreferences prefs;
@@ -131,6 +139,8 @@ public class MainActivity extends Activity
     /** The Call button asked for the mic permission; the answer may still start a call. */
     private boolean callWanted;
     private Runnable localModelWatcher;
+    /** The offline model's download says something: the settings row follows it. */
+    private Runnable speechModelWatcher;
     private int lastLocalState;
     private static MainActivity visible;
     private TerminalView terminal;
@@ -144,6 +154,8 @@ public class MainActivity extends Activity
     private boolean voiceInChat;
     private boolean voiceInVoicePanel;
     private boolean voiceWanted; // the ear the user left open: it re-opens after every sentence and pause
+    private boolean startOfflineScreenAfterPermission;
+    private boolean screenHindiRequested;
     private String voiceBefore = "";
     private boolean ctrl, alt;
     private int fontSize, minFont, maxFont;
@@ -153,9 +165,30 @@ public class MainActivity extends Activity
     /** Set while the screens are rebuilt after a change of language or theme, to land in Settings again. */
     private static boolean backToSettings;
 
+    /** Set when the capsule's full view over other apps asks for Settings: land there once the screen is up. */
+    private static boolean openSettingsOnce;
+
+    /** Opens Termant on its Settings screen — the capsule asks for it from over other apps. */
+    static void openSettings(Context c) {
+        openSettingsOnce = true;
+        try {
+            c.startActivity(new Intent(c, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        } catch (Exception e) {
+            openSettingsOnce = false;
+        }
+    }
+
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(Lang.wrap(base));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("screen_voice_permission_pending", startOfflineScreenAfterPermission);
+        state.putBoolean("screen_voice_hindi", screenHindiRequested);
     }
 
     @Override
@@ -163,6 +196,10 @@ public class MainActivity extends Activity
         Theme.apply(this);
         setTheme(Theme.isLight() ? R.style.AppTheme_Light : R.style.AppTheme);
         super.onCreate(state);
+        if (state != null) {
+            startOfflineScreenAfterPermission = state.getBoolean("screen_voice_permission_pending", false);
+            screenHindiRequested = state.getBoolean("screen_voice_hindi", false);
+        }
         if (Theme.isLight() && Build.VERSION.SDK_INT >= 26) {
             // dark icons in the navigation bar too; the status bar's come from the style
             View decor = getWindow().getDecorView();
@@ -207,12 +244,22 @@ public class MainActivity extends Activity
 
             @Override
             public void onVoiceToggle() {
-                onVoiceToggle();
+                MainActivity.this.onVoiceToggle();
             }
 
             @Override
             public void onSettings() {
                 showSettings();
+            }
+
+            @Override
+            public void onScreenAgent() {
+                screenVoiceDialog();
+            }
+
+            @Override
+            public void onOpenBrowser() {
+                openBrowser();
             }
 
             @Override
@@ -242,6 +289,9 @@ public class MainActivity extends Activity
 
         });
         settingsPanel = new SettingsView(this, new SettingsView.Host() {
+            @Override
+            public void onOpenTerminal() { showTerminal(); }
+
             @Override
             public void onCloseSettings() {
                 showChat();
@@ -366,6 +416,19 @@ public class MainActivity extends Activity
             }
         };
         LocalModel.addListener(localModelWatcher);
+        // Model state may refresh the settings row.
+        speechModelWatcher = new Runnable() {
+            @Override
+            public void run() {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (settingsPanel != null && settingsPanel.isShown()) settingsPanel.refresh();
+                    }
+                });
+            }
+        };
+
         // One face for the app: the chat, with the voice a tap away. The terminal and
         // the settings open from the chat; the people and the calls once had tabs,
         // and the tabs are gone now.
@@ -400,7 +463,15 @@ public class MainActivity extends Activity
         // back from Android's settings: Screen control may have been turned on or off there
         if (settingsPanel != null) settingsPanel.refresh();
         TermService.pokeSurfaces(); // the card over other apps goes away, a waiting question comes here
+        if (service != null) {
+            service.screenVoiceForegroundChanged(true);
+        }
         finishOpenChat();
+        // the capsule asked for Settings while Termant was behind: land there
+        if (openSettingsOnce && service != null) {
+            openSettingsOnce = false;
+            showSettings();
+        }
         // the screen slept with the ear open: it opens again
         if (voiceWanted && Voice.available(this)
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -437,6 +508,7 @@ public class MainActivity extends Activity
         if (voice != null) voice.cancel(); // never listen from the background
         onScreen = false;
         if (visible == this) visible = null;
+        if (service != null) service.screenVoiceForegroundChanged(false);
         TermService.pokeSurfaces(); // the agent's work and questions now show over the other app
         super.onStop();
     }
@@ -532,7 +604,9 @@ public class MainActivity extends Activity
         }
         if (voice != null) voice.destroy();
         if (localModelWatcher != null) LocalModel.removeListener(localModelWatcher);
-        LocalModel.shutdown();
+        if (speechModelWatcher != null) {
+            NemotronModel.removeListener(speechModelWatcher);
+        }
         Installer.detach(this);
         chatPanel.detach();
         settingsPanel.detach();
@@ -553,6 +627,7 @@ public class MainActivity extends Activity
         service = ((TermService.LocalBinder) binder).service();
         service.setScreen(this);
         finishOpenChat(); // the notification may have pointed at a chat while the service was unbound
+        service.screenVoiceForegroundChanged(true);
         if (Ubuntu.isInstalled(this) && !Installer.isRunning()) {
             showReady();
         } else {
@@ -990,7 +1065,7 @@ public class MainActivity extends Activity
             // a tap while the voice speaks: the voice stops, and the ear opens — speak now
             Speak.stop();
             if (voice != null && voice.isListening()) return; // the ear is already open
-            openEar(true);
+            openEar(false);
             return;
         }
         if (voiceWanted || (voice != null && voice.isListening())) {
@@ -998,7 +1073,86 @@ public class MainActivity extends Activity
             if (voice != null) voice.stop();
             return;
         }
-        openEar(true);
+        openEar(false);
+    }
+
+    /** Separate screen-only mode. Never starts from the chat microphone button. */
+    private void screenVoiceDialog() {
+        if (service != null && service.offlineScreenOn()) {
+            service.stopOfflineScreen();
+            Toast.makeText(this, R.string.screen_voice_stopped, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.screen_agent_title)
+                .setMessage(R.string.screen_voice_consent)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.screen_voice_enable, (dialog, which) -> prepareScreenVoice(true))
+                .show();
+    }
+
+    private void prepareScreenVoice(boolean hindi) {
+        screenHindiRequested = hindi;
+        if (service == null) { Toast.makeText(this, R.string.screen_voice_not_ready, Toast.LENGTH_LONG).show(); return; }
+        if (ScreenService.get() == null) {
+            Toast.makeText(this, R.string.screen_voice_accessibility, Toast.LENGTH_LONG).show();
+            showSettings(); settingsPanel.showScreenControl(); return;
+        }
+        if (!ScreenVoiceOverlay.permitted(this)) {
+            Toast.makeText(this, R.string.screen_voice_overlay, Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) { Toast.makeText(this, R.string.overlay_no_settings, Toast.LENGTH_LONG).show(); }
+            return;
+        }
+        if (hindi && !IndicModelManager.present(this)) {
+            if (IndicModelManager.downloading()) {
+                String progress = getString(R.string.screen_hindi_downloading) + " " + IndicModelManager.percent() + "%";
+                if (IndicModelManager.cancelling()) progress = getString(R.string.screen_hindi_cancelling);
+                new AlertDialog.Builder(this).setTitle(R.string.screen_hindi_title).setMessage(progress)
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.screen_hindi_cancel_download, (dialog, which) -> IndicModelManager.cancel())
+                        .show();
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle(R.string.screen_hindi_title)
+                    .setMessage(R.string.screen_hindi_note)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.screen_voice_download, (dialog, which) -> {
+                        IndicModelManager.download(this);
+                        Toast.makeText(this, R.string.screen_hindi_downloading, Toast.LENGTH_LONG).show();
+                    }).show();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            startOfflineScreenAfterPermission = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MIC);
+            return;
+        }
+        startOfflineScreen();
+    }
+
+    private void startOfflineScreen() {
+        if (!SmallScreenModel.ready(this) && !SmallScreenModel.installing()) {
+            new AlertDialog.Builder(this).setTitle(R.string.screen_small_title)
+                    .setMessage(R.string.screen_small_note)
+                    .setNegativeButton(R.string.screen_small_direct, (dialog, which) -> startScreenVoiceNow())
+                    .setPositiveButton(R.string.screen_voice_download, (dialog, which) -> {
+                        if (SmallScreenModel.install(this, null)) {
+                            Toast.makeText(this, R.string.screen_small_installing, Toast.LENGTH_LONG).show();
+                            startScreenVoiceNow();
+                        } else Toast.makeText(this, R.string.screen_small_failed, Toast.LENGTH_LONG).show();
+                    }).show();
+            return;
+        }
+        startScreenVoiceNow();
+    }
+
+    private void startScreenVoiceNow() {
+        voiceWanted = false;
+        if (voice != null && voice.isListening()) voice.cancel();
+        if (service == null || !service.startOfflineScreen(screenHindiRequested))
+            Toast.makeText(this, R.string.offline_screen_failed, Toast.LENGTH_LONG).show();
     }
 
     /**
@@ -1054,6 +1208,7 @@ public class MainActivity extends Activity
                         // the words still coming: the box shows them as they come
                         String words = voiceBefore.isEmpty() ? text : voiceBefore + " " + text;
                         if (voiceInVoicePanel) voicePanel.setHeard(words);
+                        else if (voiceInChat) chatPanel.setHandsFreeWords(words);
                         else heard(words);
                         return;
                     }
@@ -1061,7 +1216,7 @@ public class MainActivity extends Activity
                     else if (voiceInVoicePanel && service != null) {
                         // the words go to the agent; the answer comes spoken
                         voicePanel.setHeard("");
-                        service.chat.send(text);
+                        service.chat.sendSpoken(text);
                     }
                     else heard(voiceBefore.isEmpty() ? text : voiceBefore + " " + text);
                     keepEarOpen();
@@ -1071,8 +1226,8 @@ public class MainActivity extends Activity
                 public void onProblem(int message, String detail) {
                     android.util.Log.i("Termant", "voice: " + (message == 0 ? "using the speech window, " : "") + detail);
                     if (message == R.string.voice_nothing) {
-                        // a pause, not a goodbye: the ear the user left open stays open
                         keepEarOpen();
+                        Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show();
                         return;
                     }
                     voiceWanted = false;
@@ -1105,8 +1260,10 @@ public class MainActivity extends Activity
 
     /** The speech service's own window; its result arrives in onActivityResult. */
     private void voiceWindow() {
+
         try {
-            startActivityForResult(Voice.request(this), REQUEST_VOICE);
+            Intent request = Voice.request(this).setPackage("com.google.android.googlequicksearchbox");
+            startActivityForResult(request, REQUEST_VOICE);
         } catch (Exception e) {
             Toast.makeText(this, R.string.voice_missing, Toast.LENGTH_LONG).show();
         }
@@ -1229,7 +1386,10 @@ public class MainActivity extends Activity
         java.util.ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (heard == null || heard.isEmpty()) return;
         voiceInChat = chatPanel.getVisibility() == View.VISIBLE;
-        heard(heard.get(0));
+        voiceInVoicePanel = voicePanel != null && voicePanel.getVisibility() == View.VISIBLE;
+        if (voiceInChat) chatPanel.sendSpoken(heard.get(0));
+        else if (voiceInVoicePanel && service != null && !service.chat.isBusy()) service.chat.sendSpoken(heard.get(0));
+        else heard(heard.get(0));
     }
 
     private TextView label(String text, String description) {
@@ -1312,13 +1472,18 @@ public class MainActivity extends Activity
         settingsPanel.attach(service.rules);
         prewarmCallMic(); // the call asks for the mic before the first call, not during it
         if (segmentWrap != null) {
-            segmentWrap.setVisibility(View.VISIBLE);
+            // Chat and voice tabs are intentionally hidden; the call opens from chat.
+            segmentWrap.setVisibility(View.GONE);
             styleSegment(true);
         }
         if (service.terminalShown) showTerminal();
         else showChat();
         if (backToSettings) {
             backToSettings = false;
+            showSettings();
+        }
+        if (openSettingsOnce) {
+            openSettingsOnce = false;
             showSettings();
         }
     }
@@ -1355,6 +1520,15 @@ public class MainActivity extends Activity
         settingsPanel.refresh();
         settingsPanel.toTop();
         swapPanel(settingsPanel);
+    }
+
+    /** The user's real browser, not the privileged call WebView. */
+    private void openBrowser() {
+        try {
+            startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER));
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.browser_unavailable, Toast.LENGTH_LONG).show();
+        }
     }
 
     /** Opens the Arena.ai website in the phone's browser; signing in happens there. */
@@ -1475,11 +1649,11 @@ public class MainActivity extends Activity
     private void pickModel(boolean reloaded) {
         if (service == null) return;
         final List<String> models = Config.cachedModels(this);
-        if (models.isEmpty() && !reloaded) {
+        final boolean hasLocal = false;
+        if (models.isEmpty() && !reloaded && !hasLocal) {
             loadModels();
             return;
         }
-        final boolean hasLocal = LocalModel.isReady(this) && !models.contains(Config.LOCAL_MODEL_ID);
         String[] names = new String[models.size() + 2 + (hasLocal ? 1 : 0)];
         names[0] = getString(R.string.model_auto_long);
         int current = Config.model(this).isEmpty() ? 0 : -1;
@@ -1522,15 +1696,21 @@ public class MainActivity extends Activity
             Toast.makeText(this, R.string.local_needs_ubuntu, Toast.LENGTH_LONG).show();
             return;
         }
-        if (!LocalModel.start(this)) {
+        if (!LocalModel.hasRoom(this)) {
             Toast.makeText(this, R.string.local_no_room, Toast.LENGTH_LONG).show();
+        } else if (!LocalModel.start(this)) {
+            Toast.makeText(this, R.string.local_install_failed_short, Toast.LENGTH_LONG).show();
         }
     }
 
     private void localModelDialog() {
         int s = LocalModel.state(this);
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.local_title);
-        if (s == LocalModel.READY) {
+        if (s == LocalModel.READY && !LocalModel.isReady(this)) {
+            b.setMessage(R.string.local_repair_msg);
+            b.setPositiveButton(R.string.local_continue, (d, w) -> startLocalDownload());
+            b.setNeutralButton(R.string.local_remove, (d, w) -> confirmLocalRemove());
+        } else if (s == LocalModel.READY) {
             b.setMessage(R.string.local_ready_msg);
             b.setPositiveButton(R.string.local_use, new DialogInterface.OnClickListener() {
                 @Override
@@ -1555,7 +1735,10 @@ public class MainActivity extends Activity
             });
         } else if (s == LocalModel.INSTALLING) {
             // the phone went to sleep or the app closed in the middle of it; the script goes on from there
-            b.setMessage(R.string.local_paused);
+            b.setMessage(LocalModel.installFailed(this)
+                    ? getString(R.string.local_install_failed, LocalModel.progressText(this))
+                    : getString(R.string.local_paused));
+            b.setNeutralButton(R.string.local_remove, (d, w) -> confirmLocalRemove());
             b.setPositiveButton(R.string.local_continue, new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface d, int w) {
@@ -1640,6 +1823,7 @@ public class MainActivity extends Activity
     private void pickBackups(boolean reloaded) {
         if (service == null) return;
         final List<String> models = Config.cachedModels(this);
+        for (java.util.Iterator<String> it = models.iterator(); it.hasNext();) if (!Config.isFree(it.next())) it.remove();
         if (models.isEmpty()) {
             if (reloaded) return;
             Toast.makeText(this, R.string.model_loading, Toast.LENGTH_SHORT).show();
@@ -1892,10 +2076,15 @@ public class MainActivity extends Activity
             return;
         }
         if (request == REQUEST_MIC) {
+            if (startOfflineScreenAfterPermission) {
+                startOfflineScreenAfterPermission = false;
+                if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startOfflineScreen();
+                else Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();
+                return;
+            }
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
                 // the ask was only a pause; the ear the user left open opens now
-                voiceWanted = true;
-                openEar(true);
+                openEar(voiceWanted);
             } else {
                 voiceWanted = false;
                 Toast.makeText(this, R.string.voice_denied, Toast.LENGTH_LONG).show();

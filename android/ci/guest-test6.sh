@@ -1,4 +1,4 @@
-# Questions from the agent: over another app (a card), then inside Termant (a dialog).
+# Questions from the agent: a background notification, then dialogs inside Termant.
 # The test on the computer taps the answers; this script only asks and writes down what came back.
 exec > /root/result6.txt 2>&1
 phone app Settings > /dev/null 2>&1; echo "open-exit=$?"

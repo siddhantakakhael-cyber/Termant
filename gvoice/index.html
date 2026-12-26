@@ -102,6 +102,76 @@ h1{
   .btn{ padding:10px 18px; min-height:44px; font-size:15px; }
   .big{ padding:14px 20px; }
 }
+/* Full-screen call: the reference's quiet black, static orb and two controls.
+   The small screen-share control remains in the header so that feature stays usable. */
+body { background:#101114; }
+body::before { display:none; }
+#s-call { position:relative; width:100%; max-width:420px; height:calc(100vh - 48px); min-height:0; }
+#s-call.on { display:block; }
+#s-call .call-head { position:absolute; inset:0 0 auto; height:44px; display:flex; align-items:center;
+  justify-content:center; color:#f1f2f5; font-size:20px; font-weight:600; z-index:2; }
+#s-call .call-head button { position:absolute; top:0; display:grid; place-items:center; width:44px; height:44px;
+  padding:10px; border:0; background:transparent; color:#a0a5ae; cursor:pointer; }
+#s-call .call-back { left:0; }
+#s-call #scr { right:0; }
+#s-call #scr[aria-pressed="true"] { color:#98b9f8; }
+#s-call .call-head svg, #s-call .call-action svg { width:26px; height:26px; fill:none;
+  stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+#s-call .avatar { position:absolute; top:25%; left:50%; transform:translateX(-50%);
+  width:clamp(116px,38vw,150px); height:clamp(116px,38vw,150px); margin:0; border:0;
+  background:radial-gradient(circle at 31% 26%,#c5dfff 0%,#9cbfff 48%,#8d9ff1 76%,#a18aef 100%);
+  box-shadow:0 0 30px rgba(108,151,229,.36),
+    0 0 0 15px #101318, 0 0 0 16px #344762,
+    0 0 0 31px #101318, 0 0 0 32px #28394f,
+    0 0 0 47px #101216, 0 0 0 48px #1c2736; }
+#s-call #status { position:absolute; top:53%; left:4%; width:92%; min-height:20px; max-height:4.5em;
+  overflow:auto; color:#a0a5ae; font-size:14px; letter-spacing:0; }
+#s-call #timer { position:absolute; width:1px; height:1px; padding:0; overflow:hidden;
+  clip:rect(0,0,0,0); white-space:nowrap; }
+#s-call .call-captions { position:absolute; top:60%; left:8%; width:84%; max-height:14%;
+  overflow:auto; text-align:left; color:#c7cbd3; font-size:15px; line-height:1.35; overflow-wrap:anywhere; }
+#s-call .call-transcript:empty { display:none; }
+#s-call .call-transcript { margin:4px 0; }
+#s-call .call-result { position:absolute; top:75%; left:50%; transform:translateX(-50%);
+  max-width:80%; padding:5px 12px; border:1px solid #383a40; border-radius:20px;
+  color:#a0a5ae; background:#1a1b1e; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#s-call .call-result[hidden] { display:none; }
+#s-call #tap { position:absolute; left:50%; top:75%; transform:translateX(-50%); }
+#s-call .call-actions { position:absolute; bottom:2%; left:0; width:100%; display:flex;
+  align-items:flex-start; justify-content:center; gap:36px; }
+#s-call .call-action { display:flex; flex-direction:column; align-items:center; gap:8px;
+  color:#a0a5ae; font-size:13px; }
+#s-call .call-action button { appearance:none; display:grid; place-items:center; width:64px; height:64px;
+  padding:0; border:0; border-radius:50%; color:#f3f4f6; background:#292b31; cursor:pointer; }
+#s-call .call-action button:focus-visible, #s-call .call-head button:focus-visible { outline:2px solid #98b9f8; outline-offset:3px; }
+#s-call .call-action button:active { transform:scale(.97); }
+#s-call .call-action #end { background:#f04c51; }
+/* A quieter conversation-first call surface. The orb is decorative, not an avatar. */
+body { background:#141414; }
+#s-call .call-head { color:#f3f3f3; }
+#s-call .call-head button { background:#29292b; border-radius:50%; color:#e8e8e9; }
+#s-call .avatar {
+  width:clamp(96px,32vw,132px); height:clamp(96px,32vw,132px);
+  background:radial-gradient(circle at 30% 25%,#e4f1ff 0%,#bfdcff 45%,#9eade4 100%);
+  box-shadow:0 10px 42px rgba(150,187,235,.18), 0 0 0 16px rgba(190,215,249,.05);
+}
+#s-call .call-captions { display:flex; flex-direction:column; gap:6px; }
+#s-call .call-transcript { max-width:94%; padding:9px 13px; margin:0;
+  background:#272729; border-radius:16px; color:#f1f1f1; }
+#s-call #callTranscript { align-self:flex-end; background:#bedbff; color:#172433; }
+#s-call .call-result { background:#29292b; border-color:#424244; }
+#s-call .call-action button { background:#303032; }
+@media (max-height:400px) {
+ #s-call { height:calc(100vh - 24px); }
+ #s-call .call-head { height:36px; font-size:14px; }
+ #s-call .call-head button { width:36px; height:36px; padding:7px; }
+ #s-call .avatar { top:23%; width:52px; height:52px; box-shadow:none; }
+ #s-call #status { top:51%; font-size:12px; }
+ #s-call .call-captions, #s-call .call-result { display:none; }
+ #s-call .call-actions { bottom:0; gap:20px; }
+ #s-call .call-action { gap:2px; font-size:10px; }
+ #s-call .call-action button { width:42px; height:42px; }
+}
 @media (prefers-reduced-motion: reduce){
   .avatar.ringing::before,.avatar.ringing::after,.chip.pulse{ animation:none; }
 }
@@ -131,16 +201,39 @@ h1{
     </div>
   </section>
 
-  <!-- in call -->
+  <!-- in call: labels and icons are separate so changing mute never removes the icon -->
   <section id="s-call" class="screen">
-    <div class="avatar"><svg viewBox="0 0 24 24"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></div>
-    <h1>Termant</h1>
-    <div id="timer">00:00</div>
-    <div id="status">call shuru ho rahi…</div>
+    <div class="call-head">
+      <button class="call-back" type="button" aria-label="End call and go back" onclick="endCall()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6M9 12h12"/></svg>
+      </button>
+      Termant
+      <button id="scr" type="button" aria-label="Start screen sharing" aria-pressed="false" title="Screen sharing">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8m-4-3v3"/></svg>
+      </button>
+    </div>
+    <div class="avatar" aria-hidden="true"></div>
+    <div id="timer" aria-label="Call duration">00:00</div>
+    <div id="status" role="status">call shuru ho rahi…</div>
+    <div class="call-captions" aria-label="Live call captions">
+      <div id="callTranscript" class="call-transcript" aria-live="polite"></div>
+      <div id="callReply" class="call-transcript" aria-live="polite"></div>
+    </div>
+    <div id="callResult" class="call-result" aria-live="polite" hidden></div>
     <div id="tap" class="chip pulse" style="visibility:hidden">tap for sound</div>
-    <div class="row">
-      <button id="mute" class="btn">Mute</button>
-      <button id="end" class="btn bad">End</button>
+    <div class="call-actions">
+      <div class="call-action">
+        <button id="mute" type="button" aria-label="Mute" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3 0h6"/></svg>
+        </button>
+        <span id="muteLabel">Mute</span>
+      </div>
+      <div class="call-action">
+        <button id="end" type="button" aria-label="End call">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 13.5c4.6-4 12.4-4 17 0a2 2 0 0 1 .5 2.1l-.7 1.7a1.2 1.2 0 0 1-1.5.7l-3-1a1.2 1.2 0 0 1-.8-1.2v-1.4a14 14 0 0 0-6 0v1.4a1.2 1.2 0 0 1-.8 1.2l-3 1a1.2 1.2 0 0 1-1.5-.7L3 15.6a2 2 0 0 1 .5-2.1z"/></svg>
+        </button>
+        <span>End call</span>
+      </div>
     </div>
   </section>
 
@@ -179,8 +272,11 @@ var TAB = sessionStorage.getItem('gvoice_tab');
 if (!TAB) { TAB = Math.random().toString(36).slice(2, 10); sessionStorage.setItem('gvoice_tab', TAB); }
 
 var cfg = null;
-var ws = null;
+var ws = null, setupReady = false, callEpoch = 0, beginRequest = null, setupTimer = null;
 var mic = null, micCtx = null, outCtx = null, nextT = 0;
+var micPendingEpoch = -1, playingSources = [];
+var micTries = 0, micTimer = null;
+var SCREEN = false, scrTimer = null, scrLastAt = 0, lastFrame = null;
 var ringCtx = null, ringOscs = null, ringInt = null;
 var pollBusy = false, lastCall = null, herBuf = '', meBuf = '';
 var S = { screen: null, claimed: null, inCall: false, ended: false, muted: false,
@@ -202,7 +298,7 @@ function jget(u) {
     return r.json();
   });
 }
-function fire(u) { fetch(u, { method: 'POST' }).catch(function () {}); }
+function fire(u) { return fetch(u, { method: 'POST', keepalive: true }).catch(function () {}); }
 function say(who, text) {
   fetch('/said?who=' + who + '&text=' + encodeURIComponent(String(text).slice(0, 500)), { method: 'POST' }).catch(function () {});
 }
@@ -296,13 +392,26 @@ function playPCM(u8, rate) {
   var ch = buf.getChannelData(0);
   for (var i = 0; i < n; i++) {
     var v = (u8[2 * i] | (u8[2 * i + 1] << 8));
-    ch[i] = (v & 0x8000) ? v / 0x8000 : v / 0x7fff;
+    ch[i] = (v >= 0x8000 ? v - 0x10000 : v) / 0x8000;
   }
   var src = ctx.createBufferSource();
+  playingSources.push(src);
+  src.onended = function () {
+    var at = playingSources.indexOf(src);
+    if (at >= 0) playingSources.splice(at, 1);
+  };
   src.buffer = buf; src.connect(ctx.destination);
   var t0 = Math.max(ctx.currentTime + 0.03, nextT);
   src.start(t0);
   nextT = t0 + buf.duration;
+}
+
+/** Drop queued output when the user interrupts or the call ends. */
+function stopPlayback() {
+  var sources = playingSources.slice();
+  playingSources = [];
+  sources.forEach(function (source) { try { source.stop(); } catch (e) {} });
+  nextT = 0;
 }
 
 /* ---------------- mic: 16k PCM16 -> base64 ---------------- */
@@ -336,45 +445,157 @@ function to16k(f, rate) {
   return out;
 }
 function startMic() {
+  // pehli koshish par hi mil jaye, nahi to mic busy ho sakti hai (wake word
+  // chhod raha ho, koi doosri app pakdi ho) — thodi der me phir koshish
+  if (micTimer) { clearTimeout(micTimer); micTimer = null; }
+  micTries = 0;
+  askMic();
+}
+/* Android ne mic permission abhi di hai (app ne call ke liye maangi): pehli
+   koshish permission ke bina fail hui thi — ab phir se maango. */
+function micReady() {
+  if (!mic && setupReady && S.inCall && !S.ended) startMic();
+}
+function askMic() {
+  if (S.ended || !S.inCall || !setupReady || mic || micPendingEpoch === callEpoch) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('status').textContent = 'mic unavailable — open the call inside Termant';
+    return;
+  }
+  var epoch = callEpoch;
+  micPendingEpoch = epoch;
   navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
   }).then(function (stream) {
-    mic = stream;
-    micCtx = new AudioContext();
-    var srcNode = micCtx.createMediaStreamSource(mic);
-    var sp = micCtx.createScriptProcessor(2048, 1, 1);
-    var sink = micCtx.createGain(); sink.gain.value = 0;
-    sp.connect(sink); sink.connect(micCtx.destination);
-    sp.onaudioprocess = function (e) {
-      if (!ws || ws.readyState !== 1 || S.muted) return;
-      var p = to16k(e.inputBuffer.getChannelData(0), micCtx.sampleRate);
-      if (p.length < 160) return;
-      ws.send(JSON.stringify({
-        clientContent: { realtimeInput: { mediaChunks: [
-          { mimeType: 'audio/pcm;rate=16000', data: b64(p) }
-        ] } }
-      }));
-    };
-    srcNode.connect(sp);
-    if (micCtx.state === 'suspended') micCtx.resume();
+    if (micPendingEpoch === epoch) micPendingEpoch = -1;
+    if (epoch !== callEpoch || mic || S.ended || !S.inCall || !setupReady) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      return;
+    }
+    try {
+      micCtx = new AudioContext();
+      var srcNode = micCtx.createMediaStreamSource(stream);
+      var sp = micCtx.createScriptProcessor(2048, 1, 1);
+      var sink = micCtx.createGain(); sink.gain.value = 0;
+      sp.connect(sink); sink.connect(micCtx.destination);
+      sp.onaudioprocess = function (e) {
+        if (epoch !== callEpoch || !setupReady || !ws || ws.readyState !== 1 || S.muted || !micCtx) return;
+        var p = to16k(e.inputBuffer.getChannelData(0), micCtx.sampleRate);
+        if (p.length < 160) return;
+        ws.send(JSON.stringify({ realtimeInput: {
+          audio: { mimeType: 'audio/pcm;rate=16000', data: b64(p) }
+        } }));
+      };
+      srcNode.connect(sp);
+      mic = stream;
+      if (micCtx.state === 'suspended') micCtx.resume();
+      $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
+    } catch (e) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      if (micCtx) { try { micCtx.close(); } catch (ignored) {} micCtx = null; }
+      throw e;
+    }
   }).catch(function () {
-    $('status').textContent = 'mic nahi mila — sirf sun sakte ho';
+    if (micPendingEpoch === epoch) micPendingEpoch = -1;
+    if (epoch !== callEpoch || S.ended || !S.inCall || !setupReady || mic) return;
+    if (++micTries <= 5) {
+      micTimer = setTimeout(function () { micTimer = null; askMic(); }, 400 * micTries);
+    } else {
+      $('status').textContent = 'mic nahi mila — sirf sun sakte ho';
+    }
   });
 }
 function stopMic() {
+  micPendingEpoch = -1;
+  if (micTimer) { clearTimeout(micTimer); micTimer = null; }
   if (mic) { mic.getTracks().forEach(function (t) { t.stop(); }); mic = null; }
   if (micCtx) { try { micCtx.close(); } catch (e) {} micCtx = null; }
 }
 
+/* ---------------- screen share: the model's own window on the phone --------------- */
+/* Screen button on → app har ~1.4s ek frame deta hai (termant.screen()),
+   page use Gemini ko bhej deta hai (realtimeInput.video), aur model ke
+   screen_tap/swipe/type/key yahan se hokar asli phone par chalte hain. */
+function pumpScreen() {
+  if (!SCREEN || !window.termant || !termant.screen) return;
+  var raw;
+  try { raw = termant.screen(); } catch (e) { return; }
+  var f = null;
+  try { f = JSON.parse(raw); } catch (e) { /* adhoora frame — agla try */ }
+  if (!f) return;
+  if (f.ok !== 1) {
+    if (f.gone) screenShareOff(String(f.err || 'screen share band ho gaya'));
+    else if (f.err) $('status').textContent = f.err; // ek waqt ki rukawat — koshish chalti rehti hai
+    return;
+  }
+  if (!f.jpeg || f.at === scrLastAt) return; // pehli tasveer aa rahi hai, ya kuch naya nahi
+  if (!setupReady || !ws || ws.readyState !== 1) return;
+  scrLastAt = f.at;
+  lastFrame = { fw: f.fw, fh: f.fh, sw: f.sw, sh: f.sh };
+  try {
+    ws.send(JSON.stringify({ realtimeInput: { video: { data: f.jpeg, mimeType: 'image/jpeg' } } }));
+  } catch (e) { /* line me jhijhak — agla frame phir koshish karega */ }
+}
+function screenShareOff(why) {
+  SCREEN = false;
+  if (scrTimer) { clearInterval(scrTimer); scrTimer = null; }
+  scrLastAt = 0;
+  lastFrame = null;
+  $('scr').setAttribute('aria-label', 'Start screen sharing');
+  $('scr').setAttribute('aria-pressed', 'false');
+  if (window.termant && termant.screenOff) { try { termant.screenOff(); } catch (e) {} }
+  if (why) $('status').textContent = why;
+  else if (ws && ws.readyState === 1) $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
+}
+$('scr').onclick = function () {
+  if (SCREEN) { screenShareOff(null); return; }
+  if (!window.termant || !termant.screenOn) {
+    $('status').textContent = 'screen share sirf app ke andar chalta hai';
+    return;
+  }
+  var r = null;
+  try { r = JSON.parse(termant.screenOn()); } catch (e) { /* jawab adhoora */ }
+  if (!r || r.ok !== 1) {
+    $('status').textContent = (r && r.err) || 'screen share nahi chala';
+    return;
+  }
+  SCREEN = true;
+  $('scr').setAttribute('aria-label', 'Stop screen sharing');
+  $('scr').setAttribute('aria-pressed', 'true');
+  $('status').textContent = 'screen share on — phone normal use karo, main dekh raha hoon';
+  if (setupReady && ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ realtimeInput: { text:
+      'SCREEN SHARE ON: ab tumhe phone screen ki live tasveer jaati rahengi, har ek-ek second me ek. ' +
+      'screen_tap ke x aur y usi tasveer ke pixel hain — app unhe asli screen ke pixel bana dega. ' +
+      'Tasveer me jo dikh raha hai wahi sach hai; user phone khud use kar raha hai. ' +
+      'Screen pehli baar call ki apni screen bhi dikha sakta hai — bolo user phone normal use kare. ' +
+      'Share off ho jaye to screen tools fail honge — tab user ko Screen button dabne ko bolo.' } }));
+  }
+  if (!scrTimer) scrTimer = setInterval(pumpScreen, 1400);
+  pumpScreen();
+};
+
 /* ---------------- call (Gemini Live API) ---------------- */
 function openWs() {
-  var u = 'wss://generativelanguage.googleapis.com/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(cfg.key);
-  ws = new WebSocket(u);
-  ws.onopen = function () {
-    ws.send(JSON.stringify({
+  var u = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(cfg.key);
+  var socket = new WebSocket(u);
+  ws = socket;
+  setupReady = false;
+  if (setupTimer) clearTimeout(setupTimer);
+  setupTimer = setTimeout(function () {
+    setupTimer = null;
+    if (socket !== ws || setupReady || S.ended || !S.inCall) return;
+    $('status').textContent = 'Connection timeout — network aur key check karein';
+    socket.onclose = null;
+    try { socket.close(); } catch (e) {}
+    setTimeout(function () { if (socket === ws && S.inCall && !S.ended) endCall(); }, 3000);
+  }, 25000);
+  socket.onopen = function () {
+    if (socket !== ws || S.ended || !S.inCall) return;
+    socket.send(JSON.stringify({ setup: {
       model: cfg.model.indexOf('models/') === 0 ? cfg.model : 'models/' + cfg.model,
-      generationConfig: { responseModalities: ['AUDIO'] },
-      voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Puck' } },
+      generationConfig: { responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Puck' } } } },
       systemInstruction: { parts: [{ text: cfg.instruction || '' }] },
       tools: [{ functionDeclarations: [
         { name: 'schedule_call', description: 'Wapas call karo kitne minute baad',
@@ -386,20 +607,40 @@ function openWs() {
             name: { type: 'STRING', enum: ['sms', 'call', 'wa', 'wifi', 'volume', 'notifications', 'care', 'job'] },
             args: { type: 'STRING' }
           }, required: ['name', 'args'] } },
+        { name: 'screen_tap', description: 'Screen par tap karo. x aur y us tasveer ke pixel hain jo abhi screen share me gayi thi (app unhe asli screen ke pixel bana dega). Sirf tab jab Screen share on ho.',
+          parameters: { type: 'OBJECT', properties: {
+            x: { type: 'NUMBER' }, y: { type: 'NUMBER' }
+          }, required: ['x', 'y'] } },
+        { name: 'screen_swipe', description: 'Screen par swipe karo: up = neeche wala dikhata hai, down = upar, left/right = side. Sirf tab jab Screen share on ho.',
+          parameters: { type: 'OBJECT', properties: {
+            direction: { type: 'STRING', enum: ['up', 'down', 'left', 'right'] }
+          }, required: ['direction'] } },
+        { name: 'screen_type', description: 'Screen ke text box me likho. Password/PIN/OTP kabhi mat likho — wo user khud likhega. Sirf tab jab Screen share on ho.',
+          parameters: { type: 'OBJECT', properties: {
+            text: { type: 'STRING' }
+          }, required: ['text'] } },
+        { name: 'screen_key', description: 'Phone ka key dabao: back, home, recents, notifications, enter. Sirf tab jab Screen share on ho.',
+          parameters: { type: 'OBJECT', properties: {
+            key: { type: 'STRING', enum: ['back', 'home', 'recents', 'notifications', 'enter'] }
+          }, required: ['key'] } },
         { name: 'send_to_chat', description: 'Bada kaam (app/code/site banana, research) main chat ke agent ko bhejo; jawab wahan aayega',
           parameters: { type: 'OBJECT', properties: { request: { type: 'STRING' } }, required: ['request'] } }
       ] }],
-      realtimeInputConfig: { audioTranscriptionConfig: { enableTranscription: true } }
-    }));
-    startMic();
-    $('status').textContent = 'baat chalit hai';
+      inputAudioTranscription: {},
+      outputAudioTranscription: {}
+    } }));
   };
-  ws.onmessage = onMsg;
-  ws.onclose = function () {
-    if (!S.ended && S.inCall) { $('status').textContent = 'call band hui'; setTimeout(endCall, 1500); }
+  socket.onmessage = function (event) { if (socket === ws) onMsg(event); };
+  socket.onclose = function () {
+    if (socket !== ws || S.ended || !S.inCall) return;
+    if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
+    setupReady = false;
+    stopMic();
+    $('status').textContent = 'Call connection closed — key aur model check karein';
+    setTimeout(function () { if (socket === ws && S.inCall && !S.ended) endCall(); }, 3000);
   };
-  ws.onerror = function () {
-    if (!S.ended && S.inCall) $('status').textContent = 'connection problem…';
+  socket.onerror = function () {
+    if (socket === ws && !S.ended && S.inCall) $('status').textContent = 'connection problem…';
   };
 }
 function onTranscript(who, text) {
@@ -407,6 +648,9 @@ function onTranscript(who, text) {
   if (!t) return;
   if (who === 'her') herBuf = t.indexOf(herBuf) === 0 ? t : (herBuf ? herBuf + ' ' + t : t);
   else meBuf = t.indexOf(meBuf) === 0 ? t : (meBuf ? meBuf + ' ' + t : t);
+  var visible = who === 'her' ? herBuf : meBuf;
+  if (who === 'me') $('callTranscript').textContent = 'You: ' + visible;
+  else $('callReply').textContent = 'Termant: ' + visible;
 }
 function flushSaid() {
   if (herBuf) { say('her', herBuf); herBuf = ''; }
@@ -414,10 +658,21 @@ function flushSaid() {
 }
 function onMsg(ev) {
   var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+  if (m.setupComplete && !setupReady && S.inCall && !S.ended) {
+    if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
+    setupReady = true;
+    $('status').textContent = S.muted ? 'Microphone muted' : 'Mic shuru ho raha hai…';
+    startMic();
+    // The call begins with its own greeting and avoids an idle setup timeout.
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: {
+      text: 'Say hello briefly to start the call.'
+    } }));
+  }
   if (m.serverContent) {
     var sc = m.serverContent;
-    if (sc.outputAudioTranscription) onTranscript('her', sc.outputAudioTranscription.text);
-    if (sc.inputAudioTranscription) onTranscript('me', sc.inputAudioTranscription.text);
+    if (sc.interrupted) stopPlayback();
+    if (sc.outputTranscription) onTranscript('her', sc.outputTranscription.text);
+    if (sc.inputTranscription) onTranscript('me', sc.inputTranscription.text);
     var parts = (sc.modelTurn && sc.modelTurn.parts) || [];
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
@@ -429,74 +684,161 @@ function onMsg(ev) {
     }
     if (sc.turnComplete) flushSaid();
   }
+  if (m.toolCallCancellation) {
+    var cancelled = m.toolCallCancellation.ids || [];
+    Object.keys(toolBusy).forEach(function (id) {
+      if (cancelled.indexOf(toolBusy[id].callId) !== -1) delete toolBusy[id];
+    });
+  }
   if (m.toolCall) {
     var fcs = m.toolCall.functionCalls || [];
     for (var j = 0; j < fcs.length; j++) {
       var fc = fcs[j];
       if (fc.name === 'schedule_call') {
         var min = Math.max(1, Math.min(1440, Math.round((fc.args && fc.args.minutes) || 5)));
-        fire('/schedule?minutes=' + min + '&retry=1');
-        $('status').textContent = 'min ' + min + ' baad call…';
-        ws.send(JSON.stringify({ functionResponses: [{ name: 'schedule_call',
-          response: { result: 'ok, ' + min + ' minute baad call karunga' } }] }));
+        scheduleTool(min, fc.id);
       } else if (fc.name === 'end_call') {
         endCall();
         return;
       } else if (fc.name === 'do_tool') {
         doTool(fc);
+      } else if (fc.name && fc.name.indexOf('screen_') === 0) {
+        screenTool(fc);
       } else if (fc.name === 'send_to_chat') {
         var req = String((fc.args && fc.args.request) || '').slice(0, 500);
+        var sent = false;
         if (req && window.termant && window.termant.chatSend) {
-          try { window.termant.chatSend(req); } catch (e) {}
+          try { sent = window.termant.chatSend(req) === true; } catch (e) {}
         }
-        replyTool('send_to_chat', 'ok — main chat ke agent ko bhej diya, jawab wahan aayega');
+        replyTool('send_to_chat', sent ? 'ok — main chat ke agent ko bhej diya, jawab wahan aayega'
+          : 'fail: main chat available nahi hai', fc.id);
       } else {
-        ws.send(JSON.stringify({ functionResponses: [{ name: fc.name, response: { result: 'ok' } }] }));
+        replyTool(fc.name, 'fail: unknown tool', fc.id);
       }
     }
   }
 }
 /* The call's own hands: the server runs the phone tool, the page carries the answer back */
 var toolSeq = 0, toolBusy = {};
-function doTool(fc) {
-  var name = String((fc.args && fc.args.name) || '');
-  var args = (fc.args && fc.args.args) || '';
+function scheduleTool(minutes, callId) {
+  var socket = ws, id = 't' + (++toolSeq);
+  toolBusy[id] = { callId: callId };
+  fetch('/schedule?minutes=' + minutes + '&retry=1', { method: 'POST' })
+    .then(function (r) { if (!r.ok) throw new Error('schedule'); return r.json(); })
+    .then(function (r) {
+      if (!toolBusy[id] || socket !== ws || !S.inCall || S.ended) return;
+      delete toolBusy[id];
+      replyTool('schedule_call', r && r.ok ? 'ok, ' + minutes + ' minute baad call karunga'
+        : 'fail: call schedule nahi hui', callId);
+    }).catch(function () {
+      if (!toolBusy[id] || socket !== ws || !S.inCall || S.ended) return;
+      delete toolBusy[id];
+      replyTool('schedule_call', 'fail: call schedule nahi hui', callId);
+    });
+}
+function runTool(resp, name, args, callId) {
+  var socket = ws;
   var id = 't' + (++toolSeq);
-  toolBusy[id] = true;
+  toolBusy[id] = { callId: callId };
   if (S.screen === 'call') $('status').textContent = 'kaam ho raha hai…';
   fetch('/tool', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: name, args: args, token: (cfg && cfg.tool_token) || '' })
   }).then(function (r) { return r.json(); }).then(function (r) {
-    if (toolBusy[id]) {
-      toolBusy[id] = false;
-      replyTool('do_tool', (r && r.ok ? 'ok: ' : 'fail: ') + ((r && r.out) || 'kuch nahi mila'));
+    if (toolBusy[id] && socket === ws && S.inCall && !S.ended) {
+      delete toolBusy[id];
+      replyTool(resp, (r && r.ok ? 'ok: ' : 'fail: ') + ((r && r.out) || 'kuch nahi mila'), callId);
     }
   }).catch(function () {
-    if (toolBusy[id]) { toolBusy[id] = false; replyTool('do_tool', 'fail: server sun nahi paya'); }
+    if (toolBusy[id] && socket === ws && S.inCall && !S.ended) {
+      delete toolBusy[id]; replyTool(resp, 'fail: server sun nahi paya', callId);
+    }
   });
 }
-function replyTool(name, result) {
-  if (!ws || ws.readyState !== 1) return;
-  ws.send(JSON.stringify({ functionResponses: [{ name: name, response: { result: String(result).slice(0, 600) } }] }));
+function doTool(fc) {
+  runTool('do_tool', String((fc.args && fc.args.name) || ''), (fc.args && fc.args.args) || '', fc.id);
+}
+/* The model taps what it sees: the frame's own pixels, mapped to the screen. */
+function screenTool(fc) {
+  var kind = String(fc.name || '').slice('screen_'.length);
+  if (!SCREEN || !ws || ws.readyState !== 1) {
+    replyTool(String(fc.name), 'fail: screen share off hai — user ko Screen button dabna hoga, tab tak kuch mat karo', fc.id);
+    return;
+  }
+  var args;
+  if (kind === 'tap') {
+    var x = Math.round(Number(fc.args && fc.args.x));
+    var y = Math.round(Number(fc.args && fc.args.y));
+    if (!isFinite(x) || !isFinite(y)) {
+      replyTool(String(fc.name), 'fail: x aur y chahiye the', fc.id);
+      return;
+    }
+    // the model saw the frame, not the screen: frame pixels go to screen pixels
+    if (lastFrame && lastFrame.sw && (lastFrame.fw !== lastFrame.sw || lastFrame.fh !== lastFrame.sh)
+        && x <= lastFrame.fw && y <= lastFrame.fh) {
+      x = Math.round(x * lastFrame.sw / lastFrame.fw);
+      y = Math.round(y * lastFrame.sh / lastFrame.fh);
+    }
+    if (lastFrame && lastFrame.sw) {
+      x = Math.max(0, Math.min(lastFrame.sw - 1, x));
+      y = Math.max(0, Math.min(lastFrame.sh - 1, y));
+    }
+    args = [String(x), String(y)];
+  } else if (kind === 'swipe') {
+    args = [String((fc.args && fc.args.direction) || '')];
+  } else if (kind === 'type') {
+    args = [String((fc.args && fc.args.text) || '')];
+  } else if (kind === 'key') {
+    args = [String((fc.args && fc.args.key) || '')];
+  } else {
+    replyTool(String(fc.name), 'fail: yeh screen tool nahi', fc.id);
+    return;
+  }
+  runTool(String(fc.name), kind, args, fc.id);
+}
+function showCallResult(result) {
+  var text = String(result || '').replace(/^ok[:\s—-]*/i, '').trim();
+  if (!text || /^fail:/i.test(text)) return;
+  $('callResult').textContent = text;
+  $('callResult').title = text;
+  $('callResult').hidden = false;
+}
+function replyTool(name, result, callId) {
+  if (!setupReady || !ws || ws.readyState !== 1) return;
+  showCallResult(result);
+  var response = { name: name, response: { result: String(result).slice(0, 600) } };
+  if (callId) response.id = callId;
+  ws.send(JSON.stringify({ toolResponse: { functionResponses: [response] } }));
   if (S.screen === 'call') $('status').textContent = 'kaam ho raha hai…';
 }
 async function beginCall() {
   if (S.inCall) return;
   S.inCall = true; S.ended = false; S.muted = false;
+  var epoch = ++callEpoch;
+  setupReady = false;
+  $('muteLabel').textContent = 'Mute';
+  $('mute').setAttribute('aria-label', 'Mute');
+  $('mute').setAttribute('aria-pressed', 'false');
   tellApp('in-call');
   herBuf = ''; meBuf = '';
+  $('callTranscript').textContent = '';
+  $('callReply').textContent = '';
+  $('callResult').hidden = true;
   stopRingtone();
-  fire('/begin');
+  beginRequest = fire('/begin');
   screen('call');
   $('timer').textContent = '00:00';
   $('status').textContent = 'connecting…';
   // key baad me dali gayi ho sakti hai: purani (khali) config mat use karo
-  try { if (!cfg || !cfg.key) cfg = await jget('/config'); }
-  catch (e) { return failCall('server se config nahi mila'); }
-  if (!cfg.key) return failCall('API key nahi mila — ~/.config/termant/gemini.key');
-  openWs();
+  try {
+    var freshConfig = (!cfg || !cfg.key) ? await jget('/config') : cfg;
+  }
+  catch (e) { if (epoch === callEpoch && !S.ended) failCall('server se config nahi mila'); return; }
+  if (epoch !== callEpoch || S.ended || !S.inCall) return;
+  cfg = freshConfig;
+  if (!cfg || !cfg.key) return failCall('API key nahi mila — ~/.config/termant/gemini.key');
+  try { openWs(); } catch (e) { return failCall('Call connection shuru nahi hua'); }
   S.startedAt = Date.now();
   clearInterval(S.timerInt);
   S.timerInt = setInterval(function () { $('timer').textContent = fmt(Date.now() - S.startedAt); }, 500);
@@ -505,6 +847,11 @@ async function beginCall() {
 function failCall(msg) {
   $('status').textContent = msg;
   S.inCall = false;
+  setupReady = false;
+  stopMic();
+  var begun = beginRequest;
+  beginRequest = null;
+  Promise.resolve(begun).then(function () { return fire('/back'); });
   tellApp('idle');
   setTimeout(function () { if (!S.inCall) screen(mode === 'idle' ? 'idle' : 'call1'); }, 3000);
 }
@@ -530,15 +877,25 @@ function endBeep() {
 function endCall() {
   if (S.ended) return;
   S.ended = true;
+  S.inCall = false;
+  ++callEpoch;
+  setupReady = false;
+  if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
   tellApp('idle');
   flushSaid();
   try { if (ws) ws.close(); } catch (e) {}
   ws = null;
-  stopMic(); stopRingtone();
+  stopMic(); stopRingtone(); stopPlayback();
+  toolBusy = {};
+  screenShareOff(null);
   clearInterval(S.timerInt);
   endBeep();
-  fire('/back');
-  goBack();
+  var begun = beginRequest;
+  beginRequest = null;
+  var left = false;
+  function leave() { if (!left) { left = true; goBack(); } }
+  Promise.resolve(begun).then(function () { return fire('/back'); }).then(leave, leave);
+  setTimeout(leave, 1500); // a broken local server must not trap the user
 }
 
 /* ---------------- state polling (600ms, SSE nahi) ---------------- */
@@ -644,7 +1001,13 @@ document.addEventListener('touchend', function (e) {
 }, { passive: true });
 $('mute').onclick = function () {
   S.muted = !S.muted;
-  $('mute').textContent = S.muted ? 'Unmute' : 'Mute';
+  if (S.muted && setupReady && ws && ws.readyState === 1)
+    ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+  $('muteLabel').textContent = S.muted ? 'Unmute' : 'Mute';
+  $('mute').setAttribute('aria-label', S.muted ? 'Unmute' : 'Mute');
+  $('mute').setAttribute('aria-pressed', String(S.muted));
+  if (S.inCall && setupReady && ws && ws.readyState === 1 && !SCREEN)
+    $('status').textContent = S.muted ? 'Microphone muted' : 'Listening…';
 };
 $('end').onclick = endCall;
 

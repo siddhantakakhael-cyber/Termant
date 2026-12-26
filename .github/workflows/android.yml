@@ -2,13 +2,35 @@ name: Android APK
 
 on:
   push:
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'gvoice/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  # Opt-in push only, never a release. Uses the same pinned 469 MiB screen
+  # weights and engine as the app; model output is only a host-side smoke test.
+  small-screen-real-smoke:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[screen-model-smoke]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Real small screen model on ARM host (not Android)
+        run: bash android/ci/small-screen-real-smoke.sh
+
+  # Manual only: downloads 2.7 GB and compiles llama.cpp. No large files are published.
+  local-model-real-smoke:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Real Qwen inference on ARM host (not Android)
+        run: bash android/ci/local-model-real-smoke.sh
+
   # Phones have ARM processors and the emulator below does not, so the reader of
   # pictures is also built and run on an ARM machine: it must read a real screenshot
   # and find the dog in a photo. Then the lines `phone look` makes are checked.
@@ -61,6 +83,68 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Test bounded model retry watchdog
+        run: |
+          mkdir -p "$RUNNER_TEMP/retry-tests"
+          javac -d "$RUNNER_TEMP/retry-tests" android/src/com/termant/app/RetryWatchdog.java android/ci/RetryWatchdogTest.java
+          java -cp "$RUNNER_TEMP/retry-tests" com.termant.app.RetryWatchdogTest
+
+      - name: Test offline reply text and spoken reply policy
+        run: |
+          mkdir -p "$RUNNER_TEMP/reply-text-tests"
+          javac -d "$RUNNER_TEMP/reply-text-tests" android/src/com/termant/app/ReplyVoiceText.java android/ci/ReplyVoiceTextTest.java android/src/com/termant/app/SpokenReplyPolicy.java android/ci/SpokenReplyPolicyTest.java android/src/com/termant/app/ProviderFailure.java android/ci/ProviderFailureTest.java
+          java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.ReplyVoiceTextTest
+          java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.SpokenReplyPolicyTest
+          java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.ProviderFailureTest
+
+      - name: Test screen event waits
+        run: |
+          mkdir -p "$RUNNER_TEMP/screen-event-tests"
+          javac -d "$RUNNER_TEMP/screen-event-tests" android/src/com/termant/app/ScreenEventMonitor.java android/ci/ScreenEventMonitorTest.java
+          java -cp "$RUNNER_TEMP/screen-event-tests" com.termant.app.ScreenEventMonitorTest
+
+      - name: Test Hindi model staging and voice endpointing
+        run: |
+          mkdir -p "$RUNNER_TEMP/indic-tests"
+          javac -d "$RUNNER_TEMP/indic-tests" android/src/com/termant/app/IndicScreenModel.java android/ci/IndicScreenModelTest.java android/src/com/termant/app/ScreenVoiceEndpoint.java android/ci/ScreenVoiceEndpointTest.java android/src/com/termant/app/ScreenVoiceLoop.java android/ci/ScreenVoiceLoopTest.java
+          java -cp "$RUNNER_TEMP/indic-tests" com.termant.app.IndicScreenModelTest
+          java -cp "$RUNNER_TEMP/indic-tests" com.termant.app.ScreenVoiceEndpointTest
+          java -cp "$RUNNER_TEMP/indic-tests" com.termant.app.ScreenVoiceLoopTest
+
+      - name: Test screen voice command gate
+        run: |
+          python3 android/tools/fetch_kotlin.py "$RUNNER_TEMP/termant-kotlin"
+          export PATH="$RUNNER_TEMP/termant-kotlin/package/bin:$PATH"
+          bash android/ci/screenvoice/check.sh
+
+      - name: Test Gemini Live call protocol and lifecycle
+        run: |
+          node gvoice/tests/live.js
+          python3 gvoice/tests/server.py
+
+      - name: Test hands-free queue, personas, and screen safety
+        run: |
+          mkdir -p "$RUNNER_TEMP/voice-tests"
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/HandsFreeQueue.java android/ci/HandsFreeQueueTest.java android/src/com/termant/app/Persona.java android/ci/PersonaTest.java android/src/com/termant/app/ScreenSafety.java android/ci/ScreenSafetyTest.java android/src/com/termant/app/IncrementalSpeech.java android/ci/IncrementalSpeechTest.java android/src/com/termant/app/IncrementalSession.java android/ci/IncrementalSessionTest.java android/src/com/termant/app/PersonaVoice.java android/ci/PersonaVoiceTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.HandsFreeQueueTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/HandsFreeUtterance.java android/ci/HandsFreeUtteranceTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.HandsFreeUtteranceTest
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.PersonaTest
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.ScreenSafetyTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/ScreenActionPolicy.java android/ci/ScreenActionPolicyTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.ScreenActionPolicyTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/ClientLiveness.java android/ci/ClientLivenessTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.ClientLivenessTest
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.IncrementalSpeechTest
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.IncrementalSessionTest
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.PersonaVoiceTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/OfflineScreenCommand.java android/ci/OfflineScreenCommandTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.OfflineScreenCommandTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/OfflinePlannerSafety.java android/ci/OfflinePlannerSafetyTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.OfflinePlannerSafetyTest
+          javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/LocalModelInstallScript.java android/ci/LocalModelInstallScriptTest.java
+          java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.LocalModelInstallScriptTest
+
       - name: The fast answer, run on the host's JDK
         run: bash android/ci/fast-check.sh
 
@@ -70,11 +154,86 @@ jobs:
           set -o pipefail
           android/build.sh 2>&1 | tee ci-out/build.log
 
+      - name: Smoke test pinned Hindi model with recorded speech
+        run: |
+          mkdir -p "$RUNNER_TEMP/indic-screen" ci-out
+          python3 -m pip install sherpa-onnx==2.0.4 numpy==2.1.3
+          base='https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/9721eb71eea141fae0982cfcdb9dd2e3d4953c4a'
+          curl -fL --retry 2 --max-time 600 "$base/hi/model.int8.onnx" -o "$RUNNER_TEMP/indic-screen/model.int8.onnx"
+          curl -fL --retry 2 --max-time 120 "$base/tokens.txt" -o "$RUNNER_TEMP/indic-screen/tokens.txt"
+          curl -fL --retry 2 --max-time 120 'https://huggingface.co/spaces/k2-fsa/spoken-language-identification/resolve/main/test_wavs/hi-hindi.wav' -o "$RUNNER_TEMP/indic-screen/sample.wav"
+          set -o pipefail
+          python3 android/ci/indic-smoke.py "$RUNNER_TEMP/indic-screen" 2>&1 | tee ci-out/ui-indic-smoke.log
+
+      - name: Smoke test offline multilingual streaming model
+        continue-on-error: true
+        run: |
+          mkdir -p ci-out
+          set -o pipefail
+          ( python3 -m pip install sherpa-onnx==1.13.8 numpy &&
+            curl -fL --retry 2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11.tar.bz2 -o "$RUNNER_TEMP/nemotron.tar.bz2" &&
+            curl -fL --retry 2 https://github.com/alphacep/vosk-api/raw/master/python/example/test.wav -o "$RUNNER_TEMP/nemotron-test.wav" &&
+            python3 android/ci/nemotron-smoke.py "$RUNNER_TEMP/nemotron.tar.bz2" "$RUNNER_TEMP/nemotron-test.wav" "$RUNNER_TEMP/nemotron-extracted" ) 2>&1 | tee ci-out/ui-nemotron-smoke.log
+
+      - name: Stage pinned offline reply model for Android inference test
+        run: bash android/ci/fetch-reply-model.sh "$RUNNER_TEMP/reply-model"
+
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Exercise partial preview and pointer on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disk-size: 6000M
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
+          script: bash android/ci/voice-preview-fixture/run.sh ci-out
+
+      - name: Publish pointer fixture result
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ci-out
+          # Keep the branch preview alongside its verified build identity; no release is created.
+          cp android/Termant.apk ci-out/ui-Termant-preview.apk
+          sha256sum ci-out/ui-Termant-preview.apk > ci-out/ui-Termant-preview.sha256
+          cd ci-out
+          echo "${GITHUB_SHA} run ${GITHUB_RUN_ID}" > ui-commit.txt
+          git init -q
+          git add ui-* || true
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Pointer fixture for ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/ci/termant-pointer
+
+      - name: Capture redesigned UI on an emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disk-size: 6000M
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -dns-server 8.8.8.8,1.1.1.1 -memory 4096
+          script: bash -o pipefail -c "bash android/ci/ui-screenshots.sh ci-out 2>&1 | tee ci-out/ui-screenshots.log"
+
+      - name: Publish UI screenshots
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ci-out && cd ci-out
+          echo "${GITHUB_SHA} run ${GITHUB_RUN_ID}" > ui-commit.txt
+          git init -q
+          git add ui-* || true
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "UI screenshots for ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/ci/termant-ui
 
       - name: Test on an emulator (installs Ubuntu, runs apt)
         uses: reactivecircus/android-emulator-runner@v2
@@ -123,7 +282,11 @@ jobs:
             else
               gh release create "$version" android/Termant.apk --target "$GITHUB_SHA" \
                 --title "Termant $version" \
-                --notes "Ubuntu 24.04 terminal for Android 7.0+. Download Termant.apk, open it on your phone and allow the install. First start downloads Ubuntu (about 30 MB)." && exit 0
+                --notes "Ubuntu 24.04 terminal for Android 7.0+. Download Termant.apk and allow installation. First start downloads Ubuntu (about 30 MB).
+
+          Includes the redesigned chat, drawer, capsule and call screen, plus Gemini Live protocol and microphone handling fixes. The call server now listens on localhost by default.
+
+          Live Gemini audio still requires a configured key, network access and microphone permission. The live call has not been verified with a real key and physical phone in this build." && exit 0
             fi
             echo "release: try $try did not work"
             sleep 30

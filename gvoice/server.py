@@ -7,8 +7,10 @@ mute, end, "N minute baad call karo" schedule.
 Chalao:
     python3 server.py 8765
 
-PC se phone ko ring karwana:
-    curl 'http://<phone-ip>:8765/ring?t=123&miss=60'
+Local ring:
+    curl 'http://127.0.0.1:8765/ring?t=123&miss=60'
+
+Default listener sirf loopback hai; optional GVOICE_HOST se bind badalta hai.
 
 Key:      ~/.config/termant/gemini.key      (ek line)
 Persona:  ~/.config/opencode/persona        (optional)
@@ -60,7 +62,9 @@ TTS_MODEL = os.environ.get('GVOICE_TTS_MODEL', 'gemini-3.8-flash-lite-tts')
 # the page nor the token.
 TOOL_TOKEN = secrets.token_hex(8)
 # Which phone tools the call may run, by name (the `phone` command's own words).
-TOOL_NAMES = ('sms', 'call', 'wa', 'wifi', 'volume', 'notifications', 'care', 'job')
+# tap/swipe/type/key are the screen share's hands: the model taps what it sees.
+TOOL_NAMES = ('sms', 'call', 'wa', 'wifi', 'volume', 'notifications', 'care', 'job',
+              'tap', 'swipe', 'type', 'key')
 
 # Ek chhooti gayi call itne minute baad dobara bajti hai (app ke andar incoming ke liye).
 RETRY_AFTER_MISS_MIN = 3
@@ -72,6 +76,9 @@ BASE_RULES = """RULES:
 - Apne aap ko AI, robot, machine ya model mat kaho.
 - Agar user "bye", "bai" ya "alvida" bole, to tool end_call call karo (pehle use chhota sa alvida bolo).
 - Agar user kahe "N minute baad call karna hai" ya aisi koi baat, to tool schedule_call karo (minutes me number).
+- Phone ya browser ka kaam sirf bolne se nahi hota. Action ka natak ya bina evidence "ho gaya" mat bolo.
+  Tool ka result dekho; failure, permission ya uncertainty saaf batao. Tool attempt se completion prove nahi hoti.
+  Jo cheez verify nahi kar sakte, use verified mat bolo; jo call ke tools nahi kar sakte, unke liye chat agent ko bhejo.
 - Phone ke chhote kaam ke liye tool do_tool hai (name + args):
   "sms" (+91number, "message"), "call" (+91number — dialer khulta hai, user green dabata hai),
   "wa" (number ya naam, "message" — WhatsApp draft, user send dabata hai), "wifi" (on ya off),
@@ -189,6 +196,99 @@ def tts_audio(text):
             inline = part.get('inlineData') or part.get('inline_data')
             if inline and inline.get('data'):
                 return base64.b64decode(inline['data'])
+    raise RuntimeError('the model gave no audio')
+
+
+# Reply playback is separate from /tts (the existing phone-say path). Voice IDs
+# are fixed here, not accepted from a page or user-provided text.
+REPLY_VOICES = {
+    'gf': ('Kore', 'warm, friendly and conversational'),
+    'friday': ('Aoede', 'clear, composed and friendly'),
+    'lora': ('Kore', 'warm and conversational'),
+    'secretary': ('Aoede', 'clear and professional'),
+    'jarvis': ('Charon', 'calm, clear and composed'),
+    'ultron': ('Charon', 'low, deliberate and slightly mechanical'),
+    'mark2': ('Fenrir', 'confident and measured'),
+    'sonic': ('Puck', 'energetic and upbeat'),
+    'employee': ('Puck', 'helpful and professional'),
+    'manager': ('Charon', 'steady and professional'),
+    '': ('Puck', 'natural and conversational'),
+}
+
+
+def reply_tts_key():
+    """Only the reply voice can fall back to the Google key in app Settings.
+
+    Do not source the file: parse only the exact assignment that Config writes.
+    The existing call and phone-say key paths are unchanged.
+    """
+    dedicated = read_key()
+    if dedicated:
+        return dedicated
+    prefix = "export GOOGLE_GENERATIVE_AI_API_KEY='"
+    try:
+        with open(os.path.join(CFG, 'keys.env'), 'r', encoding='utf-8') as f:
+            for raw in f:
+                line = raw.strip()
+                if line.startswith(prefix) and line.endswith("'"):
+                    key = line[len(prefix):-1]
+                    if key and "'" not in key and not any(ch.isspace() for ch in key):
+                        return key
+    except (OSError, UnicodeError):
+        pass
+    return ''
+
+
+def reply_tts_audio(text, persona):
+    """Generate only reply audio; never mutate the configured call/phone voice."""
+    import io
+    import wave
+    key = reply_tts_key()
+    if not key:
+        raise RuntimeError('no api key')
+    voice, tone = REPLY_VOICES.get(persona, REPLY_VOICES[''])
+    body = json.dumps({
+        'contents': [{'role': 'user', 'parts': [{'text':
+            'Read the following text aloud in a %s tone. Do not say these instructions.\n\n%s' % (tone, text[:4000])}]}],
+        'generationConfig': {
+            'responseModalities': ['AUDIO'],
+            'speechConfig': {'voiceConfig': {'prebuiltVoiceConfig': {'voiceName': voice}}},
+        },
+    }).encode('utf-8')
+    url = 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % TTS_MODEL
+    req = urllib.request.Request(url, data=body, method='POST', headers={
+        'Content-Type': 'application/json', 'x-goog-api-key': key,
+    })
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = json.loads(r.read().decode('utf-8', 'replace'))
+    for cand in data.get('candidates', []):
+        for part in (cand.get('content') or {}).get('parts', []):
+            inline = part.get('inlineData') or part.get('inline_data')
+            if not inline or not inline.get('data'):
+                continue
+            audio = base64.b64decode(inline['data'], validate=True)
+            if not audio:
+                continue
+            if audio.startswith(b'RIFF'):
+                return audio
+            # Gemini returns mono 16-bit little-endian PCM at 24 kHz unless
+            # explicitly labelled otherwise. Android MediaPlayer needs a WAV.
+            mime = (inline.get('mimeType') or inline.get('mime_type') or '').lower()
+            if not mime.startswith('audio/l16'):
+                raise RuntimeError('unsupported audio format')
+            rate = 24000
+            for option in mime.split(';')[1:]:
+                if option.strip().startswith('rate='):
+                    rate = int(option.strip().split('=', 1)[1])
+            if not 8000 <= rate <= 48000 or len(audio) % 2:
+                raise RuntimeError('invalid audio format')
+            out = io.BytesIO()
+            with wave.open(out, 'wb') as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(rate)
+                wav.writeframes(audio)
+            return out.getvalue()
     raise RuntimeError('the model gave no audio')
 
 
@@ -402,7 +502,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
-        self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -426,12 +525,12 @@ class Handler(BaseHTTPRequestHandler):
         v = self._qs.get(name)
         return v[0] if v else default
 
-    def _body_form(self):
+    def _body_form(self, limit=8192):
         data = {}
         try:
             n = int(self.headers.get('Content-Length') or 0)
             if n:
-                raw = self.rfile.read(min(n, 8192)).decode('utf-8', 'replace')
+                raw = self.rfile.read(min(n, limit)).decode('utf-8', 'replace')
                 try:
                     j = json.loads(raw)
                     if isinstance(j, dict):
@@ -512,6 +611,26 @@ class Handler(BaseHTTPRequestHandler):
                 return
             audio = tts_audio(text)
             self._send(200, audio, 'audio/wav')
+        elif p == '/reply-tts':
+            if self.command != 'POST':
+                self._json({'ok': 0, 'err': 'POST required'}, 405)
+                return
+            if self.headers.get('X-Termant-Reply') != '1':
+                self._json({'ok': 0, 'err': 'app request required'}, 403)
+                return
+            if _int(self.headers.get('Content-Length'), 0) > 65536:
+                self._json({'ok': 0, 'err': 'request too large'}, 413)
+                return
+            form = self._body_form(65536)
+            text = (form.get('text') or '').strip()
+            persona = form.get('persona') or ''
+            if not text or persona not in REPLY_VOICES:
+                self._json({'ok': 0, 'err': 'invalid request'}, 400)
+                return
+            if not reply_tts_key():
+                self._json({'ok': 0, 'err': 'no_gemini_key'}, 503)
+                return
+            self._send(200, reply_tts_audio(text, persona), 'audio/wav')
         elif p == '/state':
             with _lock:
                 call = dict(_call) if _call else None
@@ -617,9 +736,12 @@ def lan_ips():
 def main():
     port = _int(sys.argv[1], 8765) if len(sys.argv) > 1 else 8765
     threading.Thread(target=memory_thread, daemon=True).start()
-    httpd = ThreadingHTTPServer(('0.0.0.0', port), Handler)
+    # /config contains the Gemini key and the page can control phone tools.
+    # Never expose that unauthenticated interface on the LAN by default.
+    host = os.environ.get('GVOICE_HOST', '127.0.0.1')
+    httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
-    base = 'http://%s:%d' % (lan_ips()[0] if lan_ips() else 'localhost', port)
+    base = 'http://%s:%d' % (host, port)
     print('gvoice ready — %s' % base, flush=True)
     print('  ?call=1  one-tap call | ?ring=1&t=<stamp>&miss=60  ring | ?idle=1  wait', flush=True)
     if os.path.exists(KEY_FILE):

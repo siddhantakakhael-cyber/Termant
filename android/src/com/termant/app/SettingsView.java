@@ -36,6 +36,8 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     interface Host {
         void onCloseSettings();
 
+        void onOpenTerminal();
+
         void onPickModel();
 
         /** The user picks the chat persona (none, girlfriend, employee, secretary, manager). */
@@ -169,7 +171,11 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         }
         barTitle.setText(R.string.settings);
 
-        heading(R.string.settings_look, 0);
+        heading(R.string.settings_intelligence, 0);
+        row(c.getString(R.string.api_models_title), apiModelsValue(c), null,
+                new OnClickListener() { @Override public void onClick(View v) {
+                    apiPage = true; refresh(); toTop();
+                }});
         final boolean hindi = Lang.HINDI.equals(Lang.current(c));
         row(c.getString(R.string.lang_title), c.getString(hindi ? R.string.lang_hindi : R.string.lang_english),
                 c.getString(R.string.lang_note), new OnClickListener() {
@@ -194,16 +200,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 });
 
         heading(R.string.settings_agent, 0);
-        // where the model, the keys, and the failover live: a screen of their own
-        row(c.getString(R.string.api_models_title), apiModelsValue(c), c.getString(R.string.api_models_note),
-                new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        apiPage = true;
-                        refresh();
-                        toTop();
-                    }
-                });
         row(c.getString(R.string.persona_title),
                 personaName(c, Config.persona(c)), c.getString(R.string.persona_note),
                 new OnClickListener() {
@@ -219,6 +215,17 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         host.onPickWorkspace();
                     }
                 });
+        // after the workspace row: the emulator test reads the first screenful
+        // of Settings, and this row must not push the workspace one off it
+        row(c.getString(R.string.user_name_title),
+                Config.userName(c).isEmpty() ? "\u2014" : Config.userName(c),
+                c.getString(R.string.user_name_note),
+                new OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        editUserName();
+                    }
+                });
         if (Config.autoSwitch(c)) {
             int chosen = Config.chosenBackups(c).size();
             row(c.getString(R.string.backups_title),
@@ -227,15 +234,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         @Override
                         public void onClick(View v) {
                             host.onPickBackups();
-                        }
-                    });
-            row(c.getString(R.string.keys_free_title),
-                    c.getString(Config.keysOnFreeLimit(c) ? R.string.on : R.string.off),
-                    c.getString(R.string.keys_free_note), new OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            Config.setKeysOnFreeLimit(c, !Config.keysOnFreeLimit(c));
-                            refresh();
                         }
                     });
         }
@@ -274,7 +272,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         refresh();
                     }
                 });
-
         heading(R.string.settings_voice, 0);
         // there is one voice: the line's own Gemini voice; the row says who speaks
         row(c.getString(R.string.voice_title), c.getString(R.string.voice_gemini),
@@ -299,24 +296,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     }
                 });
 
-        heading(R.string.settings_local, R.string.settings_local_note);
-        row(c.getString(R.string.local_title), localValue(c),
-                c.getString(R.string.local_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        host.onLocalModel();
-                    }
-                });
-        // How much of the earlier chat the phone's model keeps in front of it.
-        final int ctx = Config.localCtx(c);
-        row(c.getString(R.string.ctx_title), String.valueOf(ctx),
-                c.getString(R.string.ctx_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        Config.setLocalCtx(c, nextCtx(ctx));
-                        refresh();
-                    }
-                });
         // The one-tap cleaner: what apt and the finished jobs left behind.
         row(c.getString(R.string.clean_title),
                 cleanResult == null ? c.getString(R.string.clean_new) : cleanResult,
@@ -642,16 +621,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                             host.onPickBackups();
                         }
                     });
-            row(c.getString(R.string.keys_free_title),
-                    c.getString(Config.keysOnFreeLimit(c) ? R.string.on : R.string.off),
-                    c.getString(R.string.keys_free_note), new OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            Config.setKeysOnFreeLimit(c, !Config.keysOnFreeLimit(c));
-                            refresh();
-                            toTop();
-                        }
-                    });
         }
     }
 
@@ -732,6 +701,30 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** The name the agent may call the user; the capsule's full view shows it too. */
+    private void editUserName() {
+        final Context c = getContext();
+        final EditText box = new EditText(c);
+        box.setSingleLine(true);
+        box.setText(Config.userName(c));
+        box.setSelection(box.length());
+        FrameLayout wrap = new FrameLayout(c);
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        wrap.addView(box);
+        new AlertDialog.Builder(c)
+                .setTitle(R.string.user_name_title)
+                .setView(wrap)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.save, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        Config.setUserName(c, box.getText().toString());
+                        refresh();
+                    }
+                })
+                .show();
     }
 
     private void editCareTimes(final Care care) {
@@ -863,6 +856,11 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             });
         }
         b.show();
+    }
+
+    /** Screen-agent shortcut from the chat menu; Android still requires explicit consent. */
+    void showScreenControl() {
+        askScreenControl(ScreenService.isOn(getContext()));
     }
 
     /** Explains screen control before sending the user to Android's settings, where it is turned on or off. */
@@ -1225,6 +1223,13 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     // ------------------------------------------------------------ pieces
 
     /** What the row says right now: not there, working (which step, how far), or in use. */
+    /** The offline speech row: the download's state, or the switch on the model. */
+    private String nemotronValue(Context c) {
+        if (NemotronModel.downloading()) return c.getString(R.string.offline_downloading) + " " + NemotronModel.percent() + "%";
+        if (NemotronModel.installed(c)) return c.getString(Config.nemotronVoice(c) ? R.string.on : R.string.off);
+        return c.getString(NemotronModel.error() == null ? R.string.offline_not : R.string.offline_error);
+    }
+
     private String localValue(Context c) {
         switch (LocalModel.state(c)) {
             case LocalModel.READY:
@@ -1262,7 +1267,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(dp(4), dp(22), 0, dp(4));
-        Ui.leading(t, headingIcon(title), ACCENT, 16, 8);
+        t.setTextColor(MUTED);
+        t.setTextSize(Ui.LABEL);
+        t.setAllCaps(true);
         content.addView(t);
         if (note != 0) {
             TextView n = new TextView(c);
@@ -1323,7 +1330,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             v.setSingleLine(true);
             v.setEllipsize(android.text.TextUtils.TruncateAt.START);
             v.setGravity(Gravity.END);
-            v.setMaxWidth(dp(160));
+            v.setMaxWidth(dp(120));
             LayoutParams size = new LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             size.leftMargin = dp(10);
@@ -1338,7 +1345,19 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 v.setTextSize(Ui.SMALL);
                 v.setTextColor(MUTED);
             }
-            line.addView(v, size);
+            if (on || off) {
+                Switch toggle = new Switch(c);
+                toggle.setChecked(on);
+                toggle.setClickable(false);
+                toggle.setFocusable(false);
+                toggle.setThumbTintList(ColorStateList.valueOf(0xfff7f8fb));
+                toggle.setTrackTintList(new ColorStateList(
+                        new int[][]{{android.R.attr.state_checked}, {}},
+                        new int[]{ACCENT, SURFACE_HIGH}));
+                line.addView(toggle, size);
+            } else {
+                line.addView(v, size);
+            }
         }
         if (extra != null) {
             TextView b = new TextView(c);
