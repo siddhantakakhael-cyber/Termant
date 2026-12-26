@@ -118,11 +118,55 @@ def read_key():
     return val
 
 
-def tts_audio(text):
-    """The words as the line's own voice: one ask to the TTS model, the audio back.
+_supertonic = None
+_supertonic_tried = False
 
-    Raises when the key is missing or the model gives no audio; the caller says so.
+
+def _local_tts(text):
+    """Supertonic on this machine: no key, no network, first audio fast.
+
+    The model is loaded once and kept warm in memory. Steps stay low
+    (default 4) so the first sentence is heard almost at once; raise
+    GVOICE_TTS_STEPS for quality, lower it to 2 for raw speed.
+    Returns WAV bytes, or None when the package/model is not installed.
     """
+    global _supertonic, _supertonic_tried
+    if _supertonic is None and not _supertonic_tried:
+        _supertonic_tried = True
+        try:
+            from supertonic import TTS
+            _supertonic = TTS()
+        except Exception:
+            _supertonic = None
+    if _supertonic is None:
+        return None
+    steps = _int(os.environ.get('GVOICE_TTS_STEPS', '4'), 4)
+    try:
+        speed = float(os.environ.get('GVOICE_TTS_SPEED', '1.1'))
+    except ValueError:
+        speed = 1.1
+    lang = os.environ.get('GVOICE_TTS_LANG', 'hi')
+    wav, _duration = _supertonic.synthesize(
+        text[:2000], lang=lang, total_steps=steps, speed=speed)
+    if isinstance(wav, (bytes, bytearray)):
+        return bytes(wav)
+    # Some builds hand back a file path instead of bytes.
+    with open(str(wav), 'rb') as f:
+        return f.read()
+
+
+def tts_audio(text):
+    """The words as the line's own voice.
+
+    Local Supertonic first (no Gemini key needed); Gemini TTS only as a
+    fallback when the local model is absent and a key exists.
+    """
+    try:
+        audio = _local_tts(text)
+        if audio:
+            return audio
+    except Exception:
+        pass  # fall through to the cloud voice
     key = read_key()
     if not key:
         raise RuntimeError('no api key')
