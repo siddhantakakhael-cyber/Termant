@@ -67,6 +67,11 @@ public final class FastTest {
         check("English phone task is recognised", Fast.phoneTask(tasks[3]), "");
         check("unrelated question is not a phone task", !Fast.phoneTask("What is Instagram?"), "");
         check("negative instruction is not flagged as an action", !Fast.phoneTask("Instagram mat kholna"), "");
+        for (String task : new String[]{"torch band karo", "turn off the flashlight", "torch off",
+                "टॉर्च बंद करो", "set the digital watch", "set screen timeout to 30 seconds"})
+            check("phone device task gets the no-evidence safeguard: " + task, Fast.phoneTask(task), "");
+        check("torch how-to is not flagged as an action", !Fast.phoneTask("torch kaise band karna hai?"), "");
+        check("negative torch instruction is not an action", !Fast.phoneTask("torch mat band karo"), "");
         check("how-to question is not flagged as an action", !Fast.phoneTask("Instagram kaise kholo?"), "");
         check("phone tool attempt is detected", Fast.phoneAttempt(java.util.Arrays.asList("phone app Instagram")), "");
         check("shell sequence detects phone tool attempt", Fast.phoneAttempt(java.util.Arrays.asList("cd /tmp && phone screen")), "");

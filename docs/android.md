@@ -984,8 +984,12 @@ tasks, speculative streaming is hidden; without a phone-tool attempt in the
 event record, the app says it cannot verify the task instead of displaying a
 claim of completion. A recorded attempt is not proof of success, and missing
 records do not prove that nothing happened. This is a partial safeguard: the
-intent classifier and model can still make mistakes. Check the screen before
-retrying, since an action may already have occurred.
+intent classifier and model can still make mistakes. Torch/flashlight and some
+screen-timeout and digital-watch requests are also covered, but mixed instructions,
+negative wording and follow-ups may be missed. Call voice has a prompt to report
+uncertainty and tool failures honestly; this is not an enforced verification of
+its spoken output. Check the screen before retrying, since an action may already
+have occurred.
 
 ## Looking after you: the agent asks first
 

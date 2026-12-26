@@ -84,23 +84,27 @@ final class Fast {
     // A conservative, partial signal for the extra no-evidence safeguard. It
     // is not an authorization policy or proof that a task did or did not run.
     private static final Pattern PHONE_CONTEXT = Pattern.compile(
-            "(?:\\b(?:instagram|insta|whatsapp|youtube|facebook|telegram|reels?|phone|app|apps|screen|settings|camera|gallery)\\b"
-                    + "|इंस्टाग्राम|व्हाट्सएप|यूट्यूब|फोन|स्क्रीन|ऐप|सेटिंग)",
+            "(?:\\b(?:instagram|insta|whatsapp|youtube|facebook|telegram|reels?|phone|app|apps|screen|settings|camera|gallery"
+                    + "|torch|flashlight|screen[ -]?timeout|digital[ -]?watch)\\b"
+                    + "|इंस्टाग्राम|व्हाट्सएप|यूट्यूब|फोन|स्क्रीन|ऐप|सेटिंग|टॉर्च|फ्लैशलाइट)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern PHONE_ACTION = Pattern.compile(
-            "(?:\\b(?:open|launch|tap|click|scroll|swipe|play|watch|send|close|return|back|go|start|stop|turn|type|search"
-                    + "|khol[a-z]*|chala[a-z]*|bhej[a-z]*|dikha[a-z]*|laga[a-z]*|dab[a-z]*|wapas|karo|karna|kar|jao)\\b"
-                    + "|खोल|चलाओ|चलाकर|भेज|दिखा|लगाओ|लगाकर|वापस|जाओ|करो|दबाओ|स्क्रॉल|टैप)",
+            "(?:\\b(?:open|launch|tap|click|scroll|swipe|play|watch|send|close|return|back|go|start|stop|turn|switch|set|type|search"
+                    + "|khol[a-z]*|chala[a-z]*|bhej[a-z]*|dikha[a-z]*|laga[a-z]*|dab[a-z]*|wapas|rakho|karo|karna|kar|jao)\\b"
+                    + "|खोल|चलाओ|चलाकर|भेज|दिखा|लगाओ|लगाकर|वापस|जाओ|करो|दबाओ|स्क्रॉल|टैप|बंद|चालू|रखो)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern PHONE_NONACTION = Pattern.compile(
             "(?:\\b(?:do not|don't|never|not|mat|nahi|nahin|kaise|how to|how do|what is)\\b|मत|नहीं|कैसे|क्या है)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern PHONE_COMMAND = Pattern.compile(
             "(?:^|[;&|\\n])\\s*(?:/[^\\s;|&]*/)?phone(?:\\s|$)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TORCH_TOGGLE = Pattern.compile(
+            "^\\s*(?:torch|flashlight)\\s+(?:on|off)\\s*[.!]*\\s*$", Pattern.CASE_INSENSITIVE);
 
     static boolean phoneTask(String text) {
         String s = text == null ? "" : text;
-        return !PHONE_NONACTION.matcher(s).find() && PHONE_CONTEXT.matcher(s).find() && PHONE_ACTION.matcher(s).find();
+        return !PHONE_NONACTION.matcher(s).find() && PHONE_CONTEXT.matcher(s).find()
+                && (PHONE_ACTION.matcher(s).find() || TORCH_TOGGLE.matcher(s).matches());
     }
 
     /** An observed tool invocation is only evidence of an attempt, not success. */
