@@ -86,6 +86,7 @@ public class TermService extends Service implements TerminalSessionClient {
     private Wake wake;
     private OfflineScreenAgent offlineScreen;
     private boolean micHeldByOther;
+    private boolean replyVoiceActive;
     /** Why the wake word has given up, to show in the notification, or empty. */
     private String wakeDetail = "";
     private PhoneBridge bridge;
@@ -147,7 +148,7 @@ public class TermService extends Service implements TerminalSessionClient {
                     @Override
                     public void run() {
                         android.util.Log.i("Termant", "wake: the task is '" + text + "'");
-                        if (chat != null) chat.send(text);
+                        if (chat != null) chat.sendSpoken(text);
                     }
                 });
             }
@@ -174,13 +175,13 @@ public class TermService extends Service implements TerminalSessionClient {
 
     boolean offlineScreenOn() { return offlineScreen != null && offlineScreen.isOn(); }
     boolean startOfflineScreen(boolean hindi) {
-        if (micHeldByOther) return false;
+        if (micHeldByOther || replyVoiceActive) return false;
         return offlineScreen != null && offlineScreen.start(hindi);
     }
     void stopOfflineScreen() { if (offlineScreen != null) offlineScreen.stop(); }
 
     void handsFreeStarted() { if (wake != null) wake.suspend(true); }
-    void handsFreeStopped() { if (wake != null && !micHeldByOther && !offlineScreenOn()) wake.suspend(false); }
+    void handsFreeStopped() { if (wake != null && !micHeldByOther && !replyVoiceActive && !offlineScreenOn()) wake.suspend(false); }
 
     /** Settings: wait for "hey Termant" in the background, or stop waiting. */
     void setWakeWord(boolean on) {
@@ -193,7 +194,7 @@ public class TermService extends Service implements TerminalSessionClient {
         Config.setWakeWord(this, on);
         if (on) {
             wake.start();
-            if (offlineScreenOn()) wake.suspend(true);
+            if (offlineScreenOn() || replyVoiceActive || micHeldByOther) wake.suspend(true);
         } else {
             wake.stop();
             getSystemService(NotificationManager.class).cancel(WAKE_ARMED_ID);
@@ -206,7 +207,7 @@ public class TermService extends Service implements TerminalSessionClient {
         if (wake == null || !wake.isOn()) return;
         wake.destroy();
         wake.start();
-        if (micHeldByOther || offlineScreenOn()) wake.suspend(true);
+        if (micHeldByOther || replyVoiceActive || offlineScreenOn()) wake.suspend(true);
     }
 
     /** The app's own microphone button is listening now, so the wake word must be quiet. */
@@ -218,6 +219,21 @@ public class TermService extends Service implements TerminalSessionClient {
 
     void resumeWake() {
         micHeldByOther = false;
+        resumeWhenSafe();
+    }
+
+    /** Reply synthesis/playback holds wake and screen listening independently of the call mic. */
+    void setReplyVoiceActive(boolean active) {
+        if (replyVoiceActive == active) return;
+        replyVoiceActive = active;
+        if (active) {
+            if (wake != null) wake.suspend(true);
+            if (offlineScreen != null) offlineScreen.suspend(true);
+        } else resumeWhenSafe();
+    }
+
+    private void resumeWhenSafe() {
+        if (micHeldByOther || replyVoiceActive) return;
         if (offlineScreenOn()) {
             if (wake != null) wake.suspend(true);
             offlineScreen.suspend(MainActivity.isOnScreen());
@@ -226,7 +242,7 @@ public class TermService extends Service implements TerminalSessionClient {
 
     /** Chat and screen-only listening must never own the mic at the same time. */
     void screenVoiceForegroundChanged(boolean foreground) {
-        if (offlineScreenOn()) offlineScreen.suspend(foreground || micHeldByOther);
+        if (offlineScreenOn()) offlineScreen.suspend(foreground || micHeldByOther || replyVoiceActive);
     }
 
     /** Shown for a moment when the wake word is heard: now the task is wanted. */
@@ -478,9 +494,8 @@ public class TermService extends Service implements TerminalSessionClient {
         if (running != null) running.surfacesChanged();
     }
 
-    /** When the reading is on, a reply that has just finished is read aloud, once, in the line's voice. */
+    /** Speak the current voice-request reply once; typed replies follow the existing setting. */
     void speakFinished() {
-        if (!Config.speakReplies(this)) return;
         Conversation c = chat.onScreen();
         if (c.isBusy()) {
             seenWorking.put(c.id(), System.currentTimeMillis());
@@ -492,11 +507,17 @@ public class TermService extends Service implements TerminalSessionClient {
         int last = all.size() - 1;
         if (last < 0) return;
         Chat.Message m = all.get(last);
-        if (m.user || m.failed || m.text.trim().isEmpty()) return;
+        boolean spoken = m.spokenRequest;
+        m.spokenRequest = false; // never speak a stale request on a later chat switch
+        if ((!spoken && !Config.speakReplies(this)) || m.user || m.failed || !m.approve.isEmpty()
+                || m.text.trim().isEmpty()) return;
+        if (spoken && !SpokenReplyPolicy.allowed(true, MainActivity.isOnScreen(), CallActivity.blocksAgentCapsule(),
+                micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), m.text)) return;
         Integer read = readSoFar.get(c.id());
         if (read != null && read >= last) return;
         readSoFar.put(c.id(), last);
-        Speak.speak(this, m.text);
+        if (spoken) ReplySpeech.start(this, m, m.text, m.persona);
+        else Speak.speak(this, m.text);
     }
 
     /** A question nobody can see (Termant not on screen, no card over other apps) becomes a notification. */

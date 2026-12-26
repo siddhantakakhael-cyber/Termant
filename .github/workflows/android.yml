@@ -89,11 +89,13 @@ jobs:
           javac -d "$RUNNER_TEMP/retry-tests" android/src/com/termant/app/RetryWatchdog.java android/ci/RetryWatchdogTest.java
           java -cp "$RUNNER_TEMP/retry-tests" com.termant.app.RetryWatchdogTest
 
-      - name: Test offline reply text chunking
+      - name: Test offline reply text and spoken reply policy
         run: |
           mkdir -p "$RUNNER_TEMP/reply-text-tests"
-          javac -d "$RUNNER_TEMP/reply-text-tests" android/src/com/termant/app/ReplyVoiceText.java android/ci/ReplyVoiceTextTest.java
+          javac -d "$RUNNER_TEMP/reply-text-tests" android/src/com/termant/app/ReplyVoiceText.java android/ci/ReplyVoiceTextTest.java android/src/com/termant/app/SpokenReplyPolicy.java android/ci/SpokenReplyPolicyTest.java android/src/com/termant/app/ProviderFailure.java android/ci/ProviderFailureTest.java
           java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.ReplyVoiceTextTest
+          java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.SpokenReplyPolicyTest
+          java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.ProviderFailureTest
 
       - name: Test screen event waits
         run: |

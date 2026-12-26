@@ -111,6 +111,7 @@ public final class FastTest {
         List<Object> sys = list(map(map(req).get("systemInstruction")).get("parts"));
         String said = String.valueOf(map(sys.get(0)).get("text"));
         check("the request says who it is", said.startsWith("You are Termant") && said.contains("Persona: the test."), said);
+        check("the fast voice wording requests Hindi in Devanagari but preserves code", said.contains("Devanagari") && said.contains("code unchanged"), said);
         Object gen = map(req).get("generationConfig");
         check("the request sets the limits", gen != null, gen);
 

@@ -238,6 +238,10 @@ final class Chat {
         current.send(text);
     }
 
+    void sendSpoken(String text) {
+        current.sendSpoken(text);
+    }
+
     /**
      * The agent speaks first: "prompt" tells it why and is not shown; its
      * message appears in the chat on screen with no message of the user before it.
@@ -903,6 +907,8 @@ final class Chat {
         boolean first;
         /** The agent could not answer; the text is what it got instead. */
         boolean failed;
+        /** Transient: speak the answer to this voice request once, never restored from history. */
+        boolean spokenRequest;
         /** A line under the answer: what can be undone, which model took the attached file. */
         String note = "";
         /** What the agent did on the way: one step a line, shown collapsed under the answer. */

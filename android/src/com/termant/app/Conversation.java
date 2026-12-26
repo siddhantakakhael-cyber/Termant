@@ -107,9 +107,14 @@ final class Conversation {
         begin(text, false);
     }
 
+    /** A spoken command gets a spoken reply without changing the global setting. */
+    void sendSpoken(String text) {
+        begin(text, false, false, true);
+    }
+
     /** A spoken command may need phone tools even when intent detection is uncertain. */
     void sendHandsFree(String text) {
-        begin(text, false, true);
+        begin(text, false, true, true);
     }
 
     /**
@@ -146,6 +151,7 @@ final class Conversation {
         process = null;
         if (solo) host.dropServer(); // its own server, if it had one, went with the process
         Chat.Message last = messages.get(messages.size() - 1);
+        last.spokenRequest = false;
         takePictures(last); // a picture drawn before the stop is still shown
         if (last.first && quiet) messages.remove(last); // a check-in that was cut off leaves nothing behind
         else {
@@ -164,6 +170,10 @@ final class Conversation {
     }
 
     private void begin(String text, final boolean hidden, final boolean handsFree) {
+        begin(text, hidden, handsFree, false);
+    }
+
+    private void begin(String text, final boolean hidden, final boolean handsFree, final boolean spoken) {
         final String request = text.trim();
         if (request.isEmpty() || busy) return;
         phoneTaskGuard = !hidden && Fast.phoneTask(request);
@@ -178,6 +188,7 @@ final class Conversation {
         final Chat.Message reply = new Chat.Message();
         reply.first = hidden;
         reply.persona = Config.persona(context);
+        reply.spokenRequest = spoken;
         quiet = hidden;
         messages.add(reply);
         // the conversation as turns, for the fast question (a snapshot: the thread must not
@@ -264,6 +275,7 @@ final class Conversation {
                                         if (!reply.text.trim().isEmpty()) Capsule.done(reply.text.trim());
                                         else Capsule.idle();
                                         finishRun();
+                                        if (!host.isOnScreen(Conversation.this)) reply.spokenRequest = false;
                                         save();
                                         host.changed();
                                     }
@@ -347,6 +359,10 @@ final class Conversation {
                                     + "or assume a message was sent. Before sending a message or taking any "
                                     + "other irreversible action, ask the user for explicit confirmation.\n\n" + prompt
                                 : prompt;
+                        if (spoken) modelRequest = "For the spoken reply, when writing Hindi or Hinglish use Devanagari "
+                                + "for Hindi words and normal English spelling for English words. Preserve quoted text, "
+                                + "names, URLs, identifiers and code exactly; respect a request for another language or script. "
+                                + "Keep ordinary conversational answers brief, but never omit important details.\n\n" + modelRequest;
                         if (phoneTaskGuard) modelRequest = "If the user actually requests a phone task, use phone "
                                 + "tools, observe the screen and verify each step rather than roleplaying. Follow "
                                 + "the user's conditions and prohibitions; do not act if the request is only "
@@ -521,7 +537,13 @@ final class Conversation {
                         Config.setSwitched(context, model);
                     }
                     String note = null;
-                    if (freeLimit) {
+                    int rateWait = exit == 0 ? -1 : ProviderFailure.rateLimitWaitSeconds(
+                            Chat.ANSI.matcher(raw).replaceAll(""), failure);
+                    if (rateWait >= 0 && !freeLimit) {
+                        note = rateWait > 0
+                                ? Lang.of(context).getString(R.string.chat_rate_limit_wait, rateWait)
+                                : Lang.of(context).getString(R.string.chat_rate_limit);
+                    } else if (freeLimit) {
                         long now = System.currentTimeMillis();
                         boolean today = until - now < 20 * 60 * 60 * 1000;
                         note = Lang.of(context).getString(R.string.chat_free_limit, android.text.format.DateUtils
@@ -584,6 +606,7 @@ final class Conversation {
                         else Capsule.idle();
                     }
                     finishRun();
+                    if (!host.isOnScreen(Conversation.this)) reply.spokenRequest = false;
                     if (reply.first && wasQuiet && (exit != 0 || reply.failed || reply.text.trim().isEmpty())) {
                         // a check-in that did not work out is not worth an error in the chat
                         android.util.Log.i("Termant", "care: no check-in, the model gave no message (exit " + exit + ")");
@@ -689,10 +712,15 @@ final class Conversation {
         if (exit != null && reply.text.isEmpty() && !(reply.first && quiet)) {
             reply.failed = exit != 0;
             String rest = output.substring(start + Chat.MARKER.length());
-            reply.text = exit == 0 && !reply.steps.isEmpty()
-                    ? Lang.of(context).getString(R.string.chat_done)
-                    : context.getString(rest.contains("Provider returned error")
-                    ? R.string.chat_provider_error : R.string.chat_no_answer) + tail(rest);
+            if (exit != 0 && ProviderFailure.rateLimitWaitSeconds(Chat.ANSI.matcher(rest).replaceAll(""), null) >= 0) {
+                // Do not label quota exhaustion a network failure or expose tool output as the answer.
+                reply.text = Lang.of(context).getString(R.string.chat_rate_limit);
+            } else {
+                reply.text = exit == 0 && !reply.steps.isEmpty()
+                        ? Lang.of(context).getString(R.string.chat_done)
+                        : context.getString(rest.contains("Provider returned error")
+                        ? R.string.chat_provider_error : R.string.chat_no_answer) + tail(rest);
+            }
         }
         if (phoneTaskGuard) {
             // Model prose is not evidence of an action. Hide speculative streaming

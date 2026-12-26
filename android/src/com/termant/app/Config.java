@@ -150,7 +150,7 @@ final class Config {
 
     /** How fast the voice speaks: 0.8 to 1.5, the phone's own default is 1.0. */
     static float ttsRate(Context c) {
-        float rate = prefs(c).getFloat("tts_rate", 1.0f);
+        float rate = prefs(c).getFloat("tts_rate", 1.1f);
         if (rate < 0.8f) rate = 0.8f;
         if (rate > 1.5f) rate = 1.5f;
         return rate;

@@ -937,7 +937,11 @@ screen-timeout and digital-watch requests are also covered, but mixed instructio
 negative wording and follow-ups may be missed. Call voice has a prompt to report
 uncertainty and tool failures honestly; this is not an enforced verification of
 its spoken output. Check the screen before retrying, since an action may already
-have occurred.
+have occurred. Recognised provider rate-limit retry messages are reported as a
+quota/rate issue, not automatically as an internet failure; a provider's stated
+retry delay is approximate and may already have elapsed. The app does not
+replay a task when tool activity or an incomplete event feed makes its outcome
+uncertain.
 
 ## Looking after you: the agent asks first
 
@@ -1081,7 +1085,19 @@ the files. The call keeps its own story: every conversation is transcribed,
 every call is logged, and the next call is told who rang last and what was
 said, so it can remember.
 
-**Reply voice.** A finished answer has a **Listen** button. It uses the
+**Reply voice.** When a message is sent by the chat microphone, a successful
+answer in the current foreground chat is spoken automatically once, without
+changing the global speak-replies setting. Typed messages do not start automatic
+speech unless that setting is enabled. No automatic playback starts for a
+failed answer, an approval, an active call or microphone, a stopped task, a
+background app, or a chat switched away from before completion. Tap the mic or
+playback control to stop or pause. Voice requests ask the model for concise
+answers, with Hindi words in Devanagari and English in English, keeping quotes,
+code and links unchanged; the model may not always follow this instruction.
+The default playback rate is now 1.1×; a previously saved rate is respected.
+This does not guarantee faster generation or first-audio latency.
+
+A finished answer also has a **Listen** button. It uses the
 persona currently selected when you tap it: the offline engine uses one of two
 synthetic presets, while Gemini uses its own persona presets. These are
 approximate styles, not exact character impersonations. The
@@ -1103,8 +1119,9 @@ are synthesized in bounded pieces before playback, so first audio can take time;
 performance, memory use and voice quality vary by device. The first 4,000
 characters are still the limit.
 
-If the offline voice is absent, declined or fails, Listen keeps the existing
-Gemini-then-phone fallback. For Gemini it first uses the dedicated voice key if
+If the offline voice is absent, declined or fails, Listen and automatic voice
+replies use the existing Gemini-then-phone fallback, without automatically
+downloading the offline model. For Gemini it first uses the dedicated voice key if
 present, otherwise the Google Gemini key saved in Settings → API keys. Reply
 text is sent to Google. Google lists a limited free tier for Gemini 3.8
 Flash-Lite TTS, but quotas and account availability vary and paid accounts can

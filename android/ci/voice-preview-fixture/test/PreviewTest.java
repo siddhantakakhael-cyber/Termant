@@ -103,6 +103,7 @@ public final class PreviewTest extends Instrumentation {
             // minutes on the emulator. Remove it before fake-cloud playback checks.
             checkAndroidOfflineReply(loader);
             checkReplyAudio(loader);
+            checkAutoSpokenReply(loader);
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
             checkWakeAndCapsule(loader);
@@ -110,6 +111,7 @@ public final class PreviewTest extends Instrumentation {
                     + "android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "android-indic=" + (indicModelPassed ? "PASS (recorded Hindi audio; emulator)" : "SKIPPED (model absent)") + "\n"
+                    + "spoken-reply=PASS (synthetic turn; mocked audio; no microphone)\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
                     + "phone-action-report=PASS (synthetic model text and tool events)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
@@ -403,6 +405,15 @@ public final class PreviewTest extends Instrumentation {
         apply.invoke(conversation, message, "@@TERMANT-RUN@@\nThe phone tool was attempted.\n", Integer.valueOf(0));
         if (failed.getBoolean(message) || !String.valueOf(text.get(message)).contains("attempted"))
             throw new AssertionError("observed phone-tool attempt was hidden");
+        guard.setBoolean(conversation, false);
+        Object limited = makeMessage.newInstance();
+        String retry = "@@TERMANT-RUN@@\n> build · model\n$ python fetch.py\nlocalStorage.setItem('x','y');\n"
+                + "> build · model\n! retrying (attempt 2): Rate limit exceeded. Please retry in 54s\n";
+        apply.invoke(conversation, limited, retry, Integer.valueOf(75));
+        String report = String.valueOf(text.get(limited));
+        if (!failed.getBoolean(limited) || !report.toLowerCase(java.util.Locale.ROOT).contains("rate limit")
+                || report.contains("localStorage") || report.toLowerCase(java.util.Locale.ROOT).contains("internet"))
+            throw new AssertionError("quota failure shown as a network failure or leaked tool output: " + report);
     }
 
     private void checkAskResolution(ClassLoader loader) throws Exception {
@@ -979,6 +990,66 @@ public final class PreviewTest extends Instrumentation {
         waitState(state, message, "IDLE", 2000);
         runOnMainSync(() -> invokeStatic(start, getTargetContext(), message, "fixture error", "gf"));
         waitState(state, message, "IDLE", 8000);
+    }
+
+    /** A synthetic spoken turn starts the same reply player once; no live speech input. */
+    private void checkAutoSpokenReply(ClassLoader loader) throws Exception {
+        Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+        Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+        Object service = get.invoke(null);
+        java.lang.reflect.Field chatField = serviceType.getDeclaredField("chat"); chatField.setAccessible(true);
+        Object chat = chatField.get(service);
+        Class<?> chatType = loader.loadClass("com.termant.app.Chat");
+        Method onScreen = chatType.getDeclaredMethod("onScreen"); onScreen.setAccessible(true);
+        Object conversation = onScreen.invoke(chat);
+        Class<?> convType = loader.loadClass("com.termant.app.Conversation");
+        java.lang.reflect.Field busy = convType.getDeclaredField("busy"); busy.setAccessible(true);
+        Method messages = convType.getDeclaredMethod("messages"); messages.setAccessible(true);
+        @SuppressWarnings("unchecked") java.util.List<Object> list = (java.util.List<Object>) messages.invoke(conversation);
+        Class<?> msgType = loader.loadClass("com.termant.app.Chat$Message");
+        Constructor<?> ctor = msgType.getDeclaredConstructor(); ctor.setAccessible(true);
+        java.lang.reflect.Field spoken = msgType.getDeclaredField("spokenRequest"); spoken.setAccessible(true);
+        java.lang.reflect.Field text = msgType.getDeclaredField("text"); text.setAccessible(true);
+        java.lang.reflect.Field activityVisible = loader.loadClass("com.termant.app.MainActivity").getDeclaredField("onScreen");
+        activityVisible.setAccessible(true);
+        java.lang.reflect.Field mic = serviceType.getDeclaredField("micHeldByOther"); mic.setAccessible(true);
+        java.lang.reflect.Field call = loader.loadClass("com.termant.app.CallActivity").getDeclaredField("callLive"); call.setAccessible(true);
+        java.lang.reflect.Field callVisible = loader.loadClass("com.termant.app.CallActivity").getDeclaredField("callScreenVisible"); callVisible.setAccessible(true);
+        java.lang.reflect.Field seen = serviceType.getDeclaredField("seenWorking"); seen.setAccessible(true);
+        java.lang.reflect.Field read = serviceType.getDeclaredField("readSoFar"); read.setAccessible(true);
+        @SuppressWarnings("unchecked") java.util.Map<Object,Object> seenMap = (java.util.Map<Object,Object>) seen.get(service);
+        @SuppressWarnings("unchecked") java.util.Map<Object,Object> readMap = (java.util.Map<Object,Object>) read.get(service);
+        java.util.Map<Object,Object> oldSeen = new java.util.HashMap<>(seenMap), oldRead = new java.util.HashMap<>(readMap);
+        boolean wasBusy = busy.getBoolean(conversation), wasVisible = activityVisible.getBoolean(null);
+        boolean oldMic = mic.getBoolean(service), oldCall = call.getBoolean(null), oldCallVisible = callVisible.getBoolean(null);
+        Method finished = serviceType.getDeclaredMethod("speakFinished"); finished.setAccessible(true);
+        Class<?> speech = loader.loadClass("com.termant.app.ReplySpeech");
+        Method state = speech.getDeclaredMethod("state", Object.class); state.setAccessible(true);
+        Method stop = speech.getDeclaredMethod("stop"); stop.setAccessible(true);
+        Object message = ctor.newInstance(); text.set(message, "नमस्ते hello"); spoken.setBoolean(message, true);
+        try {
+            runOnMainSync(() -> {
+                try {
+                    activityVisible.setBoolean(null, true); call.setBoolean(null, false); callVisible.setBoolean(null, false);
+                    mic.setBoolean(service, false); list.add(message); readMap.clear(); seenMap.clear();
+                    busy.setBoolean(conversation, true); finished.invoke(service);
+                    busy.setBoolean(conversation, false); finished.invoke(service);
+                    if (spoken.getBoolean(message) || "IDLE".equals(String.valueOf(state.invoke(null, message))))
+                        throw new AssertionError("spoken answer did not start reply playback once");
+                    finished.invoke(service);
+                    stop.invoke(null);
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+        } finally {
+            runOnMainSync(() -> {
+                try {
+                    stop.invoke(null); list.remove(message); busy.setBoolean(conversation, wasBusy);
+                    activityVisible.setBoolean(null, wasVisible); mic.setBoolean(service, oldMic);
+                    call.setBoolean(null, oldCall); callVisible.setBoolean(null, oldCallVisible);
+                    seenMap.clear(); seenMap.putAll(oldSeen); readMap.clear(); readMap.putAll(oldRead);
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+        }
     }
 
     /** Real Supertonic JNI and model on the emulator; fixed text, no cloud. */

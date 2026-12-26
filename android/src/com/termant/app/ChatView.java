@@ -918,7 +918,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             android.widget.Toast.makeText(getContext(), R.string.voice_saved_draft, android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        submit(text.trim());
+        submit(text.trim(), true);
     }
 
     /** A file the user picked, already copied to where Ubuntu reads it. It goes with the next message. */
@@ -955,6 +955,10 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     }
 
     private void submit(String text) {
+        submit(text, false);
+    }
+
+    private void submit(String text, boolean spoken) {
         // "awaaz band karo" / "stop speaking": the voice is a voice, not a text;
         // the words stop the reading and never reach the model
         if (stopCommand(text)) {
@@ -978,7 +982,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         input.setText("");
         InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(getWindowToken(), 0);
-        chat.send(text);
+        if (spoken) chat.sendSpoken(text);
+        else chat.send(text);
     }
 
     /** Whether the whole message is a word to stop the speaking, in any of the languages it comes in. */
@@ -987,9 +992,10 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         String t = text.toLowerCase(java.util.Locale.ROOT).trim();
         if (t.length() > 140) return false;
         boolean voiceWord = t.contains("awaaz") || t.contains("aawaz") || t.contains("voice")
-                || t.contains("padh");
+                || t.contains("padh") || t.contains("आवाज") || t.contains("आवाज़") || t.contains("बोलना") || t.contains("पढ़ना");
         return voiceWord && (t.contains("band") || t.contains("off") || t.contains("mat sunao")
-                || t.contains("stop") || t.contains("chup") || t.contains("mat padh"));
+                || t.contains("stop") || t.contains("chup") || t.contains("mat padh")
+                || t.contains("बंद") || t.contains("मत"));
     }
 
     // ------------------------------------------------------------ the @ offer

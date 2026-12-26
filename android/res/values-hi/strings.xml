@@ -297,7 +297,7 @@
     <string name="widget_ready">Taiyaar</string>
     <string name="chat_stopped">Rok diya.</string>
     <string name="chat_done">Ho gaya.</string>
-    <string name="chat_no_answer">Agent ne koi jawab nahi diya. Internet connection check karke dobara koshish karein.</string>
+    <string name="chat_no_answer">Agent ne jawab nahi diya. Provider ya connection mein dikkat ho sakti hai. Dobara koshish se pehle hue actions check karein.</string>
     <string name="chat_setup_failed">Agent setup nahi ho paya. Internet connection check karke dobara koshish karein.</string>
     <string name="chat_welcome">Namaste. Kya karna hai?</string>
     <string name="chat_welcome_text">Hindi ya English mein poochein. Main alarm aur timer laga sakta hoon, phone control kar sakta hoon, aur Ubuntu mein code likhkar chala sakta hoon. Pehli request par agent download hoga (lagbhag 120 MB).</string>
@@ -440,6 +440,8 @@
     <string name="dynamic_ui_save_failed">Chat UI ka badlav save nahi hua.</string>
     <string name="fast_title">Tez jawab</string>
     <string name="fast_note">Chhoti dua-salaam bina tools wale model se ho sakti hai. Baaki requests agent ko jaati hain; ismein zyada waqt lag sakta hai.</string>
+    <string name="chat_rate_limit">AI provider ki rate limit pahunch gayi, isliye jawab adhoora ho sakta hai. Dobara koshish se pehle check karein ki koi action pehle to nahi hua.</string>
+    <string name="chat_rate_limit_wait">AI provider ne lagbhag %1$d seconds baad retry karne ko kaha. Dobara koshish se pehle hue actions check karein; itna samay shayad beet chuka ho.</string>
     <string name="chat_phone_unverified">Activity record mein phone tool chalne ki pushti nahi mili, isliye kaam poora hua nahi keh sakta. Dobara koshish se pehle screen check karein; koi action pehle ho chuka ho sakta hai.</string>
     <string name="chat_phone_attempt_only">Phone tool chalane ki koshish hui; kaam poora hone ki alag se pushti nahi hai</string>
     <string name="idle_title">Agent taiyaar rakhna</string>

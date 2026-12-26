@@ -301,7 +301,7 @@
     <string name="widget_ready">Ready</string>
     <string name="chat_stopped">Stopped.</string>
     <string name="chat_done">Done.</string>
-    <string name="chat_no_answer">The agent gave no answer. Check your internet connection and try again.</string>
+    <string name="chat_no_answer">The agent gave no answer. The provider or connection may have failed. Check any actions already taken before trying again.</string>
     <string name="chat_setup_failed">The agent could not be set up. Check your internet connection and try again.</string>
     <string name="chat_welcome">Namaste. What should I do?</string>
     <string name="chat_welcome_text">Ask in Hindi or English. I can set alarms and timers, control the phone, and write and run code in Ubuntu. The first request downloads the agent (about 120 MB).</string>
@@ -451,6 +451,8 @@
     <string name="dynamic_ui_save_failed">Could not save the chat UI change.</string>
     <string name="fast_title">Fast answers</string>
     <string name="fast_note">Short greetings can use a model without tools. Other requests go to the tool-capable agent; this may be slower.</string>
+    <string name="chat_rate_limit">The AI provider rate limit was reached, so the answer may be incomplete. Check any actions already taken before trying again.</string>
+    <string name="chat_rate_limit_wait">The AI provider asked to retry in about %1$d seconds. Check any actions already taken before trying again; the wait may have already passed.</string>
     <string name="chat_phone_unverified">I could not verify a phone-tool attempt from the activity record, so I cannot say the task was done. Check the screen before trying again; an action may already have happened.</string>
     <string name="chat_phone_attempt_only">Phone tool attempted; completion is not independently verified</string>
     <string name="idle_title">Keep agent ready</string>

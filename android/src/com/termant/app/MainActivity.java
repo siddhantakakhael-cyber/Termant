@@ -1203,7 +1203,7 @@ public class MainActivity extends Activity
                     else if (voiceInVoicePanel && service != null) {
                         // the words go to the agent; the answer comes spoken
                         voicePanel.setHeard("");
-                        service.chat.send(text);
+                        service.chat.sendSpoken(text);
                     }
                     else heard(voiceBefore.isEmpty() ? text : voiceBefore + " " + text);
                     keepEarOpen();
@@ -1373,7 +1373,9 @@ public class MainActivity extends Activity
         java.util.ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (heard == null || heard.isEmpty()) return;
         voiceInChat = chatPanel.getVisibility() == View.VISIBLE;
+        voiceInVoicePanel = voicePanel != null && voicePanel.getVisibility() == View.VISIBLE;
         if (voiceInChat) chatPanel.sendSpoken(heard.get(0));
+        else if (voiceInVoicePanel && service != null && !service.chat.isBusy()) service.chat.sendSpoken(heard.get(0));
         else heard(heard.get(0));
     }
 

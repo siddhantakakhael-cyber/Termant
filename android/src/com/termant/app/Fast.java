@@ -237,6 +237,8 @@ final class Fast {
                 + "],\"systemInstruction\":{\"parts\":[{\"text\":" + json(
                 "You are Termant, a helpful assistant on the user's phone." + personaBit
                         + " Answer in short plain words, in the language the user speaks, no lists unless asked."
+                        + " For Hindi or Hinglish use Devanagari for Hindi and English spelling for English words;"
+                        + " keep names, quoted text, URLs and code unchanged and respect requests for another script."
                         + " You cannot run commands or touch the phone here. Never pretend that you"
                         + " started, executed or completed an action. If action is needed, say you cannot"
                         + " perform it on this path.")

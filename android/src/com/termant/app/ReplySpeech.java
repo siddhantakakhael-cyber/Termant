@@ -37,7 +37,10 @@ final class ReplySpeech {
     private static void changed(final String error) {
         MAIN.post(new Runnable() { @Override public void run() {
             Listener l;
-            synchronized (LOCK) { l = listener.get(); }
+            boolean holding;
+            synchronized (LOCK) { l = listener.get(); holding = state != State.IDLE; }
+            TermService service = TermService.get();
+            if (service != null) service.setReplyVoiceActive(holding);
             if (l != null) l.replySpeechChanged(error);
         }});
     }
