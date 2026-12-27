@@ -1393,6 +1393,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             if (messengerMode) addMessengerEmpty(); else addWelcome();
             return;
         }
+        list.setGravity(Gravity.TOP);
         // The rows whose words have not changed are kept, not rebuilt: a new step
         // or a new message costs one row, not the whole list.
         replyControls.keySet().retainAll(chat.messages());

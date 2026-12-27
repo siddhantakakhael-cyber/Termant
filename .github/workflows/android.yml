@@ -284,7 +284,8 @@ jobs:
       # manual runs and all main builds retain the complete regression suite.
       - name: Note preview-only validation
         if: github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[preview-no-full]')
-        run: echo 'Preview only: the full Ubuntu emulator regression was not run.' >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo 'Preview only: the full Ubuntu emulator regression was not run.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test on an emulator (installs Ubuntu, runs apt)
         if: github.ref == 'refs/heads/main' || !contains(github.event.head_commit.message, '[preview-no-full]')
