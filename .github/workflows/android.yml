@@ -280,7 +280,14 @@ jobs:
           git -c user.name=ci -c user.email=ci@localhost commit --allow-empty -qm "UI screenshots for ${GITHUB_SHA}"
           git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}" HEAD:refs/ci/termant-ui
 
+      # Explicit preview opt-out requested by the user; normal branch builds,
+      # manual runs and all main builds retain the complete regression suite.
+      - name: Note preview-only validation
+        if: github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[preview-no-full]')
+        run: echo 'Preview only: the full Ubuntu emulator regression was not run.' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Test on an emulator (installs Ubuntu, runs apt)
+        if: github.ref == 'refs/heads/main' || !contains(github.event.head_commit.message, '[preview-no-full]')
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
