@@ -165,6 +165,8 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         sectionPage = "";
     }
 
+    boolean hasDetailPage() { return apiPage || !sectionPage.isEmpty(); }
+
     /** Return to the settings home before leaving settings entirely. */
     boolean navigateBack() {
         if (apiPage) {

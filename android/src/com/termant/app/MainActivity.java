@@ -706,6 +706,19 @@ public class MainActivity extends Activity
     }
 
     @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        // A previously focused terminal or IME can otherwise consume BACK
+        // before it reaches Activity.onBackPressed on some Android versions.
+        // Dialogs have their own window and continue to handle their own Back.
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && settingsPanel != null
+                && settingsPanel.isShown() && settingsPanel.hasDetailPage()) {
+            if (event.getAction() == KeyEvent.ACTION_UP) settingsPanel.navigateBack();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
     public void onBackPressed() {
         if (settingsPanel.getVisibility() == View.VISIBLE && settingsPanel.navigateBack()) return;
         if (settingsPanel.getVisibility() == View.VISIBLE && settingsFromHome) { showHome(); return; }
