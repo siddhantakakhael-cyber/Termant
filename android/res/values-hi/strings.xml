@@ -604,4 +604,6 @@
     <string name="persona_style_note">Chuni hui persona ka chat style badlein</string>
     <string name="persona_style_help">Is persona ke agle chat replies par lagu hoga. Call voice ya safety rules nahi badlenge.</string>
     <string name="persona_style_reset">Reset</string>
+    <string name="ask_review_scroll">Puri request padhne ke liye scroll karein.</string>
+    <string name="ask_private_notification">Puri request dekhne ke liye Termant kholein. Close karne se request cancel hogi.</string>
 </resources>

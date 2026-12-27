@@ -169,7 +169,9 @@ body { background:#141414; }
 #s-call #status { top:60%; }
 #s-call .call-captions { top:65%; max-height:14%; }
 #s-call #callTranscript { background:#205c48; color:#fff; }
-#s-call .call-action span { display:none; }
+#s-call .call-action #mute[aria-pressed="true"] { background:#e3c77c; color:#141414; }
+#s-call .call-action span { color:#d6d7d5; }
+@media (max-height:400px) { #s-call .call-action span { display:none; } }
 @media (max-height:400px) {
  #s-call { height:calc(100vh - 24px); }
  #s-call .call-head { height:36px; font-size:14px; }
@@ -500,6 +502,9 @@ function askMic() {
       return;
     }
     try {
+      // The user may have muted while the permission prompt was still open.
+      // Disable the newly granted track before connecting it to the processor.
+      stream.getTracks().forEach(function (t) { t.enabled = !S.muted; });
       micCtx = new AudioContext();
       var srcNode = micCtx.createMediaStreamSource(stream);
       var sp = micCtx.createScriptProcessor(2048, 1, 1);
@@ -1100,8 +1105,14 @@ document.addEventListener('touchend', function (e) {
 }, { passive: true });
 $('mute').onclick = function () {
   S.muted = !S.muted;
-  if (S.muted && setupReady && ws && ws.readyState === 1)
-    ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+  // The processor gate below also prevents sending; disable the track itself
+  // so muted capture is not handed to the audio graph by the browser.
+  if (mic) mic.getTracks().forEach(function (t) { t.enabled = !S.muted; });
+  if (S.muted && setupReady && ws && ws.readyState === 1) {
+    // A socket can close between its state check and send; the local mute
+    // and its label must still take effect even if the remote notice fails.
+    try { ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); } catch (e) {}
+  }
   $('muteLabel').textContent = S.muted ? 'Unmute' : 'Mute';
   $('mute').setAttribute('aria-label', S.muted ? 'Unmute' : 'Mute');
   $('mute').setAttribute('aria-pressed', String(S.muted));

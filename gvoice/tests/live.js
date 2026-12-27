@@ -10,7 +10,8 @@ function el(id) {
     setAttribute(k,v){this[k]=v;}, hidden: false });
 }
 let micResolve, micRequests = 0, stopped = 0, processor, lastBuffer, stoppedOutput = 0;
-const stream = {getTracks(){return [{stop(){stopped++;}}];}};
+const track = {enabled:true,stop(){stopped++;}};
+const stream = {getTracks(){return [track];}};
 class AudioContext {
   constructor(){this.sampleRate=48000; this.currentTime=0; this.state='running'; this.destination={};}
   createBuffer(c,n,rate){let a=new Float32Array(n); lastBuffer=a; return {getChannelData(){return a;}, duration:n/rate};}
@@ -63,7 +64,11 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   assert.equal(micRequests,0,'do not record before setupComplete');
   ws.message({setupComplete:{}}); assert.equal(micRequests,1);
   assert.equal(ws.sent[1].realtimeInput.text,'Say hello briefly to start the call.');
+  el('mute').onclick(); // permission has not returned yet
   micResolve(stream); await flush();
+  assert.equal(track.enabled, false, 'late microphone grant must inherit mute');
+  assert.equal(el('mute')['aria-pressed'], 'true');
+  el('mute').onclick(); assert.equal(track.enabled, true, 'unmute restores track');
   // Returning to chat must not stop the socket, microphone or call.
   let minimized = 0; ctx.EMBED = true; ctx.termant.minimize = () => minimized++;
   const beforeBack = ws.sent.length;
@@ -74,8 +79,12 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   let audio=ws.sent.at(-1); assert.equal(audio.realtimeInput.audio.mimeType,'audio/pcm;rate=16000');
   assert(Buffer.from(audio.realtimeInput.audio.data,'base64').length>0);
   el('mute').onclick(); assert.equal(ws.sent.at(-1).realtimeInput.audioStreamEnd,true);
+  assert.equal(track.enabled, false, 'muting disables the audio track');
   const count=ws.sent.length; processor.onaudioprocess({inputBuffer:{getChannelData(){throw Error('muted mic read');}}});
-  assert.equal(ws.sent.length,count); el('mute').onclick();
+  assert.equal(ws.sent.length,count); el('mute').onclick(); assert.equal(track.enabled, true);
+  const send = ws.send; ws.send = () => { throw Error('closing socket'); };
+  el('mute').onclick(); assert.equal(track.enabled, false); assert.equal(el('mute')['aria-pressed'], 'true');
+  ws.send = send; el('mute').onclick(); assert.equal(track.enabled, true);
   ws.message({serverContent:{inputTranscription:{text:'hello'},outputTranscription:{text:'hi'}}});
   assert.equal(el('callTranscript').textContent,'You: hello');
   assert.equal(el('callReply').textContent,'Termant: hi'); assert.equal(ctx.herBuf,'hi');
@@ -103,6 +112,7 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   ws.message({toolCallCancellation:{ids:['cancel']}}); let before=ws.sent.length;
   toolResolve(response({ok:true,out:'late'})); await flush(); assert.equal(ws.sent.length,before);
   // Session resumption retains the handle and does not restart with a greeting.
+  el('mute').onclick(); assert.equal(track.enabled, false);
   ws.message({sessionResumptionUpdate:{newHandle:'resume-1',resumable:true}});
   ws.message({goAway:{timeLeft:'20s'}});
   assert.equal(ws.readyState,3); assert.equal(stopped,1); assert(!ctx.setupReady);
@@ -116,6 +126,8 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   assert.equal(ws.sent[0].setup.sessionResumption.handle,'resume-1');
   ws.message({setupComplete:{}}); assert.match(ws.sent[1].realtimeInput.text,/resume/);
   micResolve(stream); await flush();
+  assert.equal(track.enabled, false, 'reconnected call must remain muted');
+  el('mute').onclick(); assert.equal(track.enabled, true);
   watcher.fn();
   assert.match(ws.sent.at(-1).realtimeInput.text,/same answer/);
   assert.equal(ctx.chatWatch,null, 'new reply delivered once even if text repeats');

@@ -402,11 +402,11 @@ public class TermService extends Service implements TerminalSessionClient {
             stopOfflineScreen();
         } else if (ACTION_PRIVATE_APPROVAL.equals(action)) {
             Ask.Question q = Ask.pending();
-            int choice = intent.getIntExtra("choice", -1);
             android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            // Notifications can truncate the request. Their action can only cancel,
+            // never approve; even an older action with a choice extra fails closed.
             if (q != null && q.privateApproval && lock != null && !lock.isKeyguardLocked()
-                    && q.nonce.equals(intent.getStringExtra("question"))
-                    && choice >= 0 && choice < q.choices.size()) Ask.answer(q, q.choices.get(choice));
+                    && q.nonce.equals(intent.getStringExtra("question"))) Ask.close(q);
         } else if (ACTION_RULE.equals(action) && intent.getData() != null) {
             try {
                 rules.onAlarm(Integer.parseInt(intent.getData().getLastPathSegment()));
@@ -547,20 +547,20 @@ public class TermService extends Service implements TerminalSessionClient {
                 ? new Notification.Builder(this, channel) : new Notification.Builder(this);
         b.setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(words.getString(R.string.ask_notification))
-                .setContentText(q.text)
-                .setStyle(new Notification.BigTextStyle().bigText(q.text))
+                .setContentText(q.privateApproval ? words.getString(R.string.ask_private_notification) : q.text)
+                .setStyle(new Notification.BigTextStyle().bigText(
+                        q.privateApproval ? words.getString(R.string.ask_private_notification) : q.text))
                 .setContentIntent(open)
                 .setAutoCancel(true);
         if (q.privateApproval) b.setVisibility(Notification.VISIBILITY_SECRET);
-        if (q.privateApproval && q.choices.size() == 2) {
-            for (int i = 0; i < q.choices.size(); i++) {
-                Intent answer = new Intent(this, TermService.class).setAction(ACTION_PRIVATE_APPROVAL)
-                        .setData(Uri.parse("termant://approval/" + q.nonce + "/" + i))
-                        .putExtra("question", q.nonce).putExtra("choice", i);
-                PendingIntent pick = PendingIntent.getService(this, i, answer,
-                        immutable | PendingIntent.FLAG_ONE_SHOT);
-                b.addAction(new Notification.Action.Builder(R.drawable.ic_notification, q.choices.get(i), pick).build());
-            }
+        if (q.privateApproval) {
+            Intent cancel = new Intent(this, TermService.class).setAction(ACTION_PRIVATE_APPROVAL)
+                    .setData(Uri.parse("termant://approval/" + q.nonce + "/cancel"))
+                    .putExtra("question", q.nonce);
+            PendingIntent dismiss = PendingIntent.getService(this, 0, cancel,
+                    immutable | PendingIntent.FLAG_ONE_SHOT);
+            b.addAction(new Notification.Action.Builder(R.drawable.ic_notification,
+                    words.getString(R.string.ask_close), dismiss).build());
         }
         if (Build.VERSION.SDK_INT < 26) b.setPriority(q.privateApproval ? Notification.PRIORITY_LOW : Notification.PRIORITY_HIGH);
         nm.notify(QUESTION_NOTIFICATION_ID, b.build());

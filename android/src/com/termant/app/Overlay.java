@@ -486,10 +486,34 @@ final class Overlay {
         text.setText(q.text);
         text.setTextColor(Theme.text());
         text.setTextSize(15);
-        text.setMaxLines(7);
-        text.setEllipsize(TextUtils.TruncateAt.END);
         text.setPadding(0, px(2), 0, px(8));
-        box.addView(text);
+        if (q.privateApproval) {
+            // Approval must show the entire request (not a seven-line ellipsis),
+            // including the end of an SMS. Keep choices outside the scroll area.
+            final int limit = Math.max(px(80), Math.min(px(200),
+                    host.getResources().getDisplayMetrics().heightPixels / 3));
+            android.widget.ScrollView review = new android.widget.ScrollView(context) {
+                @Override protected void onMeasure(int width, int height) {
+                    super.onMeasure(width, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST));
+                }
+            };
+            review.setVerticalScrollBarEnabled(true);
+            review.addView(text);
+            review.setOnTouchListener((v, event) -> {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                return false;
+            });
+            box.addView(review, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView hint = new TextView(context);
+            hint.setText(R.string.ask_review_scroll); hint.setTextSize(12); hint.setTextColor(Theme.muted());
+            hint.setPadding(0, 0, 0, px(8)); box.addView(hint);
+        } else {
+            text.setMaxLines(7);
+            text.setEllipsize(TextUtils.TruncateAt.END);
+            box.addView(text);
+        }
 
         if (!keyboard) {
             for (int i = 0; i < q.choices.size(); i++) {

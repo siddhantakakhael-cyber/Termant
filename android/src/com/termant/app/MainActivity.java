@@ -532,6 +532,7 @@ public class MainActivity extends Activity
     @Override protected void onResume() {
         super.onResume();
         if (chatPanel != null) chatPanel.refreshCallBanner();
+        TermService.pokeSurfaces(); // a private request can reappear after unlock
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -593,6 +594,14 @@ public class MainActivity extends Activity
 
     private void syncQuestion() {
         final Ask.Question q = Ask.pending();
+        android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (q != null && q.privateApproval && (lock == null || lock.isKeyguardLocked())) {
+            if (questionDialog != null) {
+                questionDialog.setOnCancelListener(null); questionDialog.dismiss(); questionDialog = null;
+            }
+            questionShown = null;
+            return;
+        }
         if (q == questionShown && (q == null || questionDialog != null)) return;
         if (questionDialog != null) {
             questionDialog.setOnCancelListener(null);

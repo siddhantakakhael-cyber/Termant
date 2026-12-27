@@ -97,6 +97,7 @@ public final class PreviewTest extends Instrumentation {
             checkDelayedScreen(loader, target, false);
             checkDelayedScreen(loader, target, true);
             checkScreenApproval(loader, target);
+            checkApprovalReview(loader);
             checkNoImaginaryPhoneAction(loader);
             checkAskResolution(loader);
             // Run this after pointer capture: archive extraction can take several
@@ -254,7 +255,8 @@ public final class PreviewTest extends Instrumentation {
             }
             if ("Deny".equals(answer) && argument instanceof java.util.List
                     && ((java.util.List<?>) argument).contains("Delete account")) {
-                // Notification choices are bound to the particular pending question.
+                // Notification actions are bound to the request and can only cancel,
+                // even if a stale or forged action carries an Allow choice.
                 Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
                 Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
                 Object service = get.invoke(null);
@@ -266,7 +268,7 @@ public final class PreviewTest extends Instrumentation {
                 onStart.invoke(service, stale, 0, 0);
                 if (pending.invoke(null) != q) throw new AssertionError("stale notification answered a new question");
                 android.content.Intent valid = new android.content.Intent("com.termant.app.PRIVATE_APPROVAL")
-                        .putExtra("question", String.valueOf(nonce.get(q))).putExtra("choice", 1);
+                        .putExtra("question", String.valueOf(nonce.get(q))).putExtra("choice", 0);
                 onStart.invoke(service, valid, 0, 0);
             } else if ("Allow".equals(answer) && !changeScreen) {
                 clickApprovalCard(loader, answer);
@@ -373,6 +375,55 @@ public final class PreviewTest extends Instrumentation {
             SystemClock.sleep(100);
         if (!String.valueOf(describe.invoke(screen, 80)).contains("GATE DELETED"))
             throw new AssertionError("allowed mock action did not occur");
+    }
+
+    /** A long private request must remain readable in the overlay before a choice. */
+    private void checkApprovalReview(ClassLoader loader) throws Exception {
+        Class<?> ask = loader.loadClass("com.termant.app.Ask");
+        Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+        Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+        Object service = get.invoke(null);
+        Method pending = ask.getDeclaredMethod("pending"); pending.setAccessible(true);
+        Method askPrivate = ask.getDeclaredMethod("askPrivate", serviceType, String.class, java.util.List.class);
+        askPrivate.setAccessible(true);
+        StringBuilder text = new StringBuilder("Review the complete message:\n");
+        for (int i = 0; i < 18; i++) text.append("Line ").append(i).append(": example content.\n");
+        final String content = text.toString().trim();
+        final String[] result = {""};
+        Thread worker = new Thread(() -> {
+            try { result[0] = String.valueOf(askPrivate.invoke(null, service, content, java.util.Arrays.asList("Allow", "Deny"))); }
+            catch (Exception e) { result[0] = "ERR:" + e; }
+        });
+        worker.start();
+        try {
+            Class<?> overlay = loader.loadClass("com.termant.app.Overlay");
+            java.lang.reflect.Field shown = overlay.getDeclaredField("shown"); shown.setAccessible(true);
+            java.lang.reflect.Field card = overlay.getDeclaredField("card"); card.setAccessible(true);
+            final boolean[] reviewed = {false};
+            long deadline = SystemClock.uptimeMillis() + 8000;
+            while (!reviewed[0] && SystemClock.uptimeMillis() < deadline) {
+                runOnMainSync(() -> {
+                    try {
+                        Object current = shown.get(null);
+                        if (current == null) return;
+                        android.view.View label = findText((android.view.View) card.get(current), content);
+                        if (!(label instanceof android.widget.TextView) || !(label.getParent() instanceof android.widget.ScrollView)) return;
+                        android.widget.TextView tv = (android.widget.TextView) label;
+                        android.widget.ScrollView scroller = (android.widget.ScrollView) label.getParent();
+                        if (tv.getEllipsize() != null || scroller.getHeight() <= 0) return;
+                        scroller.fullScroll(android.view.View.FOCUS_DOWN);
+                        reviewed[0] = scroller.getScrollY() > 0;
+                    } catch (IllegalAccessException e) { throw new RuntimeException(e); }
+                });
+                if (!reviewed[0]) SystemClock.sleep(50);
+            }
+            if (!reviewed[0]) throw new AssertionError("private approval did not display a scrollable full request");
+            clickApprovalCard(loader, "Deny");
+            worker.join(5000);
+            if (worker.isAlive() || !"Deny".equals(result[0])) throw new AssertionError("review choice not delivered: " + result[0]);
+        } finally {
+            if (worker.isAlive()) { worker.interrupt(); worker.join(3000); }
+        }
     }
 
     private void checkNoImaginaryPhoneAction(ClassLoader loader) throws Exception {
