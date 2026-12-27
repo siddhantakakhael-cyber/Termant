@@ -154,7 +154,26 @@ jobs:
       # Do not silently pick an installed Android preview SDK for published APKs.
       # This is compatibility hardening, not a diagnosis of any specific phone.
       - name: Install stable Android build tools
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: |
+          mkdir -p ci-out
+          set -o pipefail
+          {
+            echo "Android SDK: $ANDROID_HOME"
+            if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]; then
+              manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+              [ -x "$manager" ] || { echo "Android SDK manager not found at $manager"; exit 1; }
+              # sdkmanager can stop reading after accepting licenses; only its
+              # status matters, not the resulting SIGPIPE from yes.
+              set +e
+              yes | "$manager" 'platforms;android-35' 'build-tools;35.0.0'
+              result=${PIPESTATUS[1]}
+              set -e
+              [ "$result" -eq 0 ] || exit "$result"
+            fi
+            test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+            test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
+            echo 'stable-sdk=PASS'
+          } 2>&1 | tee ci-out/ui-stable-sdk.log
 
       - name: Build
         env:
