@@ -151,7 +151,15 @@ jobs:
       - name: Check Android build entrypoint
         run: bash android/ci/build-entrypoint-check.sh
 
+      # Do not silently pick an installed Android preview SDK for published APKs.
+      # This is compatibility hardening, not a diagnosis of any specific phone.
+      - name: Install stable Android build tools
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+
       - name: Build
+        env:
+          BUILD_TOOLS_VERSION: '35.0.0'
+          ANDROID_JAR: ${{ env.ANDROID_HOME }}/platforms/android-35/android.jar
         run: |
           mkdir -p ci-out
           set -o pipefail
@@ -197,6 +205,17 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
           script: bash -o pipefail -c "bash android/ci/install-upgrade-check.sh ci-out 2>&1 | tee ci-out/ui-install-upgrade.log && bash android/ci/voice-preview-fixture/run.sh ci-out"
+
+      - name: Install and update on Android 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          arch: x86_64
+          target: default
+          disk-size: 6000M
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
+          script: bash -o pipefail -c "bash android/ci/install-upgrade-check.sh ci-out 2>&1 | tee ci-out/ui-install-android12.log"
 
       - name: Publish pointer fixture result
         if: always()
