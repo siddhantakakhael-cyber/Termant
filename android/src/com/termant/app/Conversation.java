@@ -156,6 +156,7 @@ final class Conversation {
         takePictures(last); // a picture drawn before the stop is still shown
         if (last.first && quiet) messages.remove(last); // a check-in that was cut off leaves nothing behind
         else {
+            if (!last.taskState.isEmpty() || !last.steps.isEmpty()) last.taskState = "stopped";
             last.approve = ""; // the command that waited is not run after all
             if (last.text.isEmpty()) last.text = Lang.of(context).getString(R.string.chat_stopped);
         }
@@ -189,6 +190,7 @@ final class Conversation {
         final Chat.Message reply = new Chat.Message();
         reply.first = hidden;
         reply.persona = Config.persona(context);
+        if (phoneTaskGuard) reply.taskState = "running";
         reply.spokenRequest = spoken;
         quiet = hidden;
         messages.add(reply);
@@ -275,6 +277,7 @@ final class Conversation {
                                         reply.note = note;
                                         if (!reply.text.trim().isEmpty()) Capsule.done(reply.text.trim());
                                         else Capsule.idle();
+                                        if (!reply.taskState.isEmpty()) reply.taskState = "response";
                                         finishRun();
                                         if (!host.isOnScreen(Conversation.this)) reply.spokenRequest = false;
                                         save();
@@ -582,6 +585,7 @@ final class Conversation {
             public void run() {
                 if (id != run) return;
                 apply(reply, output, exit);
+                if (reply.taskState.isEmpty() && (!reply.steps.isEmpty() || !reply.approve.isEmpty())) reply.taskState = "running";
                 if (note != null) reply.note = note;
                 if (freeLimit) {
                     // Say it in the user's language once, not as OpenCode's raw error line.
@@ -592,6 +596,8 @@ final class Conversation {
                     if (text.isEmpty()) reply.note = "";
                 }
                 if (exit != null) {
+                    if (!reply.taskState.isEmpty()) reply.taskState = !reply.approve.isEmpty() ? "approval"
+                            : (reply.failed || exit != 0) ? "failed" : "response";
                     boolean attempted = false;
                     if (phoneTaskGuard) synchronized (ran) { attempted = Fast.phoneAttempt(ran); }
                     if (attempted) {
@@ -1548,7 +1554,8 @@ final class Conversation {
                 list.put(new JSONObject().put("user", m.user).put("text", m.text).put("first", m.first)
                         .put("failed", m.failed).put("note", m.note).put("steps", new JSONArray(m.steps))
                         .put("pictures", new JSONArray(m.pictures)).put("approve", m.approve)
-                        .put("ms", m.ms).put("persona", m.persona == null ? JSONObject.NULL : m.persona));
+                        .put("ms", m.ms).put("createdAt", m.createdAt).put("taskState", m.taskState)
+                        .put("persona", m.persona == null ? JSONObject.NULL : m.persona));
             }
             String json = new JSONObject().put("id", id).put("title", titleOf(messages))
                     .put("updated", System.currentTimeMillis()).put("session", session)
@@ -1571,6 +1578,10 @@ final class Conversation {
                 Chat.Message m = new Chat.Message();
                 m.user = j.optBoolean("user");
                 m.text = j.optString("text");
+                // Historic records had no time. Do not invent dates during migration.
+                m.createdAt = Math.max(0L, j.optLong("createdAt", 0L));
+                m.taskState = j.optString("taskState", "");
+                if ("running".equals(m.taskState)) m.taskState = "interrupted";
                 m.persona = !j.has("persona") || j.isNull("persona") ? null : Persona.valid(j.optString("persona"));
                 m.failed = j.optBoolean("failed");
                 m.note = j.optString("note");

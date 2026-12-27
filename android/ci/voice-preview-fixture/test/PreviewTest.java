@@ -485,9 +485,18 @@ public final class PreviewTest extends Instrumentation {
         Method onScreen = chatClass.getDeclaredMethod("onScreen"); onScreen.setAccessible(true);
         Method messages = convClass.getDeclaredMethod("messages"); messages.setAccessible(true);
         Method save = convClass.getDeclaredMethod("save"); save.setAccessible(true);
+        Method taskHistory = chatClass.getDeclaredMethod("taskHistory"); taskHistory.setAccessible(true);
+        Method openTask = chatClass.getDeclaredMethod("openTask", String.class); openTask.setAccessible(true);
+        Class<?> taskClass = loader.loadClass("com.termant.app.Chat$TaskSummary");
+        java.lang.reflect.Field state = taskClass.getDeclaredField("state"); state.setAccessible(true);
+        java.lang.reflect.Field awaiting = taskClass.getDeclaredField("awaitingApproval"); awaiting.setAccessible(true);
+        java.lang.reflect.Field taskState = msgClass.getDeclaredField("taskState"); taskState.setAccessible(true);
+        java.lang.reflect.Field approval = msgClass.getDeclaredField("approve"); approval.setAccessible(true);
+        java.lang.reflect.Field steps = msgClass.getDeclaredField("steps"); steps.setAccessible(true);
         Method id = convClass.getDeclaredMethod("id"); id.setAccessible(true);
         java.lang.reflect.Field body = msgClass.getDeclaredField("text"); body.setAccessible(true);
         java.lang.reflect.Field user = msgClass.getDeclaredField("user"); user.setAccessible(true);
+        java.lang.reflect.Field timestamp = msgClass.getDeclaredField("createdAt"); timestamp.setAccessible(true);
         java.lang.reflect.Field busy = convClass.getDeclaredField("busy"); busy.setAccessible(true);
         java.lang.reflect.Field parked = chatClass.getDeclaredField("parked"); parked.setAccessible(true);
         final Throwable[] failure = {null};
@@ -501,13 +510,31 @@ public final class PreviewTest extends Instrumentation {
                     Object main = onScreen.invoke(chat);
                     String mainId = String.valueOf(id.invoke(main));
                     if (!"c12345".equals(mainId)) throw new AssertionError("legacy chat not migrated");
+                    if (timestamp.getLong(((java.util.List) messages.invoke(main)).get(0)) != 0L)
+                        throw new AssertionError("legacy message acquired an invented timestamp");
                     if (!(Boolean) select.invoke(chat, "friday")) throw new AssertionError("Friday not opened");
                     Object friday = onScreen.invoke(chat);
                     if (mainId.equals(id.invoke(friday)) || !((java.util.List) messages.invoke(friday)).isEmpty())
                         throw new AssertionError("Friday reused the legacy chat");
                     Object fm = msgCtor.newInstance(); body.set(fm, "Friday only"); user.setBoolean(fm, true);
-                    ((java.util.List) messages.invoke(friday)).add(fm); save.invoke(friday);
+                    if (timestamp.getLong(fm) <= 0) throw new AssertionError("new message lacks a timestamp");
+                    timestamp.setLong(fm, 1700000000123L);
+                    ((java.util.List) messages.invoke(friday)).add(fm);
+                    Object interrupted = msgCtor.newInstance(); body.set(interrupted, "partial work");
+                    taskState.set(interrupted, "running"); ((java.util.List) steps.get(interrupted)).add("Inspecting");
+                    ((java.util.List) messages.invoke(friday)).add(interrupted);
+                    Object pending = msgCtor.newInstance(); body.set(pending, "Please review");
+                    taskState.set(pending, "approval"); approval.set(pending, "rm example.txt");
+                    ((java.util.List) messages.invoke(friday)).add(pending); save.invoke(friday);
+                    java.util.List tasks = (java.util.List) taskHistory.invoke(chat);
+                    boolean sawInterrupted = false, sawApproval = false;
+                    for (Object t : tasks) {
+                        if (String.valueOf(state.get(t)).startsWith("Interrupted")) sawInterrupted = true;
+                        if (awaiting.getBoolean(t)) sawApproval = true;
+                    }
+                    if (!sawInterrupted || !sawApproval) throw new AssertionError("saved task states missing");
                     if (!(Boolean) select.invoke(chat, "ultron")) throw new AssertionError("Ultron not opened");
+                    String ultronId = String.valueOf(id.invoke(onScreen.invoke(chat)));
                     if (!(Boolean) select.invoke(chat, "")) throw new AssertionError("Termant not reopened");
                     Object reopened = onScreen.invoke(chat);
                     if (!mainId.equals(id.invoke(reopened)) || !"legacy chat".equals(body.get(((java.util.List) messages.invoke(reopened)).get(0))))
@@ -519,6 +546,7 @@ public final class PreviewTest extends Instrumentation {
                     Object other = parked.get(chat);
                     busy.setBoolean(friday, true); busy.setBoolean(other, true);
                     if ((Boolean) select.invoke(chat, "miss_minute")) throw new AssertionError("third persona replaced a busy task");
+                    if ((Boolean) openTask.invoke(chat, ultronId)) throw new AssertionError("opening history replaced a busy task");
                     if (!busy.getBoolean(friday) || !busy.getBoolean(other)) throw new AssertionError("running task was stopped");
                     busy.setBoolean(friday, false); busy.setBoolean(other, false);
                     Object restarted = chatCtor.newInstance(isolated);
@@ -526,6 +554,13 @@ public final class PreviewTest extends Instrumentation {
                     Object restored = onScreen.invoke(restarted);
                     if (!"Friday only".equals(body.get(((java.util.List) messages.invoke(restored)).get(0))))
                         throw new AssertionError("persona history did not persist");
+                    if (timestamp.getLong(((java.util.List) messages.invoke(restored)).get(0)) != 1700000000123L)
+                        throw new AssertionError("message timestamp did not persist");
+                    if (!"interrupted".equals(taskState.get(((java.util.List) messages.invoke(restored)).get(1))))
+                        throw new AssertionError("running task was not marked interrupted after restart");
+                    boolean pendingRestored = false;
+                    for (Object t : (java.util.List) taskHistory.invoke(restarted)) pendingRestored |= awaiting.getBoolean(t);
+                    if (!pendingRestored) throw new AssertionError("pending command approval not restored");
                 } catch (Throwable e) { failure[0] = e; }
             });
             if (failure[0] != null) throw new AssertionError("persona chats", failure[0]);

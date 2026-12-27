@@ -314,7 +314,10 @@ public class MainActivity extends Activity
             }
             @Override public void openConversation(String id) {
                 if (service == null) return;
-                service.chat.openTask(id);
+                if (!service.chat.openTask(id)) {
+                    Toast.makeText(MainActivity.this, "Two tasks are running, or that chat is no longer available.", Toast.LENGTH_LONG).show();
+                    return;
+                }
                 chatPanel.setMessengerMode(true);
                 showChat();
             }

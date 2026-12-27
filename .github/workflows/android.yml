@@ -145,6 +145,12 @@ jobs:
           javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/LocalModelInstallScript.java android/ci/LocalModelInstallScriptTest.java
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.LocalModelInstallScriptTest
 
+      - name: Test message date boundaries
+        run: |
+          mkdir -p "$RUNNER_TEMP/message-date-tests"
+          javac -d "$RUNNER_TEMP/message-date-tests" android/src/com/termant/app/MessageDates.java android/ci/MessageDatesTest.java
+          java -cp "$RUNNER_TEMP/message-date-tests" com.termant.app.MessageDatesTest
+
       - name: The fast answer, run on the host's JDK
         run: bash android/ci/fast-check.sh
 

@@ -366,15 +366,85 @@ final class Chat {
         return true;
     }
 
-    /** Open running work in its associated persona without stopping a task. */
-    void openTask(String chatId) {
+    /** Open work without ever cancelling a different live job. */
+    boolean openTask(String chatId) {
+        if (chatId == null || !chatId.matches("c[A-Za-z0-9-]{1,80}")) return false;
         for (String persona : PERSONAS) {
-            if (!chatId.isEmpty() && chatId.equals(personaChatId(persona))) {
-                selectPersonaChat(persona);
-                return;
-            }
+            if (chatId.equals(personaChatId(persona))) return selectPersonaChat(persona);
         }
-        open(chatId);
+        if (chatId.equals(current.id())) return true;
+        if (parked != null && chatId.equals(parked.id())) {
+            Conversation swap = current; current = parked; parked = swap;
+            current.save(); changed(); return true;
+        }
+        File file = archiveFile(chatId);
+        if (!file.isFile() || (current.isBusy() && parked != null && parked.isBusy())) return false;
+        current.save();
+        if (current.isBusy() || parked == null || !parked.isBusy()) parked = current;
+        current = new Conversation(this, chatId, file);
+        if (!current.workspace().isEmpty()) Config.setWorkspace(context, current.workspace());
+        current.save(); changed(); return true;
+    }
+
+    static final class TaskSummary {
+        String chatId, title, state, result;
+        boolean awaitingApproval;
+        long at;
+        final List<String> steps = new ArrayList<>();
+    }
+
+    /** Saved work traces are a record of the reply, not proof that a task succeeded. */
+    List<TaskSummary> taskHistory() {
+        List<TaskSummary> all = new ArrayList<>();
+        File[] files = archive.listFiles();
+        if (files == null) return all;
+        for (File file : files) {
+            if (!file.getName().endsWith(".json")) continue;
+            try {
+                JSONObject saved = new JSONObject(readText(file));
+                String chatId = saved.optString("id", "");
+                if (!chatId.matches("c[A-Za-z0-9-]{1,80}")) continue;
+                JSONArray messages = saved.optJSONArray("messages");
+                if (messages == null) continue;
+                Conversation live = liveConversation(chatId);
+                String lastPrompt = "";
+                for (int i = 0; i < messages.length(); i++) {
+                    JSONObject m = messages.optJSONObject(i);
+                    if (m == null) continue;
+                    if (m.optBoolean("user")) { lastPrompt = m.optString("text", ""); continue; }
+                    if (live != null && live.isBusy() && i == messages.length() - 1) continue;
+                    JSONArray steps = m.optJSONArray("steps");
+                    String state = m.optString("taskState", "");
+                    if (state.isEmpty() && (steps == null || steps.length() == 0)
+                            && m.optString("approve", "").isEmpty()) continue;
+                    TaskSummary task = new TaskSummary();
+                    task.chatId = chatId;
+                    task.title = lastPrompt.trim().isEmpty() ? "Activity" : lastPrompt.trim();
+                    task.result = m.optString("text", "").trim();
+                    task.at = m.optLong("createdAt", 0);
+                    // A saved running record with no live job may have been interrupted
+                    // by process death. Never treat it as successfully completed.
+                    if ("running".equals(state) || "interrupted".equals(state)) task.state = "Interrupted — check before retrying";
+                    else if ("stopped".equals(state)) task.state = "Stopped — check before retrying";
+                    else if (!m.optString("approve", "").isEmpty()) {
+                        task.awaitingApproval = i == messages.length() - 1 && (live == null || !live.isBusy());
+                        task.state = task.awaitingApproval ? "Waiting for approval" : "Earlier approval — review chat";
+                    }
+                    else if ("failed".equals(state) || m.optBoolean("failed")) task.state = "Request failed — review the reply";
+                    else task.state = "Reply saved — outcome not verified";
+                    for (int n = 0; steps != null && n < steps.length() && n < 8; n++) {
+                        String step = steps.optString(n, "").trim();
+                        if (!step.isEmpty()) task.steps.add(step);
+                    }
+                    all.add(task);
+                }
+            } catch (Exception e) { android.util.Log.w("Termant", "cannot read saved task", e); }
+        }
+        java.util.Collections.sort(all, (a, b) -> Long.compare(b.at, a.at));
+        if (all.size() <= 50) return all;
+        List<TaskSummary> visible = new ArrayList<>(all.subList(0, 50));
+        for (int i = 50; i < all.size(); i++) if (all.get(i).awaitingApproval) visible.add(all.get(i));
+        return visible;
     }
 
     /** Last real message and saved time for a persona; no fabricated online/unread state. */
@@ -1029,6 +1099,10 @@ final class Chat {
     static final class Message {
         boolean user;
         String text = "";
+        /** Creation time on this device; 0 means the older record did not contain one. */
+        long createdAt = System.currentTimeMillis();
+        /** Recorded work state, not a claim that an external action succeeded. */
+        String taskState = "";
         /** Persona selected when this reply began; null for chats saved by older versions. */
         String persona;
         /** The reply was begun by the agent itself (a check-in), with no message of the user before it. */

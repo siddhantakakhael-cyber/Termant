@@ -45,6 +45,8 @@ final class HomeView extends LinearLayout {
     private final Handler handler = new Handler();
     private Chat chat;
     private int tab;
+    private java.util.List<Chat.TaskSummary> savedTasks = java.util.Collections.emptyList();
+    private long savedTasksRead;
     private final Runnable refreshClock = new Runnable() {
         @Override public void run() {
             if (!isAttachedToWindow()) return;
@@ -127,7 +129,7 @@ final class HomeView extends LinearLayout {
         renderFooter();
     }
 
-    void bind(Chat chat) { this.chat = chat; refresh(); }
+    void bind(Chat chat) { this.chat = chat; savedTasksRead = 0; refresh(); }
     void refresh() { updateCallBanner(); render(); renderFooter(); }
     private int dp(float x) { return Ui.dp(getContext(), x); }
     private TextView text(String value, float size, int color) {
@@ -146,6 +148,7 @@ final class HomeView extends LinearLayout {
     private void showTab(int which) {
         if (which == 3) { host.openSettings(); return; }
         tab = which;
+        savedTasksRead = 0;
         search.setVisibility(tab == 0 ? VISIBLE : GONE);
         render(); renderFooter();
     }
@@ -221,10 +224,20 @@ final class HomeView extends LinearLayout {
         frame.addView(initial, new FrameLayout.LayoutParams(-1, -1));
         return frame;
     }
+    private java.util.List<Chat.TaskSummary> savedTasks() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (chat != null && (savedTasksRead == 0 || now - savedTasksRead >= 10000)) {
+            savedTasks = chat.taskHistory(); savedTasksRead = now;
+        }
+        return savedTasks;
+    }
     private void renderTasks() {
         heading("Tasks");
-        if (chat == null || chat.activeTasks().isEmpty()) { empty("No tasks running. Finished work remains in chat history."); return; }
-        for (Conversation c : chat.activeTasks()) {
+        if (chat == null) { empty("Preparing tasks…"); return; }
+        java.util.List<Conversation> active = chat.activeTasks();
+        java.util.List<Chat.TaskSummary> saved = savedTasks();
+        if (active.isEmpty() && saved.isEmpty()) { empty("No recorded tasks yet."); return; }
+        for (Conversation c : active) {
             LinearLayout card = card();
             TextView title = text(c.title().isEmpty() ? "Task" : c.title(), 16, Theme.text());
             title.setTypeface(Ui.medium()); card.addView(title);
@@ -239,19 +252,53 @@ final class HomeView extends LinearLayout {
             card.setOnClickListener(v -> host.openConversation(c.id()));
             addCard(card);
         }
+        if (!saved.isEmpty()) {
+            TextView subtitle = text("RECORDED ACTIVITY", 11, Theme.muted());
+            subtitle.setTypeface(Ui.medium()); subtitle.setPadding(dp(18), dp(18), dp(18), dp(4)); body.addView(subtitle);
+        }
+        for (Chat.TaskSummary task : saved) {
+            LinearLayout card = card();
+            TextView title = text(task.title, 15, Theme.text()); title.setTypeface(Ui.medium());
+            title.setMaxLines(2); title.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(title);
+            TextView status = text(task.state, 12, Theme.muted()); status.setPadding(0, dp(5), 0, 0); card.addView(status);
+            for (String step : task.steps) {
+                TextView line = text("•  " + step, 12, Theme.muted()); line.setMaxLines(2);
+                line.setEllipsize(android.text.TextUtils.TruncateAt.END); line.setPadding(0, dp(4), 0, 0); card.addView(line);
+            }
+            if (!task.result.isEmpty()) {
+                TextView result = text(task.result, 13, Theme.text()); result.setMaxLines(3);
+                result.setEllipsize(android.text.TextUtils.TruncateAt.END); result.setPadding(0, dp(8), 0, 0); card.addView(result);
+            }
+            card.setContentDescription("Open recorded activity: " + task.title);
+            card.setOnClickListener(v -> host.openConversation(task.chatId)); addCard(card);
+        }
     }
     private void renderApprovals() {
         heading("Approvals");
         Ask.Question q = Ask.pending();
-        if (q == null) { empty("No question is waiting. Command approvals remain in their chat."); return; }
         android.app.KeyguardManager lock = (android.app.KeyguardManager) getContext().getSystemService(Context.KEYGUARD_SERVICE);
-        if (q.privateApproval && (lock == null || lock.isKeyguardLocked())) { empty("Unlock the phone to review the request."); return; }
-        LinearLayout card = card();
-        TextView title = text("Waiting for your answer", 15, Theme.text()); title.setTypeface(Ui.medium()); card.addView(title);
-        TextView message = text(q.text, 14, Theme.text()); message.setPadding(0, dp(8), 0, dp(8)); card.addView(message);
-        TextView action = text("Review and answer  ›", 14, Theme.accent()); card.addView(action);
-        card.setContentDescription("Review pending approval");
-        card.setOnClickListener(v -> host.showQuestion()); addCard(card);
+        boolean locked = lock == null || lock.isKeyguardLocked();
+        if (locked) { empty("Unlock the phone to review requests."); return; }
+        boolean found = false;
+        if (q != null) {
+            LinearLayout card = card();
+            TextView title = text("Waiting for your answer", 15, Theme.text()); title.setTypeface(Ui.medium()); card.addView(title);
+            TextView message = text(q.text, 14, Theme.text()); message.setPadding(0, dp(8), 0, dp(8)); card.addView(message);
+            TextView action = text("Review and answer  ›", 14, Theme.accent()); card.addView(action);
+            card.setContentDescription("Review pending approval");
+            card.setOnClickListener(v -> host.showQuestion()); addCard(card); found = true;
+        }
+        for (Chat.TaskSummary task : savedTasks()) {
+            if (!task.awaitingApproval) continue;
+            LinearLayout card = card();
+            TextView title = text("Command approval in chat", 15, Theme.text()); title.setTypeface(Ui.medium()); card.addView(title);
+            TextView message = text(task.title, 13, Theme.muted()); message.setMaxLines(2);
+            message.setEllipsize(android.text.TextUtils.TruncateAt.END); message.setPadding(0, dp(8), 0, dp(8)); card.addView(message);
+            card.addView(text("Open chat to review  ›", 14, Theme.accent()));
+            card.setContentDescription("Review command approval: " + task.title);
+            card.setOnClickListener(v -> host.openConversation(task.chatId)); addCard(card); found = true;
+        }
+        if (!found) empty("No question is waiting.");
     }
     private LinearLayout card() {
         LinearLayout card = new LinearLayout(getContext()); card.setOrientation(VERTICAL);

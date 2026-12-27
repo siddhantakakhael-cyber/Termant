@@ -144,7 +144,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
                 + "|" + m.steps + "|" + m.pictures.size() + "|" + working + "|" + prompt
                 + "|" + (m.persona == null ? Config.persona(getContext()) : m.persona)
-                + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
+                + "|" + m.approve.isEmpty() + "|" + (m.ms > 0)
+                + "|" + (messengerMode ? m.createdAt + "|" + dateLabel(m) : "legacy");
     }
     /** The tasks running behind this chat: one chip a task, above the messages. */
     private LinearLayout modeRow;
@@ -1973,30 +1974,78 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         c.startActivity(android.content.Intent.createChooser(send, c.getString(R.string.history_share)));
     }
 
+    /** A missing legacy timestamp stays missing; it is never guessed from file dates. */
+    private String dateLabel(Chat.Message m) {
+        if (chat == null || m.createdAt <= 0) return "";
+        int index = chat.messages().indexOf(m);
+        if (index < 0) return "";
+        long previous = index == 0 ? 0 : chat.messages().get(index - 1).createdAt;
+        if (previous > 0 && MessageDates.sameDay(previous, m.createdAt)) return "";
+        String label = MessageDates.label(m.createdAt, System.currentTimeMillis());
+        if ("Today".equals(label)) return getContext().getString(R.string.message_date_today);
+        if ("Yesterday".equals(label)) return getContext().getString(R.string.message_date_yesterday);
+        return label;
+    }
+
+    private TextView datePill(String label) {
+        TextView day = new TextView(getContext());
+        day.setText(label); day.setTextSize(11); day.setTextColor(MUTED); day.setGravity(Gravity.CENTER);
+        day.setPadding(dp(12), dp(5), dp(12), dp(5));
+        day.setBackground(Ui.rounded(getContext(), Theme.isLight() ? 0xffe7e2d7 : 0xff30342e, 12));
+        day.setContentDescription("Date: " + label);
+        return day;
+    }
+
+    private TextView messageTime(Chat.Message m) {
+        TextView time = new TextView(getContext());
+        time.setText(android.text.format.DateFormat.getTimeFormat(getContext()).format(new java.util.Date(m.createdAt)));
+        time.setTextSize(10); time.setTextColor(MUTED); time.setGravity(Gravity.END);
+        time.setContentDescription("Message time " + time.getText());
+        return time;
+    }
+
     private void addMine(Chat.Message m) {
         list.setGravity(Gravity.TOP);
-        TextView bubble = new TextView(getContext());
-        bubble.setText(shown(m.text));
-        bubble.setTextColor(Theme.isLight() ? 0xff192a21 : 0xfff2f6f0);
-        bubble.setTextSize(dynamicBodySize);
-        bubble.setLineSpacing(dp(2), 1);
-        bubble.setTextIsSelectable(true);
-        bubble.setPadding(dp(14), dp(9), dp(14), dp(10));
-        // round, with one sharper corner where the bubble points at its writer
+        TextView text = new TextView(getContext());
+        text.setText(shown(m.text));
+        text.setTextColor(Theme.isLight() ? 0xff192a21 : 0xfff2f6f0);
+        text.setTextSize(dynamicBodySize);
+        text.setLineSpacing(dp(2), 1);
+        text.setTextIsSelectable(true);
         android.graphics.drawable.GradientDrawable back = new android.graphics.drawable.GradientDrawable();
         back.setColor(dynamicBubbleColor);
         float r = dp(20), tip = dp(6);
         back.setCornerRadii(dynamicBubbleLeft ? new float[]{r, r, r, r, r, r, tip, tip}
                 : new float[]{r, r, r, r, tip, tip, r, r});
-        bubble.setBackground(back);
-        LayoutParams size = new LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        size.gravity = dynamicBubbleLeft ? Gravity.START : Gravity.END;
-        size.topMargin = dp(dynamicCompact ? 8 : 18);
-        if (dynamicBubbleLeft) size.rightMargin = dp(48); else size.leftMargin = dp(48);
-        list.addView(bubble, size);
+        if (!messengerMode) {
+            text.setPadding(dp(14), dp(9), dp(14), dp(10));
+            text.setBackground(back);
+            LayoutParams size = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            size.gravity = dynamicBubbleLeft ? Gravity.START : Gravity.END;
+            size.topMargin = dp(dynamicCompact ? 8 : 18);
+            if (dynamicBubbleLeft) size.rightMargin = dp(48); else size.leftMargin = dp(48);
+            list.addView(text, size);
+        } else {
+            LinearLayout row = new LinearLayout(getContext()); row.setOrientation(VERTICAL);
+            String day = dateLabel(m);
+            if (!day.isEmpty()) {
+                LayoutParams daySize = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                daySize.gravity = Gravity.CENTER_HORIZONTAL; daySize.bottomMargin = dp(10);
+                row.addView(datePill(day), daySize);
+            }
+            LinearLayout bubble = new LinearLayout(getContext()); bubble.setOrientation(VERTICAL);
+            bubble.setPadding(dp(14), dp(9), dp(14), dp(7)); bubble.setBackground(back);
+            bubble.addView(text);
+            if (m.createdAt > 0) bubble.addView(messageTime(m));
+            LayoutParams bubbleSize = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            bubbleSize.gravity = dynamicBubbleLeft ? Gravity.START : Gravity.END;
+            if (dynamicBubbleLeft) bubbleSize.rightMargin = dp(48); else bubbleSize.leftMargin = dp(48);
+            row.addView(bubble, bubbleSize);
+            LayoutParams rowSize = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowSize.topMargin = dp(dynamicCompact ? 6 : 10); list.addView(row, rowSize);
+        }
         rowSigs.add(rowSig(m, false, ""));
-        rowTexts.add(bubble);
+        rowTexts.add(text);
     }
 
     /** An answer and its separate actions, progress and approval controls. */
@@ -2005,6 +2054,14 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         LinearLayout bubble = new LinearLayout(c);
         bubble.setOrientation(VERTICAL);
         bubble.setPadding(dp(2), 0, dp(2), 0);
+        if (messengerMode) {
+            String day = dateLabel(m);
+            if (!day.isEmpty()) {
+                LayoutParams daySize = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                daySize.gravity = Gravity.CENTER_HORIZONTAL; daySize.bottomMargin = dp(10);
+                bubble.addView(datePill(day), daySize);
+            }
+        }
 
         // who speaks; when nobody asked, that the agent wrote this of its own accord
         TextView who = new TextView(c);
@@ -2052,6 +2109,11 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             text.setBackground(Ui.rounded(c, SURFACE, 20));
             bubble.addView(text);
             if (working) writing = text;
+        }
+        if (messengerMode && m.createdAt > 0 && !m.text.isEmpty()) {
+            TextView time = messageTime(m);
+            time.setPadding(dp(8), dp(3), 0, 0);
+            bubble.addView(time, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         // a command that destroys things waits here for the tap: Deny or Allow
         if (!m.approve.isEmpty() && !working) addApproval(bubble, m);

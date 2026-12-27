@@ -596,4 +596,6 @@
     <string name="screen_small_failed">Chhota model install nahi hua. Ubuntu setup, storage aur internet check karein; partial files rakhi gayi hain.</string>
     <string name="screen_voice_download">Download</string>
     <string name="screen_voice_downloading">Download ho raha hai. Poora hone ke baad Screen agent dobara kholein.</string>
+    <string name="message_date_today">Aaj</string>
+    <string name="message_date_yesterday">Kal</string>
 </resources>

@@ -599,4 +599,6 @@
     <string name="screen_small_failed">Small screen model could not be installed. Finish Ubuntu setup and check storage and internet; partial files are kept.</string>
     <string name="screen_voice_download">Download</string>
     <string name="screen_voice_downloading">Downloading. Reopen Screen agent after the download finishes.</string>
+    <string name="message_date_today">Today</string>
+    <string name="message_date_yesterday">Yesterday</string>
 </resources>
