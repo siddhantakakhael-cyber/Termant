@@ -245,12 +245,14 @@ final class Gvoice {
 
     /** The one-tap call, opened from the Call button. */
     String callUrl() {
-        return BASE + "/?call=1&embed=1&autostart=1";
+        return BASE + "/?call=1&embed=1&autostart=1&persona="
+                + android.net.Uri.encode(Config.persona(context));
     }
 
     /** The incoming screen for one ring. */
     String ringUrl(String stamp) {
-        return BASE + "/?ring=1&t=" + stamp + "&miss=60&embed=1";
+        return BASE + "/?ring=1&t=" + stamp + "&miss=60&embed=1&persona="
+                + android.net.Uri.encode(Config.persona(context));
     }
 
     // ------------------------------------------------- http

@@ -138,5 +138,15 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   const disconnect=[...timers.entries()].find(([,t])=>t.ms===3000);
   assert(disconnect, 'timeout closes call'); timers.delete(disconnect[0]); disconnect[1].fn();
   assert(!ctx.S.inCall);
+  // Each built-in chat supplies a distinct voice and its name; no provider is contacted.
+  for (const [id, voice] of [['','Puck'],['ultron','Fenrir'],['jarvis','Charon'],['miss_minute','Kore'],['friday','Aoede']]) {
+    assert.equal(ctx.callProfiles[id].voice, voice);
+  }
+  ctx.callProfile=ctx.callProfiles.friday; ctx.cfg=null;
+  await ctx.beginCall(); ws=sockets.at(-1); ws.onopen();
+  assert.equal(ws.sent[0].setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,'Aoede');
+  assert.match(ws.sent[0].setup.systemInstruction.parts[0].text, /Current call persona: Friday/);
+  ctx.onTranscript('her', 'Hello'); assert.equal(el('callReply').textContent, 'Friday: Hello');
+  ctx.endCall();
   console.log('Gemini Live protocol and lifecycle checks passed');
 })().catch(e=>{console.error(e);process.exit(1);});
