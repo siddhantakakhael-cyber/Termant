@@ -768,8 +768,9 @@ public final class ScreenService extends AccessibilityService {
         }
     }
 
-    /** Collect all actionable nodes under a point. Ambiguous or unlabelled hits stay gated. */
-    private static void pointTargets(AccessibilityNodeInfo node, int x, int y, List<String> labels, int depth) {
+    /** Collect actionable nodes under a point, retaining ancestry for overlap checks. */
+    private static void pointTargets(AccessibilityNodeInfo node, int x, int y,
+            List<ScreenActionPolicy.PointTarget> labels, String path, int depth) {
         if (node == null || depth > 50 || !node.isVisibleToUser() || !node.isEnabled()) return;
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
@@ -780,10 +781,10 @@ public final class ScreenService extends AccessibilityService {
                 if (ScreenActionPolicy.contextDependent(text)) combined = text;
                 else if (ScreenActionPolicy.contextDependent(desc)) combined = desc;
             }
-            labels.add(combined);
+            labels.add(new ScreenActionPolicy.PointTarget(path, combined));
         }
-        // Children may extend outside their parent's rectangle.
-        for (int i = 0; i < node.getChildCount(); i++) pointTargets(node.getChild(i), x, y, labels, depth + 1);
+        for (int i = 0; i < node.getChildCount(); i++)
+            pointTargets(node.getChild(i), x, y, labels, path + "/" + i, depth + 1);
     }
 
     /** Generic buttons can confirm a serious action described elsewhere on the same screen. */
@@ -806,17 +807,16 @@ public final class ScreenService extends AccessibilityService {
                 throw new PhoneBridge.Refused("That point is outside the screen.");
             final int snapshot = screenHash();
             AccessibilityNodeInfo current = safeRoot();
-            List<String> hit = new ArrayList<>();
-            pointTargets(current, x, y, hit, 0);
-            boolean serious = hit.size() == 1 && ScreenActionPolicy.contextDependent(hit.get(0))
-                    && seriousScreenContext(current, 0);
+            List<ScreenActionPolicy.PointTarget> hit = new ArrayList<>();
+            pointTargets(current, x, y, hit, "root", 0);
+            boolean serious = ScreenActionPolicy.pointHasContextual(hit) && seriousScreenContext(current, 0);
             if (!ScreenSafety.sameSnapshot(snapshot, screenHash()))
                 throw new PhoneBridge.Refused("Screen changed; the point was not tapped. Look again with: phone screen");
-            if (ScreenActionPolicy.needsPointApproval(hit, serious)) {
+            if (ScreenActionPolicy.pointNeedsApproval(hit, serious)) {
                 Context words = Lang.of(this);
                 String action = words.getString(R.string.screen_action_point, x, y);
-                if (hit.size() == 1 && !hit.get(0).trim().isEmpty())
-                    action += "\n" + words.getString(R.string.screen_action_tap, shorten(hit.get(0), 100));
+                if (hit.size() == 1 && !hit.get(0).label.trim().isEmpty())
+                    action += "\n" + words.getString(R.string.screen_action_tap, shorten(hit.get(0).label, 100));
                 ScreenActionApproval.require(this, snapshot, action);
             }
             return tapAt(x, y, "the point", () -> ScreenSafety.sameSnapshot(snapshot, screenHash()));

@@ -40,6 +40,40 @@ final class ScreenActionPolicy {
                 || (contextDependent(labels.get(0)) && seriousContext);
     }
 
+    /** A coordinate can intersect both a clickable row and its clickable child. */
+    static final class PointTarget {
+        final String path, label;
+        PointTarget(String path, String label) { this.path = path; this.label = label; }
+    }
+
+    static boolean pointNeedsApproval(java.util.List<PointTarget> hits, boolean seriousContext) {
+        if (hits == null || hits.isEmpty()) return true;
+        PointTarget leaf = null;
+        for (PointTarget hit : hits) {
+            boolean ancestor = false;
+            for (PointTarget other : hits) {
+                if (other != hit && other.path.startsWith(hit.path + "/")) { ancestor = true; break; }
+            }
+            if (!ancestor) {
+                if (leaf != null) return true; // separate overlapping controls remain ambiguous
+                leaf = hit;
+            }
+        }
+        if (leaf == null || needsTapApproval(leaf.label)) return true;
+        for (PointTarget hit : hits) {
+            // A blank container is not itself an unknown child. Every named
+            // ancestor still contributes safety information.
+            if (hit.label == null || hit.label.trim().isEmpty()) continue;
+            if (needsTapApproval(hit.label) || (seriousContext && contextDependent(hit.label))) return true;
+        }
+        return false;
+    }
+
+    static boolean pointHasContextual(java.util.List<PointTarget> hits) {
+        for (PointTarget hit : hits) if (contextDependent(hit.label)) return true;
+        return false;
+    }
+
     /** Unknown labels require approval; benign labels are not a proof of safety. */
     static boolean needsTapApproval(String label) {
         if (label == null || label.trim().isEmpty()) return true;

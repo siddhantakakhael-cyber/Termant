@@ -86,7 +86,7 @@ final class PhoneReplyVoice {
         return false;
     }
 
-    private static Voice best(Set<Voice> voices, Locale locale, String persona) {
+    static Voice best(Set<Voice> voices, Locale locale, String persona) {
         if (voices == null) return null;
         Voice chosen = null;
         int high = Integer.MIN_VALUE;

@@ -47,6 +47,9 @@ final class Speak {
         if (c != null) c.voiceChanged(speaking);
     }
 
+    /** Refresh the visible voice indicator when the streaming phone engine changes. */
+    static void streamChanged() { ring(speaking()); }
+
     /**
      * Reads the words in the line's voice. The line may take a breath to
      * wake and answer; the asking goes on its own hand, and the screen
@@ -149,6 +152,9 @@ final class Speak {
 
     /** Stops whatever is speaking. A word of the user's own is a stop too. */
     static void stop() {
+        TermService service = TermService.get();
+        if (service != null) service.cancelStreamingVoice();
+        else StreamingReplyVoice.stop();
         ReplySpeech.stop();
         File gone;
         boolean was;
@@ -174,7 +180,7 @@ final class Speak {
 
     /** Whether a word is being read right now. */
     static boolean speaking() {
-        if (ReplySpeech.active()) return true;
+        if (ReplySpeech.active() || StreamingReplyVoice.active()) return true;
         synchronized (LOCK) {
             return speakingNow;
         }

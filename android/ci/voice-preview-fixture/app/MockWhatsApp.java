@@ -18,6 +18,8 @@ public final class MockWhatsApp extends Activity {
         if (getIntent().getBooleanExtra("fixture_routine_gate", false)) {
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);
+            // Common accessibility layout: clickable parent and clickable child.
+            page.setClickable(true);
             TextView stateText = new TextView(this);
             stateText.setText("ROUTINE READY");
             page.addView(stateText);
@@ -25,6 +27,9 @@ public final class MockWhatsApp extends Activity {
             next.setText("Next");
             next.setOnClickListener(v -> stateText.setText("ROUTINE NEXT"));
             page.addView(next);
+            EditText input = new EditText(this);
+            input.setSingleLine(true); input.setHint("Routine input");
+            page.addView(input);
             setContentView(page);
             return;
         }

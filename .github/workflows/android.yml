@@ -145,6 +145,12 @@ jobs:
           javac -d "$RUNNER_TEMP/voice-tests" android/src/com/termant/app/LocalModelInstallScript.java android/ci/LocalModelInstallScriptTest.java
           java -cp "$RUNNER_TEMP/voice-tests" com.termant.app.LocalModelInstallScriptTest
 
+      - name: Test incremental reply speech text
+        run: |
+          mkdir -p "$RUNNER_TEMP/stream-reply-tests"
+          javac -d "$RUNNER_TEMP/stream-reply-tests" android/src/com/termant/app/StreamingReplyBuffer.java android/ci/StreamingReplyBufferTest.java
+          java -cp "$RUNNER_TEMP/stream-reply-tests" com.termant.app.StreamingReplyBufferTest
+
       - name: Test message date boundaries
         run: |
           mkdir -p "$RUNNER_TEMP/message-date-tests"

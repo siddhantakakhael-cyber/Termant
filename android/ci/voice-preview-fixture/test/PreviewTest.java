@@ -105,6 +105,7 @@ public final class PreviewTest extends Instrumentation {
             checkAndroidOfflineReply(loader);
             checkReplyAudio(loader);
             checkAutoSpokenReply(loader);
+            checkStreamingReply(loader);
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
             checkPersonaChats(loader);
@@ -114,6 +115,7 @@ public final class PreviewTest extends Instrumentation {
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "android-indic=" + (indicModelPassed ? "PASS (recorded Hindi audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "spoken-reply=PASS (synthetic turn; mocked audio; no microphone)\n"
+                    + "streaming-reply=PASS (synthetic partials; mock phone TTS; no microphone)\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
                     + "phone-action-report=PASS (synthetic model text and tool events)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
@@ -344,6 +346,8 @@ public final class PreviewTest extends Instrumentation {
         runRoutineWithoutApproval(loader, screen, tap, pointFor(screen, "Next"));
         if (!String.valueOf(describe.invoke(screen, 80)).contains("ROUTINE NEXT"))
             throw new AssertionError("routine coordinate tap did not occur");
+        Method type = screen.getClass().getDeclaredMethod("type", String.class); type.setAccessible(true);
+        runRoutineWithoutApproval(loader, screen, type, "ordinary text");
         openApprovalFixture(screen);
         String mismatch = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Open"), "Deny", false);
         if (!mismatch.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
@@ -1222,6 +1226,86 @@ public final class PreviewTest extends Instrumentation {
                 try {
                     stop.invoke(null); list.remove(message); busy.setBoolean(conversation, wasBusy);
                     activityVisible.setBoolean(null, wasVisible); mic.setBoolean(service, oldMic);
+                    call.setBoolean(null, oldCall); callVisible.setBoolean(null, oldCallVisible);
+                    seenMap.clear(); seenMap.putAll(oldSeen); readMap.clear(); readMap.putAll(oldRead);
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+        }
+    }
+
+    /** Start speech before completion, then stop without replaying a partial response. */
+    private void checkStreamingReply(ClassLoader loader) throws Exception {
+        Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+        Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+        Object service = get.invoke(null);
+        java.lang.reflect.Field chatField = serviceType.getDeclaredField("chat"); chatField.setAccessible(true);
+        Object chat = chatField.get(service);
+        Method onScreen = chat.getClass().getDeclaredMethod("onScreen"); onScreen.setAccessible(true);
+        Object conversation = onScreen.invoke(chat);
+        Class<?> conv = conversation.getClass();
+        java.lang.reflect.Field busy = conv.getDeclaredField("busy"); busy.setAccessible(true);
+        Method messages = conv.getDeclaredMethod("messages"); messages.setAccessible(true);
+        @SuppressWarnings("unchecked") java.util.List<Object> list = (java.util.List<Object>) messages.invoke(conversation);
+        Class<?> msg = loader.loadClass("com.termant.app.Chat$Message");
+        Constructor<?> ctor = msg.getDeclaredConstructor(); ctor.setAccessible(true);
+        java.lang.reflect.Field text = msg.getDeclaredField("text"); text.setAccessible(true);
+        java.lang.reflect.Field spoken = msg.getDeclaredField("spokenRequest"); spoken.setAccessible(true);
+        java.lang.reflect.Field cancelled = msg.getDeclaredField("streamingVoiceCancelled"); cancelled.setAccessible(true);
+        java.lang.reflect.Field visible = loader.loadClass("com.termant.app.MainActivity").getDeclaredField("onScreen"); visible.setAccessible(true);
+        java.lang.reflect.Field mic = serviceType.getDeclaredField("micHeldByOther"); mic.setAccessible(true);
+        Class<?> callType = loader.loadClass("com.termant.app.CallActivity");
+        java.lang.reflect.Field call = callType.getDeclaredField("callLive"); call.setAccessible(true);
+        java.lang.reflect.Field callVisible = callType.getDeclaredField("callScreenVisible"); callVisible.setAccessible(true);
+        java.lang.reflect.Field seen = serviceType.getDeclaredField("seenWorking"); seen.setAccessible(true);
+        java.lang.reflect.Field read = serviceType.getDeclaredField("readSoFar"); read.setAccessible(true);
+        @SuppressWarnings("unchecked") java.util.Map<Object,Object> seenMap = (java.util.Map<Object,Object>) seen.get(service);
+        @SuppressWarnings("unchecked") java.util.Map<Object,Object> readMap = (java.util.Map<Object,Object>) read.get(service);
+        java.util.Map<Object,Object> oldSeen = new java.util.HashMap<>(seenMap), oldRead = new java.util.HashMap<>(readMap);
+        boolean wasBusy = busy.getBoolean(conversation), wasVisible = visible.getBoolean(null);
+        boolean oldMic = mic.getBoolean(service), oldCall = call.getBoolean(null), oldCallVisible = callVisible.getBoolean(null);
+        Method observe = serviceType.getDeclaredMethod("speakFinished"); observe.setAccessible(true);
+        Class<?> streamer = loader.loadClass("com.termant.app.StreamingReplyVoice");
+        java.lang.reflect.Field current = streamer.getDeclaredField("current"); current.setAccessible(true);
+        java.lang.reflect.Field submitted = loader.loadClass("com.termant.app.StreamingReplyVoice$Session").getDeclaredField("submitted"); submitted.setAccessible(true);
+        Method stop = loader.loadClass("com.termant.app.Speak").getDeclaredMethod("stop"); stop.setAccessible(true);
+        Class<?> playback = loader.loadClass("com.termant.app.ReplySpeech");
+        Method state = playback.getDeclaredMethod("state", Object.class); state.setAccessible(true);
+        Object message = ctor.newInstance();
+        try {
+            runOnMainSync(() -> {
+                try {
+                    visible.setBoolean(null, true); call.setBoolean(null, false); callVisible.setBoolean(null, false); mic.setBoolean(service, false);
+                    list.add(message); seenMap.clear(); readMap.clear(); busy.setBoolean(conversation, true);
+                    spoken.setBoolean(message, true); text.set(message, "Hello there, this is the first sentence."); observe.invoke(service);
+                    text.set(message, "Hello there, this is the first sentence. More words are still arriving"); observe.invoke(service);
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            final boolean[] started = {false};
+            long until = SystemClock.uptimeMillis() + 15000;
+            while (!started[0] && SystemClock.uptimeMillis() < until) {
+                runOnMainSync(() -> {
+                    try { Object s = current.get(null); started[0] = s != null && submitted.getBoolean(s) && busy.getBoolean(conversation); }
+                    catch (Exception e) { throw new RuntimeException(e); }
+                });
+                if (!started[0]) SystemClock.sleep(100);
+            }
+            if (!started[0]) throw new AssertionError("speech was not submitted while the reply was still streaming");
+            runOnMainSync(() -> {
+                try {
+                    stop.invoke(null);
+                    if (!cancelled.getBoolean(message)) throw new AssertionError("stopped streaming reply not cancelled");
+                    text.set(message, "Hello there, this is the first sentence. More words are still arriving and now finished.");
+                    observe.invoke(service);
+                    busy.setBoolean(conversation, false); observe.invoke(service);
+                    if (current.get(null) != null || !"IDLE".equals(String.valueOf(state.invoke(null, message))))
+                        throw new AssertionError("stopped streaming reply restarted at completion");
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+        } finally {
+            runOnMainSync(() -> {
+                try {
+                    stop.invoke(null); list.remove(message); busy.setBoolean(conversation, wasBusy);
+                    visible.setBoolean(null, wasVisible); mic.setBoolean(service, oldMic);
                     call.setBoolean(null, oldCall); callVisible.setBoolean(null, oldCallVisible);
                     seenMap.clear(); seenMap.putAll(oldSeen); readMap.clear(); readMap.putAll(oldRead);
                 } catch (Exception e) { throw new RuntimeException(e); }

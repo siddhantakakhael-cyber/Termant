@@ -25,6 +25,14 @@ public final class ScreenActionPolicyTest {
         check(ScreenActionPolicy.needsPointApproval(java.util.Collections.<String>emptyList(), false), "unknown point accepted");
         check(ScreenActionPolicy.needsPointApproval(java.util.Arrays.asList("Search", "Delete"), false), "overlap accepted");
         check(ScreenActionPolicy.needsPointApproval(java.util.Arrays.asList(""), false), "unlabelled point accepted");
+        ScreenActionPolicy.PointTarget parent = new ScreenActionPolicy.PointTarget("root/0", "Settings");
+        ScreenActionPolicy.PointTarget child = new ScreenActionPolicy.PointTarget("root/0/1", "Search");
+        check(!ScreenActionPolicy.pointNeedsApproval(java.util.Arrays.asList(parent, child), false), "nested routine controls asked");
+        check(!ScreenActionPolicy.pointNeedsApproval(java.util.Arrays.asList(new ScreenActionPolicy.PointTarget("root/0", ""), child), false), "blank container asked");
+        check(ScreenActionPolicy.pointNeedsApproval(java.util.Arrays.asList(parent, new ScreenActionPolicy.PointTarget("root/0/1", "")), false), "unlabelled child accepted");
+        check(ScreenActionPolicy.pointNeedsApproval(java.util.Arrays.asList(new ScreenActionPolicy.PointTarget("root/0", "Delete account"), child), false), "dangerous parent accepted");
+        check(ScreenActionPolicy.pointNeedsApproval(java.util.Arrays.asList(parent, child, new ScreenActionPolicy.PointTarget("root/0/2", "Camera")), false), "overlapping siblings accepted");
+        check(ScreenActionPolicy.pointNeedsApproval(java.util.Arrays.asList(parent, new ScreenActionPolicy.PointTarget("root/0/1", "Next")), true), "nested serious confirmation accepted");
         check(ScreenActionPolicy.approved("Allow", "Allow"), "allow not accepted");
         check(ScreenActionPolicy.approved(" Allow ", "Allow"), "trimmed button not accepted");
         for (String answer : new String[]{null, "", "Deny", "allow", "yes", "Allow please"})

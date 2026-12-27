@@ -32,6 +32,7 @@ final class ReplySpeech {
     static void unlisten(Listener l) { synchronized (LOCK) { if (listener.get() == l) listener.clear(); } }
     static State state(Object message) { synchronized (LOCK) { return owner == message ? state : State.IDLE; } }
     static boolean active() { synchronized (LOCK) { return state == State.PROCESSING || state == State.PLAYING; } }
+    static boolean holding() { synchronized (LOCK) { return state != State.IDLE; } }
     static boolean processing() { synchronized (LOCK) { return state == State.PROCESSING; } }
 
     private static void changed(final String error) {
@@ -40,7 +41,7 @@ final class ReplySpeech {
             boolean holding;
             synchronized (LOCK) { l = listener.get(); holding = state != State.IDLE; }
             TermService service = TermService.get();
-            if (service != null) service.setReplyVoiceActive(holding);
+            if (service != null) service.setReplyVoiceActive(holding || StreamingReplyVoice.active());
             if (l != null) l.replySpeechChanged(error);
         }});
     }

@@ -1,0 +1,26 @@
+package com.termant.app;
+
+import java.util.List;
+
+public final class StreamingReplyBufferTest {
+    private static void check(boolean ok, String why) { if (!ok) throw new AssertionError(why); }
+    private static String join(List<String> xs) { return String.join(" ", xs); }
+    public static void main(String[] args) {
+        StreamingReplyBuffer b = new StreamingReplyBuffer();
+        check(b.update("नमस्ते दोस्त।", false).isEmpty(), "no speculative first snapshot");
+        List<String> first = b.update("नमस्ते दोस्त। आगे की बात", false);
+        check(join(first).equals("नमस्ते दोस्त।"), "stable first sentence should speak before completion: " + first);
+        check(join(b.update("नमस्ते दोस्त। आगे की बात पूरी हुई।", true)).equals("आगे की बात पूरी हुई।"), "final suffix");
+        check(b.update("different", false).isEmpty() && b.changed(), "changed spoken prefix must cancel");
+        StreamingReplyBuffer corrected = new StreamingReplyBuffer();
+        corrected.update("Hello wor", false);
+        check(corrected.update("Hello world, welcome to Termant now.", false).isEmpty(), "unstable text spoken");
+        check(join(corrected.update("Hello world, welcome to Termant now. More", false)).equals("Hello world, welcome to Termant now."), "corrected stable prefix");
+        StreamingReplyBuffer shortAnswer = new StreamingReplyBuffer();
+        check(join(shortAnswer.update("Yes", true)).equals("Yes"), "short final");
+        StreamingReplyBuffer longWord = new StreamingReplyBuffer();
+        String word = new String(new char[280]).replace('\0', 'x');
+        check(String.join("", longWord.update(word, true)).equals(word), "long unbroken text");
+        System.out.println("streaming-reply-buffer=PASS");
+    }
+}

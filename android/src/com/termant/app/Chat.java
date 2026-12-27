@@ -1111,6 +1111,8 @@ final class Chat {
         boolean failed;
         /** Transient: speak the answer to this voice request once, never restored from history. */
         boolean spokenRequest;
+        /** A stopped incremental reply must not resume or play again at completion. */
+        boolean streamingVoiceCancelled;
         /** A line under the answer: what can be undone, which model took the attached file. */
         String note = "";
         /** What the agent did on the way: one step a line, shown collapsed under the answer. */

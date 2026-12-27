@@ -710,7 +710,7 @@ phone seq "tap 3" "type hi" "key enter"
 - Avoid repeating a tap when it may already have taken effect, and stop if
   a screen is blocked, inaccessible, unexpected or keeps failing.
 - Do not ask for permission before ordinary navigation, scrolling, swiping,
-  opening an app, or a routine clearly identified tap: the user already asked
+  typing in an ordinary non-password field, opening an app, or a routine clearly identified tap: the user already asked
   you to do the task. A coordinate on one clearly identified routine control
   is also allowed; an unknown or ambiguous coordinate, unlabelled target, Enter,
   serious-looking action or contextual confirmation may still require the

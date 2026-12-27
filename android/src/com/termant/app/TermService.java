@@ -94,6 +94,9 @@ public class TermService extends Service implements TerminalSessionClient {
     private final java.util.Map<String, Integer> readSoFar = new java.util.HashMap<>();
     /** When each chat was last seen working, so only a reply that just finished is read. */
     private final java.util.Map<String, Long> seenWorking = new java.util.HashMap<>();
+    private Chat.Message streamingMessage;
+    private StreamingReplyBuffer streamingBuffer;
+    private boolean streamingStarted;
     private MediaPlayer ringer;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable ringTimeout = new Runnable() {
@@ -212,6 +215,7 @@ public class TermService extends Service implements TerminalSessionClient {
 
     /** The app's own microphone button is listening now, so the wake word must be quiet. */
     void pauseWake() {
+        cancelStreamingVoice();
         micHeldByOther = true;
         if (wake != null) wake.suspend(true);
         if (offlineScreen != null) offlineScreen.suspend(true);
@@ -431,6 +435,7 @@ public class TermService extends Service implements TerminalSessionClient {
 
     @Override
     public void onDestroy() {
+        cancelStreamingVoice();
         instance = null;
         Ask.close(Ask.pending());
         Overlay.hide();
@@ -494,30 +499,83 @@ public class TermService extends Service implements TerminalSessionClient {
         if (running != null) running.surfacesChanged();
     }
 
-    /** Speak the current voice-request reply once; typed replies follow the existing setting. */
+    /** Cancel without allowing later snapshots or completion to restart the same reply. */
+    void cancelStreamingVoice() {
+        if (streamingMessage != null) streamingMessage.streamingVoiceCancelled = true;
+        streamingMessage = null; streamingBuffer = null; streamingStarted = false;
+        StreamingReplyVoice.stop();
+    }
+
+    /** An unavailable phone engine falls back only if no streaming audio was submitted. */
+    void streamingVoiceFallback(Chat.Message m, String text, boolean spoken) {
+        if (chat == null || chat.onScreen().lastMessage() != m || chat.isBusy() || m.streamingVoiceCancelled
+                || !SpokenReplyPolicy.allowed(true, MainActivity.isOnScreen(), CallActivity.blocksAgentCapsule(),
+                        micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), text)) return;
+        if (spoken) ReplySpeech.start(this, m, text, m.persona);
+        else Speak.speak(this, text);
+    }
+
+    /** Speak stable visible chunks during a reply, without repeating them after completion. */
     void speakFinished() {
         Conversation c = chat.onScreen();
+        Chat.Message m = c.lastMessage();
         if (c.isBusy()) {
             seenWorking.put(c.id(), System.currentTimeMillis());
-            return; // it is working; read only when it stops
+            boolean wantsVoice = m != null && (m.spokenRequest || Config.speakReplies(this));
+            boolean allowed = m != null && SpokenReplyPolicy.allowed(wantsVoice, MainActivity.isOnScreen(),
+                    CallActivity.blocksAgentCapsule(), micHeldByOther, m.user, m.failed,
+                    !m.approve.isEmpty(), m.text);
+            if (!allowed || m.streamingVoiceCancelled) {
+                if (streamingMessage != null && (streamingMessage != m || !wantsVoice || !MainActivity.isOnScreen()
+                        || CallActivity.blocksAgentCapsule() || micHeldByOther || (m != null && (m.failed || !m.approve.isEmpty()
+                        || (streamingStarted && m.text.trim().isEmpty())))))
+                    cancelStreamingVoice();
+                return;
+            }
+            if (streamingMessage != m) {
+                Speak.stop();
+                streamingMessage = m; streamingBuffer = new StreamingReplyBuffer(); streamingStarted = false;
+            }
+            java.util.List<String> pieces = streamingBuffer.update(m.text, false);
+            if (streamingBuffer.changed()) { cancelStreamingVoice(); return; }
+            if (!pieces.isEmpty()) {
+                if (!streamingStarted) {
+                    StreamingReplyVoice.start(this, m, m.spokenRequest);
+                    streamingStarted = true;
+                }
+                StreamingReplyVoice.add(m, pieces);
+            }
+            return;
         }
         Long working = seenWorking.remove(c.id());
-        if (working == null || System.currentTimeMillis() - working > 10 * 60_000L) return; // it was never seen working, or long finished
-        List<Chat.Message> all = c.messages();
-        int last = all.size() - 1;
-        if (last < 0) return;
-        Chat.Message m = all.get(last);
+        if (working == null || System.currentTimeMillis() - working > 10 * 60_000L || m == null) return;
         boolean spoken = m.spokenRequest;
-        m.spokenRequest = false; // never speak a stale request on a later chat switch
+        m.spokenRequest = false;
         if ((!spoken && !Config.speakReplies(this)) || m.user || m.failed || !m.approve.isEmpty()
-                || m.text.trim().isEmpty()) return;
+                || m.text.trim().isEmpty() || m.streamingVoiceCancelled) {
+            if (streamingMessage == m) cancelStreamingVoice();
+            return;
+        }
         if (spoken && !SpokenReplyPolicy.allowed(true, MainActivity.isOnScreen(), CallActivity.blocksAgentCapsule(),
-                micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), m.text)) return;
+                micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), m.text)) {
+            if (streamingMessage == m) cancelStreamingVoice();
+            return;
+        }
         Integer read = readSoFar.get(c.id());
-        // Spoken requests carry their own one-shot flag; old message indices can
-        // survive a chat clear and must not suppress a later spoken turn.
-        if (!spoken && read != null && read >= last) return;
-        readSoFar.put(c.id(), last);
+        if (!spoken && !streamingStarted && read != null && read >= c.messages().size() - 1) {
+            if (streamingMessage == m) cancelStreamingVoice();
+            return;
+        }
+        readSoFar.put(c.id(), c.messages().size() - 1);
+        if (streamingMessage == m && streamingStarted && StreamingReplyVoice.owns(m)) {
+            java.util.List<String> remaining = streamingBuffer.update(m.text, true);
+            if (streamingBuffer.changed()) { cancelStreamingVoice(); return; }
+            StreamingReplyVoice.add(m, remaining);
+            streamingMessage = null; streamingBuffer = null; streamingStarted = false;
+            StreamingReplyVoice.finish(m, m.text);
+            return;
+        }
+        streamingMessage = null; streamingBuffer = null; streamingStarted = false;
         if (spoken) ReplySpeech.start(this, m, m.text, m.persona);
         else Speak.speak(this, m.text);
     }

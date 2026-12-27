@@ -573,6 +573,8 @@ public class MainActivity extends Activity
 
     @Override
     protected void onStop() {
+        TermService running = TermService.get();
+        if (running != null) running.cancelStreamingVoice();
         if (voice != null) voice.cancel(); // never listen from the background
         onScreen = false;
         if (visible == this) visible = null;
