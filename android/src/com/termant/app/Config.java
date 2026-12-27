@@ -127,6 +127,19 @@ final class Config {
         prefs(c).edit().putString("persona", Persona.valid(name)).apply();
     }
 
+    /** Custom text is stored per built-in ID; changing personas never replaces chat data. */
+    static String personaStyle(Context c, String persona) {
+        String id = Persona.valid(persona);
+        return prefs(c).getString("persona_style_" + (id.isEmpty() ? "termant" : id), "");
+    }
+
+    static void setPersonaStyle(Context c, String persona, String text) {
+        String id = Persona.valid(persona);
+        String value = text == null ? "" : text.trim();
+        if (value.length() > 500) value = value.substring(0, 500);
+        prefs(c).edit().putString("persona_style_" + (id.isEmpty() ? "termant" : id), value).apply();
+    }
+
     // ------------------------------------------------------------ the user's name
 
     /** What the agent may call the user; the capsule's full view shows it too. */

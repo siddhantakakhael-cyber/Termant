@@ -601,4 +601,10 @@
     <string name="screen_voice_downloading">Downloading. Reopen Screen agent after the download finishes.</string>
     <string name="message_date_today">Today</string>
     <string name="message_date_yesterday">Yesterday</string>
+    <string name="persona_style_title">Persona chat style</string>
+    <string name="persona_style_default">Default</string>
+    <string name="persona_style_custom">Customized</string>
+    <string name="persona_style_note">Edit the selected persona’s chat style</string>
+    <string name="persona_style_help">Applies to future chat replies for this persona. It does not change call voice or safety rules.</string>
+    <string name="persona_style_reset">Reset</string>
 </resources>

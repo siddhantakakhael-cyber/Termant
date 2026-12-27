@@ -485,6 +485,9 @@ public final class PreviewTest extends Instrumentation {
         Method onScreen = chatClass.getDeclaredMethod("onScreen"); onScreen.setAccessible(true);
         Method messages = convClass.getDeclaredMethod("messages"); messages.setAccessible(true);
         Method save = convClass.getDeclaredMethod("save"); save.setAccessible(true);
+        Class<?> configClass = loader.loadClass("com.termant.app.Config");
+        Method getStyle = configClass.getDeclaredMethod("personaStyle", android.content.Context.class, String.class); getStyle.setAccessible(true);
+        Method setStyle = configClass.getDeclaredMethod("setPersonaStyle", android.content.Context.class, String.class, String.class); setStyle.setAccessible(true);
         Method taskHistory = chatClass.getDeclaredMethod("taskHistory"); taskHistory.setAccessible(true);
         Method openTask = chatClass.getDeclaredMethod("openTask", String.class); openTask.setAccessible(true);
         Class<?> taskClass = loader.loadClass("com.termant.app.Chat$TaskSummary");
@@ -507,6 +510,10 @@ public final class PreviewTest extends Instrumentation {
             runOnMainSync(() -> {
                 try {
                     Object chat = chatCtor.newInstance(isolated);
+                    setStyle.invoke(null, isolated, "friday", "  Be concise  ");
+                    if (!"Be concise".equals(getStyle.invoke(null, isolated, "friday"))
+                            || !"".equals(getStyle.invoke(null, isolated, "ultron")))
+                        throw new AssertionError("persona styles were not isolated");
                     Object main = onScreen.invoke(chat);
                     String mainId = String.valueOf(id.invoke(main));
                     if (!"c12345".equals(mainId)) throw new AssertionError("legacy chat not migrated");
@@ -550,6 +557,8 @@ public final class PreviewTest extends Instrumentation {
                     if (!busy.getBoolean(friday) || !busy.getBoolean(other)) throw new AssertionError("running task was stopped");
                     busy.setBoolean(friday, false); busy.setBoolean(other, false);
                     Object restarted = chatCtor.newInstance(isolated);
+                    if (!"Be concise".equals(getStyle.invoke(null, isolated, "friday")))
+                        throw new AssertionError("persona style did not persist");
                     if (!(Boolean) select.invoke(restarted, "friday")) throw new AssertionError("Friday not restored after restart");
                     Object restored = onScreen.invoke(restarted);
                     if (!"Friday only".equals(body.get(((java.util.List) messages.invoke(restored)).get(0))))

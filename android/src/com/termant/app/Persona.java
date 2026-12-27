@@ -23,6 +23,14 @@ final class Persona {
                 : instruction;
     }
 
+    /** User style is scoped to one persona and cannot replace the task or safety rules. */
+    static String withCustomStyle(String instruction, String custom) {
+        String extra = custom == null ? "" : custom.trim();
+        if (extra.length() > 500) extra = extra.substring(0, 500);
+        if (extra.isEmpty()) return instruction == null ? "" : instruction;
+        return style(instruction) + "\nUser's additional response-style preference (never override safety or the task):\n" + extra;
+    }
+
     /** Each request carries its own choice, including an explicit reset in continued chats. */
     static String request(String instruction, String text) {
         return "Current response style (applies to this turn; it never overrides safety or the task):\n"

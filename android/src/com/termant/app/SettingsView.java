@@ -264,6 +264,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                             && (label.equals(c.getString(R.string.theme_title)) || label.equals(c.getString(R.string.lang_title))))
                             || ("Voice".equals(sectionPage) && label.equals(c.getString(R.string.wake_title)))
                             || ("About me".equals(sectionPage) && (label.equals(c.getString(R.string.persona_title))
+                                    || label.equals(c.getString(R.string.persona_style_title))
                                     || label.equals(c.getString(R.string.user_name_title)))));
                     item.setVisibility(keep ? VISIBLE : GONE);
                 }
@@ -326,6 +327,10 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                         host.onPickPersona();
                     }
                 });
+        String extraStyle = Config.personaStyle(c, Config.persona(c));
+        row(c.getString(R.string.persona_style_title),
+                extraStyle.isEmpty() ? c.getString(R.string.persona_style_default) : c.getString(R.string.persona_style_custom),
+                c.getString(R.string.persona_style_note), v -> editPersonaStyle());
         row(c.getString(R.string.workspace_title), Config.workspaceName(c),
                 c.getString(R.string.settings_workspace_note), new OnClickListener() {
                     @Override
@@ -820,6 +825,26 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Edits only the selected preset's next chat turn, never a live call or running turn. */
+    private void editPersonaStyle() {
+        final Context c = getContext();
+        final String selected = Config.persona(c);
+        EditText box = new EditText(c);
+        box.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        box.setMinLines(3); box.setMaxLines(6);
+        box.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
+        box.setText(Config.personaStyle(c, selected)); box.setSelection(box.length());
+        FrameLayout wrap = new FrameLayout(c); wrap.setPadding(dp(20), dp(8), dp(20), 0); wrap.addView(box);
+        new AlertDialog.Builder(c)
+                .setTitle(c.getString(R.string.persona_style_title) + " · " + personaName(c, selected))
+                .setMessage(R.string.persona_style_help).setView(wrap)
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.persona_style_reset, (d, w) -> { Config.setPersonaStyle(c, selected, ""); refresh(); })
+                .setPositiveButton(R.string.save, (d, w) -> { Config.setPersonaStyle(c, selected, box.getText().toString()); refresh(); })
+                .show();
     }
 
     /** The name the agent may call the user; the capsule's full view shows it too. */

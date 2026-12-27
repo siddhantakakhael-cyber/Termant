@@ -598,4 +598,10 @@
     <string name="screen_voice_downloading">Download ho raha hai. Poora hone ke baad Screen agent dobara kholein.</string>
     <string name="message_date_today">Aaj</string>
     <string name="message_date_yesterday">Kal</string>
+    <string name="persona_style_title">Persona chat style</string>
+    <string name="persona_style_default">Default</string>
+    <string name="persona_style_custom">Badla hua</string>
+    <string name="persona_style_note">Chuni hui persona ka chat style badlein</string>
+    <string name="persona_style_help">Is persona ke agle chat replies par lagu hoga. Call voice ya safety rules nahi badlenge.</string>
+    <string name="persona_style_reset">Reset</string>
 </resources>

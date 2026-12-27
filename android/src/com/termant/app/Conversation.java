@@ -206,7 +206,8 @@ final class Conversation {
         doing(Chat.ACT_START, "");
         final int id = ++run;
         // Snapshot once per turn: switching personas while a task runs affects the next task.
-        final String personaInstruction = Chat.personaText(reply.persona);
+        final String personaInstruction = Persona.withCustomStyle(Chat.personaText(reply.persona),
+                Config.personaStyle(context, reply.persona));
         final String turnMode = Config.chatMode(context);
         final String workspace = Config.workspace(context);
         this.workspace = workspace;

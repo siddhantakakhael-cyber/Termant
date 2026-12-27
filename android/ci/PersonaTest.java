@@ -14,6 +14,11 @@ public final class PersonaTest {
         check(second.contains("Persona: Friday.")); check(!second.contains("Persona: Jarvis."));
         String off = Persona.request("", original);
         check(off.contains("No persona is selected")); check(off.endsWith(original));
+        check("built-in".equals(Persona.withCustomStyle("built-in", "  ")));
+        String custom = Persona.withCustomStyle("built-in", "  Be brief  ");
+        check(custom.contains("built-in") && custom.contains("Be brief") && custom.contains("never override safety"));
+        check(!Persona.withCustomStyle("other", "").contains("Be brief"));
+        check(Persona.withCustomStyle("", "x".repeat(501)).endsWith("x".repeat(500)));
         System.out.println("Persona choice and per-turn instruction checks passed");
     }
 }
