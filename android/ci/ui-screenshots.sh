@@ -154,7 +154,18 @@ if [ -n "$ready" ]; then
   # simulated: it validates Android activity navigation, not Gemini audio.
   adb shell input keyevent 4; sleep 3
   adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q 'MainActivity' || { echo 'Back did not return to chat'; exit 1; }
-  tap 'content-desc="Return to call"' || { shot call-banner-missing; echo 'Live call banner missing'; exit 1; }
+  # Accessibility dumps can race the once-a-second banner update. Retry the
+  # actual tap briefly, and preserve the dump if it still cannot be found.
+  returned=
+  for _ in $(seq 1 5); do
+    if tap 'content-desc="Return to call"'; then returned=1; break; fi
+    sleep 1
+  done
+  if [ -z "$returned" ]; then
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml > "$OUT/ui-call-banner-missing.xml" 2>/dev/null || true
+    shot call-banner-missing; echo 'Live call banner missing'; exit 1
+  fi
   sleep 3
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb shell cat /sdcard/ui.xml | grep -q 'Simulation - no live call' || { shot call-return-failed; echo 'Returning to call lost the existing page'; exit 1; }
