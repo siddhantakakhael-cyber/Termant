@@ -1,0 +1,31 @@
+name: Publish requested UI preview
+
+on:
+  push:
+    branches: ['arena/ec251531-termant']
+    paths: ['.github/workflows/preview-release.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  publish-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the already-built preview APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Use the exact previously verified artifact, not a mutable latest build.
+          git fetch --no-tags origin refs/ci/termant-pointer
+          [ "$(git rev-parse FETCH_HEAD)" = 'f6d87113b14cc700029749c6ecb7fb7fa112891e' ] || { echo 'Preview ref changed; refusing to publish'; exit 1; }
+          git show FETCH_HEAD:ui-commit.txt | grep -Fq '8ac8ed8fcbf24226fa7986c7a70edbdad71da4e5 run 52059634080'
+          git show FETCH_HEAD:ui-Termant-preview.apk > Termant-preview.apk
+          echo 'aedf4817704507c6b0984a2ebb61d39ee15a52c8bdb828db9bc7c474a43acccd  Termant-preview.apk' | sha256sum --check
+          gh release create v0.46.0-preview-8ac8ed8 Termant-preview.apk \
+            --target 8ac8ed8fcbf24226fa7986c7a70edbdad71da4e5 \
+            --prerelease --latest=false \
+            --title 'Termant 0.46.0 UI preview' \
+            --notes 'Preview only: the requested redesign is incomplete. This APK uses the repository public test signing key. Android 12 and Android 14 x86 emulator install/update checks passed with synthetic data. The full emulator suite was not run. Real-phone compatibility is not guaranteed. Do not uninstall the existing app: uninstalling can erase its data.'
