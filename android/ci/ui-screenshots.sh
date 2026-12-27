@@ -76,14 +76,37 @@ root = ET.parse(sys.argv[1]).getroot()
 assert any(n.get('content-desc') == 'Speaking speed' for n in root.iter()), 'voice settings missing'
 PYVOICE
 shot settings-voice
-adb shell input keyevent 4; sleep 1
+# Use the visible in-app back arrow first; the system Back may first dismiss
+# an IME left open by the earlier history-search test.
+tap 'content-desc="Back to the chat"'; sleep 1
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell cat /sdcard/ui.xml > "$OUT/ui-settings-return.xml"
 python3 - "$OUT/ui-settings-return.xml" <<'PYRETURN'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-assert any(n.get('content-desc') == 'Phone' for n in root.iter()), 'back did not return to settings home'
+assert any(n.get('content-desc') == 'Phone' for n in root.iter()), 'settings arrow did not return home'
 PYRETURN
+# Also check Android Back once any lingering IME is dismissed.
+tap 'content-desc="Voice"'; sleep 1
+adb shell input keyevent 4; sleep 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml > "$OUT/ui-settings-system-back.xml"
+if ! python3 - "$OUT/ui-settings-system-back.xml" <<'PYSYSTEM'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+sys.exit(0 if any(n.get('content-desc') == 'Phone' for n in root.iter()) else 1)
+PYSYSTEM
+then
+  # A first Back can be consumed by Android's keyboard. A second must navigate.
+  adb shell input keyevent 4; sleep 1
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > "$OUT/ui-settings-system-back.xml"
+  python3 - "$OUT/ui-settings-system-back.xml" <<'PYSYSTEM2'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+assert any(n.get('content-desc') == 'Phone' for n in root.iter()), 'system back did not return to settings home'
+PYSYSTEM2
+fi
 echo 'settings-home-and-voice=PASS'
 tap 'content-desc="Back to the chat"'; sleep 2
 # Serve the real call page through adb reverse. No Gemini key is used; this

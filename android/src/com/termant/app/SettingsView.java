@@ -245,6 +245,13 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             if (heading instanceof TextView) ((TextView) heading).setText(c.getString(id).toUpperCase(Locale.ROOT));
             heading.setOnClickListener(null);
             LinearLayout body = (LinearLayout) bodyView;
+            if ("Voice".equals(sectionPage) && id == R.string.settings_voice) {
+                // Cleaner remains reachable from Phone; it is not a voice setting.
+                for (int j = 0; j < body.getChildCount(); j++) {
+                    View item = body.getChildAt(j);
+                    if (c.getString(R.string.clean_title).equals(item.getContentDescription())) item.setVisibility(GONE);
+                }
+            }
             if (("Theme".equals(sectionPage) && id == R.string.settings_intelligence)
                     || ("Voice".equals(sectionPage) && id == R.string.settings_agent)
                     || ("About me".equals(sectionPage) && id == R.string.settings_agent)) {
