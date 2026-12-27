@@ -309,11 +309,13 @@ public class MainActivity extends Activity
                     Toast.makeText(MainActivity.this, "Two tasks are already running. Wait for one to finish before opening another chat.", Toast.LENGTH_LONG).show();
                     return;
                 }
+                chatPanel.setMessengerMode(true);
                 showChat();
             }
             @Override public void openConversation(String id) {
                 if (service == null) return;
                 service.chat.openTask(id);
+                chatPanel.setMessengerMode(true);
                 showChat();
             }
             @Override public void openSettings() { settingsFromHome = true; showSettings(); }
@@ -705,6 +707,7 @@ public class MainActivity extends Activity
 
     @Override
     public void onBackPressed() {
+        if (settingsPanel.getVisibility() == View.VISIBLE && settingsPanel.navigateBack()) return;
         if (settingsPanel.getVisibility() == View.VISIBLE && settingsFromHome) { showHome(); return; }
         if (terminalPanel.getVisibility() == View.VISIBLE || settingsPanel.getVisibility() == View.VISIBLE) {
             showChat();

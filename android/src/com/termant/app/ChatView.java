@@ -67,6 +67,9 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private static final Pattern INLINE = Pattern.compile("\\*\\*(.+?)\\*\\*|`([^`\n]+)`");
 
     private TextView dynamicTitle;
+    private TextView personaAvatar, personaStatus;
+    private View legacyMenu, legacyMark, headerCall, headerScreen;
+    private boolean messengerMode;
     private TextView callBanner;
     private final android.os.Handler callBannerHandler = new android.os.Handler();
     private final Runnable callBannerTick = new Runnable() {
@@ -192,6 +195,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             }
         });
         pressScale(menu);
+        legacyMenu = menu;
         bar.addView(menu, new LayoutParams(dp(36), dp(40)));
 
         // An original decorative mark, not a talking avatar.
@@ -200,10 +204,21 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         mark.setBackground(Ui.rounded(context, 0xff25251e, 18));
         LayoutParams markSize = new LayoutParams(dp(34), dp(34));
         markSize.leftMargin = dp(6);
+        legacyMark = mark;
         bar.addView(mark, markSize);
         // Keep the name and actions readable on narrow phones and split screens.
         if (getResources().getConfiguration().screenWidthDp < 360) mark.setVisibility(GONE);
 
+        personaAvatar = new TextView(context);
+        personaAvatar.setGravity(Gravity.CENTER);
+        personaAvatar.setTypeface(Ui.medium());
+        personaAvatar.setTextSize(16);
+        personaAvatar.setVisibility(GONE);
+        bar.addView(personaAvatar, new LayoutParams(dp(38), dp(38)));
+
+        LinearLayout nameBlock = new LinearLayout(context);
+        nameBlock.setOrientation(VERTICAL);
+        nameBlock.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(context);
         dynamicTitle = title;
         title.setText("Termant");
@@ -213,7 +228,14 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         title.setSingleLine(true);
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setPadding(dp(8), 0, 0, 0);
-        bar.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        nameBlock.addView(title);
+        personaStatus = new TextView(context);
+        personaStatus.setTextSize(11);
+        personaStatus.setTextColor(MUTED);
+        personaStatus.setPadding(dp(8), dp(1), 0, 0);
+        personaStatus.setVisibility(GONE);
+        nameBlock.addView(personaStatus);
+        bar.addView(nameBlock, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         // the line's status: a saved key means the paid API, otherwise the free allowance
         apiChip = new TextView(context);
@@ -262,6 +284,17 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         terminalSize.leftMargin = dp(4);
         pressScale(terminal);
         bar.addView(terminal, terminalSize);
+
+        ImageView screenControl = Ui.iconButton(context, R.drawable.ic_eye, "Screen control", TEXT, 36, 20);
+        screenControl.setOnClickListener(v -> ChatView.this.host.onScreenAgent());
+        screenControl.setVisibility(GONE);
+        headerScreen = screenControl;
+        bar.addView(screenControl, new LayoutParams(dp(36), dp(40)));
+        ImageView callHeader = Ui.iconButton(context, R.drawable.ic_call, context.getString(R.string.call_gvoice), TEXT, 36, 20);
+        callHeader.setOnClickListener(v -> ChatView.this.host.onCall());
+        callHeader.setVisibility(GONE);
+        headerCall = callHeader;
+        bar.addView(callHeader, new LayoutParams(dp(36), dp(40)));
 
         ImageView more = Ui.iconButton(context, R.drawable.ic_more,
                 context.getString(R.string.chat_more), TEXT, 34, 22);
@@ -479,7 +512,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         dynamicTerminal.setVisibility(show.optBoolean("terminal", true) ? VISIBLE : GONE);
         dynamicAttach.setVisibility(show.optBoolean("attachment", true) ? VISIBLE : GONE);
         voiceMic.setVisibility(earOpen || show.optBoolean("voice", true) ? VISIBLE : GONE);
-        dynamicCall.setVisibility(show.optBoolean("call", true) ? VISIBLE : GONE);
+        dynamicCall.setVisibility(!messengerMode && show.optBoolean("call", true) ? VISIBLE : GONE);
+        updateMessengerHeader();
         dynamicShortcuts.removeAllViews();
         org.json.JSONArray shortcuts = config.optJSONArray("shortcuts");
         if (shortcuts != null) for (int i = 0; i < shortcuts.length(); i++) {
@@ -513,6 +547,41 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             rowSigs.clear(); rowTexts.clear(); replyControls.clear(); writing = null; shape = "\u0000";
             onChatChanged();
         }
+    }
+
+    /** Messenger navigation keeps the older controls available in the overflow menu. */
+    void setMessengerMode(boolean enabled) {
+        messengerMode = enabled;
+        updateMessengerHeader();
+        if (chat != null) { rowSigs.clear(); rowTexts.clear(); replyControls.clear(); shape = "\u0000"; onChatChanged(); }
+    }
+
+    private void updateMessengerHeader() {
+        if (personaAvatar == null || dynamicNewChat == null || dynamicCall == null) return;
+        org.json.JSONObject show = DynamicUi.load(getContext()).optJSONObject("show");
+        boolean newChat = show == null || show.optBoolean("new_chat", true);
+        boolean terminal = show == null || show.optBoolean("terminal", true);
+        boolean call = show == null || show.optBoolean("call", true);
+        legacyMenu.setVisibility(messengerMode ? GONE : VISIBLE);
+        legacyMark.setVisibility(!messengerMode && getResources().getConfiguration().screenWidthDp >= 360 ? VISIBLE : GONE);
+        dynamicNewChat.setVisibility(!messengerMode && newChat ? VISIBLE : GONE);
+        dynamicTerminal.setVisibility(!messengerMode && terminal ? VISIBLE : GONE);
+        apiChip.setVisibility(messengerMode ? GONE : VISIBLE);
+        dynamicCall.setVisibility(!messengerMode && call ? VISIBLE : GONE);
+        headerCall.setVisibility(messengerMode && call ? VISIBLE : GONE);
+        headerScreen.setVisibility(messengerMode ? VISIBLE : GONE);
+        personaAvatar.setVisibility(messengerMode ? VISIBLE : GONE);
+        personaStatus.setVisibility(messengerMode ? VISIBLE : GONE);
+        String persona = Config.persona(getContext());
+        String name = getContext().getString(Chat.personaLabelRes(persona, false));
+        personaAvatar.setText(name.isEmpty() ? "T" : name.substring(0, 1));
+        int ring = "ultron".equals(persona) ? 0xff7c858c : "jarvis".equals(persona) ? 0xff788e9f
+                : "miss_minute".equals(persona) ? 0xffc28d4e : "friday".equals(persona) ? 0xff71977e : 0xffaa8740;
+        GradientDrawable circle = new GradientDrawable(); circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(Theme.isLight() ? 0xffe7eee7 : 0xff30342d); circle.setStroke(dp(2), ring);
+        personaAvatar.setBackground(circle); personaAvatar.setTextColor(Theme.isLight() ? 0xff253b30 : 0xfff2eee2);
+        personaStatus.setText(earOpen ? "Listening" : CallActivity.isCallLive() ? "On call"
+                : chat != null && chat.isBusy() ? "Working" : "Ready to chat");
     }
 
     void attach(Chat chat) {
@@ -587,6 +656,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         popup.getMenu().add(0, 7, 4, R.string.screen_agent_title);
         popup.getMenu().add(0, 10, 5, R.string.browser_open);
         popup.getMenu().add(0, 9, 6, R.string.dynamic_ui_reset);
+        popup.getMenu().add(0, 8, 7, R.string.history_title);
         popup.setOnMenuItemClickListener(new android.widget.PopupMenu.OnMenuItemClickListener() {
             @Override public boolean onMenuItemClick(android.view.MenuItem item) {
                 switch (item.getItemId()) {
@@ -597,6 +667,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                     case 5: host.onSettings(); return true;
                     case 7: host.onScreenAgent(); return true;
                     case 10: host.onOpenBrowser(); return true;
+                    case 8: showHistory(); return true;
                     case 9:
                         new android.app.AlertDialog.Builder(c).setMessage(R.string.dynamic_ui_reset_confirm)
                                 .setNegativeButton(R.string.cancel, null)
@@ -919,6 +990,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         input.setHint(listening ? c.getString(R.string.voice_listening)
                 : config.optString("hint", c.getString(R.string.ask_hint)));
         refreshVoiceRow();
+        updateMessengerHeader();
     }
 
     void setHandsFreeWords(String words) {
@@ -1286,7 +1358,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     public void onChatChanged() {
         if (chat == null) return;
         refreshTasks();
-        refreshChips(); // auto-switch may have moved to another model
+        refreshChips();
+        updateMessengerHeader(); // auto-switch may have moved to another model
         boolean busy = chat.isBusy();
         send.setImageDrawable(Ui.icon(getContext(), busy ? R.drawable.ic_stop : R.drawable.ic_arrow_up, ON_ACCENT));
         send.setContentDescription(getContext().getString(busy ? R.string.chat_stop : R.string.ask_send));
@@ -1317,7 +1390,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             rowSigs.clear();
             rowTexts.clear();
             replyControls.clear();
-            addWelcome();
+            if (messengerMode) addMessengerEmpty(); else addWelcome();
             return;
         }
         // The rows whose words have not changed are kept, not rebuilt: a new step
@@ -1405,6 +1478,30 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                 + "|" + chat.status() + "|" + m.steps + "|" + m.pictures.size()
                 + "|" + Config.persona(getContext())
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
+    }
+
+    private void addMessengerEmpty() {
+        final Context c = getContext();
+        list.setGravity(Gravity.CENTER);
+        String name = c.getString(Chat.personaLabelRes(Config.persona(c), false));
+        TextView note = new TextView(c);
+        note.setText("Start a conversation with " + name);
+        note.setTextSize(13); note.setTextColor(MUTED); note.setGravity(Gravity.CENTER);
+        note.setPadding(dp(14), dp(9), dp(14), dp(9));
+        note.setBackground(Ui.rounded(c, Theme.isLight() ? 0xffe9e4d8 : 0xff292d28, 14));
+        LayoutParams noteSize = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        noteSize.gravity = Gravity.CENTER_HORIZONTAL; list.addView(note, noteSize);
+        TextView suggestions = new TextView(c);
+        suggestions.setText("Suggestions"); suggestions.setTextColor(Theme.isLight() ? 0xff32765a : 0xffc7a75d);
+        suggestions.setTextSize(13); suggestions.setGravity(Gravity.CENTER); suggestions.setPadding(dp(12), dp(14), dp(12), dp(12));
+        suggestions.setOnClickListener(v -> {
+            String[] ideas = getResources().getStringArray(R.array.chat_ideas);
+            new android.app.AlertDialog.Builder(c).setTitle("Suggestions").setItems(ideas, (dialog, which) -> {
+                if (chat != null && !chat.isBusy()) chat.send(ideas[which]);
+            }).setNegativeButton(R.string.cancel, null).show();
+        });
+        LayoutParams button = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        button.gravity = Gravity.CENTER_HORIZONTAL; list.addView(suggestions, button);
     }
 
     private void addWelcome() {

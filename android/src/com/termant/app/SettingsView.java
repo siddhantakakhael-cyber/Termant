@@ -83,6 +83,9 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     private TextView barTitle;
     /** The settings open on one of two pages: all of it, or the API and the models. */
     private boolean apiPage;
+    /** Empty means the six-section settings home; the old controls stay in detail pages. */
+    private String sectionPage = "";
+    private boolean directModel;
     /** Collapsible sections: which headings are open (first two by default). */
     private final java.util.Set<Integer> openSections = new java.util.HashSet<Integer>();
     private boolean sectionsInit = false;
@@ -103,7 +106,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         this.host = host;
         density = getResources().getDisplayMetrics().density;
         setOrientation(VERTICAL);
-        setBackgroundColor(BG);
+        setBackgroundColor(Theme.isLight() ? 0xffffffff : BG);
 
         LinearLayout bar = new LinearLayout(context);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -113,13 +116,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         backBtn.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (apiPage) {
-                    apiPage = false;
-                    refresh();
-                    toTop();
-                } else {
-                    SettingsView.this.host.onCloseSettings();
-                }
+                if (!navigateBack()) SettingsView.this.host.onCloseSettings();
             }
         });
         bar.addView(backBtn, new LayoutParams(dp(40), dp(40)));
@@ -164,6 +161,105 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
     /** Settings always reopen on the main page, never on the API & Models screen. */
     void resetPage() {
         apiPage = false;
+        directModel = false;
+        sectionPage = "";
+    }
+
+    /** Return to the settings home before leaving settings entirely. */
+    boolean navigateBack() {
+        if (apiPage) {
+            apiPage = false;
+            if (directModel) sectionPage = "";
+            directModel = false;
+            refresh(); toTop(); return true;
+        }
+        if (!sectionPage.isEmpty()) {
+            sectionPage = "";
+            refresh(); toTop(); return true;
+        }
+        return false;
+    }
+
+    private void openSection(String name) {
+        sectionPage = name;
+        directModel = "Model".equals(name);
+        apiPage = directModel;
+        refresh(); toTop();
+    }
+
+    private void drawSettingsHome(Context c) {
+        barTitle.setText("Settings");
+        LinearLayout profile = new LinearLayout(c);
+        profile.setGravity(Gravity.CENTER_VERTICAL);
+        profile.setPadding(dp(8), dp(16), dp(8), dp(22));
+        TextView avatar = new TextView(c);
+        avatar.setText("S"); avatar.setTextSize(22); avatar.setTextColor(Theme.isLight() ? 0xff365945 : 0xffe6d6ad);
+        avatar.setGravity(Gravity.CENTER); avatar.setTypeface(Ui.medium());
+        avatar.setBackground(Ui.rounded(c, Theme.isLight() ? 0xffe0eee3 : 0xff34392c, 28));
+        profile.addView(avatar, new LayoutParams(dp(56), dp(56)));
+        LinearLayout details = new LinearLayout(c); details.setOrientation(VERTICAL);
+        details.setPadding(dp(16), 0, 0, 0);
+        TextView name = new TextView(c); name.setText(Config.userName(c).isEmpty() ? "Siddhanta" : Config.userName(c));
+        name.setTextSize(18); name.setTextColor(TEXT); name.setTypeface(Ui.medium()); details.addView(name);
+        TextView subtitle = new TextView(c); subtitle.setText("Profile and personal details");
+        subtitle.setTextColor(MUTED); subtitle.setTextSize(13); subtitle.setPadding(0, dp(3), 0, 0); details.addView(subtitle);
+        profile.addView(details, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        profile.setOnClickListener(v -> openSection("About me"));
+        profile.setContentDescription("Open profile"); content.addView(profile);
+        String[] names = {"Voice", "Model", "Phone", "Privacy", "Theme", "About me"};
+        String[] subtitles = {"Speech, listening and wake word", "Models, keys and fallback", "Phone controls and tools", "Permissions, approvals and memory", "Light, Dark or Auto", "Name, personas and memory"};
+        int[] icons = {R.drawable.ic_mic, R.drawable.ic_sparkle, R.drawable.ic_phone,
+                R.drawable.ic_key, R.drawable.ic_theme, R.drawable.ic_person};
+        for (int i = 0; i < names.length; i++) {
+            final String destination = names[i];
+            LinearLayout row = new LinearLayout(c); row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8), dp(12), dp(8), dp(12));
+            row.setBackground(Ui.pressable(c, 0x00000000, 0));
+            row.setContentDescription(destination); row.setOnClickListener(v -> openSection(destination));
+            row.addView(Ui.image(c, icons[i], Theme.isLight() ? 0xff32765a : 0xffc7a75d), new LayoutParams(dp(24), dp(24)));
+            LinearLayout copy = new LinearLayout(c); copy.setOrientation(VERTICAL); copy.setPadding(dp(18), 0, 0, 0);
+            TextView title = new TextView(c); title.setText(names[i]); title.setTextColor(TEXT); title.setTextSize(16); title.setTypeface(Ui.medium()); copy.addView(title);
+            TextView note = new TextView(c); note.setText(subtitles[i]); note.setTextColor(MUTED); note.setTextSize(12); note.setPadding(0, dp(3), 0, 0); copy.addView(note);
+            row.addView(copy, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(Ui.image(c, R.drawable.ic_chevron_right, MUTED), new LayoutParams(dp(18), dp(18)));
+            content.addView(row);
+        }
+    }
+
+    /** Filter existing settings rather than replacing or deleting their implementations. */
+    private void filterDetailSections(Context c) {
+        if ("Phone".equals(sectionPage)) return; // all legacy controls remain reachable
+        for (int i = 0; i + 1 < content.getChildCount(); i += 2) {
+            View heading = content.getChildAt(i), bodyView = content.getChildAt(i + 1);
+            if (!(bodyView instanceof LinearLayout) || !(bodyView.getTag() instanceof Integer)) continue;
+            int id = (Integer) bodyView.getTag();
+            boolean show = ("Voice".equals(sectionPage) && (id == R.string.settings_voice || id == R.string.settings_agent))
+                    || ("Theme".equals(sectionPage) && id == R.string.settings_intelligence)
+                    || ("Privacy".equals(sectionPage) && (id == R.string.settings_tools || id == R.string.settings_rules || id == R.string.settings_learn))
+                    || ("About me".equals(sectionPage) && (id == R.string.settings_agent || id == R.string.settings_learn));
+            heading.setVisibility(show ? VISIBLE : GONE);
+            bodyView.setVisibility(show ? VISIBLE : GONE);
+            if (!show) continue;
+            // These detail pages are already open; do not show a misleading
+            // collapsed arrow or a toggle which would be immediately reopened.
+            if (heading instanceof TextView) ((TextView) heading).setText(c.getString(id).toUpperCase(Locale.ROOT));
+            heading.setOnClickListener(null);
+            LinearLayout body = (LinearLayout) bodyView;
+            if (("Theme".equals(sectionPage) && id == R.string.settings_intelligence)
+                    || ("Voice".equals(sectionPage) && id == R.string.settings_agent)
+                    || ("About me".equals(sectionPage) && id == R.string.settings_agent)) {
+                for (int j = 0; j < body.getChildCount(); j++) {
+                    View item = body.getChildAt(j);
+                    CharSequence label = item.getContentDescription();
+                    boolean keep = label != null && (("Theme".equals(sectionPage)
+                            && (label.equals(c.getString(R.string.theme_title)) || label.equals(c.getString(R.string.lang_title))))
+                            || ("Voice".equals(sectionPage) && label.equals(c.getString(R.string.wake_title)))
+                            || ("About me".equals(sectionPage) && (label.equals(c.getString(R.string.persona_title))
+                                    || label.equals(c.getString(R.string.user_name_title)))));
+                    item.setVisibility(keep ? VISIBLE : GONE);
+                }
+            }
+        }
     }
 
     void refresh() {
@@ -171,11 +267,12 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         content.removeAllViews();
         sectionBody = null;
         if (apiPage) {
-            barTitle.setText(R.string.api_models_title);
+            barTitle.setText("Model");
             drawApiPage(c);
             return;
         }
-        barTitle.setText(R.string.settings);
+        if (sectionPage.isEmpty()) { drawSettingsHome(c); return; }
+        barTitle.setText(sectionPage);
 
         heading(R.string.settings_intelligence, 0);
         row(c.getString(R.string.api_models_title), apiModelsValue(c), null,
@@ -540,6 +637,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 }
             }), cardSize());
         }
+        filterDetailSections(c);
     }
 
     /** The sub-screen: which model answers, the keys behind it, and how the line falls over. */
@@ -1297,6 +1395,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         content.addView(t);
         LinearLayout body = new LinearLayout(c);
         body.setOrientation(VERTICAL);
+        body.setTag(title);
         body.setVisibility(open ? View.VISIBLE : View.GONE);
         content.addView(body);
         sectionBody = body;

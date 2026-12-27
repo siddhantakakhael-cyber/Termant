@@ -56,6 +56,35 @@ if adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Settings"'; then
 fi
 adb shell input keyevent 4; sleep 1
 tap 'content-desc="Settings"'; sleep 2; shot settings
+# The settings landing page must expose each section without losing the
+# legacy controls behind the Phone page.
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml > "$OUT/ui-settings-home.xml"
+python3 - "$OUT/ui-settings-home.xml" <<'PYSETTINGS'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+desc = {n.get('content-desc') for n in root.iter()}
+for label in ('Voice', 'Model', 'Phone', 'Privacy', 'Theme', 'About me'):
+    assert label in desc, label
+PYSETTINGS
+tap 'content-desc="Voice"'; sleep 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml > "$OUT/ui-settings-voice.xml"
+python3 - "$OUT/ui-settings-voice.xml" <<'PYVOICE'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+assert any(n.get('content-desc') == 'Speaking speed' for n in root.iter()), 'voice settings missing'
+PYVOICE
+shot settings-voice
+adb shell input keyevent 4; sleep 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml > "$OUT/ui-settings-return.xml"
+python3 - "$OUT/ui-settings-return.xml" <<'PYRETURN'
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+assert any(n.get('content-desc') == 'Phone' for n in root.iter()), 'back did not return to settings home'
+PYRETURN
+echo 'settings-home-and-voice=PASS'
 tap 'content-desc="Back to the chat"'; sleep 2
 # Serve the real call page through adb reverse. No Gemini key is used; this
 # captures the connection/error state, not a successful voice call.
@@ -173,6 +202,9 @@ python3 - "$OUT/ui-friday.xml" <<'PYFRIDAY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 assert any(n.get('text') == 'Friday' for n in root.iter()), 'Friday heading missing'
+assert any(n.get('content-desc') == 'Call Termant' for n in root.iter()), 'call control missing'
+assert any(n.get('content-desc') == 'Screen control' for n in root.iter()), 'screen control missing'
+assert any('Start a conversation with Friday' in n.get('text', '') for n in root.iter()), 'empty messenger view missing'
 PYFRIDAY
 shot persona-friday
 tap 'content-desc="Chats"'; sleep 1
