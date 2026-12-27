@@ -1607,6 +1607,16 @@ grep -q '^persona-file=kept' "$OUT/result5.txt" || finish "FAIL the persona file
 grep -q '^persona-bytes=0' "$OUT/result5.txt" || finish "FAIL the persona file is not empty though no persona is chosen"
 
 echo "Questions from the agent: notification outside, answers inside Termant"
+# guest-test5 returned using the actual launcher intent (phone app Termant).
+# It must restore the terminal, not silently focus the persona search box.
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell cat /sdcard/ui.xml > "$OUT/terminal-after-launcher.xml"
+python3 - "$OUT/terminal-after-launcher.xml" <<'PYTERMINAL' || finish "FAIL launcher return did not preserve terminal"
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+assert any(n.get('content-desc') == 'Back to the chat' for n in root.iter()), 'terminal back button missing'
+assert not any(n.get('content-desc') == 'Search personas' for n in root.iter()), 'persona search replaced terminal'
+PYTERMINAL
 notices=$(count_log 'ask: shown as a notification')
 type_line 'sh%st6.sh'
 wait_count 'ask: shown as a notification' $((notices + 1)) 40 || finish "FAIL no notification for the background question"

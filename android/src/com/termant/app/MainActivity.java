@@ -543,12 +543,9 @@ public class MainActivity extends Activity
         super.onNewIntent(intent);
         setIntent(intent);
         noteOpenChat(intent);
-        if (intent != null && Intent.ACTION_MAIN.equals(intent.getAction())
-                && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
-            useHome = true;
-            if (service != null && Ubuntu.isInstalled(this) && !Installer.isRunning()) showHome();
-            else homeOnReady = true;
-        }
+        // A launcher intent can also come from phone app Termant while a task
+        // is running. Returning to an existing activity must preserve the
+        // visible terminal/chat and its focus rather than replace it with home.
     }
 
     /** A tapped notification may name the chat its question is in (see Care.EXTRA_OPEN_CHAT). */
