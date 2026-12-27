@@ -20,12 +20,12 @@ jobs:
           set -euo pipefail
           # Use the exact previously verified artifact, not a mutable latest build.
           git fetch --no-tags origin refs/ci/termant-pointer
-          [ "$(git rev-parse FETCH_HEAD)" = 'f6d87113b14cc700029749c6ecb7fb7fa112891e' ] || { echo 'Preview ref changed; refusing to publish'; exit 1; }
-          git show FETCH_HEAD:ui-commit.txt | grep -Fq '8ac8ed8fcbf24226fa7986c7a70edbdad71da4e5 run 52059634080'
+          [ "$(git rev-parse FETCH_HEAD)" = 'c7659241d4d2b33a9e188a15f5cab0af56663b36' ] || { echo 'Preview ref changed; refusing to publish'; exit 1; }
+          git show FETCH_HEAD:ui-commit.txt | grep -Fq '7657f2a3036cdfe551fd1f567a1df70698e3c1d7 run 52082526208'
           git show FETCH_HEAD:ui-Termant-preview.apk > Termant-preview.apk
-          echo 'aedf4817704507c6b0984a2ebb61d39ee15a52c8bdb828db9bc7c474a43acccd  Termant-preview.apk' | sha256sum --check
-          gh release create v0.46.0-preview-8ac8ed8 Termant-preview.apk \
-            --target 8ac8ed8fcbf24226fa7986c7a70edbdad71da4e5 \
+          echo '876165975a03957a1b10df17ff748dae891a6fc75ba016816cef0629a394831c  Termant-preview.apk' | sha256sum --check
+          gh release create v0.46.0-preview-7657f2a Termant-preview.apk \
+            --target 7657f2a3036cdfe551fd1f567a1df70698e3c1d7 \
             --prerelease --latest=false \
             --title 'Termant 0.46.0 UI preview' \
-            --notes 'Preview only: the requested redesign is incomplete. This APK uses the repository public test signing key. Android 12 and Android 14 x86 emulator install/update checks passed with synthetic data. The full emulator suite was not run. Real-phone compatibility is not guaranteed. Do not uninstall the existing app: uninstalling can erase its data.'
+            --notes 'Preview only; the broader redesign remains incomplete. Adds chat timestamps, recorded task activity, access to pending command approvals and per-persona chat-style editing. Custom chat style does not change call voice. This APK uses the repository public test signing key. Targeted Android 12 and Android 14 x86 emulator update checks and synthetic fixtures passed. The full emulator suite was not run. Real-phone compatibility and live voice are not verified. Do not uninstall the existing app: uninstalling can erase its data.'
