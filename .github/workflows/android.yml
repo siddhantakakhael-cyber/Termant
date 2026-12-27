@@ -159,8 +159,8 @@ jobs:
       - name: Build
         env:
           BUILD_TOOLS_VERSION: '35.0.0'
-          ANDROID_JAR: ${{ env.ANDROID_HOME }}/platforms/android-35/android.jar
         run: |
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
           mkdir -p ci-out
           set -o pipefail
           bash android/build.sh 2>&1 | tee ci-out/build.log
