@@ -150,6 +150,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/stream-reply-tests"
           javac -d "$RUNNER_TEMP/stream-reply-tests" android/src/com/termant/app/StreamingReplyBuffer.java android/ci/StreamingReplyBufferTest.java
           java -cp "$RUNNER_TEMP/stream-reply-tests" com.termant.app.StreamingReplyBufferTest
+          javac -d "$RUNNER_TEMP/stream-reply-tests" android/src/com/termant/app/ReplyWordReveal.java android/ci/ReplyWordRevealTest.java
+          java -cp "$RUNNER_TEMP/stream-reply-tests" com.termant.app.ReplyWordRevealTest
 
       - name: Test message date boundaries
         run: |

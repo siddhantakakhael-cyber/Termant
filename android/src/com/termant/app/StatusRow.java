@@ -116,14 +116,9 @@ final class StatusRow extends LinearLayout {
         if (act < 0 || act >= titles.length) act = 0;
         icon.setImageDrawable(Ui.icon(getContext(), ICONS[act], Theme.text()));
         title.setText(titles[act]);
-        String d = chat.activityDetail();
-        if (d == null || d.isEmpty()) d = chat.status();
-        if (d == null || d.isEmpty()) {
-            detail.setVisibility(GONE);
-        } else {
-            detail.setVisibility(VISIBLE);
-            detail.setText(d);
-        }
+        // Activity titles describe the work without exposing commands or tool logs.
+        if (!chat.status().isEmpty()) title.setText(R.string.activity_setup);
+        detail.setVisibility(GONE);
         // the little window: while the screen is the work, it shows what the agent
         // last saw there; the agent's own reads keep it coming, no pictures of our own
         if (act == Chat.ACT_SCREEN) {

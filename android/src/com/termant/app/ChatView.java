@@ -126,6 +126,42 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private boolean skillSheetSkipped;
     /** The text of the reply being written, and what the list looked like when it was built. */
     private TextView writing;
+    // Only new replies animate. Stored text and speech always keep the original words.
+    private Chat.Message revealMessage;
+    private ReplyWordReveal reveal;
+    private boolean revealScheduled;
+    private final android.os.Handler revealHandler = new android.os.Handler();
+    private final Runnable revealTick = new Runnable() {
+        @Override public void run() {
+            revealScheduled = false;
+            if (chat == null || reveal == null || revealMessage == null) return;
+            int index = chat.messages().indexOf(revealMessage);
+            if (index < 0) { clearReveal(); return; }
+            boolean atEnd = scroll.getScrollY() + scroll.getHeight() >= list.getBottom() - dp(96);
+            reveal.advance();
+            if (index < rowTexts.size() && rowTexts.get(index) != null)
+                rowTexts.get(index).setText(format(reveal.visible()));
+            if (atEnd) scroll.post(() -> scroll.scrollTo(0, Math.max(0, list.getBottom() - scroll.getHeight())));
+            scheduleReveal();
+        }
+    };
+
+    private void clearReveal() {
+        revealHandler.removeCallbacks(revealTick);
+        revealScheduled = false;
+        revealMessage = null; reveal = null;
+    }
+
+    private void scheduleReveal() {
+        if (!revealScheduled && reveal != null && reveal.hasNext()) {
+            revealScheduled = true;
+            revealHandler.postDelayed(revealTick, 35);
+        }
+    }
+
+    private String replyWords(Chat.Message message) {
+        return message == revealMessage && reveal != null ? reveal.visible() : message.text;
+    }
     /** The last rendered chat and its message count: a row that arrived after that may come in. */
     private Chat seenChat;
     private int seenCount;
@@ -142,7 +178,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private String rowSig(Chat.Message m, boolean working, String prompt) {
         // the who of a reply is the persona: a new speaker is a new row
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + m.steps + "|" + m.pictures.size() + "|" + working + "|" + prompt
+                + "|" + m.pictures.size() + "|" + working + "|" + prompt
                 + "|" + (m.persona == null ? Config.persona(getContext()) : m.persona)
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0)
                 + "|" + (messengerMode ? m.createdAt + "|" + dateLabel(m) : "legacy");
@@ -586,6 +622,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     }
 
     void attach(Chat chat) {
+        clearReveal();
         replyControls.clear();
         ReplySpeech.listen(this);
         this.chat = chat;
@@ -596,6 +633,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     }
 
     void detach() {
+        clearReveal();
         ReplySpeech.unlisten(this);
         replyControls.clear();
         if (chat != null) chat.setListener(null);
@@ -1366,13 +1404,24 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         send.setContentDescription(getContext().getString(busy ? R.string.chat_stop : R.string.ask_send));
 
         int last = chat.messages().size() - 1;
+        Chat.Message latest = last >= 0 ? chat.messages().get(last) : null;
+        if (latest != revealMessage && revealMessage != null) clearReveal();
+        if (busy && latest != null && !latest.user && revealMessage != latest) {
+            revealMessage = latest;
+            reveal = new ReplyWordReveal();
+        }
+        if (latest == revealMessage && reveal != null) {
+            // Failures and approval information must be visible immediately.
+            if (latest.failed || !latest.approve.isEmpty()) clearReveal();
+            else { reveal.update(latest.text, !busy); scheduleReveal(); }
+        }
         // While a reply is being written only its words change, many times a
         // second: put them in the bubble that is there instead of rebuilding
         // the whole list, and follow them only if the reader is at the end.
         String now = shape(busy);
         if (busy && writing != null && now.equals(shape)) {
             boolean atEnd = scroll.getScrollY() + scroll.getHeight() >= list.getBottom() - dp(96);
-            writing.setText(format(chat.messages().get(last).text));
+            writing.setText(format(replyWords(chat.messages().get(last))));
             if (atEnd) {
                 scroll.post(new Runnable() {
                     @Override
@@ -1422,6 +1471,9 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                 addReply(m, working, prompt);
             }
         }
+        // Reused rows must not jump ahead of the view-only reveal on completion.
+        if (revealMessage != null && latest == revealMessage && last < rowTexts.size() && rowTexts.get(last) != null)
+            rowTexts.get(last).setText(format(replyWords(latest)));
         // The reply being written keeps its text box, so the next words land in place.
         if (busy && !chat.messages().get(last).user) writing = last < rowTexts.size() ? rowTexts.get(last) : null;
         // a row that arrived since the last render comes in: a big rise, a fade,
@@ -1477,7 +1529,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         if (last < 0) return "";
         Chat.Message m = chat.messages().get(last);
         return last + "|" + busy + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + chat.status() + "|" + m.steps + "|" + m.pictures.size()
+                + "|" + chat.status().isEmpty() + "|" + m.pictures.size()
                 + "|" + Config.persona(getContext())
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
     }
@@ -2075,31 +2127,11 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         Ui.leading(who, m.first ? R.drawable.ic_heart : R.drawable.ic_sparkle, ACCENT, 13, 6);
         bubble.addView(who);
 
-        if (!m.steps.isEmpty()) {
-            // what the agent did, so the answer can be checked
-            SpannableStringBuilder steps = new SpannableStringBuilder();
-            for (String step : m.steps) {
-                if (steps.length() > 0) steps.append('\n');
-                steps.append("\u203a ").append(step.length() > 160 ? step.substring(0, 159) + "\u2026" : step);
-            }
-            TextView did = new TextView(c);
-            did.setText(steps);
-            did.setTypeface(Typeface.MONOSPACE);
-            did.setTextSize(Ui.CAPTION);
-            did.setTextColor(MUTED);
-            did.setLineSpacing(dp(2), 1);
-            did.setTextIsSelectable(true);
-            did.setPadding(dp(12), dp(9), dp(12), dp(9));
-            did.setBackground(Ui.card(c, 12));
-            LayoutParams didSize = new LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            didSize.bottomMargin = m.text.isEmpty() && !working ? 0 : dp(10);
-            bubble.addView(did, didSize);
-        }
+        // Tool commands and their output stay in the task record, not in the chat bubble.
         TextView text = null;
         if (!m.text.isEmpty()) {
             text = new TextView(c);
-            text.setText(format(m.text));
+            text.setText(format(replyWords(m)));
             text.setTextColor(m.failed ? ERROR : TEXT);
             text.setTextSize(dynamicBodySize);
             text.setLineSpacing(dp(3), 1);
@@ -2659,11 +2691,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             String status = chat.status();
             int kind = Math.max(0, Math.min(titles.length - 1, chat.activity()));
             String name = status.isEmpty() ? titles[kind] : setupTitle;
-            String detail = status.isEmpty() ? chat.activityDetail() : status;
-            // a command that has printed something: its newest line says more than the command does
-            // (how far a download is, which package is being unpacked)
-            String printed = status.isEmpty() ? chat.activityOutput() : "";
-            if (!printed.isEmpty()) detail = printed;
+            // Show the human-readable activity, not shell commands or raw output.
+            String detail = "";
             boolean writing = false;
             if (followWriting && status.isEmpty() && kind == Chat.ACT_WRITE && detail.isEmpty()) {
                 // over another app the answer itself is not on screen: show its latest words

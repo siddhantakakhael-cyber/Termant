@@ -620,8 +620,7 @@ final class Capsule {
                 if (task != null && task.isBusy()) {
                     String[] titles = context.getResources().getStringArray(R.array.activity_titles);
                     int activity = Math.max(0, Math.min(task.activity, titles.length - 1));
-                    String detail = task.activityOutput.isEmpty() ? task.activityDetail : task.activityOutput;
-                    display = detail.isEmpty() ? titles[activity] : titles[activity] + ": " + detail;
+                    display = task.status.isEmpty() ? titles[activity] : context.getString(R.string.activity_setup);
                 }
             }
             int seconds = shownState == RETRYING

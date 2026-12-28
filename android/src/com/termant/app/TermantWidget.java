@@ -44,10 +44,12 @@ public class TermantWidget extends AppWidgetProvider {
         String ready = c.getString(R.string.widget_ready);
         TermService s = TermService.get();
         if (s != null && s.chat != null) {
-            String d = s.chat.activityDetail();
-            if (d != null && !d.isEmpty()) return d;
-            String st = s.chat.status();
-            if (st != null && !st.isEmpty()) return st;
+            if (s.chat.isBusy()) {
+                if (!s.chat.status().isEmpty()) return c.getString(R.string.activity_setup);
+                String[] titles = c.getResources().getStringArray(R.array.activity_titles);
+                int activity = s.chat.activity();
+                if (activity >= 0 && activity < titles.length) return titles[activity];
+            }
         }
         return ready;
     }

@@ -108,6 +108,7 @@ public final class PreviewTest extends Instrumentation {
             checkStreamingReply(loader);
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
+            checkSimpleReplyUi(loader);
             checkPersonaChats(loader);
             checkWakeAndCapsule(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
@@ -123,6 +124,7 @@ public final class PreviewTest extends Instrumentation {
                     + "direct-navigation=PASS (mock app; no model or microphone)\n"
                     + "hindi-screen-marker=PASS (mock app; no Hindi model or microphone)\n"
                     + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
+                    + "simple-reply-ui=PASS (synthetic progress and word reveal)\n"
                     + "persona-chats=PASS (isolated persistence and running-task preservation)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
@@ -717,6 +719,84 @@ public final class PreviewTest extends Instrumentation {
             for (java.util.Map.Entry<String, ?> v : old.entrySet()) if (v.getValue() instanceof String) e.putString(v.getKey(), (String)v.getValue());
             e.commit();
         }
+    }
+
+    /** Inspect the actual chat row, without executing a command or using a model. */
+    private void checkSimpleReplyUi(ClassLoader loader) throws Exception {
+        Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+        Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+        Object service = get.invoke(null);
+        java.lang.reflect.Field chatField = serviceType.getDeclaredField("chat"); chatField.setAccessible(true);
+        Object chat = chatField.get(service);
+        java.lang.reflect.Field listener = chat.getClass().getDeclaredField("listener"); listener.setAccessible(true);
+        Method onScreen = chat.getClass().getDeclaredMethod("onScreen"); onScreen.setAccessible(true);
+        Object conversation = onScreen.invoke(chat);
+        java.lang.reflect.Field busy = conversation.getClass().getDeclaredField("busy"); busy.setAccessible(true);
+        Method messages = conversation.getClass().getDeclaredMethod("messages"); messages.setAccessible(true);
+        @SuppressWarnings("unchecked") java.util.List<Object> list = (java.util.List<Object>) messages.invoke(conversation);
+        Class<?> msg = loader.loadClass("com.termant.app.Chat$Message");
+        Constructor<?> msgCtor = msg.getDeclaredConstructor(); msgCtor.setAccessible(true);
+        java.lang.reflect.Field text = msg.getDeclaredField("text"); text.setAccessible(true);
+        java.lang.reflect.Field steps = msg.getDeclaredField("steps"); steps.setAccessible(true);
+        Class<?> viewType = loader.loadClass("com.termant.app.ChatView");
+        Class<?> host = loader.loadClass("com.termant.app.ChatView$Host");
+        Constructor<?> viewCtor = viewType.getDeclaredConstructor(android.content.Context.class, host); viewCtor.setAccessible(true);
+        java.lang.reflect.Field viewChat = viewType.getDeclaredField("chat"); viewChat.setAccessible(true);
+        java.lang.reflect.Field rows = viewType.getDeclaredField("rowTexts"); rows.setAccessible(true);
+        java.lang.reflect.Field tick = viewType.getDeclaredField("revealTick"); tick.setAccessible(true);
+        Method update = viewType.getDeclaredMethod("onChatChanged"); update.setAccessible(true);
+        Method detach = viewType.getDeclaredMethod("detach"); detach.setAccessible(true);
+        Object callback = Proxy.newProxyInstance(loader, new Class<?>[]{host}, (p, m, a) -> {
+            if (m.getReturnType() == boolean.class) return false;
+            return null;
+        });
+        Object message = msgCtor.newInstance();
+        String answer = "नमस्ते यह जवाब धीरे धीरे शब्दों में दिखाई देगा और पूरा रहेगा।";
+        text.set(message, answer);
+        @SuppressWarnings("unchecked") java.util.List<String> rawSteps = (java.util.List<String>) steps.get(message);
+        rawSteps.add("echo secret-technical-command");
+        final Throwable[] failure = {null};
+        runOnMainSync(() -> {
+            Object view = null;
+            Object oldListener = null;
+            boolean oldBusy = false;
+            try {
+                oldListener = listener.get(chat);
+                oldBusy = busy.getBoolean(conversation);
+                busy.setBoolean(conversation, true); list.add(message);
+                view = viewCtor.newInstance(getTargetContext(), callback); viewChat.set(view, chat);
+                update.invoke(view);
+                @SuppressWarnings("unchecked") java.util.List<android.widget.TextView> rowTexts = (java.util.List<android.widget.TextView>) rows.get(view);
+                android.widget.TextView reply = rowTexts.get(rowTexts.size() - 1);
+                if (reply == null || reply.getText().length() != 0) throw new AssertionError("reply did not start empty");
+                ((Runnable) tick.get(view)).run();
+                String first = reply.getText().toString();
+                if (!first.equals("नमस्ते")) throw new AssertionError("not word by word: " + first);
+                if (containsText((android.view.View) view, "secret-technical-command")) throw new AssertionError("raw step displayed");
+                busy.setBoolean(conversation, false); update.invoke(view);
+                rowTexts = (java.util.List<android.widget.TextView>) rows.get(view);
+                reply = rowTexts.get(rowTexts.size() - 1);
+                if (!reply.getText().toString().equals(first)) throw new AssertionError("completion skipped reveal");
+                for (int i = 0; i < 30; i++) ((Runnable) tick.get(view)).run();
+                if (!answer.equals(reply.getText().toString()) || !answer.equals(text.get(message)))
+                    throw new AssertionError("final reply or stored text changed");
+                if (rawSteps.isEmpty()) throw new AssertionError("task record lost");
+            } catch (Throwable e) { failure[0] = e; }
+            finally {
+                try { if (view != null) detach.invoke(view); listener.set(chat, oldListener); list.remove(message); busy.setBoolean(conversation, oldBusy); }
+                catch (Exception e) { failure[0] = e; }
+            }
+        });
+        if (failure[0] != null) throw new AssertionError("simple reply UI", failure[0]);
+    }
+
+    private boolean containsText(android.view.View v, String sought) {
+        if (v instanceof android.widget.TextView && ((android.widget.TextView) v).getText().toString().contains(sought)) return true;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) if (containsText(group.getChildAt(i), sought)) return true;
+        }
+        return false;
     }
 
     private String runUiConsent(ClassLoader loader, Method command, Object service, String json, String answer) throws Exception {
