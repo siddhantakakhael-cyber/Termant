@@ -527,7 +527,7 @@ final class Conversation {
                             endpointCooldownUntil = Config.coolDownModel(context, model);
                         int next = ProviderFailure.nextOtherProvider(models, attempt);
                         final List<String> done = stepsOf(parse(body(raw)));
-                        boolean safe = ProviderFailure.safeToRetry(stream.drained,
+                        boolean safe = ProviderFailure.safeToRetry(stream.drained && (!watchdog.fired() || stream.terminalFailed),
                                 !done.isEmpty() || !ran.isEmpty(), (phoneTaskGuard ? watchdog.hasToolWork() : watchdog.hasReplayRisk()), !reply.approve.isEmpty());
                         if (next < models.size() && safe) {
                             final String to = models.get(next);
@@ -567,7 +567,7 @@ final class Conversation {
                     final List<String> done = stepsOf(parse(body(raw)));
                     // If the event reader could not drain completely, we cannot prove that
                     // an unseen tool has not already acted; do not replay on another model.
-                    final boolean safeToRetry = ProviderFailure.safeToRetry(stream.drained,
+                    final boolean safeToRetry = ProviderFailure.safeToRetry(stream.drained && (!watchdog.fired() || stream.terminalFailed),
                             !done.isEmpty() || !ran.isEmpty(), (phoneTaskGuard ? watchdog.hasToolWork() : watchdog.hasReplayRisk()), !reply.approve.isEmpty());
                     if (next < models.size() && safeToRetry && modelGaveUp(raw, exit, failure)) {
                         final String to = models.get(next);
@@ -870,6 +870,7 @@ final class Conversation {
         private final String model;
         private final java.util.concurrent.atomic.AtomicReference<Process> attemptProcess;
         volatile ProviderFailure.Issue providerIssue = ProviderFailure.Issue.NONE;
+        volatile boolean terminalFailed;
         volatile String providerError;
         private final File file = new File(Ubuntu.rootfs(context), eventsName);
         private final long began = android.os.SystemClock.elapsedRealtime();
@@ -1104,6 +1105,7 @@ final class Conversation {
                         return false;
                     case "session.step.failed":
                     case "session.execution.failed": {
+                        if ("session.execution.failed".equals(type)) terminalFailed = true;
                         JSONObject error = d.optJSONObject("error");
                         if (error == null) return false;
                         failure = error.optString("type");
