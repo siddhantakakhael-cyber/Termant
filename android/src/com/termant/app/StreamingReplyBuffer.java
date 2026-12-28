@@ -22,12 +22,6 @@ final class StreamingReplyBuffer {
         // A trailing whitespace commits the preceding word immediately. Only
         // the last unfinished word remains speculative on the first snapshot.
         int stable = finished ? text.length() : completeWords(text);
-        // Exception for very long unbroken URLs/identifiers: after 120 unchanged
-        // characters across snapshots, make bounded progress without cutting a surrogate.
-        if (!finished) {
-            int shared = common(previous, text);
-            if (shared - Math.max(stable, emitted) >= 120) stable = shared;
-        }
         previous = text;
         while (stable > emitted) {
             int max = Math.min(stable, emitted + 120);
@@ -43,8 +37,7 @@ final class StreamingReplyBuffer {
                 if (finished && max == stable) end = max;
                 else for (int i = max - 1; i > emitted; i--) if (Character.isWhitespace(text.charAt(i))) { end = i + 1; break; }
             }
-            // A long uninterrupted URL, identifier or code token must not stall
-            // all later speech until the entire model response finishes.
+            // Once a long token is complete, keep each utterance bounded.
             if (end < 0 && max - emitted >= 120) {
                 end = max;
                 if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))
@@ -69,10 +62,4 @@ final class StreamingReplyBuffer {
         return 0;
     }
 
-    private static int common(String a, String b) {
-        int n = Math.min(a.length(), b.length()), i = 0;
-        while (i < n && a.charAt(i) == b.charAt(i)) i++;
-        if (i > 0 && i < b.length() && Character.isHighSurrogate(b.charAt(i - 1)) && Character.isLowSurrogate(b.charAt(i))) i--;
-        return i;
-    }
 }

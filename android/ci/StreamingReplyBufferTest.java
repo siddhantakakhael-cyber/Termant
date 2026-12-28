@@ -28,14 +28,13 @@ public final class StreamingReplyBufferTest {
         StreamingReplyBuffer streamedWord = new StreamingReplyBuffer();
         String partialWord = "https://example.com/" + new String(new char[180]).replace('\0', 'x');
         check(streamedWord.update(partialWord, false).isEmpty(), "long word first snapshot speculative");
-        List<String> partial = streamedWord.update(partialWord + "y", false);
-        check(!partial.isEmpty() && partial.get(0).length() <= 120, "long token stalled before completion");
-        String suffix = String.join("", streamedWord.update(partialWord + "y", true));
-        check((String.join("", partial) + suffix).equals(partialWord + "y"), "long token lost text");
+        check(streamedWord.update(partialWord + "y", false).isEmpty(), "unfinished token must wait for a boundary");
+        check(String.join("", streamedWord.update(partialWord + "y", true)).equals(partialWord + "y"), "long token lost text");
         StreamingReplyBuffer unicode = new StreamingReplyBuffer();
         String emojiWord = new String(new char[119]).replace('\0', 'a') + "😀" + new String(new char[10]).replace('\0','b');
         unicode.update(emojiWord, false);
-        List<String> first = unicode.update(emojiWord + "c", false);
+        check(unicode.update(emojiWord + "c", false).isEmpty(), "unfinished emoji word spoken");
+        List<String> first = unicode.update(emojiWord + "c ", false);
         check(!first.isEmpty() && !Character.isHighSurrogate(first.get(0).charAt(first.get(0).length()-1)), "split surrogate");
         StreamingReplyBuffer longReply = new StreamingReplyBuffer();
         String longText = new String(new char[5000]).replace('\0', 'z');
