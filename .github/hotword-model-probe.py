@@ -20,7 +20,9 @@ for value in ['HEY TERMANT', 'HEY JARVIS', 'HEY FRIDAY', 'HEY ULTRON', 'HEY MISS
 examples = ['HEY TERMANT', 'HEY JARVIS', 'HEY FRIDAY', 'HEY ULTRON', 'HEY MISS MINUTE', 'HELLO WORLD', 'OPEN THE DOOR', 'GO HOME', 'A VERY LONG CUSTOM PHRASE']
 rng = random.Random(42)
 for _ in range(200):
-    examples.append(' '.join(''.join(rng.choice('ABCDEFGHIJKLMNOPQRSTUVWXYZ') for _ in range(rng.randrange(1, 10))) for _ in range(rng.randrange(1, 5))))
+    value = ' '.join(''.join(rng.choice('ABCDEFGHIJKLMNOPQRSTUVWXYZ') for _ in range(rng.randrange(1, 10))) for _ in range(rng.randrange(1, 5)))
+    if len(value) >= 3:
+        examples.append(value)
 pathlib.Path('/tmp/hotword-vectors.tsv').write_text(''.join(text + '\t' + ' '.join(sp.encode(text, out_type=str)) + '\n' for text in examples), encoding='utf-8')
 for p in model.rglob('*keywords*.txt'):
     print('KEYWORDS', p.relative_to(model), '\n', p.read_text())
