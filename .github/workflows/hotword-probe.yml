@@ -3,7 +3,7 @@ name: Offline hotword model probe
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/hotword-model-probe.py', '.github/workflows/hotword-probe.yml', 'android/src/com/termant/app/HotwordTokenizer.java', 'android/ci/HotwordTokenizerTest.java']
+    paths: ['.github/hotword-model-probe.py', '.github/workflows/hotword-probe.yml', 'android/src/com/termant/app/HotwordTokenizer.java', 'android/ci/HotwordTokenizerTest.java', 'android/src/com/termant/app/HotwordAudioRing.java', 'android/ci/HotwordAudioRingTest.java']
 
 permissions:
   contents: read
@@ -36,8 +36,9 @@ jobs:
           python .github/hotword-model-probe.py /tmp/kws
           model=$(find /tmp/kws -name bpe.model -print -quit | xargs dirname)
           mkdir -p /tmp/hotword-tests
-          javac -d /tmp/hotword-tests android/src/com/termant/app/HotwordTokenizer.java android/ci/HotwordTokenizerTest.java
+          javac -d /tmp/hotword-tests android/src/com/termant/app/HotwordTokenizer.java android/ci/HotwordTokenizerTest.java android/src/com/termant/app/HotwordAudioRing.java android/ci/HotwordAudioRingTest.java
           java -cp /tmp/hotword-tests com.termant.app.HotwordTokenizerTest "$model/bpe.model" "$model/tokens.txt" /tmp/hotword-vectors.tsv
+          java -cp /tmp/hotword-tests com.termant.app.HotwordAudioRingTest
       - name: Publish model probe diagnostics
         if: always()
         env:
