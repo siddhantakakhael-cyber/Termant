@@ -12,6 +12,9 @@ model = next(root.rglob('bpe.model')).parent
 print('MODEL DIRECTORY', model)
 sp = spm.SentencePieceProcessor(model_file=str(model / 'bpe.model'))
 print('TOKEN COUNT', sp.get_piece_size())
+for x in ['▁', '▁T', 'TE', 'TER', '▁TE', 'T', 'E', 'ER', '▁TER', 'R']:
+    n = sp.piece_to_id(x)
+    print('PIECE', x, 'id', n, 'score', sp.get_score(n), 'unused', sp.is_unused(n), 'control', sp.is_control(n))
 for value in ['HEY TERMANT', 'HEY JARVIS', 'HEY FRIDAY', 'HEY ULTRON', 'HEY MISS MINUTE', 'hello world']:
     print('TOKENIZE', value, ' => ', ' '.join(sp.encode(value, out_type=str)))
 examples = ['HEY TERMANT', 'HEY JARVIS', 'HEY FRIDAY', 'HEY ULTRON', 'HEY MISS MINUTE', 'HELLO WORLD', 'OPEN THE DOOR', 'GO HOME', 'A VERY LONG CUSTOM PHRASE']
