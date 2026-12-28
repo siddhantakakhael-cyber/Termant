@@ -11,12 +11,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** Restricted English SentencePiece BPE for the pinned GigaSpeech keyword model.
+/** Restricted English SentencePiece unigram for the pinned GigaSpeech keyword model.
  * This class does not start a microphone or enable wake listening. */
 final class HotwordTokenizer {
     private static final int MAX_MODEL_BYTES = 4 * 1024 * 1024;
     private final Map<String, Float> scores = new HashMap<>();
-    private final Set<String> unused = new java.util.HashSet<>();
     private final Set<String> acousticTokens;
 
     HotwordTokenizer(InputStream model, Set<String> tokens) throws IOException {
@@ -50,10 +49,7 @@ final class HotwordTokenizer {
             else if (field == 3 && wire == 0) type = (int) r.varint();
             else r.skip(wire);
         }
-        if ((type == 1 || type == 5) && !piece.isEmpty() && Float.isFinite(score)) {
-            scores.put(piece, score);
-            if (type == 5) unused.add(piece);
-        }
+        if (type == 1 && !piece.isEmpty() && Float.isFinite(score)) scores.put(piece, score);
     }
 
     /** Reject unsupported text instead of silently inventing pronunciations or tokens. */
@@ -63,38 +59,35 @@ final class HotwordTokenizer {
         if (text.length() < 3 || text.length() > 80 || !text.matches("[A-Z ]+"))
             throw new IOException("use 3–80 English letters and spaces");
         String normalized = "▁" + text.replace(' ', '▁');
-        List<Piece> merged = new ArrayList<>();
-        for (int i = 0; i < normalized.length(); i++) merged.add(new Piece(normalized.substring(i, i + 1), null, null));
-        while (merged.size() > 1) {
-            int best = -1;
-            float bestScore = Float.NEGATIVE_INFINITY;
-            for (int i = 0; i + 1 < merged.size(); i++) {
-                Float score = scores.get(merged.get(i).text + merged.get(i + 1).text);
-                if (score != null && score > bestScore) { bestScore = score; best = i; }
+        // SentencePiece unigram chooses the highest total log-probability,
+        // not greedy longest-match or BPE merges. Keep every boundary until the
+        // Viterbi pass has considered all alternatives.
+        double[] best = new double[normalized.length() + 1];
+        java.util.Arrays.fill(best, Double.NEGATIVE_INFINITY);
+        int[] prior = new int[normalized.length() + 1];
+        java.util.Arrays.fill(prior, -1);
+        best[0] = 0;
+        for (int i = 0; i < normalized.length(); i++) {
+            if (prior[i] < 0 && i != 0) continue;
+            for (int end = i + 1; end <= normalized.length(); end++) {
+                String candidate = normalized.substring(i, end);
+                Float score = scores.get(candidate);
+                if (score != null && best[i] + score > best[end]) {
+                    best[end] = best[i] + score;
+                    prior[end] = i;
+                }
             }
-            if (best < 0) break;
-            Piece left = merged.get(best), right = merged.get(best + 1);
-            merged.set(best, new Piece(left.text + right.text, left, right));
-            merged.remove(best + 1);
         }
         List<String> pieces = new ArrayList<>();
-        for (Piece piece : merged) expand(piece, pieces);
-        for (String piece : pieces) if (!scores.containsKey(piece) || !acousticTokens.contains(piece))
+        for (int end = normalized.length(); end > 0;) {
+            int start = prior[end];
+            if (start < 0) throw new IOException("phrase cannot be represented by this model");
+            pieces.add(0, normalized.substring(start, end));
+            end = start;
+        }
+        for (String piece : pieces) if (!acousticTokens.contains(piece))
             throw new IOException("phrase cannot be represented by this model");
         return pieces;
-    }
-
-    private static final class Piece {
-        final String text;
-        final Piece left, right;
-        Piece(String text, Piece left, Piece right) { this.text = text; this.left = left; this.right = right; }
-    }
-    private void expand(Piece piece, List<String> out) throws IOException {
-        if (unused.contains(piece.text)) {
-            if (piece.left == null || piece.right == null) throw new IOException("unused tokenizer symbol");
-            expand(piece.left, out);
-            expand(piece.right, out);
-        } else out.add(piece.text);
     }
 
     private static final class Reader {
