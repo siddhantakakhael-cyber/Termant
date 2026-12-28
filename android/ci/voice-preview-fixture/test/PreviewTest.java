@@ -925,6 +925,8 @@ public final class PreviewTest extends Instrumentation {
             take.invoke(target, "data: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_fixture\",\"error\":{\"type\":\"provider.invalid-request\",\"message\":\"0 endpoints, ZDR violation\"}}}");
             java.lang.reflect.Field issue = stream.getDeclaredField("providerIssue"); issue.setAccessible(true);
             if (!"PRIVACY".equals(String.valueOf(issue.get(target)))) throw new AssertionError("provider event classification");
+            java.lang.reflect.Field terminal = stream.getDeclaredField("terminalFailed"); terminal.setAccessible(true);
+            if (!terminal.getBoolean(target)) throw new AssertionError("terminal failure not recorded");
             now.set(802);
             long until = SystemClock.uptimeMillis() + 3000;
             while (calls.get() == 0 && SystemClock.uptimeMillis() < until) SystemClock.sleep(20);
@@ -979,6 +981,12 @@ public final class PreviewTest extends Instrumentation {
             @SuppressWarnings("unchecked") java.util.List<String> none = (java.util.List<String>) order.invoke(null, first, true, chosen, chosen,
                     false, java.util.Collections.emptyList(), false, cooling);
             if (!none.isEmpty()) throw new AssertionError("cooling models should not be automatically retried");
+            isolated.getSharedPreferences("termant", 0).edit().putLong("model_cooldown:" + first, System.currentTimeMillis() - 1)
+                    .putLong("switched_until", System.currentTimeMillis() - 1).apply();
+            if ((Long) cooldown.invoke(null, isolated, first) != 0 || !first.equals(active.invoke(null, isolated)))
+                throw new AssertionError("cooldown or temporary backup did not expire");
+            cool.invoke(null, isolated, first);
+            switched.invoke(null, isolated, backup, until);
             setModel.invoke(null, isolated, first);
             if ((Long) cooldown.invoke(null, isolated, first) != 0 || !first.equals(active.invoke(null, isolated)))
                 throw new AssertionError("explicit selection must clear cooldown and previous switch");

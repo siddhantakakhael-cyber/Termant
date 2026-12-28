@@ -1099,6 +1099,7 @@ final class Conversation {
                 }
                 switch (type) {
                     case "session.step.started":
+                        terminalFailed = false;
                         watchdog.attempting();
                         failure = null; // a step that failed is being tried again
                         doing(Chat.ACT_THINK, "");
