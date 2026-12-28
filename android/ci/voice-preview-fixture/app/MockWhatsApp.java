@@ -15,6 +15,31 @@ import android.widget.TextView;
 public final class MockWhatsApp extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra("fixture_enter_gate", false)) {
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            TextView stateText = new TextView(this);
+            stateText.setText("ENTER FIXTURE READY");
+            page.addView(stateText);
+            if (getIntent().getBooleanExtra("fixture_serious_enter", false)) {
+                TextView warning = new TextView(this);
+                warning.setText("Send payment");
+                page.addView(warning);
+            }
+            EditText field = new EditText(this);
+            field.setSingleLine(true);
+            field.setHint(getIntent().getBooleanExtra("fixture_message_enter", false) ? "Message" : "Search the web");
+            field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            field.setOnEditorActionListener((v, action, event) -> {
+                stateText.setText("MOCK ENTER PERFORMED");
+                return true;
+            });
+            page.addView(field);
+            getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            setContentView(page);
+            field.requestFocus();
+            return;
+        }
         if (getIntent().getBooleanExtra("fixture_routine_gate", false)) {
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);

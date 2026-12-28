@@ -130,7 +130,7 @@ public final class PreviewTest extends Instrumentation {
                     + "persona-chats=PASS (isolated persistence and running-task preservation)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
-                    + "screen-approval=PASS (routine swipe and taps; serious/unknown deny; allow; stale; enter)\n");
+                    + "screen-approval=PASS (routine swipe, taps, search enter; serious/unknown deny; allow; stale)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -193,6 +193,22 @@ public final class PreviewTest extends Instrumentation {
             SystemClock.sleep(100);
         }
         throw new AssertionError("mock routine screen unavailable");
+    }
+
+    private void openEnterFixture(Object screen, boolean serious, boolean message) throws Exception {
+        android.content.Intent intent = new android.content.Intent();
+        intent.setClassName("com.whatsapp", "com.whatsapp.MockWhatsApp");
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        intent.putExtra("fixture_enter_gate", true);
+        intent.putExtra("fixture_serious_enter", serious);
+        intent.putExtra("fixture_message_enter", message);
+        getTargetContext().startActivity(intent);
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (String.valueOf(describe.invoke(screen, 80)).contains("ENTER FIXTURE READY")) return;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("mock Enter screen unavailable");
     }
 
     private java.util.List<String> pointFor(Object screen, String label) throws Exception {
@@ -353,6 +369,18 @@ public final class PreviewTest extends Instrumentation {
             throw new AssertionError("routine coordinate tap did not occur");
         Method type = screen.getClass().getDeclaredMethod("type", String.class); type.setAccessible(true);
         runRoutineWithoutApproval(loader, screen, type, "ordinary text");
+        openEnterFixture(screen, false, false);
+        runRoutineWithoutApproval(loader, screen, key, "enter");
+        if (!String.valueOf(describe.invoke(screen, 80)).contains("MOCK ENTER PERFORMED"))
+            throw new AssertionError("routine search Enter did not occur");
+        openEnterFixture(screen, true, false);
+        String seriousEnter = runScreenApproval(loader, screen, key, "enter", "Deny", false);
+        if (!seriousEnter.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("ENTER FIXTURE READY"))
+            throw new AssertionError("serious screen Enter bypassed approval: " + seriousEnter);
+        openEnterFixture(screen, false, true);
+        String messageEnter = runScreenApproval(loader, screen, key, "enter", "Deny", false);
+        if (!messageEnter.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("ENTER FIXTURE READY"))
+            throw new AssertionError("message Enter bypassed approval: " + messageEnter);
         openApprovalFixture(screen);
         String mismatch = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Open"), "Deny", false);
         if (!mismatch.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))

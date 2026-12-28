@@ -1100,10 +1100,21 @@ public final class ScreenService extends AccessibilityService {
                     throw new PhoneBridge.Refused("Enter needs Android 11 or newer. Tap the search or send button instead.");
                 }
                 final int snapshot = screenHash();
-                ScreenActionApproval.require(this, snapshot, Lang.of(this).getString(R.string.screen_action_enter));
-                AccessibilityNodeInfo box = inputBox();
-                if (!ScreenSafety.sameSnapshot(snapshot, screenHash()) || !box.refresh())
+                AccessibilityNodeInfo root = safeRoot();
+                AccessibilityNodeInfo original = null;
+                try { original = inputBox(); } catch (PhoneBridge.Refused ignored) { }
+                boolean routineSearch = original != null && routineSearchEnter(original, root);
+                if (!ScreenSafety.sameSnapshot(snapshot, screenHash()))
                     throw new PhoneBridge.Refused("Screen changed; Enter was not pressed.");
+                if (!routineSearch)
+                    ScreenActionApproval.require(this, snapshot, Lang.of(this).getString(R.string.screen_action_enter));
+                if (original == null) throw new PhoneBridge.Refused("No unique input was selected; Enter was not pressed.");
+                AccessibilityNodeInfo box = inputBox();
+                if (!original.equals(box) || !ScreenSafety.sameSnapshot(snapshot, screenHash()) || !box.refresh())
+                    throw new PhoneBridge.Refused("Screen or input changed; Enter was not pressed.");
+                // Focus, labels and serious context can change without changing the screen hash.
+                if (routineSearch && (!routineSearchEnter(box, safeRoot()) || !ScreenSafety.sameSnapshot(snapshot, screenHash())))
+                    throw new PhoneBridge.Refused("Search field or screen changed; Enter was not pressed.");
                 if (!box.performAction(android.R.id.accessibilityActionImeEnter)) {
                     throw new PhoneBridge.Refused("Enter did nothing here. Tap the search or send button instead.");
                 }
@@ -1121,6 +1132,13 @@ public final class ScreenService extends AccessibilityService {
         }
         // Never send a second key just because the screen looks unchanged.
         return "Pressed " + name + ".";
+    }
+
+    private static boolean routineSearchEnter(AccessibilityNodeInfo box, AccessibilityNodeInfo root) {
+        String hint = Build.VERSION.SDK_INT >= 26 ? str(box.getHintText()) : "";
+        return !ScreenActionPolicy.needsEnterApproval(str(box.getViewIdResourceName()), hint,
+                str(box.getContentDescription()), box.isFocused(), box.isEnabled(), box.isEditable(),
+                box.isVisibleToUser(), box.isPassword(), seriousScreenContext(root, 0));
     }
 
     /** Preview only: search WhatsApp and open one exact, unique name. Never type or send a message. */

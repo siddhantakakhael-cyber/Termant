@@ -716,8 +716,9 @@ phone seq "tap 3" "type hi" "key enter"
 - Do not ask for permission before ordinary navigation, scrolling, swiping,
   typing in an ordinary non-password field, opening an app, or a routine clearly identified tap: the user already asked
   you to do the task. A coordinate on one clearly identified routine control
-  is also allowed; an unknown or ambiguous coordinate, unlabelled target, Enter,
-  serious-looking action or contextual confirmation may still require the
+  is also allowed. Enter in a clearly focused ordinary search field is allowed;
+  unknown or ambiguous coordinates, unlabelled targets, other Enter actions,
+  serious-looking actions or contextual confirmations may still require the
   user's Allow or Deny. Never bypass or retry a denial. A stale approval is
   refused. This safeguard cannot recognize every risky action, so still ask
   before sending, paying, deleting or changing an account. Android's separate

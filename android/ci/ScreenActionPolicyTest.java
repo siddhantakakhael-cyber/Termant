@@ -33,6 +33,17 @@ public final class ScreenActionPolicyTest {
         check(ScreenActionPolicy.pointNeedsApproval(java.util.Arrays.asList(new ScreenActionPolicy.PointTarget("root/0", "Delete account"), child), false), "dangerous parent accepted");
         check(ScreenActionPolicy.pointNeedsApproval(java.util.Arrays.asList(parent, child, new ScreenActionPolicy.PointTarget("root/0/2", "Camera")), false), "overlapping siblings accepted");
         check(ScreenActionPolicy.pointNeedsApproval(java.util.Arrays.asList(parent, new ScreenActionPolicy.PointTarget("root/0/1", "Next")), true), "nested serious confirmation accepted");
+        check(!ScreenActionPolicy.needsEnterApproval("com.app:id/search_field", "Search the web", "", true, true, true, true, false, false), "routine focused search asked");
+        check(!ScreenActionPolicy.needsEnterApproval("", "खोजें", "", true, true, true, true, false, false), "Hindi search asked");
+        for (String field : new String[]{"", "Message", "Research", "Search and send", "Search password", "Search OTP", "Search payment", "Search\nnow", "Search\u200b"})
+            check(ScreenActionPolicy.needsEnterApproval("", field, "", true, true, true, true, false, false), "unsafe or ambiguous Enter allowed: " + field);
+        check(ScreenActionPolicy.needsEnterApproval("", "Search", "Send message", true, true, true, true, false, false), "conflicting field description allowed");
+        check(ScreenActionPolicy.needsEnterApproval("", "Search", "", false, true, true, true, false, false), "unfocused search allowed");
+        check(ScreenActionPolicy.needsEnterApproval("", "Search", "", true, false, true, true, false, false), "disabled search allowed");
+        check(ScreenActionPolicy.needsEnterApproval("", "Search", "", true, true, false, true, false, false), "non-editable search allowed");
+        check(ScreenActionPolicy.needsEnterApproval("", "Search", "", true, true, true, false, false, false), "hidden search allowed");
+        check(ScreenActionPolicy.needsEnterApproval("", "Search", "", true, true, true, true, true, false), "password search allowed");
+        check(ScreenActionPolicy.needsEnterApproval("", "Search", "", true, true, true, true, false, true), "serious context search allowed");
         check(ScreenActionPolicy.approved("Allow", "Allow"), "allow not accepted");
         check(ScreenActionPolicy.approved(" Allow ", "Allow"), "trimmed button not accepted");
         for (String answer : new String[]{null, "", "Deny", "allow", "yes", "Allow please"})

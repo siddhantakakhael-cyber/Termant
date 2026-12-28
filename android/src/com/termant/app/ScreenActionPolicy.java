@@ -24,7 +24,29 @@ final class ScreenActionPolicy {
             + "security|permanent(?:ly)?|irreversible|मिटाओ|मिटाएं|हटाओ|हटाएं|डिलीट|भेज|भेजें|भुगतान|"
             + "अनुमति|पासवर्ड|खाता)(?:$|[^\\p{L}\\p{M}\\p{N}])");
 
+    // The IME Enter action is unlabeled by Android; only clearly marked search fields
+    // can use it without approval. A label is a heuristic, not proof of safety.
+    private static final Pattern SEARCH_FIELD = Pattern.compile(
+            "(?iu)(?:^|[^\\p{L}\\p{M}\\p{N}])(?:search|खोज|खोजें|खोजो|खोजना)(?:$|[^\\p{L}\\p{M}\\p{N}])");
+    private static final Pattern SECRET_FIELD = Pattern.compile(
+            "(?iu)(?:^|[^\\p{L}\\p{M}\\p{N}])(?:password|passcode|pin|otp|पासवर्ड|पिन|ओटीपी)(?:$|[^\\p{L}\\p{M}\\p{N}])");
+
     private ScreenActionPolicy() { }
+
+    /** Ambiguous or potentially serious Enter remains subject to approval. */
+    static boolean needsEnterApproval(String id, String hint, String description,
+                                      boolean focused, boolean enabled, boolean editable,
+                                      boolean visible, boolean password, boolean seriousScreen) {
+        if (!focused || !enabled || !editable || !visible || password || seriousScreen) return true;
+        boolean search = false;
+        for (String raw : new String[]{id, hint, description}) {
+            if (raw == null || raw.trim().isEmpty()) continue;
+            String field = Normalizer.normalize(raw, Normalizer.Form.NFKC);
+            if (needsTapApproval(field) || seriousContext(field) || SECRET_FIELD.matcher(field).find()) return true;
+            if (SEARCH_FIELD.matcher(field).find()) search = true;
+        }
+        return !search;
+    }
 
     static boolean contextDependent(String label) {
         return label != null && CONTEXTUAL.matcher(Normalizer.normalize(label, Normalizer.Form.NFKC)).matches();
