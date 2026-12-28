@@ -64,6 +64,8 @@ final class Config {
     };
     /** How long the app stays on a model it switched to before trying the chosen one again. */
     private static final long SWITCH_LASTS_MS = 3 * 60 * 60 * 1000;
+    static final long NO_ENDPOINTS_COOLDOWN_MS = 20 * 60 * 1000L;
+    private static final String COOLDOWN_PREFIX = "model_cooldown:";
     static final int MAX_ATTEMPTS = 5;
     /** Path inside Ubuntu of the file with the agent's notes and own tools, which OpenCode reads in every chat. */
     static final String LEARNED_FILE = "/root/.config/termant/learned.md";
@@ -89,7 +91,8 @@ final class Config {
     }
 
     static void setModel(Context c, String model) {
-        SharedPreferences.Editor e = prefs(c).edit().putString("model", model).remove("switched");
+        SharedPreferences.Editor e = prefs(c).edit().putString("model", model).remove("switched")
+                .remove("switched_until").remove(COOLDOWN_PREFIX + model);
         // Chosen by hand: try it first, even if OpenCode's free allowance was used up a while ago.
         if (onFreeAllowance(model)) e.remove("free_limit_until");
         e.apply();
@@ -100,7 +103,8 @@ final class Config {
         SharedPreferences p = prefs(c);
         String switched = p.getString("switched", "");
         if (!switched.isEmpty() && isFree(switched) && autoSwitch(c)
-                && System.currentTimeMillis() - p.getLong("switched_at", 0) < SWITCH_LASTS_MS) {
+                && System.currentTimeMillis() < p.getLong("switched_until", p.getLong("switched_at", 0) + SWITCH_LASTS_MS)
+                && modelCooldownUntil(c, switched) == 0) {
             return switched;
         }
         return model(c);
@@ -108,7 +112,30 @@ final class Config {
 
     /** Remembers that the chosen model stopped answering and this one worked. */
     static void setSwitched(Context c, String model) {
-        prefs(c).edit().putString("switched", model).putLong("switched_at", System.currentTimeMillis()).apply();
+        setSwitchedUntil(c, model, System.currentTimeMillis() + SWITCH_LASTS_MS);
+    }
+
+    static void setSwitchedUntil(Context c, String model, long until) {
+        long now = System.currentTimeMillis();
+        if (until <= now) return;
+        prefs(c).edit().putString("switched", model).putLong("switched_at", now)
+                .putLong("switched_until", until).apply();
+    }
+
+    /** Transient no-endpoint failures are not evidence that a model is permanently gone. */
+    static long coolDownModel(Context c, String model) {
+        if (model == null || !model.startsWith("openrouter/") || model.length() > 512) return 0;
+        long until = System.currentTimeMillis() + NO_ENDPOINTS_COOLDOWN_MS;
+        prefs(c).edit().putLong(COOLDOWN_PREFIX + model, until).apply();
+        return until;
+    }
+    static long modelCooldownUntil(Context c, String model) {
+        if (model == null) return 0;
+        long until = prefs(c).getLong(COOLDOWN_PREFIX + model, 0);
+        return until > System.currentTimeMillis() ? until : 0;
+    }
+    static void clearModelCooldown(Context c, String model) {
+        if (model != null) prefs(c).edit().remove(COOLDOWN_PREFIX + model).apply();
     }
 
     static String modelName(Context c) {
@@ -396,7 +423,10 @@ final class Config {
                 || keys.containsKey("OPENROUTER_API_KEY"))) allowed.add(m);
         java.util.List<String> chosen = chosenBackups(c);
         chosen.retainAll(allowed);
-        return order(first, autoSwitch(c), chosen, allowed, freeLimitUntil(c) > 0, gone, false);
+        java.util.Set<String> cooling = new java.util.HashSet<>();
+        if (modelCooldownUntil(c, first) > 0) cooling.add(first);
+        for (String m : allowed) if (modelCooldownUntil(c, m) > 0) cooling.add(m);
+        return order(first, autoSwitch(c), chosen, allowed, freeLimitUntil(c) > 0, gone, false, cooling);
     }
 
     /**
@@ -412,6 +442,11 @@ final class Config {
 
     static List<String> order(String first, boolean autoSwitch, List<String> chosen, List<String> known,
             boolean freeUsedUp, List<String> gone, boolean keys) {
+        return order(first, autoSwitch, chosen, known, freeUsedUp, gone, keys, java.util.Collections.emptySet());
+    }
+
+    static List<String> order(String first, boolean autoSwitch, List<String> chosen, List<String> known,
+            boolean freeUsedUp, List<String> gone, boolean keys, java.util.Set<String> cooling) {
         List<String> all = new ArrayList<>();
         all.add(first);
         if (!autoSwitch) return all;
@@ -438,6 +473,8 @@ final class Config {
             all.addAll(usable);
             all.addAll(waiting);
         }
+        // Filter before the attempt cap so later configured backups remain reachable.
+        all.removeAll(cooling);
         List<String> order = new ArrayList<>(all.subList(0, Math.min(MAX_ATTEMPTS, all.size())));
         // OpenCode's free models stop together, so keep one model of another service within reach.
         boolean elsewhere = false;
@@ -445,6 +482,17 @@ final class Config {
         if (!elsewhere) {
             for (String m : all.subList(order.size(), all.size())) {
                 if (onFreeAllowance(m)) continue;
+                order.set(order.size() - 1, m);
+                break;
+            }
+        }
+        // An OpenRouter account refusal cannot be fixed by another OpenRouter
+        // model. Keep one explicitly eligible alternative within the cap.
+        boolean otherProvider = false;
+        for (String m : order) otherProvider |= !m.startsWith("openrouter/");
+        if (!order.isEmpty() && !otherProvider) {
+            for (String m : all.subList(order.size(), all.size())) {
+                if (m.startsWith("openrouter/")) continue;
                 order.set(order.size() - 1, m);
                 break;
             }

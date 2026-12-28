@@ -879,6 +879,12 @@ public final class PreviewTest extends Instrumentation {
         if (!(Boolean) gaveUp.invoke(null, prefix + "Error: HTTP 503\n", 0, null)) throw new AssertionError("503 not routed");
         if ((Boolean) gaveUp.invoke(null, prefix + "An error can mean the model is busy.\n", 0, null)) throw new AssertionError("ordinary answer retried");
         if ((Boolean) gaveUp.invoke(null, prefix + "$ touch file\nError: Model is busy\n", 1, null)) throw new AssertionError("tool work was retried");
+        Method recovered = conversation.getDeclaredMethod("successfulAnswerAfterError", String.class, String.class); recovered.setAccessible(true);
+        if ((Boolean) recovered.invoke(null, prefix + "> agent · test\nPartial answer\nError: 0 endpoints\nZDR violation\n", "openrouter/test"))
+            throw new AssertionError("terminal error mistaken for recovered answer");
+        if (!(Boolean) recovered.invoke(null, prefix + "> agent · test\nError: 0 endpoints\n> agent · test\nRecovered answer\n", "openrouter/test"))
+            throw new AssertionError("successful retry treated as terminal failure");
+        checkModelCooldown(loader);
         Method answer = conversation.getDeclaredMethod("stdoutHasAnswer", String.class); answer.setAccessible(true);
         if ((Boolean) answer.invoke(null, "! retrying (attempt 1)\n")) throw new AssertionError("retry mistaken for answer");
         if (!(Boolean) answer.invoke(null, "\n> agent · test\nHello\n")) throw new AssertionError("answer not detected");
@@ -913,6 +919,18 @@ public final class PreviewTest extends Instrumentation {
             if (calls.get() != 1) throw new AssertionError("event-only retry did not time out");
         } finally { close.invoke(w); }
         now.set(1); calls.set(0);
+        Object refusal = watchCtor.newInstance(9000L, clockObj, (Runnable) calls::incrementAndGet);
+        try {
+            Object target = streamCtor.newInstance(conv, 0, msgCtor.newInstance(), refusal, "openrouter/test", new java.util.concurrent.atomic.AtomicReference<>());
+            take.invoke(target, "data: {\"type\":\"session.execution.failed\",\"data\":{\"sessionID\":\"ses_fixture\",\"error\":{\"type\":\"provider.invalid-request\",\"message\":\"0 endpoints, ZDR violation\"}}}");
+            java.lang.reflect.Field issue = stream.getDeclaredField("providerIssue"); issue.setAccessible(true);
+            if (!"PRIVACY".equals(String.valueOf(issue.get(target)))) throw new AssertionError("provider event classification");
+            now.set(802);
+            long until = SystemClock.uptimeMillis() + 3000;
+            while (calls.get() == 0 && SystemClock.uptimeMillis() < until) SystemClock.sleep(20);
+            if (calls.get() != 1) throw new AssertionError("provider refusal did not stop after grace");
+        } finally { close.invoke(refusal); }
+        now.set(1); calls.set(0);
         Object safe = watchCtor.newInstance(100L, clockObj, (Runnable) calls::incrementAndGet);
         try {
             Object target = streamCtor.newInstance(conv, 0, msgCtor.newInstance(), safe, "opencode/test", new java.util.concurrent.atomic.AtomicReference<>());
@@ -921,6 +939,50 @@ public final class PreviewTest extends Instrumentation {
             now.set(200); SystemClock.sleep(250);
             if (calls.get() != 0) throw new AssertionError("tool-start was interrupted/replayed");
         } finally { close.invoke(safe); }
+    }
+
+    /** Isolated preferences: no account, provider network, or real user settings. */
+    private void checkModelCooldown(ClassLoader loader) throws Exception {
+        android.content.Context target = getTargetContext();
+        String prefsName = "model_cooldown_fixture_" + System.nanoTime();
+        android.content.Context isolated = new android.content.ContextWrapper(target) {
+            @Override public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+                return target.getSharedPreferences(prefsName + "_" + name, mode);
+            }
+        };
+        try {
+            Class<?> config = loader.loadClass("com.termant.app.Config");
+            Method setModel = config.getDeclaredMethod("setModel", android.content.Context.class, String.class); setModel.setAccessible(true);
+            Method cool = config.getDeclaredMethod("coolDownModel", android.content.Context.class, String.class); cool.setAccessible(true);
+            Method cooldown = config.getDeclaredMethod("modelCooldownUntil", android.content.Context.class, String.class); cooldown.setAccessible(true);
+            Method switched = config.getDeclaredMethod("setSwitchedUntil", android.content.Context.class, String.class, long.class); switched.setAccessible(true);
+            Method active = config.getDeclaredMethod("activeModel", android.content.Context.class); active.setAccessible(true);
+            Method order = config.getDeclaredMethod("order", String.class, boolean.class, java.util.List.class, java.util.List.class,
+                    boolean.class, java.util.List.class, boolean.class, java.util.Set.class); order.setAccessible(true);
+            String first = "openrouter/a:free", backup = "opencode/gemini-free";
+            setModel.invoke(null, isolated, first);
+            long before = System.currentTimeMillis();
+            long until = (Long) cool.invoke(null, isolated, first);
+            if (until - before < 19 * 60_000L || until - before > 21 * 60_000L || (Long) cooldown.invoke(null, isolated, first) != until)
+                throw new AssertionError("no-endpoints cooldown duration");
+            switched.invoke(null, isolated, backup, until);
+            if (!backup.equals(active.invoke(null, isolated))) throw new AssertionError("successful backup not active during cooldown");
+            java.util.List<String> chosen = java.util.Arrays.asList("openrouter/b:free", "openrouter/c:free", "openrouter/d:free", "openrouter/e:free", "openrouter/f:free", backup);
+            @SuppressWarnings("unchecked") java.util.List<String> ordered = (java.util.List<String>) order.invoke(null, first, true, chosen, chosen,
+                    false, java.util.Collections.emptyList(), false, java.util.Collections.emptySet());
+            if (!ordered.contains(backup) || ordered.size() > 5) throw new AssertionError("other provider outside attempt cap");
+            java.util.Set<String> cooling = new java.util.HashSet<>(chosen); cooling.add(first); cooling.remove(backup);
+            @SuppressWarnings("unchecked") java.util.List<String> available = (java.util.List<String>) order.invoke(null, first, true, chosen, chosen,
+                    false, java.util.Collections.emptyList(), false, cooling);
+            if (!available.equals(java.util.Collections.singletonList(backup))) throw new AssertionError("cooldown hides working backup");
+            cooling.add(backup);
+            @SuppressWarnings("unchecked") java.util.List<String> none = (java.util.List<String>) order.invoke(null, first, true, chosen, chosen,
+                    false, java.util.Collections.emptyList(), false, cooling);
+            if (!none.isEmpty()) throw new AssertionError("cooling models should not be automatically retried");
+            setModel.invoke(null, isolated, first);
+            if ((Long) cooldown.invoke(null, isolated, first) != 0 || !first.equals(active.invoke(null, isolated)))
+                throw new AssertionError("explicit selection must clear cooldown and previous switch");
+        } finally { target.deleteSharedPreferences(prefsName + "_termant"); }
     }
 
     private void checkSherpaRuntime(ClassLoader loader) throws Exception {

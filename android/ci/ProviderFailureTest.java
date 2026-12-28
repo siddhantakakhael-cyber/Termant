@@ -21,6 +21,20 @@ public final class ProviderFailureTest {
         check(ProviderFailure.openRouterIssue("openrouter/test", "$ curl example\nError: No endpoints found", null) == ProviderFailure.Issue.NONE, "tool output");
         check(ProviderFailure.openRouterIssue("openrouter/test", "A page said zero data retention", null) == ProviderFailure.Issue.NONE, "ordinary prose");
         check(ProviderFailure.openRouterIssue("openrouter/test", "Error: HTTP 429 rate limit", null) == ProviderFailure.Issue.NONE, "rate limit");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "Error: 0 endpoints found\n\nZDR violation (account settings)\n", null) == ProviderFailure.Issue.PRIVACY, "multiline ZDR must win");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "Error: 0 endpoints found\n$ cat output\nZDR violation", null) == ProviderFailure.Issue.NO_ENDPOINTS, "tool output not part of error");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "Error: HTTP 500\n> assistant · model\nA ZDR violation is mentioned on this page", null) == ProviderFailure.Issue.NONE, "assistant prose not error details");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "$ curl example\nError: 0 endpoints\nZDR violation", null) == ProviderFailure.Issue.NONE, "multiline tool output");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "Error: no endpoints\nZDR violation", "no endpoints found") == ProviderFailure.Issue.PRIVACY, "raw privacy overrides generic event");
+        java.util.List<String> models = java.util.Arrays.asList("openrouter/a", "openrouter/b", "opencode/gemini-free", "openrouter/c", "local/qwen");
+        check(ProviderFailure.nextOtherProvider(models, 0) == 2, "skip same-provider backups");
+        check(ProviderFailure.nextOtherProvider(models, 2) == 4, "skip provider for rest of turn");
+        check(ProviderFailure.nextOtherProvider(models, 4) == models.size(), "no other provider");
+        check(ProviderFailure.safeToRetry(true, false, false, false), "clean drained refusal should retry");
+        check(!ProviderFailure.safeToRetry(false, false, false, false), "undrained events may hide a side effect");
+        check(!ProviderFailure.safeToRetry(true, true, false, false), "tool execution must not replay");
+        check(!ProviderFailure.safeToRetry(true, false, true, false), "visible answer must not replay");
+        check(!ProviderFailure.safeToRetry(true, false, false, true), "approval must not replay");
         System.out.println("provider-failure=PASS");
     }
 }

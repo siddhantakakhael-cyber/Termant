@@ -17,18 +17,46 @@ final class ProviderFailure {
     /** Only provider errors for OpenRouter, never tool output or ordinary prose. */
     static Issue openRouterIssue(String model, String raw, String providerEvent) {
         if (model == null || !model.startsWith("openrouter/")) return Issue.NONE;
-        Issue event = classify(providerEvent);
-        if (event != Issue.NONE) return event;
+        Issue result = classify(providerEvent);
         boolean toolOutput = false;
-        if (raw != null) for (String line : raw.split("\\n")) {
+        StringBuilder block = null;
+        if (raw != null) for (String line : raw.split("\\n", -1)) {
             String trimmed = line.trim();
-            if (trimmed.startsWith("> ")) toolOutput = false;
-            else if (trimmed.startsWith("$ ") || trimmed.startsWith("← ") || trimmed.startsWith("→ ")) toolOutput = true;
-            if (toolOutput || !(trimmed.startsWith("Error:") || trimmed.startsWith("! retrying (attempt "))) continue;
-            Issue found = classify(trimmed);
-            if (found != Issue.NONE) return found;
+            boolean header = trimmed.startsWith("> ");
+            boolean tool = trimmed.startsWith("$ ") || trimmed.startsWith("← ") || trimmed.startsWith("→ ");
+            boolean error = trimmed.startsWith("Error:") || trimmed.startsWith("! retrying (attempt ");
+            if (header || tool || error) {
+                if (block != null) result = merge(result, classify(block.toString()));
+                block = null;
+                if (header) toolOutput = false;
+                if (tool) toolOutput = true;
+                if (error && !toolOutput) block = new StringBuilder(trimmed);
+            } else if (block != null && block.length() < 8192) {
+                int remaining = 8192 - block.length();
+                block.append(' ').append(trimmed, 0, Math.min(trimmed.length(), remaining));
+            }
         }
+        if (block != null) result = merge(result, classify(block.toString()));
+        return result;
+    }
+
+    /** Privacy details take priority when the first line only reported zero endpoints. */
+    static Issue merge(Issue a, Issue b) {
+        if (a == Issue.PRIVACY || b == Issue.PRIVACY) return Issue.PRIVACY;
+        if (a == Issue.NO_ENDPOINTS || b == Issue.NO_ENDPOINTS) return Issue.NO_ENDPOINTS;
         return Issue.NONE;
+    }
+
+    /** Only use models already allowed and ordered by the user's backup settings. */
+    static int nextOtherProvider(java.util.List<String> models, int after) {
+        for (int i = after + 1; i < models.size(); i++)
+            if (!models.get(i).startsWith("openrouter/")) return i;
+        return models.size();
+    }
+
+    /** Never replay a turn when the event feed or side effects are uncertain. */
+    static boolean safeToRetry(boolean drained, boolean toolWork, boolean displayedAnswer, boolean approvalPending) {
+        return drained && !toolWork && !displayedAnswer && !approvalPending;
     }
 
     private static Issue classify(String error) {

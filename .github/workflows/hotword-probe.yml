@@ -41,6 +41,9 @@ jobs:
           java -cp /tmp/hotword-tests com.termant.app.HotwordAudioRingTest
           javac -d /tmp/hotword-tests android/src/com/termant/app/StreamingReplyBuffer.java android/ci/StreamingReplyBufferTest.java
           java -cp /tmp/hotword-tests com.termant.app.StreamingReplyBufferTest
+          javac -d /tmp/hotword-tests android/src/com/termant/app/ProviderFailure.java android/ci/ProviderFailureTest.java android/src/com/termant/app/RetryWatchdog.java android/ci/RetryWatchdogTest.java
+          java -cp /tmp/hotword-tests com.termant.app.ProviderFailureTest
+          java -cp /tmp/hotword-tests com.termant.app.RetryWatchdogTest
       - name: Publish model probe diagnostics
         if: always()
         env:

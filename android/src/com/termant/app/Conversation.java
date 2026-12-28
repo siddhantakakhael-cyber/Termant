@@ -220,6 +220,12 @@ final class Conversation {
         final String wantSession = session.isEmpty() ? "1" : "";
         List<String> models = new java.util.ArrayList<>(Config.attempts(context));
         carried.clear();
+        if (models.isEmpty()) {
+            // Every eligible model is temporarily cooling. Do not hit the same
+            // dead endpoint again; a manual model choice clears its cooldown.
+            publish(id, reply, Chat.MARKER + "\n", 1, null, false, "", ProviderFailure.Issue.NO_ENDPOINTS);
+            return;
+        }
         // Every message is one "turn": its number names the things that go with it
         // (`safe` keeps it, `draw` lists its pictures in it)
         final String turn = Long.toString(System.currentTimeMillis(), 36) + "-" + Integer.toString(run, 36);
@@ -298,6 +304,8 @@ final class Conversation {
                 Config.writeOpencodeConfig(context);
                 final String prompt = request, how = cont;
                 boolean moved = false;
+                boolean skipOpenRouter = false;
+                long endpointCooldownUntil = 0;
                 for (int attempt = 0; ; ) {
                     final String model = models.get(attempt);
                     // The last-resort model starts only when the line reaches it. When it
@@ -401,8 +409,7 @@ final class Conversation {
                         final Process p = pb.start();
                         attemptProcess.set(p);
                         // A retry event or user stop can race a slow process start.
-                        if (watchdog.fired() || id != run || (stream.providerIssue != ProviderFailure.Issue.NONE
-                                && !watchdog.hasProgress())) p.destroyForcibly();
+                        if (watchdog.fired() || id != run) p.destroyForcibly();
                         p.getOutputStream().close();
                         host.main().post(new Runnable() {
                             @Override
@@ -459,10 +466,8 @@ final class Conversation {
                             ProviderFailure.Issue providerIssue = ProviderFailure.openRouterIssue(model,
                                     Chat.ANSI.matcher(complete).replaceAll(""), null);
                             if (providerIssue != ProviderFailure.Issue.NONE && !watchdog.hasProgress()) {
-                                stream.providerIssue = providerIssue;
-                                p.destroyForcibly();
-                                if (solo) host.dropServer();
-                                break;
+                                stream.providerIssue = ProviderFailure.merge(stream.providerIssue, providerIssue);
+                                watchdog.providerRejected(); // allow the rest of a multiline error to arrive
                             }
                             int currentRetry = retries(soFar);
                             if (currentRetry > lastRetry) {
@@ -504,14 +509,41 @@ final class Conversation {
                         publish(id, reply, raw, 0, null, false);
                         return;
                     }
-                    ProviderFailure.Issue providerIssue = stream.providerIssue;
-                    if (providerIssue == ProviderFailure.Issue.NONE)
-                        providerIssue = ProviderFailure.openRouterIssue(model,
-                                Chat.ANSI.matcher(body(raw)).replaceAll(""), stream.providerError);
+                    ProviderFailure.Issue providerIssue = ProviderFailure.merge(stream.providerIssue,
+                            ProviderFailure.openRouterIssue(model,
+                                    Chat.ANSI.matcher(body(raw)).replaceAll(""), stream.providerError));
+                    // A transient error followed by a real successful answer is
+                    // not a terminal refusal and must never replace that answer.
+                    if (exit == 0 && successfulAnswerAfterError(raw, model)) providerIssue = ProviderFailure.Issue.NONE;
                     if (providerIssue != ProviderFailure.Issue.NONE) {
+                        skipOpenRouter = true;
+                        String finalError = lastError(raw);
+                        boolean unavailable = (finalError != null && UNAVAILABLE.matcher(finalError).find())
+                                || (failure != null && failure.startsWith("provider.") && stream.providerError != null
+                                && UNAVAILABLE.matcher(stream.providerError).find());
+                        if (!model.equals(Config.LOCAL_MODEL_ID) && unavailable) Config.forgetModel(context, model);
+                        if (providerIssue == ProviderFailure.Issue.NO_ENDPOINTS)
+                            endpointCooldownUntil = Config.coolDownModel(context, model);
+                        int next = ProviderFailure.nextOtherProvider(models, attempt);
+                        final List<String> done = stepsOf(parse(body(raw)));
+                        boolean safe = ProviderFailure.safeToRetry(stream.drained,
+                                !done.isEmpty() || !ran.isEmpty(), (phoneTaskGuard ? watchdog.hasToolWork() : watchdog.hasReplayRisk()), !reply.approve.isEmpty());
+                        if (next < models.size() && safe) {
+                            final String to = models.get(next);
+                            host.main().post(() -> {
+                                if (id != run) return;
+                                reply.steps.clear(); reply.steps.addAll(carried); reply.text = "";
+                                reply.note = Lang.of(context).getString(R.string.chat_switched, shortName(to), shortName(model));
+                                host.changed();
+                            });
+                            moved = true;
+                            attempt = next;
+                            continue;
+                        }
+                        // If the feed cannot prove safety, do not risk doing the work twice.
                         reply.ms = System.currentTimeMillis() - beganMs;
                         publish(id, reply, raw, 1, null, false, "", providerIssue);
-                        return; // no automatic replay after this provider refused the request
+                        return;
                     }
                     // OpenCode's free models share one allowance: when it is used up, none of them is worth trying.
                     final boolean freeLimit = exit != 0 && Config.onFreeAllowance(model) && isFreeLimit(raw, failure);
@@ -528,14 +560,15 @@ final class Conversation {
                         android.util.Log.i("Termant", "model '" + model + "' is gone, taken out of the line");
                     }
                     int next = attempt + 1;
-                    if (freeLimit) {
-                        while (next < models.size() && Config.onFreeAllowance(models.get(next))) next++;
-                    }
+                    while (next < models.size()
+                            && ((freeLimit && Config.onFreeAllowance(models.get(next)))
+                            || (skipOpenRouter && models.get(next).startsWith("openrouter/")))) next++;
                     final List<String> done = stepsOf(parse(body(raw)));
                     // If the event reader could not drain completely, we cannot prove that
                     // an unseen tool has not already acted; do not replay on another model.
-                    final boolean worked = !stream.drained || !done.isEmpty() || !ran.isEmpty() || watchdog.hasProgress();
-                    if (next < models.size() && !worked && modelGaveUp(raw, exit, failure)) {
+                    final boolean safeToRetry = ProviderFailure.safeToRetry(stream.drained,
+                            !done.isEmpty() || !ran.isEmpty(), (phoneTaskGuard ? watchdog.hasToolWork() : watchdog.hasReplayRisk()), !reply.approve.isEmpty());
+                    if (next < models.size() && safeToRetry && modelGaveUp(raw, exit, failure)) {
                         final String to = models.get(next);
                         android.util.Log.i("Termant", "model '" + model + "' gave no answer, switching to " + to);
                         host.main().post(new Runnable() {
@@ -559,8 +592,10 @@ final class Conversation {
                     // because OpenCode's free allowance is used up.
                     if (exit == 0 && (moved || (!Config.onFreeAllowance(model)
                             && Config.onFreeAllowance(Config.activeModel(context))))) {
-                        Config.setSwitched(context, model);
+                        if (endpointCooldownUntil > 0) Config.setSwitchedUntil(context, model, endpointCooldownUntil);
+                        else Config.setSwitched(context, model);
                     }
+                    if (exit == 0) Config.clearModelCooldown(context, model);
                     String note = null;
                     int rateWait = exit == 0 ? -1 : ProviderFailure.rateLimitWaitSeconds(
                             Chat.ANSI.matcher(raw).replaceAll(""), failure);
@@ -841,6 +876,7 @@ final class Conversation {
         /** False unless the reader stopped and its final complete events were consumed. */
         private boolean drained;
         private boolean lastReadOk;
+        private boolean feedConnected;
         private final AssistantTextParts text = new AssistantTextParts();
         /** The OpenCode session this reply belongs to, once the feed has named it. */
         volatile String session;
@@ -890,8 +926,16 @@ final class Conversation {
             try {
                 join(1500);
                 if (!isAlive()) {
-                    read();
-                    drained = lastReadOk && line.size() == 0;
+                    // A terminating writer may still finish its last SSE line.
+                    // Give it a short bounded chance to flush; incomplete or
+                    // inaccessible feeds still fail closed rather than replaying.
+                    long until = android.os.SystemClock.elapsedRealtime() + 400;
+                    do {
+                        read();
+                        drained = feedConnected && lastReadOk && line.size() == 0;
+                        if (drained) break;
+                        Thread.sleep(50);
+                    } while (android.os.SystemClock.elapsedRealtime() < until);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -1032,7 +1076,7 @@ final class Conversation {
         private boolean take(String line) {
             if (!line.startsWith("data:")) return false;
             // A connected event feed does not mean a model has been asked yet.
-            if (line.contains("\"type\":\"server.connected\"")) return false;
+            if (line.contains("\"type\":\"server.connected\"")) { feedConnected = true; return false; }
             if (line.contains("\"type\":\"shell.")) {
                 shellEvent(line);
                 return false;
@@ -1067,11 +1111,8 @@ final class Conversation {
                             providerError = detail.length() > 20000 ? detail.substring(0, 20000) : detail;
                             ProviderFailure.Issue found = ProviderFailure.openRouterIssue(model, null, providerError);
                             if (found != ProviderFailure.Issue.NONE) {
-                                providerIssue = found;
-                                if (!watchdog.hasProgress()) {
-                                    Process p = attemptProcess.get();
-                                    if (p != null) p.destroyForcibly();
-                                }
+                                providerIssue = ProviderFailure.merge(providerIssue, found);
+                                watchdog.providerRejected();
                             }
                         }
                         long wait = error.optLong("retryAfterMs", -1);
@@ -1098,7 +1139,7 @@ final class Conversation {
                         return false;
                     }
                     case "session.tool.input.started":
-                        watchdog.toolStarted(d.optString("id"));
+                        watchdog.toolInputStarted(d.optString("id"));
                         tools.put(d.optString("id"), d.optString("name"));
                         doing(kindOf(d.optString("name"), null), aboutOf(d.optString("name"), null));
                         return false;
@@ -1254,6 +1295,21 @@ final class Conversation {
         for (String line : complete.split("\n")) if (HEADER.matcher(line).matches()) { header = true; break; }
         String answer = parse(complete).text.trim();
         return header && !answer.isEmpty() && !answer.startsWith("Error:");
+    }
+
+    /** The last assistant block must actually be an answer, not the error that followed it. */
+    static boolean successfulAnswerAfterError(String raw, String model) {
+        String complete = body(raw);
+        if (!stdoutHasAnswer(complete)) return false;
+        int pos = 0, lastHeader = -1;
+        for (String line : complete.split("\n", -1)) {
+            if (HEADER.matcher(line).matches()) lastHeader = pos;
+            pos += line.length() + 1;
+        }
+        if (lastHeader < 0) return false;
+        String lastBlock = complete.substring(lastHeader);
+        return stdoutHasAnswer(lastBlock) && ProviderFailure.openRouterIssue(model,
+                lastBlock, null) == ProviderFailure.Issue.NONE;
     }
 
     /** The "Error: ..." line OpenCode ends a failed run with, or null. */
