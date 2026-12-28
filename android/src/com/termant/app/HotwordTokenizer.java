@@ -16,6 +16,7 @@ import java.util.Set;
 final class HotwordTokenizer {
     private static final int MAX_MODEL_BYTES = 4 * 1024 * 1024;
     private final Map<String, Float> scores = new HashMap<>();
+    private final Set<String> unused = new java.util.HashSet<>();
     private final Set<String> acousticTokens;
 
     HotwordTokenizer(InputStream model, Set<String> tokens) throws IOException {
@@ -49,7 +50,10 @@ final class HotwordTokenizer {
             else if (field == 3 && wire == 0) type = (int) r.varint();
             else r.skip(wire);
         }
-        if (type == 1 && !piece.isEmpty() && Float.isFinite(score)) scores.put(piece, score);
+        if ((type == 1 || type == 5) && !piece.isEmpty() && Float.isFinite(score)) {
+            scores.put(piece, score);
+            if (type == 5) unused.add(piece);
+        }
     }
 
     /** Reject unsupported text instead of silently inventing pronunciations or tokens. */
@@ -59,22 +63,38 @@ final class HotwordTokenizer {
         if (text.length() < 3 || text.length() > 80 || !text.matches("[A-Z ]+"))
             throw new IOException("use 3–80 English letters and spaces");
         String normalized = "▁" + text.replace(' ', '▁');
-        List<String> pieces = new ArrayList<>();
-        for (int i = 0; i < normalized.length(); i++) pieces.add(normalized.substring(i, i + 1));
-        while (pieces.size() > 1) {
+        List<Piece> merged = new ArrayList<>();
+        for (int i = 0; i < normalized.length(); i++) merged.add(new Piece(normalized.substring(i, i + 1), null, null));
+        while (merged.size() > 1) {
             int best = -1;
             float bestScore = Float.NEGATIVE_INFINITY;
-            for (int i = 0; i + 1 < pieces.size(); i++) {
-                Float score = scores.get(pieces.get(i) + pieces.get(i + 1));
+            for (int i = 0; i + 1 < merged.size(); i++) {
+                Float score = scores.get(merged.get(i).text + merged.get(i + 1).text);
                 if (score != null && score > bestScore) { bestScore = score; best = i; }
             }
             if (best < 0) break;
-            pieces.set(best, pieces.get(best) + pieces.get(best + 1));
-            pieces.remove(best + 1);
+            Piece left = merged.get(best), right = merged.get(best + 1);
+            merged.set(best, new Piece(left.text + right.text, left, right));
+            merged.remove(best + 1);
         }
+        List<String> pieces = new ArrayList<>();
+        for (Piece piece : merged) expand(piece, pieces);
         for (String piece : pieces) if (!scores.containsKey(piece) || !acousticTokens.contains(piece))
             throw new IOException("phrase cannot be represented by this model");
         return pieces;
+    }
+
+    private static final class Piece {
+        final String text;
+        final Piece left, right;
+        Piece(String text, Piece left, Piece right) { this.text = text; this.left = left; this.right = right; }
+    }
+    private void expand(Piece piece, List<String> out) throws IOException {
+        if (unused.contains(piece.text)) {
+            if (piece.left == null || piece.right == null) throw new IOException("unused tokenizer symbol");
+            expand(piece.left, out);
+            expand(piece.right, out);
+        } else out.add(piece.text);
     }
 
     private static final class Reader {
