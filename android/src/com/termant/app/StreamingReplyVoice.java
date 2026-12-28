@@ -1,17 +1,25 @@
 package com.termant.app;
 
 import android.content.Context;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
+import java.io.File;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
-/** Short stable pieces of the visible reply, spoken in order with the phone TTS engine. */
+/** Speaks stable reply pieces in order, preferring the installed offline Supertonic model. */
 final class StreamingReplyVoice {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static Session current;
+    private static volatile Session current;
     private StreamingReplyVoice() { }
 
     static boolean active() { return current != null && !current.failed; }
@@ -23,19 +31,21 @@ final class StreamingReplyVoice {
         TermService service = TermService.get();
         if (service != null) service.setReplyVoiceActive(true);
         Speak.streamChanged();
-        try {
-            session.engine = new TextToSpeech(session.context, status -> MAIN.post(() -> session.initialized(status)));
-            MAIN.postDelayed(() -> { if (current == session && !session.ready && !session.failed) session.failed(); }, 15000);
-        } catch (RuntimeException e) { session.failed(); }
+        if (session.offlineMode) session.startOffline();
+        else session.startPhone();
     }
 
     static void add(Chat.Message message, List<String> pieces) {
         if (!owns(message)) return;
         Session s = current;
+        if (s.failed) return;
         for (String p : pieces) {
             String cleaned = p.replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
                     .replaceAll("[`*_#>|]+", " ").replaceAll("\\s+", " ").trim();
-            if (!cleaned.isEmpty()) s.pending.add(cleaned);
+            if (!cleaned.isEmpty()) {
+                if (s.offlineMode) s.offlinePending.offer(cleaned);
+                else s.pending.add(cleaned);
+            }
         }
         s.drain();
     }
@@ -61,12 +71,122 @@ final class StreamingReplyVoice {
         final boolean spoken;
         final List<String> pending = new ArrayList<>();
         TextToSpeech engine;
-        boolean ready, failed, finished, submitted;
+        boolean ready, failed, submitted;
+        volatile boolean finished, offlineCancelled;
+        final boolean offlineMode;
+        final LinkedBlockingQueue<String> offlinePending = new LinkedBlockingQueue<>();
+        final Semaphore offlineSlots = new Semaphore(2);
+        final ArrayDeque<File> offlineReady = new ArrayDeque<>();
+        Thread offlineWorker;
+        MediaPlayer offlinePlayer;
+        File offlinePlaying;
+        boolean offlineDone;
+        int offlinePlayed;
         final java.util.Set<String> waiting = new java.util.HashSet<>();
         int serial;
         String finalText = "";
         Session(Context context, Chat.Message message, boolean spoken) {
             this.context = context; this.message = message; this.spoken = spoken;
+            this.offlineMode = OfflineReplyModel.present(context);
+        }
+        void startPhone() {
+            try {
+                engine = new TextToSpeech(context, status -> MAIN.post(() -> initialized(status)));
+                MAIN.postDelayed(() -> { if (current == this && !ready && !failed) failed(); }, 15000);
+            } catch (RuntimeException e) { failed(); }
+        }
+
+        /** One engine per reply; the next phrase can synthesize while the current one plays. */
+        void startOffline() {
+            offlineWorker = new Thread(() -> {
+                OfflineReplyVoice.Guard guard = () -> current == this && !offlineCancelled;
+                try (OfflineReplyVoice.Engine offline = OfflineReplyVoice.open(context, guard)) {
+                    while (guard.current()) {
+                        String words = offlinePending.poll(200, TimeUnit.MILLISECONDS);
+                        if (words == null) {
+                            if (finished && offlinePending.isEmpty()) break;
+                            continue;
+                        }
+                        boolean acquired = false;
+                        while (guard.current() && !(acquired = offlineSlots.tryAcquire(200, TimeUnit.MILLISECONDS))) { }
+                        if (!acquired) break;
+                        File wav = null;
+                        boolean handedOff = false;
+                        try {
+                            wav = offline.synthesize(words, message.persona, guard);
+                            if (!guard.current()) break;
+                            final File delivered = wav;
+                            if (!MAIN.post(() -> acceptOffline(delivered))) throw new IllegalStateException("main thread unavailable");
+                            handedOff = true; // slot and file now belong to the main thread
+                        } finally {
+                            if (!handedOff) { if (wav != null) wav.delete(); offlineSlots.release(); }
+                        }
+                    }
+                    if (guard.current()) MAIN.post(() -> {
+                        if (current != this || failed) return;
+                        offlineDone = true;
+                        if (offlinePlayer == null && offlineReady.isEmpty()) close();
+                    });
+                } catch (Exception | LinkageError | OutOfMemoryError e) {
+                    if (guard.current()) {
+                        android.util.Log.w("Termant", "streaming offline voice unavailable: " + e.getClass().getSimpleName());
+                        MAIN.post(() -> offlineFailure());
+                    }
+                }
+            }, "termant-stream-supertonic");
+            offlineWorker.start();
+        }
+        void acceptOffline(File wav) {
+            if (current != this || failed || offlineCancelled) { wav.delete(); offlineSlots.release(); return; }
+            offlineReady.add(wav);
+            playOffline();
+        }
+        void playOffline() {
+            if (current != this || failed || offlinePlayer != null) return;
+            File wav = offlineReady.poll();
+            if (wav == null) { if (offlineDone) close(); return; }
+            offlinePlaying = wav;
+            try {
+                MediaPlayer player = new MediaPlayer();
+                offlinePlayer = player;
+                player.setDataSource(context, Uri.fromFile(wav));
+                player.setOnPreparedListener(mp -> {
+                    if (current != this || offlinePlayer != mp || failed) return;
+                    try {
+                        mp.start(); submitted = true; offlinePlayed++;
+                        try { mp.setPlaybackParams(new PlaybackParams().setSpeed(Config.ttsRate(context))); }
+                        catch (RuntimeException ignored) { }
+                    } catch (RuntimeException e) { offlineFailure(); }
+                });
+                player.setOnCompletionListener(mp -> {
+                    if (current != this || offlinePlayer != mp) return;
+                    dropPlaying(); playOffline();
+                });
+                player.setOnErrorListener((mp, what, extra) -> {
+                    if (current == this && offlinePlayer == mp) offlineFailure();
+                    return true;
+                });
+                player.prepareAsync();
+            } catch (Exception e) { offlineFailure(); }
+        }
+        void dropPlaying() {
+            if (offlinePlayer != null) {
+                try { offlinePlayer.release(); } catch (RuntimeException ignored) { }
+                offlinePlayer = null;
+            }
+            if (offlinePlaying != null) { offlinePlaying.delete(); offlinePlaying = null; offlineSlots.release(); }
+        }
+        void releaseOffline() {
+            offlineCancelled = true;
+            if (offlineWorker != null) offlineWorker.interrupt();
+            offlinePending.clear();
+            dropPlaying();
+            while (!offlineReady.isEmpty()) { offlineReady.remove().delete(); offlineSlots.release(); }
+        }
+        void offlineFailure() {
+            if (current != this || failed) return;
+            if (submitted) { message.streamingVoiceCancelled = true; close(); }
+            else failed();
         }
         void initialized(int status) {
             if (current != this) { release(); return; }
@@ -96,7 +216,7 @@ final class StreamingReplyVoice {
             } catch (RuntimeException e) { failed(); }
         }
         void drain() {
-            if (current != this || !ready || failed) return;
+            if (current != this || offlineMode || !ready || failed) return;
             while (!pending.isEmpty()) {
                 String chunk = pending.remove(0);
                 int result;
@@ -121,6 +241,7 @@ final class StreamingReplyVoice {
         void failed() {
             if (current != this) return;
             failed = true; pending.clear(); release();
+            if (offlineMode) releaseOffline();
             TermService service = TermService.get();
             if (service != null) service.setReplyVoiceActive(ReplySpeech.holding());
             Speak.streamChanged();
@@ -130,6 +251,7 @@ final class StreamingReplyVoice {
             if (current != this) return;
             TermService service = TermService.get();
             current = null; release();
+            if (offlineMode) releaseOffline();
             if (service != null && !submitted && !message.streamingVoiceCancelled)
                 service.streamingVoiceFallback(message, finalText, spoken);
         }
@@ -143,6 +265,7 @@ final class StreamingReplyVoice {
         void close() {
             if (current != this) return;
             current = null; pending.clear(); release();
+            if (offlineMode) releaseOffline();
             TermService service = TermService.get();
             if (service != null) service.setReplyVoiceActive(ReplySpeech.holding());
             Speak.streamChanged();

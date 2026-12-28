@@ -112,6 +112,7 @@ public final class PreviewTest extends Instrumentation {
             checkWakeAndCapsule(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)\n"
+                    + "streaming-supertonic=PASS (real model; synthetic phrases; no microphone)\n"
                     + "android-nemotron=" + (realModelPassed ? "PASS (recorded audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "android-indic=" + (indicModelPassed ? "PASS (recorded Hindi audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "spoken-reply=PASS (synthetic turn; mocked audio; no microphone)\n"
@@ -1354,6 +1355,8 @@ public final class PreviewTest extends Instrumentation {
                 if (in.read(header) != header.length || header[0] != 'R' || header[1] != 'I' || header[2] != 'F' || header[3] != 'F' || header[8] != 'W')
                     throw new AssertionError("offline reply is not WAV");
             }
+            // The first real Supertonic phrase must play before the reply finishes.
+            checkStreamingSupertonic(loader);
             // Exercise the actual Listen playback path, including pause/resume.
             // The unique persona also lets the host assert no fake-cloud request.
             Class<?> speech = loader.loadClass("com.termant.app.ReplySpeech");
@@ -1378,6 +1381,81 @@ public final class PreviewTest extends Instrumentation {
             if (files != null) for (java.io.File f : files) if (!f.delete()) throw new AssertionError("model cleanup failed");
             if (!dir.delete()) throw new AssertionError("model directory cleanup failed");
         }
+    }
+
+    /** Real model/JNI, synthetic text. No network, microphone, or voice-quality claim. */
+    private void checkStreamingSupertonic(ClassLoader loader) throws Exception {
+        Class<?> voice = loader.loadClass("com.termant.app.StreamingReplyVoice");
+        Class<?> sessionType = loader.loadClass("com.termant.app.StreamingReplyVoice$Session");
+        Class<?> msgType = loader.loadClass("com.termant.app.Chat$Message");
+        Constructor<?> make = msgType.getDeclaredConstructor(); make.setAccessible(true);
+        java.lang.reflect.Field persona = msgType.getDeclaredField("persona"); persona.setAccessible(true);
+        java.lang.reflect.Field cancelled = msgType.getDeclaredField("streamingVoiceCancelled"); cancelled.setAccessible(true);
+        java.lang.reflect.Field current = voice.getDeclaredField("current"); current.setAccessible(true);
+        java.lang.reflect.Field offline = sessionType.getDeclaredField("offlineMode"); offline.setAccessible(true);
+        java.lang.reflect.Field failed = sessionType.getDeclaredField("failed"); failed.setAccessible(true);
+        java.lang.reflect.Field played = sessionType.getDeclaredField("offlinePlayed"); played.setAccessible(true);
+        java.lang.reflect.Field worker = sessionType.getDeclaredField("offlineWorker"); worker.setAccessible(true);
+        Method start = voice.getDeclaredMethod("start", android.content.Context.class, msgType, boolean.class); start.setAccessible(true);
+        Method add = voice.getDeclaredMethod("add", msgType, java.util.List.class); add.setAccessible(true);
+        Method finish = voice.getDeclaredMethod("finish", msgType, String.class); finish.setAccessible(true);
+        Method stop = voice.getDeclaredMethod("stop"); stop.setAccessible(true);
+        Object message = make.newInstance(); persona.set(message, "manager");
+        final Object[] session = {null};
+        try {
+            runOnMainSync(() -> {
+                try {
+                    start.invoke(null, getTargetContext(), message, true);
+                    session[0] = current.get(null);
+                    if (session[0] == null || !offline.getBoolean(session[0])) throw new AssertionError("installed Supertonic not selected");
+                    add.invoke(null, message, java.util.Arrays.asList("नमस्ते, यह पहला वाक्य है।"));
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            final boolean[] firstPlayed = {false}, broken = {false};
+            long deadline = SystemClock.uptimeMillis() + 180000;
+            while (!firstPlayed[0] && !broken[0] && SystemClock.uptimeMillis() < deadline) {
+                runOnMainSync(() -> {
+                    try {
+                        broken[0] = current.get(null) != session[0] || failed.getBoolean(session[0]);
+                        firstPlayed[0] = played.getInt(session[0]) >= 1;
+                    } catch (Exception e) { throw new RuntimeException(e); }
+                });
+                if (!firstPlayed[0] && !broken[0]) SystemClock.sleep(100);
+            }
+            if (!firstPlayed[0]) throw new AssertionError("Supertonic did not start before final text");
+            runOnMainSync(() -> {
+                try {
+                    add.invoke(null, message, java.util.Arrays.asList("यह दूसरा वाक्य है।"));
+                    finish.invoke(null, message, "नमस्ते, यह पहला वाक्य है। यह दूसरा वाक्य है।");
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            final boolean[] done = {false};
+            deadline = SystemClock.uptimeMillis() + 180000;
+            while (!done[0] && SystemClock.uptimeMillis() < deadline) {
+                runOnMainSync(() -> {
+                    try { done[0] = current.get(null) != session[0]; }
+                    catch (Exception e) { throw new RuntimeException(e); }
+                });
+                if (!done[0]) SystemClock.sleep(100);
+            }
+            if (!done[0] || played.getInt(session[0]) != 2 || cancelled.getBoolean(message))
+                throw new AssertionError("Supertonic phrase queue did not finish in two parts");
+            // An early stop invalidates the worker and must not resurrect playback.
+            Object stopped = make.newInstance(); persona.set(stopped, "manager");
+            runOnMainSync(() -> {
+                try {
+                    start.invoke(null, getTargetContext(), stopped, true);
+                    session[0] = current.get(null);
+                    add.invoke(null, stopped, java.util.Arrays.asList("यह रोका हुआ वाक्य है।"));
+                    stop.invoke(null);
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            Thread running = (Thread) worker.get(session[0]);
+            if (running != null) running.join(180000);
+            if ((running != null && running.isAlive()) || !cancelled.getBoolean(stopped) || current.get(null) != null)
+                throw new AssertionError("stopped Supertonic worker survived");
+            android.util.Log.i("Termant", "streaming Supertonic real model PASS (synthetic phrases)");
+        } finally { runOnMainSync(() -> invokeStatic(stop)); }
     }
 
     private void waitState(Method state, Object message, String want, long millis) throws Exception {

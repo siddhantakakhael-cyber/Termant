@@ -536,6 +536,12 @@ public class TermService extends Service implements TerminalSessionClient {
                 Speak.stop();
                 streamingMessage = m; streamingBuffer = new StreamingReplyBuffer(); streamingStarted = false;
             }
+            // Start loading the already-installed model on the first visible words,
+            // so verification and model initialization overlap the rest of the reply.
+            if (!streamingStarted && OfflineReplyModel.present(this)) {
+                StreamingReplyVoice.start(this, m, m.spokenRequest);
+                streamingStarted = true;
+            }
             java.util.List<String> pieces = streamingBuffer.update(m.text, false);
             if (streamingBuffer.changed()) { cancelStreamingVoice(); return; }
             if (!pieces.isEmpty()) {
