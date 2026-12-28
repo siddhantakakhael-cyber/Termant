@@ -1,4 +1,5 @@
 import pathlib
+import random
 import sys
 import wave
 
@@ -13,6 +14,11 @@ sp = spm.SentencePieceProcessor(model_file=str(model / 'bpe.model'))
 print('TOKEN COUNT', sp.get_piece_size())
 for value in ['HEY TERMANT', 'HEY JARVIS', 'HEY FRIDAY', 'HEY ULTRON', 'HEY MISS MINUTE', 'hello world']:
     print('TOKENIZE', value, ' => ', ' '.join(sp.encode(value, out_type=str)))
+examples = ['HEY TERMANT', 'HEY JARVIS', 'HEY FRIDAY', 'HEY ULTRON', 'HEY MISS MINUTE', 'HELLO WORLD', 'OPEN THE DOOR', 'GO HOME', 'A VERY LONG CUSTOM PHRASE']
+rng = random.Random(42)
+for _ in range(200):
+    examples.append(' '.join(''.join(rng.choice('ABCDEFGHIJKLMNOPQRSTUVWXYZ') for _ in range(rng.randrange(1, 10))) for _ in range(rng.randrange(1, 5))))
+pathlib.Path('/tmp/hotword-vectors.tsv').write_text(''.join(text + '\t' + ' '.join(sp.encode(text, out_type=str)) + '\n' for text in examples), encoding='utf-8')
 for p in model.rglob('*keywords*.txt'):
     print('KEYWORDS', p.relative_to(model), '\n', p.read_text())
 enc = next(model.glob('encoder*.int8.onnx'), None) or next(model.glob('encoder*.onnx'))
