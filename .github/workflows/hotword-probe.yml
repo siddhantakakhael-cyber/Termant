@@ -1,0 +1,32 @@
+name: Offline hotword model probe
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/hotword-model-probe.py', '.github/workflows/hotword-probe.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[hotword-probe]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Inspect official KWS model and tokenize examples
+        run: |
+          set -euo pipefail
+          python -m pip install sentencepiece==0.2.0 sherpa-onnx==1.12.29 numpy soundfile
+          url=https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2
+          curl -fL --retry 3 "$url" -o /tmp/kws.tar.bz2
+          sha256sum /tmp/kws.tar.bz2
+          tar -tjf /tmp/kws.tar.bz2
+          mkdir /tmp/kws
+          tar -xjf /tmp/kws.tar.bz2 -C /tmp/kws
+          find /tmp/kws -type f -exec sha256sum {} \;
+          python .github/hotword-model-probe.py /tmp/kws
