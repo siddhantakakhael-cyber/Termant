@@ -14,7 +14,7 @@ final class IntroView extends View {
     private static final long DURATION = 2500;
     private final long started = SystemClock.uptimeMillis();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private boolean finished;
+    private boolean finished, dismissPosted;
 
     IntroView(Context context) {
         super(context);
@@ -38,7 +38,10 @@ final class IntroView extends View {
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
         long elapsed = SystemClock.uptimeMillis() - started;
-        if (elapsed >= DURATION) { dismiss(); return; }
+        if (elapsed >= DURATION) {
+            if (!dismissPosted) { dismissPosted = true; post(this::dismiss); }
+            return;
+        }
         float w = getWidth(), h = getHeight(), mid = h / 2f;
         float fade = elapsed > 2100 ? 1f - (elapsed - 2100) / 400f : 1f;
         c.drawColor(Color.BLACK);

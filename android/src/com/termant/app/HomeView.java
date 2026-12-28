@@ -42,7 +42,7 @@ final class HomeView extends LinearLayout {
     private final LinearLayout body, footer;
     private final EditText search;
     private final TextView callBanner;
-    private final Handler handler = new Handler();
+    private final Handler handler = new Handler(android.os.Looper.getMainLooper());
     private Chat chat;
     private int tab;
     private java.util.List<Chat.TaskSummary> savedTasks = java.util.Collections.emptyList();

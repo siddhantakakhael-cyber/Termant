@@ -349,7 +349,7 @@ final class Conversation {
                         running.destroyForcibly();
                         if (solo) host.dropServer();
                     });
-                    final Stream stream = new Stream(id, reply, watchdog);
+                    final Stream stream = new Stream(id, reply, watchdog, model, attemptProcess);
                     try {
                         Ubuntu.prepareHost(context);
                         if (attempt == 0 && !moved) host.keepServer();
@@ -401,7 +401,8 @@ final class Conversation {
                         final Process p = pb.start();
                         attemptProcess.set(p);
                         // A retry event or user stop can race a slow process start.
-                        if (watchdog.fired() || id != run) p.destroyForcibly();
+                        if (watchdog.fired() || id != run || (stream.providerIssue != ProviderFailure.Issue.NONE
+                                && !watchdog.hasProgress())) p.destroyForcibly();
                         p.getOutputStream().close();
                         host.main().post(new Runnable() {
                             @Override
@@ -455,6 +456,14 @@ final class Conversation {
                                 stdoutProgressSeen = true;
                                 watchdog.progress();
                             }
+                            ProviderFailure.Issue providerIssue = ProviderFailure.openRouterIssue(model,
+                                    Chat.ANSI.matcher(complete).replaceAll(""), null);
+                            if (providerIssue != ProviderFailure.Issue.NONE && !watchdog.hasProgress()) {
+                                stream.providerIssue = providerIssue;
+                                p.destroyForcibly();
+                                if (solo) host.dropServer();
+                                break;
+                            }
                             int currentRetry = retries(soFar);
                             if (currentRetry > lastRetry) {
                                 lastRetry = currentRetry;
@@ -494,6 +503,15 @@ final class Conversation {
                         reply.ms = System.currentTimeMillis() - beganMs;
                         publish(id, reply, raw, 0, null, false);
                         return;
+                    }
+                    ProviderFailure.Issue providerIssue = stream.providerIssue;
+                    if (providerIssue == ProviderFailure.Issue.NONE)
+                        providerIssue = ProviderFailure.openRouterIssue(model,
+                                Chat.ANSI.matcher(body(raw)).replaceAll(""), stream.providerError);
+                    if (providerIssue != ProviderFailure.Issue.NONE) {
+                        reply.ms = System.currentTimeMillis() - beganMs;
+                        publish(id, reply, raw, 1, null, false, "", providerIssue);
+                        return; // no automatic replay after this provider refused the request
                     }
                     // OpenCode's free models share one allowance: when it is used up, none of them is worth trying.
                     final boolean freeLimit = exit != 0 && Config.onFreeAllowance(model) && isFreeLimit(raw, failure);
@@ -584,11 +602,16 @@ final class Conversation {
     /** Shows the output so far; exit is null while the agent is still running. */
     private void publish(final int id, final Chat.Message reply, final String output, final Integer exit,
             final String note, final boolean freeLimit) {
-        publish(id, reply, output, exit, note, freeLimit, "");
+        publish(id, reply, output, exit, note, freeLimit, "", ProviderFailure.Issue.NONE);
     }
 
     private void publish(final int id, final Chat.Message reply, final String output, final Integer exit,
             final String note, final boolean freeLimit, final String completedText) {
+        publish(id, reply, output, exit, note, freeLimit, completedText, ProviderFailure.Issue.NONE);
+    }
+
+    private void publish(final int id, final Chat.Message reply, final String output, final Integer exit,
+            final String note, final boolean freeLimit, final String completedText, final ProviderFailure.Issue providerIssue) {
         host.main().post(new Runnable() {
             @Override
             public void run() {
@@ -597,6 +620,12 @@ final class Conversation {
                 if (exit != null && exit == 0 && !reply.text.isEmpty() && !completedText.isEmpty()
                         && !reply.text.startsWith(completedText))
                     reply.text = AssistantTextParts.combine(completedText, reply.text);
+                if (providerIssue != ProviderFailure.Issue.NONE) {
+                    reply.failed = true;
+                    reply.providerIssue = providerIssue == ProviderFailure.Issue.PRIVACY ? "privacy" : "endpoints";
+                    reply.text = Lang.of(context).getString(providerIssue == ProviderFailure.Issue.PRIVACY
+                            ? R.string.openrouter_privacy_error : R.string.openrouter_endpoints_error);
+                }
                 if (reply.taskState.isEmpty() && (!reply.steps.isEmpty() || !reply.approve.isEmpty())) reply.taskState = "running";
                 if (note != null) reply.note = note;
                 if (freeLimit) {
@@ -802,6 +831,10 @@ final class Conversation {
         private final int id;
         private final Chat.Message reply;
         private final RetryWatchdog watchdog;
+        private final String model;
+        private final java.util.concurrent.atomic.AtomicReference<Process> attemptProcess;
+        volatile ProviderFailure.Issue providerIssue = ProviderFailure.Issue.NONE;
+        volatile String providerError;
         private final File file = new File(Ubuntu.rootfs(context), eventsName);
         private final long began = android.os.SystemClock.elapsedRealtime();
         private volatile boolean done;
@@ -834,11 +867,14 @@ final class Conversation {
         private String lastPrinted = "";
         private int printedLines;
 
-        Stream(int id, Chat.Message reply, RetryWatchdog watchdog) {
+        Stream(int id, Chat.Message reply, RetryWatchdog watchdog, String model,
+               java.util.concurrent.atomic.AtomicReference<Process> attemptProcess) {
             super("termant-stream");
             this.id = id;
             this.reply = reply;
             this.watchdog = watchdog;
+            this.model = model;
+            this.attemptProcess = attemptProcess;
             ran.clear();
             try {
                 Installer.write(file, ""); // nothing left over from the reply before
@@ -1026,6 +1062,18 @@ final class Conversation {
                         JSONObject error = d.optJSONObject("error");
                         if (error == null) return false;
                         failure = error.optString("type");
+                        if (failure.startsWith("provider.")) {
+                            String detail = error.toString();
+                            providerError = detail.length() > 20000 ? detail.substring(0, 20000) : detail;
+                            ProviderFailure.Issue found = ProviderFailure.openRouterIssue(model, null, providerError);
+                            if (found != ProviderFailure.Issue.NONE) {
+                                providerIssue = found;
+                                if (!watchdog.hasProgress()) {
+                                    Process p = attemptProcess.get();
+                                    if (p != null) p.destroyForcibly();
+                                }
+                            }
+                        }
                         long wait = error.optLong("retryAfterMs", -1);
                         if (wait >= 0) {
                             long created = o.optLong("created", 0);
@@ -1582,7 +1630,7 @@ final class Conversation {
             JSONArray list = new JSONArray();
             for (Chat.Message m : messages) {
                 list.put(new JSONObject().put("user", m.user).put("text", m.text).put("first", m.first)
-                        .put("failed", m.failed).put("note", m.note).put("steps", new JSONArray(m.steps))
+                        .put("failed", m.failed).put("providerIssue", m.providerIssue).put("note", m.note).put("steps", new JSONArray(m.steps))
                         .put("progress", new JSONArray(m.progress))
                         .put("pictures", new JSONArray(m.pictures)).put("approve", m.approve)
                         .put("ms", m.ms).put("createdAt", m.createdAt).put("taskState", m.taskState)
@@ -1591,7 +1639,11 @@ final class Conversation {
             String json = new JSONObject().put("id", id).put("title", titleOf(messages))
                     .put("updated", System.currentTimeMillis()).put("session", session)
                     .put("workspace", workspace).put("continues", continues).put("messages", list).toString();
-            if (!messages.isEmpty()) Installer.write(host.archiveFile(id), json);
+            if (!messages.isEmpty()) {
+                // Invalidate even on a failed/partial write; never serve the old archive summary.
+                host.invalidateSummary(id);
+                Installer.write(host.archiveFile(id), json);
+            }
             if (host.isOnScreen(this)) Installer.write(host.storeFile(), json);
         } catch (Exception e) {
             android.util.Log.e("Termant", "cannot save the chat", e);
@@ -1615,6 +1667,8 @@ final class Conversation {
                 if ("running".equals(m.taskState)) m.taskState = "interrupted";
                 m.persona = !j.has("persona") || j.isNull("persona") ? null : Persona.valid(j.optString("persona"));
                 m.failed = j.optBoolean("failed");
+                String issue = j.optString("providerIssue");
+                m.providerIssue = "privacy".equals(issue) || "endpoints".equals(issue) ? issue : "";
                 m.note = j.optString("note");
                 m.first = j.optBoolean("first");
                 JSONArray steps = j.optJSONArray("steps");

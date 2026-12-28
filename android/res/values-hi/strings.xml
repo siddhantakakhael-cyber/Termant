@@ -606,4 +606,8 @@
     <string name="persona_style_reset">Reset</string>
     <string name="ask_review_scroll">Puri request padhne ke liye scroll karein.</string>
     <string name="ask_private_notification">Puri request dekhne ke liye Termant kholein. Close karne se request cancel hogi.</string>
+    <string name="openrouter_privacy_error">OpenRouter ne privacy ya zero-data-retention settings ke karan request mana kar di. Apni account privacy settings dekhein aur allowed model chunein, phir koshish karein.</string>
+    <string name="openrouter_endpoints_error">OpenRouter ko is model ke liye koi available endpoint nahi mila. Model aur provider availability dekhein, ya doosra model chunein.</string>
+    <string name="openrouter_privacy_button">OpenRouter Privacy kholein</string>
+    <string name="openrouter_browser_missing">OpenRouter Privacy kholne ke liye browser nahi mila.</string>
 </resources>

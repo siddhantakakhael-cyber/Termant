@@ -12,6 +12,15 @@ public final class ProviderFailureTest {
         check(ProviderFailure.rateLimitWaitSeconds("$ curl website\n> build · test\nError: HTTP 429", null) == 0, "provider error after tool");
         check(ProviderFailure.rateLimitWaitSeconds("Error: network failed", null) == -1, "network");
         check(ProviderFailure.rateLimitWaitSeconds("! retrying (attempt 3): rate limit retry in 9999 seconds", null) == 3600, "bounded wait");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "Error: No endpoints found that support zero data retention", null) == ProviderFailure.Issue.PRIVACY, "ZDR");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "! retrying (attempt 1): No endpoints found matching your data policy", null) == ProviderFailure.Issue.PRIVACY, "policy retry");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "Error: No endpoints found for this model", null) == ProviderFailure.Issue.NO_ENDPOINTS, "no endpoints");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "Error: 0 endpoints available", null) == ProviderFailure.Issue.NO_ENDPOINTS, "zero endpoints");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "", "provider error: zero data retention") == ProviderFailure.Issue.PRIVACY, "provider event");
+        check(ProviderFailure.openRouterIssue("opencode/test", "Error: No endpoints found", null) == ProviderFailure.Issue.NONE, "other provider");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "$ curl example\nError: No endpoints found", null) == ProviderFailure.Issue.NONE, "tool output");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "A page said zero data retention", null) == ProviderFailure.Issue.NONE, "ordinary prose");
+        check(ProviderFailure.openRouterIssue("openrouter/test", "Error: HTTP 429 rate limit", null) == ProviderFailure.Issue.NONE, "rate limit");
         System.out.println("provider-failure=PASS");
     }
 }

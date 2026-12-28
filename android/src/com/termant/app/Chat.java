@@ -76,6 +76,11 @@ final class Chat {
     private final Context context;
     private final File store;
     private final File archive;
+    // Archive summaries are invalidated by writes and deletes; live text is read separately.
+    private final Map<String, Summary> personaSummaries = new LinkedHashMap<String, Summary>(16, .75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Summary> eldest) { return size() > 100; }
+    };
+    void invalidateSummary(String id) { personaSummaries.remove(id); }
     private final Handler main = new Handler(Looper.getMainLooper());
     private Listener listener;
     private Runnable watcher;
@@ -453,22 +458,36 @@ final class Chat {
         result.id = personaChatId(persona);
         result.title = "";
         if (result.id.isEmpty()) return result;
-        Conversation live = liveConversation(result.id);
-        if (live != null && !live.messages().isEmpty()) {
-            Message m = live.messages().get(live.messages().size() - 1);
-            result.title = m.text == null ? "" : m.text;
-        }
-        File f = archiveFile(result.id);
-        if (f.isFile()) {
-            try {
-                JSONObject saved = new JSONObject(readText(f));
-                result.updated = saved.optLong("updated");
-                if (live == null) {
+        Summary cached = personaSummaries.get(result.id);
+        if (cached == null) {
+            cached = new Summary();
+            cached.id = result.id;
+            cached.title = "";
+            File f = archiveFile(result.id);
+            boolean cacheable = true;
+            if (f.isFile()) {
+                try {
+                    JSONObject saved = new JSONObject(readText(f));
+                    cached.updated = saved.optLong("updated");
                     JSONArray messages = saved.optJSONArray("messages");
                     JSONObject last = messages == null || messages.length() == 0 ? null : messages.optJSONObject(messages.length() - 1);
-                    if (last != null) result.title = last.optString("text");
+                    if (last != null) cached.title = last.optString("text");
+                } catch (Exception e) {
+                    cacheable = false;
+                    android.util.Log.w("Termant", "cannot read persona summary", e);
                 }
-            } catch (Exception e) { android.util.Log.w("Termant", "cannot read persona summary", e); }
+            }
+            if (cacheable) personaSummaries.put(result.id, cached);
+        }
+        result.title = cached.title;
+        result.updated = cached.updated;
+        Conversation live = liveConversation(result.id);
+        if (live != null) {
+            result.title = "";
+            if (!live.messages().isEmpty()) {
+                Message m = live.messages().get(live.messages().size() - 1);
+                result.title = m.text == null ? "" : m.text;
+            }
         }
         return result;
     }
@@ -501,6 +520,7 @@ final class Chat {
 
     void delete(String chatId) {
         new File(archive, chatId + ".json").delete();
+        invalidateSummary(chatId);
         if (chatId.equals(current.id())) {
             current.stop(); // a task it was running ends with the chat, so the file stays gone
             clear();
@@ -1109,6 +1129,8 @@ final class Chat {
         boolean first;
         /** The agent could not answer; the text is what it got instead. */
         boolean failed;
+        /** Specific provider failure, not arbitrary model output. */
+        String providerIssue = "";
         /** Transient: speak the answer to this voice request once, never restored from history. */
         boolean spokenRequest;
         /** A stopped incremental reply must not resume or play again at completion. */

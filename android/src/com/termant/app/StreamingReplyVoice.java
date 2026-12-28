@@ -22,10 +22,13 @@ final class StreamingReplyVoice {
     private static volatile Session current;
     private StreamingReplyVoice() { }
 
-    static boolean active() { return current != null && !current.failed; }
-    static boolean owns(Chat.Message message) { return current != null && current.message == message; }
+    static boolean active() { Session s = current; return s != null && !s.failed; }
+    static boolean owns(Chat.Message message) { Session s = current; return s != null && s.message == message; }
 
+    // Session state and MediaPlayer/TTS ownership are serialized on the main looper.
     static void start(Context context, Chat.Message message, boolean spoken) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(() -> start(context, message, spoken)); return; }
+        stop(); // release the previous session before publishing a replacement
         Session session = new Session(context.getApplicationContext(), message, spoken);
         current = session;
         TermService service = TermService.get();
@@ -36,9 +39,12 @@ final class StreamingReplyVoice {
     }
 
     static void add(Chat.Message message, List<String> pieces) {
-        if (!owns(message)) return;
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            List<String> copy = new ArrayList<>(pieces);
+            MAIN.post(() -> add(message, copy)); return;
+        }
         Session s = current;
-        if (s.failed) return;
+        if (s == null || s.message != message || s.failed) return;
         for (String p : pieces) {
             String cleaned = p.replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
                     .replaceAll("[`*_#>|]+", " ").replaceAll("\\s+", " ").trim();
@@ -51,16 +57,18 @@ final class StreamingReplyVoice {
     }
 
     static void finish(Chat.Message message, String finalText) {
-        if (!owns(message)) return;
+        if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(() -> finish(message, finalText)); return; }
         Session s = current;
+        if (s == null || s.message != message) return;
         s.finished = true; s.finalText = finalText;
         if (s.failed) s.fallback(); else s.drain();
     }
 
     /** A user stop, navigation away, a conflicting edit or a new player never restarts this reply. */
     static void stop() {
-        if (current == null) return;
+        if (Looper.myLooper() != Looper.getMainLooper()) { MAIN.post(StreamingReplyVoice::stop); return; }
         Session s = current;
+        if (s == null) return;
         s.message.streamingVoiceCancelled = true;
         s.close();
     }
@@ -71,7 +79,8 @@ final class StreamingReplyVoice {
         final boolean spoken;
         final List<String> pending = new ArrayList<>();
         TextToSpeech engine;
-        boolean ready, failed, submitted;
+        boolean ready, submitted;
+        volatile boolean failed;
         volatile boolean finished, offlineCancelled;
         final boolean offlineMode;
         final LinkedBlockingQueue<String> offlinePending = new LinkedBlockingQueue<>();

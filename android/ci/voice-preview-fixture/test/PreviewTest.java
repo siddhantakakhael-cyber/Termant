@@ -576,6 +576,9 @@ public final class PreviewTest extends Instrumentation {
         Class<?> configClass = loader.loadClass("com.termant.app.Config");
         Method getStyle = configClass.getDeclaredMethod("personaStyle", android.content.Context.class, String.class); getStyle.setAccessible(true);
         Method setStyle = configClass.getDeclaredMethod("setPersonaStyle", android.content.Context.class, String.class, String.class); setStyle.setAccessible(true);
+        Method summary = chatClass.getDeclaredMethod("personaSummary", String.class); summary.setAccessible(true);
+        java.lang.reflect.Field summaryTitle = loader.loadClass("com.termant.app.Chat$Summary").getDeclaredField("title"); summaryTitle.setAccessible(true);
+        java.lang.reflect.Field summaries = chatClass.getDeclaredField("personaSummaries"); summaries.setAccessible(true);
         Method taskHistory = chatClass.getDeclaredMethod("taskHistory"); taskHistory.setAccessible(true);
         Method openTask = chatClass.getDeclaredMethod("openTask", String.class); openTask.setAccessible(true);
         Class<?> taskClass = loader.loadClass("com.termant.app.Chat$TaskSummary");
@@ -621,6 +624,20 @@ public final class PreviewTest extends Instrumentation {
                     Object pending = msgCtor.newInstance(); body.set(pending, "Please review");
                     taskState.set(pending, "approval"); approval.set(pending, "rm example.txt");
                     ((java.util.List) messages.invoke(friday)).add(pending); save.invoke(friday);
+                    if (!"Please review".equals(summaryTitle.get(summary.invoke(chat, "friday"))))
+                        throw new AssertionError("live summary missing");
+                    java.util.Map cached = (java.util.Map) summaries.get(chat);
+                    Object cachedEntry = cached.get(String.valueOf(id.invoke(friday)));
+                    summary.invoke(chat, "friday");
+                    if (cachedEntry == null || cachedEntry != cached.get(String.valueOf(id.invoke(friday))))
+                        throw new AssertionError("summary not cached");
+                    body.set(pending, "Changed live");
+                    if (!"Changed live".equals(summaryTitle.get(summary.invoke(chat, "friday"))))
+                        throw new AssertionError("live summary stale");
+                    save.invoke(friday);
+                    if (cached.containsKey(String.valueOf(id.invoke(friday))))
+                        throw new AssertionError("archive summary not invalidated on save");
+                    body.set(pending, "Please review"); save.invoke(friday);
                     java.util.List tasks = (java.util.List) taskHistory.invoke(chat);
                     boolean sawInterrupted = false, sawApproval = false;
                     for (Object t : tasks) {
@@ -884,11 +901,11 @@ public final class PreviewTest extends Instrumentation {
         Constructor<?> watchCtor = watchdog.getDeclaredConstructor(long.class, clock, Runnable.class); watchCtor.setAccessible(true);
         Method close = watchdog.getDeclaredMethod("close"); close.setAccessible(true);
         Class<?> stream = loader.loadClass("com.termant.app.Conversation$Stream");
-        Constructor<?> streamCtor = stream.getDeclaredConstructor(conversation, int.class, msgType, watchdog); streamCtor.setAccessible(true);
+        Constructor<?> streamCtor = stream.getDeclaredConstructor(conversation, int.class, msgType, watchdog, String.class, java.util.concurrent.atomic.AtomicReference.class); streamCtor.setAccessible(true);
         Method take = stream.getDeclaredMethod("take", String.class); take.setAccessible(true);
         Object w = watchCtor.newInstance(100L, clockObj, (Runnable) calls::incrementAndGet);
         try {
-            Object target = streamCtor.newInstance(conv, 0, msgCtor.newInstance(), w);
+            Object target = streamCtor.newInstance(conv, 0, msgCtor.newInstance(), w, "opencode/test", new java.util.concurrent.atomic.AtomicReference<>());
             take.invoke(target, "data: {\"type\":\"session.retry.scheduled\",\"data\":{\"sessionID\":\"ses_fixture\"}}");
             now.set(200);
             long until = SystemClock.uptimeMillis() + 3000;
@@ -898,7 +915,7 @@ public final class PreviewTest extends Instrumentation {
         now.set(1); calls.set(0);
         Object safe = watchCtor.newInstance(100L, clockObj, (Runnable) calls::incrementAndGet);
         try {
-            Object target = streamCtor.newInstance(conv, 0, msgCtor.newInstance(), safe);
+            Object target = streamCtor.newInstance(conv, 0, msgCtor.newInstance(), safe, "opencode/test", new java.util.concurrent.atomic.AtomicReference<>());
             take.invoke(target, "data: {\"type\":\"session.retry.scheduled\",\"data\":{\"sessionID\":\"ses_fixture\"}}");
             take.invoke(target, "data: {\"type\":\"session.tool.input.started\",\"data\":{\"sessionID\":\"ses_fixture\",\"id\":\"tool1\",\"name\":\"bash\"}}");
             now.set(200); SystemClock.sleep(250);
@@ -1628,6 +1645,24 @@ public final class PreviewTest extends Instrumentation {
             if (running != null) running.join(180000);
             if ((running != null && running.isAlive()) || !cancelled.getBoolean(stopped) || current.get(null) != null)
                 throw new AssertionError("stopped Supertonic worker survived");
+            // A replacement cancels its predecessor; late callbacks for the old
+            // message cannot enqueue into or finish the new session.
+            Object oldMessage = make.newInstance(); persona.set(oldMessage, "manager");
+            Object newMessage = make.newInstance(); persona.set(newMessage, "manager");
+            runOnMainSync(() -> {
+                try {
+                    start.invoke(null, getTargetContext(), oldMessage, true);
+                    Object oldSession = current.get(null);
+                    start.invoke(null, getTargetContext(), newMessage, true);
+                    Object replacement = current.get(null);
+                    if (replacement == null || replacement == oldSession || !cancelled.getBoolean(oldMessage))
+                        throw new AssertionError("prior session was not replaced and cancelled");
+                    add.invoke(null, oldMessage, java.util.Arrays.asList("late old message"));
+                    finish.invoke(null, oldMessage, "late old message");
+                    if (current.get(null) != replacement) throw new AssertionError("old callback affected replacement");
+                    stop.invoke(null);
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
             android.util.Log.i("Termant", "streaming Supertonic real model PASS (synthetic phrases)");
         } finally { runOnMainSync(() -> invokeStatic(stop)); }
     }

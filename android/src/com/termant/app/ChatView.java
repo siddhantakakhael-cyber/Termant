@@ -178,7 +178,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private String rowSig(Chat.Message m, boolean working, String prompt) {
         // the who of a reply is the persona: a new speaker is a new row
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + m.progress + "|" + m.pictures.size() + "|" + working + "|" + prompt
+                + "|" + m.providerIssue + "|" + m.progress + "|" + m.pictures.size() + "|" + working + "|" + prompt
                 + "|" + (m.persona == null ? Config.persona(getContext()) : m.persona)
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0)
                 + "|" + (messengerMode ? m.createdAt + "|" + dateLabel(m) : "legacy");
@@ -1529,7 +1529,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         if (last < 0) return "";
         Chat.Message m = chat.messages().get(last);
         return last + "|" + busy + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + chat.status().isEmpty() + "|" + m.progress + "|" + m.pictures.size()
+                + "|" + chat.status().isEmpty() + "|" + m.providerIssue + "|" + m.progress + "|" + m.pictures.size()
                 + "|" + Config.persona(getContext())
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
     }
@@ -2156,6 +2156,18 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             TextView time = messageTime(m);
             time.setPadding(dp(8), dp(3), 0, 0);
             bubble.addView(time, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        if (!working && "privacy".equals(m.providerIssue)) {
+            TextView privacy = pictureButton(c.getString(R.string.openrouter_privacy_button));
+            privacy.setOnClickListener(v -> {
+                try {
+                    c.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://openrouter.ai/settings/privacy")));
+                } catch (android.content.ActivityNotFoundException e) {
+                    android.widget.Toast.makeText(c, R.string.openrouter_browser_missing, android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+            bubble.addView(privacy, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         }
         // a command that destroys things waits here for the tap: Deny or Allow
         if (!m.approve.isEmpty() && !working) addApproval(bubble, m);

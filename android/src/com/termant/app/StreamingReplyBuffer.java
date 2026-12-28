@@ -35,6 +35,13 @@ final class StreamingReplyBuffer {
                 if (finished && max == stable) end = max;
                 else for (int i = max - 1; i > emitted; i--) if (Character.isWhitespace(text.charAt(i))) { end = i + 1; break; }
             }
+            // A long uninterrupted URL, identifier or code token must not stall
+            // all later speech until the entire model response finishes.
+            if (end < 0 && max - emitted >= 120) {
+                end = max;
+                if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))
+                        && Character.isLowSurrogate(text.charAt(end))) end--;
+            }
             if (end < 0 && finished && max > emitted) {
                 end = max;
                 if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))
