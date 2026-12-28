@@ -522,7 +522,8 @@ final class Conversation {
                                 || (failure != null && failure.startsWith("provider.") && stream.providerError != null
                                 && UNAVAILABLE.matcher(stream.providerError).find());
                         if (!model.equals(Config.LOCAL_MODEL_ID) && unavailable) Config.forgetModel(context, model);
-                        if (providerIssue == ProviderFailure.Issue.NO_ENDPOINTS)
+                        if (providerIssue == ProviderFailure.Issue.NO_ENDPOINTS
+                                || ProviderFailure.hasNoEndpoints(model, body(raw), stream.providerError))
                             endpointCooldownUntil = Config.coolDownModel(context, model);
                         int next = ProviderFailure.nextOtherProvider(models, attempt);
                         final List<String> done = stepsOf(parse(body(raw)));

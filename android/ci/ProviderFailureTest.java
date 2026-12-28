@@ -26,6 +26,8 @@ public final class ProviderFailureTest {
         check(ProviderFailure.openRouterIssue("openrouter/test", "Error: HTTP 500\n> assistant · model\nA ZDR violation is mentioned on this page", null) == ProviderFailure.Issue.NONE, "assistant prose not error details");
         check(ProviderFailure.openRouterIssue("openrouter/test", "$ curl example\nError: 0 endpoints\nZDR violation", null) == ProviderFailure.Issue.NONE, "multiline tool output");
         check(ProviderFailure.openRouterIssue("openrouter/test", "Error: no endpoints\nZDR violation", "no endpoints found") == ProviderFailure.Issue.PRIVACY, "raw privacy overrides generic event");
+        check(ProviderFailure.hasNoEndpoints("openrouter/test", "Error: 0 endpoints\nZDR violation", null), "privacy priority must not hide endpoint cooldown");
+        check(!ProviderFailure.hasNoEndpoints("openrouter/test", "$ curl\nError: 0 endpoints", null), "tool output must not cool a model");
         java.util.List<String> models = java.util.Arrays.asList("openrouter/a", "openrouter/b", "opencode/gemini-free", "openrouter/c", "local/qwen");
         check(ProviderFailure.nextOtherProvider(models, 0) == 2, "skip same-provider backups");
         check(ProviderFailure.nextOtherProvider(models, 2) == 4, "skip provider for rest of turn");

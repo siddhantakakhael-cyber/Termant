@@ -16,8 +16,16 @@ final class ProviderFailure {
 
     /** Only provider errors for OpenRouter, never tool output or ordinary prose. */
     static Issue openRouterIssue(String model, String raw, String providerEvent) {
+        return openRouterIssue(model, raw, providerEvent, false);
+    }
+
+    static boolean hasNoEndpoints(String model, String raw, String providerEvent) {
+        return openRouterIssue(model, raw, providerEvent, true) == Issue.NO_ENDPOINTS;
+    }
+
+    private static Issue openRouterIssue(String model, String raw, String providerEvent, boolean endpointsOnly) {
         if (model == null || !model.startsWith("openrouter/")) return Issue.NONE;
-        Issue result = classify(providerEvent);
+        Issue result = classify(providerEvent, endpointsOnly);
         boolean toolOutput = false;
         StringBuilder block = null;
         if (raw != null) for (String line : raw.split("\\n", -1)) {
@@ -26,7 +34,7 @@ final class ProviderFailure {
             boolean tool = trimmed.startsWith("$ ") || trimmed.startsWith("← ") || trimmed.startsWith("→ ");
             boolean error = trimmed.startsWith("Error:") || trimmed.startsWith("! retrying (attempt ");
             if (header || tool || error) {
-                if (block != null) result = merge(result, classify(block.toString()));
+                if (block != null) result = merge(result, classify(block.toString(), endpointsOnly));
                 block = null;
                 if (header) toolOutput = false;
                 if (tool) toolOutput = true;
@@ -36,7 +44,7 @@ final class ProviderFailure {
                 block.append(' ').append(trimmed, 0, Math.min(trimmed.length(), remaining));
             }
         }
-        if (block != null) result = merge(result, classify(block.toString()));
+        if (block != null) result = merge(result, classify(block.toString(), endpointsOnly));
         return result;
     }
 
@@ -59,9 +67,9 @@ final class ProviderFailure {
         return drained && !toolWork && !displayedAnswer && !approvalPending;
     }
 
-    private static Issue classify(String error) {
+    private static Issue classify(String error, boolean endpointsOnly) {
         if (error == null) return Issue.NONE;
-        if (OPENROUTER_PRIVACY.matcher(error).find()) return Issue.PRIVACY;
+        if (!endpointsOnly && OPENROUTER_PRIVACY.matcher(error).find()) return Issue.PRIVACY;
         if (NO_ENDPOINTS.matcher(error).find()) return Issue.NO_ENDPOINTS;
         return Issue.NONE;
     }
