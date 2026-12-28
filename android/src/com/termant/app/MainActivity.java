@@ -1596,6 +1596,7 @@ public class MainActivity extends Activity
     }
 
     private void showChat() {
+        OfflineReplyVoice.prewarm(this);
         settingsFromHome = false;
         leaveVoice();
         if (service != null) service.terminalShown = false;
@@ -1607,6 +1608,7 @@ public class MainActivity extends Activity
 
     /** The voice face: the ear, the personas, and the talk as it happens. */
     private void showVoice() {
+        OfflineReplyVoice.prewarm(this);
         hideKeyboard();
         styleSegment(false);
         if (service != null) voicePanel.attach(service.chat);

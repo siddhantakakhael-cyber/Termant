@@ -19,19 +19,27 @@ final class StreamingReplyBuffer {
         if (emitted > text.length() || !text.regionMatches(0, previous, 0, emitted)) {
             changed = true; return result; // already spoken text was revised: do not guess
         }
-        int stable = finished ? text.length() : common(previous, text);
+        // A trailing whitespace commits the preceding word immediately. Only
+        // the last unfinished word remains speculative on the first snapshot.
+        int stable = finished ? text.length() : completeWords(text);
+        // Exception for very long unbroken URLs/identifiers: after 120 unchanged
+        // characters across snapshots, make bounded progress without cutting a surrogate.
+        if (!finished) {
+            int shared = common(previous, text);
+            if (shared - Math.max(stable, emitted) >= 120) stable = shared;
+        }
         previous = text;
         while (stable > emitted) {
             int max = Math.min(stable, emitted + 120);
             int end = -1;
             for (int i = emitted; i < max; i++) {
                 char c = text.charAt(i);
-                if ((c == '.' || c == '!' || c == '?' || c == '।' || c == '\n')
-                        && i + 1 - emitted >= 12 && (i + 1 == text.length() || Character.isWhitespace(text.charAt(i + 1)))) {
+                if ((c == '.' || c == '!' || c == '?' || c == '।' || c == '\n' || c == ',')
+                        && i + 1 - emitted >= (c == ',' ? 18 : 12) && (i + 1 == text.length() || Character.isWhitespace(text.charAt(i + 1)))) {
                     end = i + 1; break;
                 }
             }
-            if (end < 0 && (max - emitted >= 36 || finished)) {
+            if (end < 0 && (max - emitted >= (emitted == 0 ? 14 : 36) || finished)) {
                 if (finished && max == stable) end = max;
                 else for (int i = max - 1; i > emitted; i--) if (Character.isWhitespace(text.charAt(i))) { end = i + 1; break; }
             }
@@ -53,6 +61,12 @@ final class StreamingReplyBuffer {
             if (!chunk.isEmpty()) result.add(chunk);
         }
         return result;
+    }
+
+    private static int completeWords(String text) {
+        for (int i = text.length() - 1; i >= 0; i--)
+            if (Character.isWhitespace(text.charAt(i))) return i + 1;
+        return 0;
     }
 
     private static int common(String a, String b) {

@@ -1392,6 +1392,7 @@ public final class PreviewTest extends Instrumentation {
         boolean wasBusy = busy.getBoolean(conversation), wasVisible = visible.getBoolean(null);
         boolean oldMic = mic.getBoolean(service), oldCall = call.getBoolean(null), oldCallVisible = callVisible.getBoolean(null);
         Method observe = serviceType.getDeclaredMethod("speakFinished"); observe.setAccessible(true);
+        Method changed = chat.getClass().getDeclaredMethod("changed"); changed.setAccessible(true);
         Class<?> streamer = loader.loadClass("com.termant.app.StreamingReplyVoice");
         java.lang.reflect.Field current = streamer.getDeclaredField("current"); current.setAccessible(true);
         java.lang.reflect.Field submitted = loader.loadClass("com.termant.app.StreamingReplyVoice$Session").getDeclaredField("submitted"); submitted.setAccessible(true);
@@ -1404,8 +1405,10 @@ public final class PreviewTest extends Instrumentation {
                 try {
                     visible.setBoolean(null, true); call.setBoolean(null, false); callVisible.setBoolean(null, false); mic.setBoolean(service, false);
                     list.add(message); seenMap.clear(); readMap.clear(); busy.setBoolean(conversation, true);
-                    spoken.setBoolean(message, true); text.set(message, "Hello there, this is the first sentence."); observe.invoke(service);
-                    text.set(message, "Hello there, this is the first sentence. More words are still arriving"); observe.invoke(service);
+                    spoken.setBoolean(message, true); text.set(message, "Hello there, this is the first sentence."); changed.invoke(chat);
+                    if (current.get(null) == null || !busy.getBoolean(conversation))
+                        throw new AssertionError("first displayed update did not start streaming while busy");
+                    text.set(message, "Hello there, this is the first sentence. More words are still arriving"); changed.invoke(chat);
                 } catch (Exception e) { throw new RuntimeException(e); }
             });
             final boolean[] started = {false};
@@ -1490,7 +1493,7 @@ public final class PreviewTest extends Instrumentation {
                 text.set(message, "Ruko, main check kar rahi hoon.\n\nYeh raha jawab.");
                 busy.setBoolean(conversation, false); observe.invoke(service);
                 @SuppressWarnings("unchecked") java.util.List<String> queued = (java.util.List<String>) pending.get(session);
-                java.util.List<String> expected = java.util.Arrays.asList("Searching the web", "Ruko, main check kar rahi hoon.", "Looking at the result", "Yeh raha jawab.");
+                java.util.List<String> expected = java.util.Arrays.asList("Searching the web", "Ruko, main check kar rahi", "hoon.", "Looking at the result", "Yeh raha jawab.");
                 if (!queued.equals(expected)) throw new AssertionError("ordered queue: " + queued);
             } catch (Throwable e) { error[0] = e; }
             finally {
@@ -1537,9 +1540,18 @@ public final class PreviewTest extends Instrumentation {
             if (!(expected.getCause() instanceof InterruptedException)) throw expected;
         }
         Object current = Proxy.newProxyInstance(loader, new Class<?>[]{guard}, (p, m, a) -> true);
+        Method prewarm = type.getDeclaredMethod("prewarm", android.content.Context.class); prewarm.setAccessible(true);
+        Method evict = type.getDeclaredMethod("evict"); evict.setAccessible(true);
+        java.lang.reflect.Field cached = type.getDeclaredField("cached"); cached.setAccessible(true);
         java.io.File file = null;
         try {
+            prewarm.invoke(null, getTargetContext());
+            long until = SystemClock.uptimeMillis() + 180000;
+            while (cached.get(null) == null && SystemClock.uptimeMillis() < until) SystemClock.sleep(100);
+            Object warm = cached.get(null);
+            if (warm == null) throw new AssertionError("Supertonic did not preload");
             file = (java.io.File) synthesize.invoke(null, getTargetContext(), "नमस्ते, आपका message तैयार है।", "gf", current);
+            if (cached.get(null) != warm) throw new AssertionError("synthesis did not reuse preloaded Supertonic");
             if (file.length() <= 1024) throw new AssertionError("offline reply audio empty");
             try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
                 byte[] header = new byte[12];
@@ -1566,6 +1578,10 @@ public final class PreviewTest extends Instrumentation {
             waitState(state, message, "IDLE", 2000);
             android.util.Log.i("Termant", "android offline reply real model PASS (synthetic mixed-script text)");
         } finally {
+            evict.invoke(null);
+            long until = SystemClock.uptimeMillis() + 180000;
+            while (cached.get(null) != null && SystemClock.uptimeMillis() < until) SystemClock.sleep(100);
+            if (cached.get(null) != null) throw new AssertionError("Supertonic cache survived eviction");
             if (file != null) file.delete();
             java.io.File dir = new java.io.File(getTargetContext().getFilesDir(), "reply-supertonic-3-int8");
             java.io.File[] files = dir.listFiles();

@@ -105,7 +105,7 @@ final class StreamingReplyVoice {
             } catch (RuntimeException e) { failed(); }
         }
 
-        /** One engine per reply; the next phrase can synthesize while the current one plays. */
+        /** Serialized cached engine; the next phrase can synthesize while the current one plays. */
         void startOffline() {
             offlineWorker = new Thread(() -> {
                 OfflineReplyVoice.Guard guard = () -> current == this && !offlineCancelled;

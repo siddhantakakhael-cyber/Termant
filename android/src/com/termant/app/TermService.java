@@ -129,6 +129,8 @@ public class TermService extends Service implements TerminalSessionClient {
             public void run() {
                 surfacesChanged();
                 TermantWidget.push(TermService.this);
+                // Conversation text/progress updates call Chat.changed() on
+                // the main thread, including while the conversation is busy.
                 speakFinished();
             }
         });
@@ -435,8 +437,24 @@ public class TermService extends Service implements TerminalSessionClient {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if ((level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                && level <= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+                || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+            OfflineReplyVoice.evict();
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        OfflineReplyVoice.evict();
+    }
+
+    @Override
     public void onDestroy() {
         cancelStreamingVoice();
+        OfflineReplyVoice.evict();
         instance = null;
         Ask.close(Ask.pending());
         Overlay.hide();
@@ -561,8 +579,8 @@ public class TermService extends Service implements TerminalSessionClient {
                 while (streamingProgress < m.progress.size())
                     StreamingReplyVoice.add(m, java.util.Collections.singletonList(m.progress.get(streamingProgress++)));
             }
-            // Start loading the already-installed model on the first visible words,
-            // so verification and model initialization overlap the rest of the reply.
+            // Lease the prewarmed model, or load it in the background if it
+            // was not ready, while the rest of the reply is still arriving.
             if (!streamingStarted && OfflineReplyModel.present(this)) {
                 StreamingReplyVoice.start(this, m, m.spokenRequest);
                 streamingStarted = true;

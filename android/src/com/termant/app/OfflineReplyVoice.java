@@ -18,7 +18,13 @@ import java.util.concurrent.locks.ReentrantLock;
 /** Supertonic 3 inference on the phone. No reply text leaves the device here. */
 final class OfflineReplyVoice {
     interface Guard { boolean current(); }
+    // All native access is serialized by ENGINE. Each lease is opened/closed
+    // on one worker, but the verified native model survives between leases.
     private static final ReentrantLock ENGINE = new ReentrantLock();
+    private static volatile OfflineTts cached;
+    private static final java.util.concurrent.atomic.AtomicBoolean evictionRequested = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.concurrent.atomic.AtomicLong evictionEpoch = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicBoolean warming = new java.util.concurrent.atomic.AtomicBoolean();
     private static final long MAX_BYTES = 64L * 1024 * 1024;
     private OfflineReplyVoice() { }
 
@@ -26,7 +32,39 @@ final class OfflineReplyVoice {
         try (Engine engine = open(c, guard)) { return engine.synthesize(text, persona, guard); }
     }
 
-    /** Open and close on the same worker thread. Verification and model loading happen once per session. */
+    /** Best-effort background preload; does not download a model or touch the mic. */
+    static void prewarm(Context context) {
+        Context app = context.getApplicationContext();
+        if (!OfflineReplyModel.present(app) || (cached != null && !evictionRequested.get())
+                || !warming.compareAndSet(false, true)) return;
+        final long epoch = evictionEpoch.get();
+        new Thread(() -> {
+            try (Engine ignored = open(app, () -> evictionEpoch.get() == epoch)) { }
+            catch (Exception | LinkageError | OutOfMemoryError e) {
+                android.util.Log.w("Termant", "offline voice preload unavailable: " + e.getClass().getSimpleName());
+            } finally { warming.set(false); }
+        }, "termant-voice-preload").start();
+    }
+
+    /** Invalidate safely even while another worker is synthesizing; never block the UI. */
+    static void evict() {
+        evictionEpoch.incrementAndGet();
+        evictionRequested.set(true);
+        new Thread(() -> {
+            ENGINE.lock();
+            try { applyEviction(); } finally { ENGINE.unlock(); }
+        }, "termant-voice-evict").start();
+    }
+
+    // Caller owns ENGINE. A pending eviction also prevents reuse after model replacement.
+    private static void applyEviction() {
+        if (!evictionRequested.getAndSet(false)) return;
+        OfflineTts old = cached;
+        cached = null;
+        if (old != null) old.release();
+    }
+
+    /** Open and close on the same worker thread; inference stays serialized. */
     static Engine open(Context c, Guard guard) throws Exception {
         while (true) {
             if (!guard.current()) throw new InterruptedException();
@@ -35,7 +73,17 @@ final class OfflineReplyVoice {
         OfflineTts tts = null;
         boolean ok = false;
         try {
+            applyEviction();
             if (!guard.current()) throw new InterruptedException();
+            if (cached != null && !OfflineReplyModel.present(c)) {
+                evictionRequested.set(true);
+                applyEviction();
+            }
+            if (cached != null) {
+                Engine result = new Engine(c.getApplicationContext(), cached);
+                ok = true;
+                return result;
+            }
             if (!OfflineReplyModel.verified(c)) throw new IOException("offline voice model failed verification");
             if (!guard.current()) throw new InterruptedException();
             File dir = OfflineReplyModel.dir(c);
@@ -54,7 +102,8 @@ final class OfflineReplyVoice {
             config.setModel(model);
             tts = new OfflineTts(null, config);
             if (!guard.current()) throw new InterruptedException();
-            Engine result = new Engine(c.getApplicationContext(), tts);
+            cached = tts;
+            Engine result = new Engine(c.getApplicationContext(), cached);
             ok = true;
             return result;
         } finally {
@@ -65,10 +114,11 @@ final class OfflineReplyVoice {
         }
     }
 
-    /** Reusable for a single reply; callers must close it on the thread that opened it. */
+    /** A lease on the cached model; callers close it on the thread that opened it. */
     static final class Engine implements AutoCloseable {
         private final Context context;
         private OfflineTts tts;
+        private boolean broken;
         Engine(Context context, OfflineTts tts) { this.context = context; this.tts = tts; }
 
         File synthesize(String text, String persona, Guard guard) throws Exception {
@@ -116,6 +166,11 @@ final class OfflineReplyVoice {
                 if (!guard.current()) throw new InterruptedException();
                 ok = true;
                 return output;
+            } catch (Exception | LinkageError | OutOfMemoryError e) {
+                // A cancelled utterance or failed inference must not leave a
+                // potentially inconsistent native instance in the cache.
+                broken = true;
+                throw e;
             } finally { if (!ok) output.delete(); }
         }
 
@@ -123,8 +178,10 @@ final class OfflineReplyVoice {
             OfflineTts previous = tts;
             if (previous == null) return;
             tts = null;
-            try { previous.release(); }
-            finally { ENGINE.unlock(); }
+            try {
+                if (broken) evictionRequested.set(true);
+                applyEviction();
+            } finally { ENGINE.unlock(); }
         }
     }
 

@@ -58,6 +58,7 @@ final class OfflineReplyModel {
     }
     static synchronized void download(Context context) {
         if (downloading) return;
+        OfflineReplyVoice.evict();
         downloading = true; cancelling = false; percent = 0;
         Context app = context.getApplicationContext();
         worker = new Thread(() -> {
@@ -65,6 +66,8 @@ final class OfflineReplyModel {
             try {
                 try (InputStream in = IndicScreenModel.openHttps(URL)) { install(app, in); }
                 corrupt = false;
+                OfflineReplyVoice.evict();
+                MAIN.post(() -> { if (MainActivity.isOnScreen()) OfflineReplyVoice.prewarm(app); });
                 message = R.string.reply_offline_ready;
             } catch (Exception | LinkageError | OutOfMemoryError e) {
                 Log.w("Termant", "offline reply model failed: " + e.getClass().getSimpleName());

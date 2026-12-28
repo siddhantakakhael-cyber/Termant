@@ -39,6 +39,8 @@ jobs:
           javac -d /tmp/hotword-tests android/src/com/termant/app/HotwordTokenizer.java android/ci/HotwordTokenizerTest.java android/src/com/termant/app/HotwordAudioRing.java android/ci/HotwordAudioRingTest.java
           java -cp /tmp/hotword-tests com.termant.app.HotwordTokenizerTest "$model/bpe.model" "$model/tokens.txt" /tmp/hotword-vectors.tsv
           java -cp /tmp/hotword-tests com.termant.app.HotwordAudioRingTest
+          javac -d /tmp/hotword-tests android/src/com/termant/app/StreamingReplyBuffer.java android/ci/StreamingReplyBufferTest.java
+          java -cp /tmp/hotword-tests com.termant.app.StreamingReplyBufferTest
       - name: Publish model probe diagnostics
         if: always()
         env:
