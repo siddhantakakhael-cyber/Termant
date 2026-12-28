@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  checks: write
 
 jobs:
   probe:
@@ -19,7 +20,10 @@ jobs:
         with:
           python-version: '3.11'
       - name: Inspect official KWS model and tokenize examples
+        id: probe
+        continue-on-error: true
         run: |
+          exec > >(tee "$RUNNER_TEMP/hotword-probe.log") 2>&1
           set -euo pipefail
           python -m pip install sentencepiece==0.2.0 sherpa-onnx==1.12.29 numpy soundfile
           url=https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2
@@ -30,3 +34,19 @@ jobs:
           tar -xjf /tmp/kws.tar.bz2 -C /tmp/kws
           find /tmp/kws -type f -exec sha256sum {} \;
           python .github/hotword-model-probe.py /tmp/kws
+      - name: Publish model probe diagnostics
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.probe.outcome }}
+        run: |
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          p = Path(os.environ['RUNNER_TEMP']) / 'hotword-probe.log'
+          text = p.read_text(errors='replace')[-55000:] if p.exists() else 'No probe output'
+          result = {'name': 'Offline hotword model diagnostics', 'head_sha': os.environ['GITHUB_SHA'], 'status': 'completed', 'conclusion': 'success' if os.environ['OUTCOME'] == 'success' else 'failure', 'output': {'title': 'Model probe', 'summary': text}}
+          (Path(os.environ['RUNNER_TEMP']) / 'check.json').write_text(json.dumps(result))
+          PYTHON
+          gh api --method POST "/repos/$GITHUB_REPOSITORY/check-runs" --input "$RUNNER_TEMP/check.json" > /dev/null
+          if [ "$OUTCOME" != success ]; then exit 1; fi
