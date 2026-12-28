@@ -30,7 +30,6 @@ for wav in sorted(model.rglob('*.wav')):
     stream = spotter.create_stream()
     stream.accept_waveform(sample_rate, samples)
     stream.accept_waveform(sample_rate, np.zeros(int(sample_rate*.8), dtype=np.float32))
-    stream.input_finished()
     while spotter.is_ready(stream):
         spotter.decode_stream(stream)
         result = spotter.get_result(stream)
