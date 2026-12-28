@@ -12,6 +12,10 @@ public final class SpokenReplyPolicyTest {
         check(!SpokenReplyPolicy.allowed(true, true, false, false, false, true, false, "failed"));
         check(!SpokenReplyPolicy.allowed(true, true, false, false, false, false, true, "approval"));
         check(!SpokenReplyPolicy.allowed(true, true, false, false, false, false, false, " "));
+        check(SpokenReplyPolicy.visibleOrScreenTask(false, true, true, false));
+        check(!SpokenReplyPolicy.visibleOrScreenTask(false, false, true, false));
+        check(!SpokenReplyPolicy.visibleOrScreenTask(false, true, false, false));
+        check(!SpokenReplyPolicy.visibleOrScreenTask(false, true, true, true));
         System.out.println("spoken-reply-policy=PASS");
     }
 }

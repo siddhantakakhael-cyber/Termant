@@ -1117,6 +1117,8 @@ final class Chat {
         String note = "";
         /** What the agent did on the way: one step a line, shown collapsed under the answer. */
         final List<String> steps = new ArrayList<>();
+        /** Plain, observed task updates; separate from raw tool output and final answer. */
+        final List<String> progress = new ArrayList<>();
         /** Pictures the agent drew for this reply (`draw`), as the kit listed them: "path \t address". */
         final List<String> pictures = new ArrayList<>();
         /** The command that waits for the user's tap (Approve / Deny); empty when nothing waits. */

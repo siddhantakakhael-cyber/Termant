@@ -709,6 +709,10 @@ phone seq "tap 3" "type hi" "key enter"
   rules, send messages or take actions the user did not request.
 - Avoid repeating a tap when it may already have taken effect, and stop if
   a screen is blocked, inaccessible, unexpected or keeps failing.
+- For a user-requested goal, proceed with clearly identified ordinary steps;
+  do not ask "should I click here?" or pause for another yes before every
+  routine tap. Give a short factual progress update when useful, and continue.
+  Never claim a step succeeded until its result was observed.
 - Do not ask for permission before ordinary navigation, scrolling, swiping,
   typing in an ordinary non-password field, opening an app, or a routine clearly identified tap: the user already asked
   you to do the task. A coordinate on one clearly identified routine control

@@ -152,6 +152,8 @@ jobs:
           java -cp "$RUNNER_TEMP/stream-reply-tests" com.termant.app.StreamingReplyBufferTest
           javac -d "$RUNNER_TEMP/stream-reply-tests" android/src/com/termant/app/ReplyWordReveal.java android/ci/ReplyWordRevealTest.java
           java -cp "$RUNNER_TEMP/stream-reply-tests" com.termant.app.ReplyWordRevealTest
+          javac -d "$RUNNER_TEMP/stream-reply-tests" android/src/com/termant/app/AssistantTextParts.java android/ci/AssistantTextPartsTest.java
+          java -cp "$RUNNER_TEMP/stream-reply-tests" com.termant.app.AssistantTextPartsTest
 
       - name: Test message date boundaries
         run: |

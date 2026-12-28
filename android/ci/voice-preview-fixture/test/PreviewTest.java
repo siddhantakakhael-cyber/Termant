@@ -106,6 +106,7 @@ public final class PreviewTest extends Instrumentation {
             checkReplyAudio(loader);
             checkAutoSpokenReply(loader);
             checkStreamingReply(loader);
+            checkSpokenProgress(loader);
             checkModelRetry(loader);
             checkDynamicChatUi(loader);
             checkSimpleReplyUi(loader);
@@ -118,6 +119,7 @@ public final class PreviewTest extends Instrumentation {
                     + "android-indic=" + (indicModelPassed ? "PASS (recorded Hindi audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "spoken-reply=PASS (synthetic turn; mocked audio; no microphone)\n"
                     + "streaming-reply=PASS (synthetic partials; mock phone TTS; no microphone)\n"
+                    + "spoken-progress=PASS (synthetic progress and messages; mock phone TTS)\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
                     + "phone-action-report=PASS (synthetic model text and tool events)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
@@ -1392,6 +1394,70 @@ public final class PreviewTest extends Instrumentation {
                 } catch (Exception e) { throw new RuntimeException(e); }
             });
         }
+    }
+
+    /** A tool update, preceding words, and final words enter one queue in order. */
+    private void checkSpokenProgress(ClassLoader loader) throws Exception {
+        Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+        Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+        Object service = get.invoke(null);
+        java.lang.reflect.Field chatField = serviceType.getDeclaredField("chat"); chatField.setAccessible(true);
+        Object chat = chatField.get(service);
+        Method onScreen = chat.getClass().getDeclaredMethod("onScreen"); onScreen.setAccessible(true);
+        Object conversation = onScreen.invoke(chat);
+        java.lang.reflect.Field busy = conversation.getClass().getDeclaredField("busy"); busy.setAccessible(true);
+        Method messages = conversation.getClass().getDeclaredMethod("messages"); messages.setAccessible(true);
+        @SuppressWarnings("unchecked") java.util.List<Object> list = (java.util.List<Object>) messages.invoke(conversation);
+        Class<?> msg = loader.loadClass("com.termant.app.Chat$Message");
+        Constructor<?> ctor = msg.getDeclaredConstructor(); ctor.setAccessible(true);
+        java.lang.reflect.Field text = msg.getDeclaredField("text"); text.setAccessible(true);
+        java.lang.reflect.Field spoken = msg.getDeclaredField("spokenRequest"); spoken.setAccessible(true);
+        java.lang.reflect.Field progress = msg.getDeclaredField("progress"); progress.setAccessible(true);
+        java.lang.reflect.Field visible = loader.loadClass("com.termant.app.MainActivity").getDeclaredField("onScreen"); visible.setAccessible(true);
+        java.lang.reflect.Field mic = serviceType.getDeclaredField("micHeldByOther"); mic.setAccessible(true);
+        Class<?> callType = loader.loadClass("com.termant.app.CallActivity");
+        java.lang.reflect.Field call = callType.getDeclaredField("callLive"); call.setAccessible(true);
+        java.lang.reflect.Field callVisible = callType.getDeclaredField("callScreenVisible"); callVisible.setAccessible(true);
+        java.lang.reflect.Field seen = serviceType.getDeclaredField("seenWorking"); seen.setAccessible(true);
+        java.lang.reflect.Field read = serviceType.getDeclaredField("readSoFar"); read.setAccessible(true);
+        @SuppressWarnings("unchecked") java.util.Map<Object,Object> seenMap = (java.util.Map<Object,Object>) seen.get(service);
+        @SuppressWarnings("unchecked") java.util.Map<Object,Object> readMap = (java.util.Map<Object,Object>) read.get(service);
+        java.util.Map<Object,Object> oldSeen = new java.util.HashMap<>(seenMap), oldRead = new java.util.HashMap<>(readMap);
+        boolean oldBusy = busy.getBoolean(conversation), oldVisible = visible.getBoolean(null), oldMic = mic.getBoolean(service);
+        boolean oldCall = call.getBoolean(null), oldCallVisible = callVisible.getBoolean(null);
+        Method observe = serviceType.getDeclaredMethod("speakFinished"); observe.setAccessible(true);
+        Method stop = loader.loadClass("com.termant.app.Speak").getDeclaredMethod("stop"); stop.setAccessible(true);
+        Class<?> stream = loader.loadClass("com.termant.app.StreamingReplyVoice");
+        java.lang.reflect.Field current = stream.getDeclaredField("current"); current.setAccessible(true);
+        java.lang.reflect.Field pending = loader.loadClass("com.termant.app.StreamingReplyVoice$Session").getDeclaredField("pending"); pending.setAccessible(true);
+        Object message = ctor.newInstance();
+        final Throwable[] error = {null};
+        runOnMainSync(() -> {
+            try {
+                visible.setBoolean(null, true); call.setBoolean(null, false); callVisible.setBoolean(null, false); mic.setBoolean(service, false);
+                list.add(message); seenMap.clear(); readMap.clear(); busy.setBoolean(conversation, true); spoken.setBoolean(message, true);
+                @SuppressWarnings("unchecked") java.util.List<String> updates = (java.util.List<String>) progress.get(message);
+                updates.add("Searching the web"); observe.invoke(service);
+                Object session = current.get(null);
+                if (session == null) throw new AssertionError("progress did not start voice before answer");
+                text.set(message, "Ruko, main check kar rahi hoon."); observe.invoke(service);
+                updates.add("Looking at the result"); observe.invoke(service); observe.invoke(service);
+                text.set(message, "Ruko, main check kar rahi hoon.\n\nYeh raha jawab.");
+                busy.setBoolean(conversation, false); observe.invoke(service);
+                @SuppressWarnings("unchecked") java.util.List<String> queued = (java.util.List<String>) pending.get(session);
+                java.util.List<String> expected = java.util.Arrays.asList("Searching the web", "Ruko, main check kar rahi hoon.", "Looking at the result", "Yeh raha jawab.");
+                if (!queued.equals(expected)) throw new AssertionError("ordered queue: " + queued);
+            } catch (Throwable e) { error[0] = e; }
+            finally {
+                try {
+                    stop.invoke(null); list.remove(message); busy.setBoolean(conversation, oldBusy);
+                    visible.setBoolean(null, oldVisible); mic.setBoolean(service, oldMic);
+                    call.setBoolean(null, oldCall); callVisible.setBoolean(null, oldCallVisible);
+                    seenMap.clear(); seenMap.putAll(oldSeen); readMap.clear(); readMap.putAll(oldRead);
+                } catch (Exception e) { error[0] = e; }
+            }
+        });
+        if (error[0] != null) throw new AssertionError("spoken progress", error[0]);
     }
 
     /** Real Supertonic JNI and model on the emulator; fixed text, no cloud. */

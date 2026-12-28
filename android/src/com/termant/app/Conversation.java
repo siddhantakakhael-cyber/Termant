@@ -562,7 +562,8 @@ final class Conversation {
                         note = Lang.of(context).getString(R.string.chat_all_failed);
                     }
                     reply.ms = System.currentTimeMillis() - beganMs;
-                    publish(id, reply, raw, exit, note, freeLimit);
+                    publish(id, reply, raw, exit, note, freeLimit,
+                            exit == 0 && !phoneTaskGuard ? stream.completedText() : "");
                     return;
                 }
                 }
@@ -583,11 +584,19 @@ final class Conversation {
     /** Shows the output so far; exit is null while the agent is still running. */
     private void publish(final int id, final Chat.Message reply, final String output, final Integer exit,
             final String note, final boolean freeLimit) {
+        publish(id, reply, output, exit, note, freeLimit, "");
+    }
+
+    private void publish(final int id, final Chat.Message reply, final String output, final Integer exit,
+            final String note, final boolean freeLimit, final String completedText) {
         host.main().post(new Runnable() {
             @Override
             public void run() {
                 if (id != run) return;
                 apply(reply, output, exit);
+                if (exit != null && exit == 0 && !reply.text.isEmpty() && !completedText.isEmpty()
+                        && !reply.text.startsWith(completedText))
+                    reply.text = AssistantTextParts.combine(completedText, reply.text);
                 if (reply.taskState.isEmpty() && (!reply.steps.isEmpty() || !reply.approve.isEmpty())) reply.taskState = "running";
                 if (note != null) reply.note = note;
                 if (freeLimit) {
@@ -799,8 +808,7 @@ final class Conversation {
         /** False unless the reader stopped and its final complete events were consumed. */
         private boolean drained;
         private boolean lastReadOk;
-        private final StringBuilder text = new StringBuilder();
-        private String part = "";
+        private final AssistantTextParts text = new AssistantTextParts();
         /** The OpenCode session this reply belongs to, once the feed has named it. */
         volatile String session;
         /** OpenCode's name for the error the run failed with ("provider.free-limit", ...), or null. */
@@ -864,7 +872,7 @@ final class Conversation {
         @Override
         public void run() {
             while (!done) {
-                if (read()) show(text.toString());
+                if (read()) show(text.snapshot());
                 look();
                 try {
                     Thread.sleep(50);
@@ -1050,7 +1058,12 @@ final class Conversation {
                         watchdog.toolStarted(d.optString("id"));
                         String name = tools.get(d.optString("id"));
                         JSONObject input = d.optJSONObject("input");
-                        doing(kindOf(name, input), aboutOf(name, input));
+                        int kind = kindOf(name, input);
+                        doing(kind, aboutOf(name, input));
+                        // Deliver preceding text before this tool update, even when
+                        // both events arrived in the same feed read.
+                        show(text.snapshot());
+                        announce(kind);
                         if (input != null) {
                             String command = input.optString("command").trim();
                             String step = !command.isEmpty() ? command
@@ -1065,6 +1078,8 @@ final class Conversation {
                     case "session.tool.failed":
                         watchdog.toolFinished(d.optString("id"));
                         doing(Chat.ACT_RESULT, "");
+                        show(text.snapshot());
+                        announce(Chat.ACT_RESULT);
                         return false;
                     case "session.retry.scheduled": {
                         long deadline = watchdog.retry();
@@ -1080,14 +1095,10 @@ final class Conversation {
                 }
                 doing(Chat.ACT_WRITE, "");
                 String id = d.optString("assistantMessageID") + ":" + d.optInt("ordinal");
-                if (!id.equals(part)) {
-                    part = id;
-                    text.setLength(0);
-                }
                 String delta = d.optString("delta");
+                text.append(id, delta);
                 if (delta.isEmpty()) return true;
                 watchdog.progress();
-                text.append(delta);
                 pieces++;
                 if (firstAfter < 0) firstAfter = android.os.SystemClock.elapsedRealtime() - began;
                 return true;
@@ -1095,6 +1106,22 @@ final class Conversation {
                 return false;
             }
         }
+
+        /** Only app-written activity labels; never read raw tool output or other apps' screen text aloud. */
+        private void announce(final int kind) {
+            if (kind < 0 || kind > Chat.ACT_WAIT) return;
+            final String[] titles = Lang.of(context).getResources().getStringArray(R.array.activity_titles);
+            if (kind >= titles.length) return;
+            final String title = titles[kind];
+            host.main().post(() -> {
+                if (id != run || !busy || !reply.spokenRequest || reply.streamingVoiceCancelled || reply.progress.size() >= 200) return;
+                if (!reply.progress.isEmpty() && title.equals(reply.progress.get(reply.progress.size() - 1))) return;
+                reply.progress.add(title);
+                host.changed();
+            });
+        }
+
+        String completedText() { return text.prefix(); }
 
         private void show(final String soFar) {
             host.main().post(new Runnable() {
@@ -1556,6 +1583,7 @@ final class Conversation {
             for (Chat.Message m : messages) {
                 list.put(new JSONObject().put("user", m.user).put("text", m.text).put("first", m.first)
                         .put("failed", m.failed).put("note", m.note).put("steps", new JSONArray(m.steps))
+                        .put("progress", new JSONArray(m.progress))
                         .put("pictures", new JSONArray(m.pictures)).put("approve", m.approve)
                         .put("ms", m.ms).put("createdAt", m.createdAt).put("taskState", m.taskState)
                         .put("persona", m.persona == null ? JSONObject.NULL : m.persona));
@@ -1591,6 +1619,8 @@ final class Conversation {
                 m.first = j.optBoolean("first");
                 JSONArray steps = j.optJSONArray("steps");
                 for (int k = 0; steps != null && k < steps.length(); k++) m.steps.add(steps.getString(k));
+                JSONArray progress = j.optJSONArray("progress");
+                for (int k = 0; progress != null && k < progress.length() && k < 200; k++) m.progress.add(progress.getString(k));
                 JSONArray pictures = j.optJSONArray("pictures");
                 for (int k = 0; pictures != null && k < pictures.length(); k++) m.pictures.add(pictures.getString(k));
                 m.approve = j.optString("approve");

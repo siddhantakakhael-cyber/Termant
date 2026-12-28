@@ -21,6 +21,9 @@ public final class StreamingReplyBufferTest {
         StreamingReplyBuffer longWord = new StreamingReplyBuffer();
         String word = new String(new char[280]).replace('\0', 'x');
         check(String.join("", longWord.update(word, true)).equals(word), "long unbroken text");
+        StreamingReplyBuffer longReply = new StreamingReplyBuffer();
+        String longText = new String(new char[5000]).replace('\0', 'z');
+        check(String.join("", longReply.update(longText, true)).equals(longText), "do not truncate long reply");
         System.out.println("streaming-reply-buffer=PASS");
     }
 }

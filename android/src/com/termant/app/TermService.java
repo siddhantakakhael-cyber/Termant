@@ -97,6 +97,7 @@ public class TermService extends Service implements TerminalSessionClient {
     private Chat.Message streamingMessage;
     private StreamingReplyBuffer streamingBuffer;
     private boolean streamingStarted;
+    private int streamingProgress;
     private MediaPlayer ringer;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable ringTimeout = new Runnable() {
@@ -502,14 +503,22 @@ public class TermService extends Service implements TerminalSessionClient {
     /** Cancel without allowing later snapshots or completion to restart the same reply. */
     void cancelStreamingVoice() {
         if (streamingMessage != null) streamingMessage.streamingVoiceCancelled = true;
-        streamingMessage = null; streamingBuffer = null; streamingStarted = false;
+        streamingMessage = null; streamingBuffer = null; streamingStarted = false; streamingProgress = 0;
         StreamingReplyVoice.stop();
+    }
+
+    private boolean voiceLocationAllowed(boolean explicitVoice) {
+        boolean foreground = MainActivity.isOnScreen();
+        if (foreground || !explicitVoice) return foreground;
+        ScreenService screen = ScreenService.get();
+        boolean protectedScreen = screen == null || screen.isScreenBlocked();
+        return SpokenReplyPolicy.visibleOrScreenTask(false, true, screen != null, protectedScreen);
     }
 
     /** An unavailable phone engine falls back only if no streaming audio was submitted. */
     void streamingVoiceFallback(Chat.Message m, String text, boolean spoken) {
         if (chat == null || chat.onScreen().lastMessage() != m || chat.isBusy() || m.streamingVoiceCancelled
-                || !SpokenReplyPolicy.allowed(true, MainActivity.isOnScreen(), CallActivity.blocksAgentCapsule(),
+                || !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(spoken), CallActivity.blocksAgentCapsule(),
                         micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), text)) return;
         if (spoken) ReplySpeech.start(this, m, text, m.persona);
         else Speak.speak(this, text);
@@ -522,19 +531,35 @@ public class TermService extends Service implements TerminalSessionClient {
         if (c.isBusy()) {
             seenWorking.put(c.id(), System.currentTimeMillis());
             boolean wantsVoice = m != null && (m.spokenRequest || Config.speakReplies(this));
-            boolean allowed = m != null && SpokenReplyPolicy.allowed(wantsVoice, MainActivity.isOnScreen(),
+            boolean locationAllowed = m != null && voiceLocationAllowed(m.spokenRequest);
+            String available = m == null ? "" : !m.text.trim().isEmpty() ? m.text
+                    : !m.progress.isEmpty() ? m.progress.get(m.progress.size() - 1) : "";
+            boolean allowed = m != null && SpokenReplyPolicy.allowed(wantsVoice, locationAllowed,
                     CallActivity.blocksAgentCapsule(), micHeldByOther, m.user, m.failed,
-                    !m.approve.isEmpty(), m.text);
+                    !m.approve.isEmpty(), available);
             if (!allowed || m.streamingVoiceCancelled) {
-                if (streamingMessage != null && (streamingMessage != m || !wantsVoice || !MainActivity.isOnScreen()
+                if (streamingMessage != null && (streamingMessage != m || !wantsVoice || !locationAllowed
                         || CallActivity.blocksAgentCapsule() || micHeldByOther || (m != null && (m.failed || !m.approve.isEmpty()
-                        || (streamingStarted && m.text.trim().isEmpty())))))
+                        || (streamingStarted && m.text.trim().isEmpty() && m.progress.isEmpty())))))
                     cancelStreamingVoice();
                 return;
             }
             if (streamingMessage != m) {
                 Speak.stop();
-                streamingMessage = m; streamingBuffer = new StreamingReplyBuffer(); streamingStarted = false;
+                streamingMessage = m; streamingBuffer = new StreamingReplyBuffer(); streamingStarted = false; streamingProgress = 0;
+            }
+            // Queue each visible, app-generated task update in the same voice as the reply.
+            if (streamingProgress < m.progress.size()) {
+                if (!streamingStarted) {
+                    StreamingReplyVoice.start(this, m, m.spokenRequest);
+                    streamingStarted = true;
+                }
+                // A tool boundary ends the previous assistant paragraph.
+                java.util.List<String> before = streamingBuffer.update(m.text, true);
+                if (streamingBuffer.changed()) { cancelStreamingVoice(); return; }
+                StreamingReplyVoice.add(m, before);
+                while (streamingProgress < m.progress.size())
+                    StreamingReplyVoice.add(m, java.util.Collections.singletonList(m.progress.get(streamingProgress++)));
             }
             // Start loading the already-installed model on the first visible words,
             // so verification and model initialization overlap the rest of the reply.
@@ -562,7 +587,7 @@ public class TermService extends Service implements TerminalSessionClient {
             if (streamingMessage == m) cancelStreamingVoice();
             return;
         }
-        if (spoken && !SpokenReplyPolicy.allowed(true, MainActivity.isOnScreen(), CallActivity.blocksAgentCapsule(),
+        if (spoken && !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(true), CallActivity.blocksAgentCapsule(),
                 micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), m.text)) {
             if (streamingMessage == m) cancelStreamingVoice();
             return;
@@ -577,11 +602,11 @@ public class TermService extends Service implements TerminalSessionClient {
             java.util.List<String> remaining = streamingBuffer.update(m.text, true);
             if (streamingBuffer.changed()) { cancelStreamingVoice(); return; }
             StreamingReplyVoice.add(m, remaining);
-            streamingMessage = null; streamingBuffer = null; streamingStarted = false;
+            streamingMessage = null; streamingBuffer = null; streamingStarted = false; streamingProgress = 0;
             StreamingReplyVoice.finish(m, m.text);
             return;
         }
-        streamingMessage = null; streamingBuffer = null; streamingStarted = false;
+        streamingMessage = null; streamingBuffer = null; streamingStarted = false; streamingProgress = 0;
         if (spoken) ReplySpeech.start(this, m, m.text, m.persona);
         else Speak.speak(this, m.text);
     }

@@ -178,7 +178,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private String rowSig(Chat.Message m, boolean working, String prompt) {
         // the who of a reply is the persona: a new speaker is a new row
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + m.pictures.size() + "|" + working + "|" + prompt
+                + "|" + m.progress + "|" + m.pictures.size() + "|" + working + "|" + prompt
                 + "|" + (m.persona == null ? Config.persona(getContext()) : m.persona)
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0)
                 + "|" + (messengerMode ? m.createdAt + "|" + dateLabel(m) : "legacy");
@@ -1529,7 +1529,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         if (last < 0) return "";
         Chat.Message m = chat.messages().get(last);
         return last + "|" + busy + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + chat.status().isEmpty() + "|" + m.pictures.size()
+                + "|" + chat.status().isEmpty() + "|" + m.progress + "|" + m.pictures.size()
                 + "|" + Config.persona(getContext())
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
     }
@@ -2127,6 +2127,16 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         Ui.leading(who, m.first ? R.drawable.ic_heart : R.drawable.ic_sparkle, ACCENT, 13, 6);
         bubble.addView(who);
 
+        // Plain task updates, not raw commands, are kept visible for the spoken turn.
+        if (!m.progress.isEmpty()) {
+            TextView updates = new TextView(c);
+            updates.setText(android.text.TextUtils.join("\n", m.progress));
+            updates.setTextColor(MUTED);
+            updates.setTextSize(Ui.CAPTION);
+            updates.setLineSpacing(dp(3), 1);
+            updates.setPadding(dp(10), 0, dp(10), dp(8));
+            bubble.addView(updates);
+        }
         // Tool commands and their output stay in the task record, not in the chat bubble.
         TextView text = null;
         if (!m.text.isEmpty()) {

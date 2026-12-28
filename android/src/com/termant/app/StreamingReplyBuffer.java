@@ -15,12 +15,7 @@ final class StreamingReplyBuffer {
         List<String> result = new ArrayList<>();
         if (changed) return result;
         String text = value == null ? "" : value;
-        // Match the existing automatic voice length limit and avoid splitting surrogates.
-        if (text.length() > 4000) {
-            int end = 4000;
-            if (Character.isHighSurrogate(text.charAt(end - 1)) && Character.isLowSurrogate(text.charAt(end))) end--;
-            text = text.substring(0, end);
-        }
+        // Each queued phrase stays bounded; do not silently drop later reply text.
         if (emitted > text.length() || !text.regionMatches(0, previous, 0, emitted)) {
             changed = true; return result; // already spoken text was revised: do not guess
         }
