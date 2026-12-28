@@ -26,7 +26,7 @@ jobs:
           exec > >(tee "$RUNNER_TEMP/hotword-probe.log") 2>&1
           set -euo pipefail
           python -m pip install sentencepiece==0.2.0 sherpa-onnx==2.0.4 numpy soundfile
-          url=https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2
+          url=https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2
           curl -fL --retry 3 "$url" -o /tmp/kws.tar.bz2
           sha256sum /tmp/kws.tar.bz2
           tar -tjf /tmp/kws.tar.bz2

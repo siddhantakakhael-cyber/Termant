@@ -15,9 +15,9 @@ for value in ['HEY TERMANT', 'HEY JARVIS', 'HEY FRIDAY', 'HEY ULTRON', 'HEY MISS
     print('TOKENIZE', value, ' => ', ' '.join(sp.encode(value, out_type=str)))
 for p in model.rglob('*keywords*.txt'):
     print('KEYWORDS', p.relative_to(model), '\n', p.read_text())
-enc = next(model.glob('encoder*.int8.onnx'))
+enc = next(model.glob('encoder*.int8.onnx'), None) or next(model.glob('encoder*.onnx'))
 dec = next(model.glob('decoder*.onnx'))
-join = next(model.glob('joiner*.int8.onnx'))
+join = next(model.glob('joiner*.int8.onnx'), None) or next(model.glob('joiner*.onnx'))
 keywords = next(model.rglob('test_keywords.txt'))
 spotter = sherpa_onnx.KeywordSpotter(tokens=str(model/'tokens.txt'), encoder=str(enc), decoder=str(dec), joiner=str(join), keywords_file=str(keywords), num_threads=2)
 found = []
