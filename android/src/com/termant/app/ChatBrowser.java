@@ -18,6 +18,7 @@ import java.lang.ref.WeakReference;
 /** A deliberately manual-only browser. No DOM, page images or credentials are exposed to the agent. */
 final class ChatBrowser {
     private static ChatBrowser current;
+    private static int serial;
     private final WeakReference<Chat> chat;
     final Chat.Message message;
     private final String conversationId;
@@ -50,6 +51,7 @@ final class ChatBrowser {
         if (!chat.addBrowserCard(m)) return false;
         if (current != null) current.stop();
         current = new ChatBrowser(chat, m, url.trim());
+        serial++; current.changed();
         open(activity, m);
         return true;
     }
@@ -58,6 +60,7 @@ final class ChatBrowser {
     static String domain(Chat.Message m) { return ""; }
     static byte[] preview(Chat.Message m) { return active(m) ? current.preview : null; }
     static int previewVersion(Chat.Message m) { return active(m) ? current.previewVersion : 0; }
+    static int serial() { return serial; }
     static void open(Context context, Chat.Message m) {
         if (!active(m)) return;
         context.startActivity(new Intent(context, BrowserTakeoverActivity.class));
@@ -136,10 +139,10 @@ final class ChatBrowser {
             canvas.scale(scale, scale); web.draw(canvas);
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
             if (bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 45, bytes)) {
-                preview = bytes.toByteArray(); previewVersion++; changed();
+                preview = bytes.toByteArray(); previewVersion++; serial++; changed();
             }
         } catch (RuntimeException | OutOfMemoryError ignored) {
-            preview = null; previewVersion++; changed();
+            preview = null; previewVersion++; serial++; changed();
         } finally { if (bitmap != null) bitmap.recycle(); }
     }
     void detach(Activity activity) {
@@ -155,7 +158,7 @@ final class ChatBrowser {
     boolean canGoBack() { return web != null && web.canGoBack(); }
     void stop() {
         if (current == this) current = null;
-        initial = null; host = ""; pageTitle = ""; takeover.clear(); preview = null; previewVersion++;
+        initial = null; host = ""; pageTitle = ""; takeover.clear(); preview = null; previewVersion++; serial++;
         if (web != null) {
             if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
             web.stopLoading(); web.setWebChromeClient(null); web.setWebViewClient(new WebViewClient()); web.destroy(); web = null;

@@ -56,7 +56,7 @@ final class BrowserCardView extends LinearLayout {
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // A missing preview is safer than exposing page content through a fallback view.
             } finally {
-                if (canvas != null) holder.unlockCanvasAndPost(canvas);
+                if (canvas != null) try { holder.unlockCanvasAndPost(canvas); } catch (RuntimeException ignored) { }
                 if (bitmap != null) bitmap.recycle();
             }
         }

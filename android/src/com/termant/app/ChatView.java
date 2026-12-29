@@ -1547,7 +1547,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         int last = chat.messages().size() - 1;
         if (last < 0) return "";
         Chat.Message m = chat.messages().get(last);
-        return last + "|" + busy + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
+        return last + "|" + busy + "|" + ChatBrowser.serial() + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
                 + "|" + chat.status().isEmpty() + "|" + m.providerIssue + "|" + m.progress + "|" + m.browserCard + "|" + ChatBrowser.active(m) + "|" + ChatBrowser.domain(m) + "|" + ChatBrowser.previewVersion(m) + "|" + m.pictures.size()
                 + "|" + Config.persona(getContext())
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
