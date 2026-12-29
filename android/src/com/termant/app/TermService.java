@@ -556,6 +556,7 @@ public class TermService extends Service implements TerminalSessionClient {
     /** An unavailable phone engine falls back only if no streaming audio was submitted. */
     void streamingVoiceFallback(Chat.Message m, String text, boolean spoken) {
         if (chat == null || chat.onScreen().lastMessage() != m || chat.isBusy() || m.streamingVoiceCancelled
+                || Config.personaVoiceMuted(this, m.persona)
                 || !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(m, spoken), CallActivity.blocksAgentCapsule(),
                         micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), text)) return;
         if (spoken) ReplySpeech.start(this, m, text, m.persona);
@@ -568,7 +569,8 @@ public class TermService extends Service implements TerminalSessionClient {
         Chat.Message m = c.lastMessage();
         if (c.isBusy()) {
             seenWorking.put(c.id(), System.currentTimeMillis());
-            boolean wantsVoice = m != null && (m.spokenRequest || Config.speakReplies(this));
+            boolean wantsVoice = m != null && !Config.personaVoiceMuted(this, m.persona)
+                    && (m.spokenRequest || Config.speakReplies(this));
             boolean locationAllowed = m != null && voiceLocationAllowed(m, m.spokenRequest);
             String available = m == null ? "" : m.text;
             boolean allowed = m != null && SpokenReplyPolicy.allowed(wantsVoice, locationAllowed,
@@ -608,7 +610,7 @@ public class TermService extends Service implements TerminalSessionClient {
         m.spokenRequest = false;
         boolean safePhoneWarning = spoken && m.spokenScreenTask && m.failed
                 && m.text.equals(Lang.of(this).getString(R.string.chat_phone_unverified));
-        if ((!spoken && !Config.speakReplies(this)) || m.user || (m.failed && !safePhoneWarning) || !m.approve.isEmpty()
+        if (Config.personaVoiceMuted(this, m.persona) || (!spoken && !Config.speakReplies(this)) || m.user || (m.failed && !safePhoneWarning) || !m.approve.isEmpty()
                 || m.text.trim().isEmpty() || m.streamingVoiceCancelled) {
             if (streamingMessage == m) cancelStreamingVoice();
             return;

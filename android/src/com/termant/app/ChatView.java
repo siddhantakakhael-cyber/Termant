@@ -178,7 +178,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private String rowSig(Chat.Message m, boolean working, String prompt) {
         // the who of a reply is the persona: a new speaker is a new row
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + m.providerIssue + "|" + m.progress + "|" + m.pictures.size() + "|" + working + "|" + prompt
+                + "|" + m.providerIssue + "|" + m.progress + "|" + m.browserCard + "|" + ChatBrowser.active(m) + "|" + ChatBrowser.domain(m) + "|" + m.pictures.size() + "|" + working + "|" + prompt
                 + "|" + (m.persona == null ? Config.persona(getContext()) : m.persona)
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0)
                 + "|" + (messengerMode ? m.createdAt + "|" + dateLabel(m) : "legacy");
@@ -682,6 +682,23 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         apiChip.setCompoundDrawablePadding(dp(5));
     }
 
+    private void manualBrowserDialog() {
+        Context c = getContext();
+        EditText url = new EditText(c);
+        url.setSingleLine(true); url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        url.setHint("https://example.com");
+        new android.app.AlertDialog.Builder(c).setTitle("Manual in-chat browser")
+                .setMessage("You control this page yourself. The agent cannot read, fill, submit, or view it. Only HTTPS addresses are supported; saved site cookies stay on this device. Existing running tasks must finish first.")
+                .setView(url).setNegativeButton(R.string.cancel, null).setPositiveButton("Open", (d, w) -> {
+                    String address = url.getText().toString().trim();
+                    if (!(c instanceof android.app.Activity) || chat == null || !ChatBrowser.validUrl(address)) {
+                        android.widget.Toast.makeText(c, "Enter a valid HTTPS address without embedded credentials.", android.widget.Toast.LENGTH_LONG).show();
+                    } else if (!ChatBrowser.begin((android.app.Activity) c, chat, address)) {
+                        android.widget.Toast.makeText(c, "Wait for running tasks to finish before opening the browser.", android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
     /** The three-dot menu keeps actions separate from navigation. */
     private void showMore(View anchor) {
         final Context c = getContext();
@@ -694,6 +711,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         popup.getMenu().add(0, 6, 5, R.string.chat_clear);
         popup.getMenu().add(0, 7, 4, R.string.screen_agent_title);
         popup.getMenu().add(0, 10, 5, R.string.browser_open);
+        popup.getMenu().add(0, 11, 5, "Manual in-chat browser");
         popup.getMenu().add(0, 9, 6, R.string.dynamic_ui_reset);
         popup.getMenu().add(0, 8, 7, R.string.history_title);
         popup.setOnMenuItemClickListener(new android.widget.PopupMenu.OnMenuItemClickListener() {
@@ -706,6 +724,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                     case 5: host.onSettings(); return true;
                     case 7: host.onScreenAgent(); return true;
                     case 10: host.onOpenBrowser(); return true;
+                    case 11: manualBrowserDialog(); return true;
                     case 8: showHistory(); return true;
                     case 9:
                         new android.app.AlertDialog.Builder(c).setMessage(R.string.dynamic_ui_reset_confirm)
@@ -1529,7 +1548,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         if (last < 0) return "";
         Chat.Message m = chat.messages().get(last);
         return last + "|" + busy + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + chat.status().isEmpty() + "|" + m.providerIssue + "|" + m.progress + "|" + m.pictures.size()
+                + "|" + chat.status().isEmpty() + "|" + m.providerIssue + "|" + m.progress + "|" + m.browserCard + "|" + ChatBrowser.active(m) + "|" + ChatBrowser.domain(m) + "|" + m.pictures.size()
                 + "|" + Config.persona(getContext())
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
     }
@@ -2127,11 +2146,16 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         Ui.leading(who, m.first ? R.drawable.ic_heart : R.drawable.ic_sparkle, ACCENT, 13, 6);
         bubble.addView(who);
 
+        if (m.browserCard) {
+            BrowserCardView browser = new BrowserCardView(c, m);
+            LayoutParams size = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            size.bottomMargin = dp(8); bubble.addView(browser, size);
+        }
         // Work remains in the task record and the single live status below;
         // do not repeat or read activity labels above the answer.
         // Tool commands and their output stay in the task record, not in the chat bubble.
         TextView text = null;
-        if (!m.text.isEmpty()) {
+        if (!m.text.isEmpty() && !m.browserCard) {
             text = new TextView(c);
             text.setText(format(replyWords(m)));
             text.setTextColor(m.failed ? ERROR : TEXT);

@@ -104,6 +104,11 @@ final class Conversation {
         return title;
     }
 
+    boolean addBrowserCard(Chat.Message message) {
+        if (busy || message == null) return false;
+        messages.add(message); save(); host.changed(); return true;
+    }
+
     void send(String text) {
         begin(text, false);
     }
@@ -1680,7 +1685,7 @@ final class Conversation {
             JSONArray list = new JSONArray();
             for (Chat.Message m : messages) {
                 list.put(new JSONObject().put("user", m.user).put("text", m.text).put("first", m.first)
-                        .put("failed", m.failed).put("providerIssue", m.providerIssue).put("note", m.note).put("steps", new JSONArray(m.steps))
+                        .put("browserCard", m.browserCard).put("failed", m.failed).put("providerIssue", m.providerIssue).put("note", m.note).put("steps", new JSONArray(m.steps))
                         .put("progress", new JSONArray(m.progress))
                         .put("pictures", new JSONArray(m.pictures)).put("approve", m.approve)
                         .put("ms", m.ms).put("createdAt", m.createdAt).put("taskState", m.taskState)
@@ -1710,6 +1715,7 @@ final class Conversation {
                 JSONObject j = list.getJSONObject(i);
                 Chat.Message m = new Chat.Message();
                 m.user = j.optBoolean("user");
+                m.browserCard = j.optBoolean("browserCard", false);
                 m.text = j.optString("text");
                 // Historic records had no time. Do not invent dates during migration.
                 m.createdAt = Math.max(0L, j.optLong("createdAt", 0L));

@@ -112,6 +112,7 @@ public final class PreviewTest extends Instrumentation {
             checkDynamicChatUi(loader);
             checkSimpleReplyUi(loader);
             checkPersonaChats(loader);
+            checkHomeAndBrowser(loader);
             checkWakeAndCapsule(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)\n"
@@ -130,6 +131,7 @@ public final class PreviewTest extends Instrumentation {
                     + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
                     + "simple-reply-ui=PASS (synthetic progress and word reveal)\n"
                     + "persona-chats=PASS (isolated persistence and running-task preservation)\n"
+                    + "home-browser=PASS (synthetic filters, safe clear and URL restrictions; no web login)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
                     + "screen-approval=PASS (routine swipe, taps, search enter; serious/unknown deny; allow; stale)\n");
@@ -689,6 +691,75 @@ public final class PreviewTest extends Instrumentation {
         java.io.File[] children = f.listFiles();
         if (children != null) for (java.io.File child : children) deleteFixtureFiles(child);
         f.delete();
+    }
+
+    /** Isolated navigation/filter and manual-browser guard tests; no real website or credentials. */
+    private void checkHomeAndBrowser(ClassLoader loader) throws Exception {
+        android.content.Context target = getTargetContext();
+        String name = "home_fixture_" + System.nanoTime();
+        java.io.File dir = new java.io.File(target.getCacheDir(), name);
+        if (!dir.mkdirs()) throw new AssertionError("fixture directory");
+        android.content.Context isolated = new android.content.ContextWrapper(target) {
+            @Override public android.content.Context getApplicationContext() { return this; }
+            @Override public java.io.File getFilesDir() { return dir; }
+            @Override public android.content.SharedPreferences getSharedPreferences(String key, int mode) {
+                return target.getSharedPreferences(name + "_" + key, mode);
+            }
+        };
+        Class<?> browser = loader.loadClass("com.termant.app.ChatBrowser");
+        Method valid = browser.getDeclaredMethod("validUrl", String.class); valid.setAccessible(true);
+        for (String url : new String[]{"http://example.com", "file:///secret", "javascript:alert(1)", "https://user:pass@example.com/"})
+            if ((Boolean) valid.invoke(null, url)) throw new AssertionError("unsafe browser URL accepted");
+        if (!(Boolean) valid.invoke(null, "https://example.com/path")) throw new AssertionError("HTTPS rejected");
+        Class<?> chatClass = loader.loadClass("com.termant.app.Chat");
+        Constructor<?> chatCtor = chatClass.getDeclaredConstructor(android.content.Context.class); chatCtor.setAccessible(true);
+        Method select = chatClass.getDeclaredMethod("selectPersonaChat", String.class); select.setAccessible(true);
+        Method current = chatClass.getDeclaredMethod("onScreen"); current.setAccessible(true);
+        Method clearPersona = chatClass.getDeclaredMethod("clearPersona", String.class); clearPersona.setAccessible(true);
+        Class<?> conv = loader.loadClass("com.termant.app.Conversation");
+        java.lang.reflect.Field busy = conv.getDeclaredField("busy"); busy.setAccessible(true);
+        Class<?> home = loader.loadClass("com.termant.app.HomeView"), host = loader.loadClass("com.termant.app.HomeView$Host");
+        Constructor<?> homeCtor = home.getDeclaredConstructor(android.content.Context.class, host); homeCtor.setAccessible(true);
+        Method bind = home.getDeclaredMethod("bind", chatClass); bind.setAccessible(true);
+        java.lang.reflect.Field filters = home.getDeclaredField("filters"); filters.setAccessible(true);
+        java.lang.reflect.Field body = home.getDeclaredField("body"); body.setAccessible(true);
+        java.lang.reflect.Field activeFilter = home.getDeclaredField("filter"); activeFilter.setAccessible(true);
+        Class<?> config = loader.loadClass("com.termant.app.Config");
+        Method mute = config.getDeclaredMethod("setPersonaVoiceMuted", android.content.Context.class, String.class, boolean.class); mute.setAccessible(true);
+        Method muted = config.getDeclaredMethod("personaVoiceMuted", android.content.Context.class, String.class); muted.setAccessible(true);
+        final Throwable[] failure = {null};
+        try {
+            runOnMainSync(() -> {
+                try {
+                    Object chat = chatCtor.newInstance(isolated);
+                    select.invoke(chat, "friday"); Object friday = current.invoke(chat);
+                    busy.setBoolean(friday, true);
+                    if ((Boolean) clearPersona.invoke(chat, "friday") || !busy.getBoolean(friday)) throw new AssertionError("cleared active task");
+                    Object hostObj = Proxy.newProxyInstance(loader, new Class<?>[]{host}, (p, m, a) -> null);
+                    Object view = homeCtor.newInstance(isolated, hostObj); bind.invoke(view, chat);
+                    android.widget.LinearLayout chips = (android.widget.LinearLayout) filters.get(view);
+                    if (chips.getChildCount() != 3) throw new AssertionError("filter chips missing");
+                    chips.getChildAt(1).performClick();
+                    if (activeFilter.getInt(view) != 1 || ((android.widget.LinearLayout) body.get(view)).getChildCount() != 1)
+                        throw new AssertionError("running filter missed active persona");
+                    chips.getChildAt(2).performClick();
+                    if (activeFilter.getInt(view) != 2) throw new AssertionError("approval filter");
+                    mute.invoke(null, isolated, "friday", true);
+                    if (!(Boolean) muted.invoke(null, isolated, "friday") || (Boolean) muted.invoke(null, isolated, "jarvis"))
+                        throw new AssertionError("persona mute not isolated");
+                    busy.setBoolean(friday, false);
+                    select.invoke(chat, "ultron"); Object ultron = current.invoke(chat); busy.setBoolean(ultron, true);
+                    select.invoke(chat, "friday");
+                    if (!(Boolean) clearPersona.invoke(chat, "friday") || !busy.getBoolean(ultron))
+                        throw new AssertionError("clear stopped another persona");
+                    busy.setBoolean(ultron, false);
+                } catch (Throwable e) { failure[0] = e; }
+            });
+            if (failure[0] != null) throw new AssertionError("home/browser", failure[0]);
+        } finally {
+            target.deleteSharedPreferences(name + "_termant"); target.deleteSharedPreferences(name + "_termant_home");
+            deleteFixtureFiles(dir);
+        }
     }
 
     /** Tests the installed renderer and consent path; never runs shortcut commands. */

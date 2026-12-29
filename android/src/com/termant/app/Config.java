@@ -201,6 +201,13 @@ final class Config {
     }
 
     /** Whether every finished reply of the agent is read aloud, in the voice. */
+    static boolean personaVoiceMuted(Context c, String persona) {
+        return prefs(c).getBoolean("persona_voice_muted:" + (persona == null ? "" : persona), false);
+    }
+    static void setPersonaVoiceMuted(Context c, String persona, boolean muted) {
+        prefs(c).edit().putBoolean("persona_voice_muted:" + (persona == null ? "" : persona), muted).apply();
+    }
+
     static boolean speakReplies(Context c) {
         return prefs(c).getBoolean("speak_replies", false);
     }

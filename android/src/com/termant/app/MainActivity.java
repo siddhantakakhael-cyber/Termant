@@ -312,6 +312,13 @@ public class MainActivity extends Activity
                 chatPanel.setMessengerMode(true);
                 showChat();
             }
+            @Override public void callPersona(String persona) {
+                if (service == null || !service.chat.selectPersonaChat(persona)) {
+                    Toast.makeText(MainActivity.this, "Cannot switch personas while two tasks are running.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                startCall();
+            }
             @Override public void openConversation(String id) {
                 if (service == null) return;
                 if (!service.chat.openTask(id)) {

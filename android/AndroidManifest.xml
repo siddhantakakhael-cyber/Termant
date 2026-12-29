@@ -83,6 +83,8 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
         </activity>
 
+        <activity android:name=".BrowserTakeoverActivity" android:exported="false" />
+
         <service android:name=".TermService" android:exported="false" android:foregroundServiceType="microphone" />
 
         <!-- The agent's face on the home screen: what it is doing, and the way in. -->

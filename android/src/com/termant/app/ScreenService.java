@@ -450,6 +450,8 @@ public final class ScreenService extends AccessibilityService {
     }
 
     private boolean blocked(AccessibilityNodeInfo root) {
+        // Never expose a manual browser takeover page to an accessibility agent.
+        if (BrowserTakeoverActivity.isVisible()) return true;
         android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         if (root == null || keyguard == null || keyguard.isKeyguardLocked()) return true;
         CharSequence pkg = root.getPackageName();

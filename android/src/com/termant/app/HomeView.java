@@ -4,9 +4,11 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
+import android.os.Looper;
+import android.view.MotionEvent;
+import android.view.HapticFeedbackConstants;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,6 +28,7 @@ import java.util.Locale;
 final class HomeView extends LinearLayout {
     interface Host {
         void openPersona(String persona);
+        void callPersona(String persona);
         void openConversation(String id);
         void openSettings();
         void openHistory();
@@ -39,20 +42,35 @@ final class HomeView extends LinearLayout {
     private static final int[] RINGS = {0xffaa8740, 0xff7c858c, 0xff788e9f, 0xffc28d4e, 0xff71977e};
     private static final int[] TINTS = {0xffeee7d7, 0xffe7e9e9, 0xffe4eaf0, 0xfff5eadb, 0xffe5efe6};
     private final Host host;
-    private final LinearLayout body, footer;
+    private final LinearLayout body, footer, filters;
+    private final FrameLayout footerFrame;
+    private final View indicator;
+    private final ScrollView scroll;
+    private android.animation.ValueAnimator slide;
+    private int filter;
+    private float downX, downY;
+    private boolean horizontalGesture, pullGesture;
+    private String liveSignature = "";
     private final EditText search;
     private final TextView callBanner;
-    private final Handler handler = new Handler(android.os.Looper.getMainLooper());
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private Chat chat;
+    private final Runnable summariesUpdated = () -> { if (isAttachedToWindow() && this.tab == 0) render(); };
     private int tab;
     private java.util.List<Chat.TaskSummary> savedTasks = java.util.Collections.emptyList();
     private long savedTasksRead;
+    private boolean savedTasksLoading;
+    private int tasksGeneration;
     private final Runnable refreshClock = new Runnable() {
         @Override public void run() {
             if (!isAttachedToWindow()) return;
             if (isShown()) {
                 updateCallBanner();
                 if (tab == 1 || tab == 2) render();
+                else if (tab == 0) {
+                    String sig = taskSignature();
+                    if (!sig.equals(liveSignature)) { liveSignature = sig; render(); }
+                }
             }
             handler.postDelayed(this, 2000);
         }
@@ -99,11 +117,7 @@ final class HomeView extends LinearLayout {
         search.setHintTextColor(Theme.muted());
         search.setHint("Search chats");
         search.setContentDescription("Search personas");
-        find.setOnClickListener(v -> { showTab(0); search.requestFocus();
-            android.view.inputmethod.InputMethodManager keyboard = (android.view.inputmethod.InputMethodManager)
-                    c.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (keyboard != null) keyboard.showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-        });
+        find.setOnClickListener(v -> focusSearch());
 
         search.setPadding(dp(16), 0, dp(16), 0);
         search.setBackground(Ui.rounded(c, Theme.isLight() ? 0xfff1f3f0 : Theme.surfaceHigh(), 24));
@@ -116,20 +130,68 @@ final class HomeView extends LinearLayout {
             @Override public void afterTextChanged(Editable e) { }
         });
 
+        filters = new LinearLayout(c);
+        filters.setOrientation(HORIZONTAL); filters.setPadding(dp(16), 0, dp(16), dp(8));
+        addView(filters, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        renderFilters();
+
         body = new LinearLayout(c);
         body.setOrientation(VERTICAL);
-        ScrollView scroll = new ScrollView(c);
+        scroll = new ScrollView(c) {
+            @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    downX = e.getX(); downY = e.getY(); horizontalGesture = pullGesture = false;
+                } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    float dx = e.getX() - downX, dy = e.getY() - downY;
+                    if (Math.abs(dx) > dp(36) && Math.abs(dx) > Math.abs(dy) * 1.4f) horizontalGesture = true;
+                    else if (tab == 0 && getScrollY() == 0 && dy > dp(76) && dy > Math.abs(dx) * 1.5f) pullGesture = true;
+                    if (horizontalGesture || pullGesture) return true;
+                }
+                return super.onInterceptTouchEvent(e);
+            }
+            @Override public boolean onTouchEvent(MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_MOVE && !horizontalGesture && !pullGesture) {
+                    float dx = e.getX() - downX, dy = e.getY() - downY;
+                    if (Math.abs(dx) > dp(36) && Math.abs(dx) > Math.abs(dy) * 1.4f) horizontalGesture = true;
+                    else if (tab == 0 && getScrollY() == 0 && dy > dp(76) && dy > Math.abs(dx) * 1.5f) pullGesture = true;
+                }
+                if (horizontalGesture || pullGesture) {
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                        float dx = e.getX() - downX;
+                        if (horizontalGesture && Math.abs(dx) > dp(72)) showTab(Math.max(0, Math.min(3, tab + (dx < 0 ? 1 : -1))));
+                        else if (pullGesture) focusSearch();
+                        horizontalGesture = pullGesture = false;
+                    } else if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) horizontalGesture = pullGesture = false;
+                    return true;
+                }
+                return super.onTouchEvent(e);
+            }
+        };
         scroll.setFillViewport(true);
         scroll.addView(body);
         addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        footerFrame = new FrameLayout(c);
         footer = new LinearLayout(c);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(dp(5), dp(4), dp(5), dp(5));
-        addView(footer, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(65)));
+        footerFrame.addView(footer, new FrameLayout.LayoutParams(-1, -1));
+        indicator = new View(c); indicator.setBackground(Ui.rounded(c, Theme.accent(), 999));
+        FrameLayout.LayoutParams line = new FrameLayout.LayoutParams(dp(42), dp(3), Gravity.TOP | Gravity.LEFT);
+        footerFrame.addView(indicator, line);
+        footerFrame.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, oright, ob) -> {
+            if (slide == null || !slide.isRunning()) indicator.setTranslationX(indicatorPosition(tab));
+        });
+        addView(footerFrame, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(65)));
         renderFooter();
     }
 
-    void bind(Chat chat) { this.chat = chat; savedTasksRead = 0; refresh(); }
+    void bind(Chat chat) {
+        if (this.chat != null && this.chat != chat) this.chat.setSummaryListener(null);
+        this.chat = chat;
+        tasksGeneration++; savedTasksLoading = false; savedTasks = java.util.Collections.emptyList();
+        if (chat != null) chat.setSummaryListener(summariesUpdated);
+        savedTasksRead = 0; savedTasks(); refresh();
+    }
     void refresh() { updateCallBanner(); render(); renderFooter(); }
     private int dp(float x) { return Ui.dp(getContext(), x); }
     private TextView text(String value, float size, int color) {
@@ -146,11 +208,51 @@ final class HomeView extends LinearLayout {
         }
     }
     private void showTab(int which) {
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         if (which == 3) { host.openSettings(); return; }
         tab = which;
         savedTasksRead = 0;
         search.setVisibility(tab == 0 ? VISIBLE : GONE);
+        filters.setVisibility(tab == 0 ? VISIBLE : GONE);
         render(); renderFooter();
+        if (slide != null) slide.cancel();
+        slide = android.animation.ValueAnimator.ofFloat(indicator.getTranslationX(), indicatorPosition(tab));
+        slide.setDuration(180); slide.addUpdateListener(a -> indicator.setTranslationX((Float) a.getAnimatedValue())); slide.start();
+    }
+    private float indicatorPosition(int index) {
+        return (footerFrame.getWidth() / 4f) * (index + .5f) - dp(21);
+    }
+    private void focusSearch() {
+        if (tab != 0) showTab(0);
+        search.requestFocus();
+        android.view.inputmethod.InputMethodManager keyboard = (android.view.inputmethod.InputMethodManager)
+                getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (keyboard != null) keyboard.showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+    }
+    private void renderFilters() {
+        filters.removeAllViews();
+        String[] names = {"All", "Running", "Approvals"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            TextView chip = text(names[i], 12, filter == i ? Theme.onAccent() : Theme.text());
+            chip.setGravity(Gravity.CENTER); chip.setPadding(dp(14), 0, dp(14), 0);
+            chip.setBackground(Ui.rounded(getContext(), filter == i ? Theme.accent() : Theme.surfaceHigh(), 999));
+            chip.setContentDescription(names[i] + " chats");
+            chip.setOnClickListener(v -> { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); filter = index; renderFilters(); render(); });
+            LayoutParams size = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)); size.rightMargin = dp(8); filters.addView(chip, size);
+        }
+    }
+    private String taskSignature() {
+        if (chat == null) return "";
+        StringBuilder s = new StringBuilder();
+        for (String id : IDS) {
+            String chatId = chat.personaChatId(id);
+            Conversation live = chat.liveConversation(chatId);
+            Chat.Message m = live == null ? null : live.lastMessage();
+            s.append(chatId).append(':').append(live != null && live.isBusy()).append(':')
+                    .append(m != null && !m.approve.isEmpty()).append(';');
+        }
+        return s.toString();
     }
     private void renderFooter() {
         footer.removeAllViews();
@@ -178,8 +280,16 @@ final class HomeView extends LinearLayout {
     private void renderChats() {
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         int shown = 0;
-        for (int i = 0; i < IDS.length; i++) {
+        java.util.List<Integer> rows = new java.util.ArrayList<>();
+        for (int i = 0; i < IDS.length; i++) rows.add(i);
+        java.util.Collections.sort(rows, (a, b) -> Boolean.compare(pinned(IDS[b]), pinned(IDS[a])));
+        for (int i : rows) {
             final String id = IDS[i];
+            String chatId = chat == null ? "" : chat.personaChatId(id);
+            Conversation live = chat == null ? null : chat.liveConversation(chatId);
+            boolean running = live != null && live.isBusy();
+            boolean approval = needsApproval(chatId, live);
+            if ((filter == 1 && !running) || (filter == 2 && !approval)) continue;
             Chat.Summary summary = chat == null ? null : chat.personaSummary(id);
             String preview = summary == null || summary.title.isEmpty() ? "Start a conversation" : summary.title.replace('\n', ' ');
             if (!query.isEmpty() && !NAMES[i].toLowerCase(Locale.ROOT).contains(query)
@@ -190,7 +300,7 @@ final class HomeView extends LinearLayout {
             row.setPadding(dp(16), dp(10), dp(16), dp(10));
             row.setBackground(Ui.pressable(getContext(), 0x00000000, 0));
             row.setContentDescription("Open " + NAMES[i] + " chat");
-            row.addView(avatar(i), new LayoutParams(dp(52), dp(52)));
+            row.addView(avatar(i, running, approval), new LayoutParams(dp(52), dp(52)));
             LinearLayout copy = new LinearLayout(getContext()); copy.setOrientation(VERTICAL);
             LayoutParams copySize = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             copySize.leftMargin = dp(12);
@@ -198,8 +308,7 @@ final class HomeView extends LinearLayout {
             TextView name = text(NAMES[i], 16, Theme.text()); name.setTypeface(Ui.medium()); name.setSingleLine(true);
             top.addView(name, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             if (summary != null && summary.updated > 0) {
-                CharSequence when = DateUtils.getRelativeTimeSpanString(summary.updated, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
-                top.addView(text(when.toString(), 11, Theme.muted()));
+                top.addView(text(MessageDates.label(summary.updated, System.currentTimeMillis()), 11, Theme.muted()));
             }
             copy.addView(top);
             TextView style = text(STYLES[i], 11, RINGS[i]); style.setPadding(0, dp(2), 0, dp(2)); copy.addView(style);
@@ -210,11 +319,55 @@ final class HomeView extends LinearLayout {
                 if (chat == null) { Toast.makeText(getContext(), "Preparing chat", Toast.LENGTH_SHORT).show(); return; }
                 host.openPersona(id);
             });
+            row.setOnLongClickListener(v -> { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); personaMenu(v, id, NAMES[i]); return true; });
             body.addView(row);
         }
-        if (shown == 0) empty("No matching chats");
+        if (shown == 0) empty(filter == 1 ? "No personas are running a task." : filter == 2 ? "No personas need approval." : "No matching chats");
     }
-    private View avatar(int i) {
+    private boolean pinned(String persona) {
+        return getContext().getSharedPreferences("termant_home", Context.MODE_PRIVATE).getBoolean("pin:" + persona, false);
+    }
+    private boolean needsApproval(String chatId, Conversation live) {
+        Chat.Message m = live == null ? null : live.lastMessage();
+        if (live != null) return m != null && !m.approve.isEmpty();
+        for (Chat.TaskSummary task : savedTasks) if (task.awaitingApproval && task.chatId.equals(chatId)) return true;
+        return false;
+    }
+    private void personaMenu(View anchor, String persona, String name) {
+        Context c = getContext(); PopupMenu menu = new PopupMenu(c, anchor);
+        menu.getMenu().add("Call").setOnMenuItemClickListener(item -> { host.callPersona(persona); return true; });
+        menu.getMenu().add(pinned(persona) ? "Unpin" : "Pin").setOnMenuItemClickListener(item -> {
+            c.getSharedPreferences("termant_home", Context.MODE_PRIVATE).edit().putBoolean("pin:" + persona, !pinned(persona)).apply(); render(); return true;
+        });
+        boolean muted = Config.personaVoiceMuted(c, persona);
+        menu.getMenu().add(muted ? "Unmute Voice" : "Mute Voice").setOnMenuItemClickListener(item -> {
+            Config.setPersonaVoiceMuted(c, persona, !muted);
+            if (!muted && chat != null && persona.equals(Config.persona(c))) {
+                TermService service = TermService.get(); if (service != null) service.cancelStreamingVoice();
+                ReplySpeech.stop();
+            }
+            Toast.makeText(c, muted ? "Voice unmuted for " + name : "Automatic voice muted for " + name, Toast.LENGTH_SHORT).show(); return true;
+        });
+        menu.getMenu().add("Edit Style").setOnMenuItemClickListener(item -> {
+            EditText input = new EditText(c); input.setMinLines(3); input.setMaxLines(6);
+            input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
+            input.setText(Config.personaStyle(c, persona));
+            new android.app.AlertDialog.Builder(c).setTitle("Style · " + name).setMessage(R.string.persona_style_help).setView(input)
+                    .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.save, (d, w) -> Config.setPersonaStyle(c, persona, input.getText().toString())).show();
+            return true;
+        });
+        menu.getMenu().add("Clear Chat").setOnMenuItemClickListener(item -> {
+            new android.app.AlertDialog.Builder(c).setTitle("Clear " + name + " chat?")
+                    .setMessage("This removes this persona’s saved chat. Running tasks are never stopped by this action.")
+                    .setNegativeButton(R.string.cancel, null).setPositiveButton("Clear", (d, w) -> {
+                        if (chat == null || !chat.clearPersona(persona)) Toast.makeText(c, "Wait for this persona’s task to finish.", Toast.LENGTH_LONG).show();
+                        else { tasksGeneration++; savedTasksLoading = false; savedTasksRead = 0; savedTasks = java.util.Collections.emptyList(); savedTasks(); render(); }
+                    }).show();
+            return true;
+        });
+        menu.show();
+    }
+    private View avatar(int i, boolean running, boolean approval) {
         FrameLayout frame = new FrameLayout(getContext());
         GradientDrawable circle = new GradientDrawable(); circle.setShape(GradientDrawable.OVAL);
         circle.setColor(Theme.isLight() ? TINTS[i] : 0xff292c28); circle.setStroke(dp(2), RINGS[i]);
@@ -222,12 +375,35 @@ final class HomeView extends LinearLayout {
         TextView initial = text(i == 3 ? "M" : NAMES[i].substring(0, 1), 21, Theme.isLight() ? 0xff353d38 : 0xfff5f2e9);
         initial.setTypeface(Typeface.DEFAULT_BOLD); initial.setGravity(Gravity.CENTER);
         frame.addView(initial, new FrameLayout.LayoutParams(-1, -1));
+        if (running || approval) {
+            View dot = new View(getContext()) { @Override protected void onDetachedFromWindow() { clearAnimation(); super.onDetachedFromWindow(); } };
+            GradientDrawable mark = new GradientDrawable(); mark.setShape(GradientDrawable.OVAL);
+            mark.setColor(approval ? 0xffe4aa4d : Theme.accent()); mark.setStroke(dp(2), Theme.bg()); dot.setBackground(mark);
+            dot.setContentDescription(approval ? "Approval pending" : "Task running");
+            FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(dp(14), dp(14), Gravity.RIGHT | Gravity.BOTTOM); frame.addView(dot, pos);
+            if (running && !approval) {
+                android.view.animation.AlphaAnimation pulse = new android.view.animation.AlphaAnimation(.55f, 1f);
+                pulse.setDuration(900); pulse.setRepeatMode(android.view.animation.Animation.REVERSE);
+                pulse.setRepeatCount(android.view.animation.Animation.INFINITE); dot.startAnimation(pulse);
+            }
+        }
         return frame;
     }
     private java.util.List<Chat.TaskSummary> savedTasks() {
         long now = android.os.SystemClock.elapsedRealtime();
-        if (chat != null && (savedTasksRead == 0 || now - savedTasksRead >= 10000)) {
-            savedTasks = chat.taskHistory(); savedTasksRead = now;
+        if (chat != null && !savedTasksLoading && (savedTasksRead == 0 || now - savedTasksRead >= 10000)) {
+            savedTasksRead = now; savedTasksLoading = true;
+            final Chat source = chat; final int generation = tasksGeneration;
+            final java.util.Set<String> busy = new java.util.HashSet<>();
+            for (Conversation c : source.activeTasks()) busy.add(c.id());
+            new Thread(() -> {
+                java.util.List<Chat.TaskSummary> loaded = source.taskHistoryFor(busy);
+                handler.post(() -> {
+                    if (chat != source || tasksGeneration != generation) return;
+                    savedTasksLoading = false; savedTasks = loaded;
+                    if (isAttachedToWindow()) render();
+                });
+            }, "termant-task-summaries").start();
         }
         return savedTasks;
     }
@@ -236,7 +412,7 @@ final class HomeView extends LinearLayout {
         if (chat == null) { empty("Preparing tasks…"); return; }
         java.util.List<Conversation> active = chat.activeTasks();
         java.util.List<Chat.TaskSummary> saved = savedTasks();
-        if (active.isEmpty() && saved.isEmpty()) { empty("No recorded tasks yet."); return; }
+        if (active.isEmpty() && saved.isEmpty()) { empty("◇  No tasks yet. Start a chat to see work here."); return; }
         for (Conversation c : active) {
             LinearLayout card = card();
             TextView title = text(c.title().isEmpty() ? "Task" : c.title(), 16, Theme.text());
@@ -286,7 +462,7 @@ final class HomeView extends LinearLayout {
             TextView message = text(q.text, 14, Theme.text()); message.setPadding(0, dp(8), 0, dp(8)); card.addView(message);
             TextView action = text("Review and answer  ›", 14, Theme.accent()); card.addView(action);
             card.setContentDescription("Review pending approval");
-            card.setOnClickListener(v -> host.showQuestion()); addCard(card); found = true;
+            card.setOnClickListener(v -> { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); host.showQuestion(); }); addCard(card); found = true;
         }
         for (Chat.TaskSummary task : savedTasks()) {
             if (!task.awaitingApproval) continue;
@@ -296,9 +472,9 @@ final class HomeView extends LinearLayout {
             message.setEllipsize(android.text.TextUtils.TruncateAt.END); message.setPadding(0, dp(8), 0, dp(8)); card.addView(message);
             card.addView(text("Open chat to review  ›", 14, Theme.accent()));
             card.setContentDescription("Review command approval: " + task.title);
-            card.setOnClickListener(v -> host.openConversation(task.chatId)); addCard(card); found = true;
+            card.setOnClickListener(v -> { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); host.openConversation(task.chatId); }); addCard(card); found = true;
         }
-        if (!found) empty("No question is waiting.");
+        if (!found) empty("✓  Nothing needs approval right now.");
     }
     private LinearLayout card() {
         LinearLayout card = new LinearLayout(getContext()); card.setOrientation(VERTICAL);
@@ -318,5 +494,5 @@ final class HomeView extends LinearLayout {
         TextView t = text(value, 14, Theme.muted()); t.setPadding(dp(18), dp(20), dp(18), 0); body.addView(t);
     }
     @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); handler.post(refreshClock); }
-    @Override protected void onDetachedFromWindow() { handler.removeCallbacks(refreshClock); super.onDetachedFromWindow(); }
+    @Override protected void onDetachedFromWindow() { handler.removeCallbacks(refreshClock); if (slide != null) slide.cancel(); super.onDetachedFromWindow(); }
 }

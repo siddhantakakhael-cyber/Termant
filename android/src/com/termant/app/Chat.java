@@ -80,7 +80,44 @@ final class Chat {
     private final Map<String, Summary> personaSummaries = new LinkedHashMap<String, Summary>(16, .75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Summary> eldest) { return size() > 100; }
     };
-    void invalidateSummary(String id) { personaSummaries.remove(id); }
+    private java.lang.ref.WeakReference<Runnable> summaryListener = new java.lang.ref.WeakReference<>(null);
+    void setSummaryListener(Runnable listener) { summaryListener = new java.lang.ref.WeakReference<>(listener); }
+    private final java.util.Set<String> summaryLoading = new java.util.HashSet<>();
+    private final Map<String, Long> summaryVersions = new java.util.HashMap<>();
+    void invalidateSummary(String id) {
+        personaSummaries.remove(id);
+        summaryVersions.put(id, summaryVersions.containsKey(id) ? summaryVersions.get(id) + 1 : 1L);
+    }
+
+    /** Archive parsing is never performed by a search keystroke or UI draw. */
+    private void loadSummaryAsync(String id) {
+        if (!summaryLoading.add(id)) return;
+        final long version = summaryVersions.containsKey(id) ? summaryVersions.get(id) : 0L;
+        final File file = archiveFile(id);
+        new Thread(() -> {
+            Summary loaded = new Summary(); loaded.id = id; loaded.title = "";
+            boolean ok = true;
+            try {
+                if (file.isFile()) {
+                    JSONObject saved = new JSONObject(readText(file));
+                    loaded.updated = saved.optLong("updated");
+                    JSONArray messages = saved.optJSONArray("messages");
+                    JSONObject last = messages == null || messages.length() == 0 ? null : messages.optJSONObject(messages.length() - 1);
+                    if (last != null) loaded.title = last.optString("text");
+                }
+            } catch (Exception e) { ok = false; }
+            final boolean success = ok;
+            main.post(() -> {
+                summaryLoading.remove(id);
+                long current = summaryVersions.containsKey(id) ? summaryVersions.get(id) : 0L;
+                if (success && version == current && !personaSummaries.containsKey(id)) {
+                    personaSummaries.put(id, loaded);
+                    Runnable update = summaryListener.get();
+                    if (update != null) update.run();
+                }
+            });
+        }, "termant-summary").start();
+    }
     private final Handler main = new Handler(Looper.getMainLooper());
     private Listener listener;
     private Runnable watcher;
@@ -272,6 +309,8 @@ final class Chat {
         return current.activityOutput;
     }
 
+    boolean addBrowserCard(Message message) { return current.addBrowserCard(message); }
+
     void send(String text) {
         current.send(text);
     }
@@ -400,6 +439,13 @@ final class Chat {
 
     /** Saved work traces are a record of the reply, not proof that a task succeeded. */
     List<TaskSummary> taskHistory() {
+        java.util.Set<String> busy = new java.util.HashSet<>();
+        for (Conversation c : activeTasks()) busy.add(c.id());
+        return taskHistoryFor(busy);
+    }
+
+    /** The caller captures live task IDs on the UI thread; disk parsing may run off it. */
+    List<TaskSummary> taskHistoryFor(java.util.Set<String> busyChats) {
         List<TaskSummary> all = new ArrayList<>();
         File[] files = archive.listFiles();
         if (files == null) return all;
@@ -411,13 +457,13 @@ final class Chat {
                 if (!chatId.matches("c[A-Za-z0-9-]{1,80}")) continue;
                 JSONArray messages = saved.optJSONArray("messages");
                 if (messages == null) continue;
-                Conversation live = liveConversation(chatId);
+                boolean liveBusy = busyChats.contains(chatId);
                 String lastPrompt = "";
                 for (int i = 0; i < messages.length(); i++) {
                     JSONObject m = messages.optJSONObject(i);
                     if (m == null) continue;
                     if (m.optBoolean("user")) { lastPrompt = m.optString("text", ""); continue; }
-                    if (live != null && live.isBusy() && i == messages.length() - 1) continue;
+                    if (liveBusy && i == messages.length() - 1) continue;
                     JSONArray steps = m.optJSONArray("steps");
                     String state = m.optString("taskState", "");
                     if (state.isEmpty() && (steps == null || steps.length() == 0)
@@ -432,7 +478,7 @@ final class Chat {
                     if ("running".equals(state) || "interrupted".equals(state)) task.state = "Interrupted — check before retrying";
                     else if ("stopped".equals(state)) task.state = "Stopped — check before retrying";
                     else if (!m.optString("approve", "").isEmpty()) {
-                        task.awaitingApproval = i == messages.length() - 1 && (live == null || !live.isBusy());
+                        task.awaitingApproval = i == messages.length() - 1 && !liveBusy;
                         task.state = task.awaitingApproval ? "Waiting for approval" : "Earlier approval — review chat";
                     }
                     else if ("failed".equals(state) || m.optBoolean("failed")) task.state = "Request failed — review the reply";
@@ -458,35 +504,25 @@ final class Chat {
         result.id = personaChatId(persona);
         result.title = "";
         if (result.id.isEmpty()) return result;
-        Summary cached = personaSummaries.get(result.id);
-        if (cached == null) {
-            cached = new Summary();
-            cached.id = result.id;
-            cached.title = "";
-            File f = archiveFile(result.id);
-            boolean cacheable = true;
-            if (f.isFile()) {
-                try {
-                    JSONObject saved = new JSONObject(readText(f));
-                    cached.updated = saved.optLong("updated");
-                    JSONArray messages = saved.optJSONArray("messages");
-                    JSONObject last = messages == null || messages.length() == 0 ? null : messages.optJSONObject(messages.length() - 1);
-                    if (last != null) cached.title = last.optString("text");
-                } catch (Exception e) {
-                    cacheable = false;
-                    android.util.Log.w("Termant", "cannot read persona summary", e);
-                }
-            }
-            if (cacheable) personaSummaries.put(result.id, cached);
-        }
-        result.title = cached.title;
-        result.updated = cached.updated;
         Conversation live = liveConversation(result.id);
+        Summary cached = personaSummaries.get(result.id);
+        if (cached == null && live != null) {
+            cached = new Summary(); cached.id = result.id; cached.title = "";
+            if (!live.messages().isEmpty()) {
+                Message last = live.messages().get(live.messages().size() - 1);
+                cached.updated = last.createdAt;
+            }
+            personaSummaries.put(result.id, cached);
+        } else if (cached == null) {
+            loadSummaryAsync(result.id);
+        }
+        if (cached != null) { result.title = cached.title; result.updated = cached.updated; }
         if (live != null) {
             result.title = "";
             if (!live.messages().isEmpty()) {
                 Message m = live.messages().get(live.messages().size() - 1);
                 result.title = m.text == null ? "" : m.text;
+                if (m.createdAt > 0) result.updated = m.createdAt;
             }
         }
         return result;
@@ -532,6 +568,28 @@ final class Chat {
             parked = null;
             changed();
         } else changed();
+    }
+
+    /** Clear only an idle persona; never stop this or a different running task. */
+    boolean clearPersona(String persona) {
+        if (persona == null || !persona.equals(Persona.valid(persona))) return false;
+        String old = personaChatId(persona);
+        if (old.isEmpty()) return true;
+        Conversation target = liveConversation(old);
+        if (target != null && target.isBusy()) return false;
+        if (current != null && old.equals(current.id())) {
+            current = new Conversation(this, Conversation.newId(), null);
+            context.getSharedPreferences("termant", Context.MODE_PRIVATE).edit()
+                    .putString(personaKey(persona), current.id()).apply();
+            current.save();
+        } else {
+            if (parked != null && old.equals(parked.id())) parked = null;
+            context.getSharedPreferences("termant", Context.MODE_PRIVATE).edit().remove(personaKey(persona)).apply();
+        }
+        new File(archive, old + ".json").delete();
+        invalidateSummary(old);
+        changed();
+        return true;
     }
 
     /** The task in one of the two chats ends, from the strip above the messages. */
@@ -1118,6 +1176,8 @@ final class Chat {
     /** One message, user's or the agent's. */
     static final class Message {
         boolean user;
+        /** Marker only; page addresses, content, cookies and screenshots are never stored in chat. */
+        boolean browserCard;
         String text = "";
         /** Creation time on this device; 0 means the older record did not contain one. */
         long createdAt = System.currentTimeMillis();
