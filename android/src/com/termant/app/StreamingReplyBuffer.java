@@ -28,12 +28,14 @@ final class StreamingReplyBuffer {
             int end = -1;
             for (int i = emitted; i < max; i++) {
                 char c = text.charAt(i);
-                if ((c == '.' || c == '!' || c == '?' || c == '।' || c == '\n' || c == ',')
-                        && i + 1 - emitted >= (c == ',' ? 18 : 12) && (i + 1 == text.length() || Character.isWhitespace(text.charAt(i + 1)))) {
+                if ((c == '.' || c == '!' || c == '?' || c == '।' || c == '\n')
+                        && (i + 1 == text.length() || Character.isWhitespace(text.charAt(i + 1)))) {
                     end = i + 1; break;
                 }
             }
-            if (end < 0 && (max - emitted >= (emitted == 0 ? 14 : 36) || finished)) {
+            // Prefer a full sentence so the next one can synthesize during playback.
+            // Bound exceptionally long sentences to avoid waiting forever.
+            if (end < 0 && (max - emitted >= 120 || finished)) {
                 if (finished && max == stable) end = max;
                 else for (int i = max - 1; i > emitted; i--) if (Character.isWhitespace(text.charAt(i))) { end = i + 1; break; }
             }
@@ -57,6 +59,10 @@ final class StreamingReplyBuffer {
     }
 
     private static int completeWords(String text) {
+        if (!text.isEmpty()) {
+            char last = text.charAt(text.length() - 1);
+            if (last == '.' || last == '?' || last == '!' || last == '।' || last == '\n') return text.length();
+        }
         for (int i = text.length() - 1; i >= 0; i--)
             if (Character.isWhitespace(text.charAt(i))) return i + 1;
         return 0;

@@ -2127,16 +2127,8 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         Ui.leading(who, m.first ? R.drawable.ic_heart : R.drawable.ic_sparkle, ACCENT, 13, 6);
         bubble.addView(who);
 
-        // Plain task updates, not raw commands, are kept visible for the spoken turn.
-        if (!m.progress.isEmpty()) {
-            TextView updates = new TextView(c);
-            updates.setText(android.text.TextUtils.join("\n", m.progress));
-            updates.setTextColor(MUTED);
-            updates.setTextSize(Ui.CAPTION);
-            updates.setLineSpacing(dp(3), 1);
-            updates.setPadding(dp(10), 0, dp(10), dp(8));
-            bubble.addView(updates);
-        }
+        // Work remains in the task record and the single live status below;
+        // do not repeat or read activity labels above the answer.
         // Tool commands and their output stay in the task record, not in the chat bubble.
         TextView text = null;
         if (!m.text.isEmpty()) {

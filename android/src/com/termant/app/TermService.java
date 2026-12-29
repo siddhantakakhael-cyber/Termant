@@ -89,6 +89,7 @@ public class TermService extends Service implements TerminalSessionClient {
     private boolean replyVoiceActive;
     /** Why the wake word has given up, to show in the notification, or empty. */
     private String wakeDetail = "";
+    private long wakeTestUntil;
     private PhoneBridge bridge;
     /** The last reply each chat has read aloud, so a change is never read twice. */
     private final java.util.Map<String, Integer> readSoFar = new java.util.HashMap<>();
@@ -148,14 +149,27 @@ public class TermService extends Service implements TerminalSessionClient {
         prewarmAgent();
         gvoiceWatch();
         wake = new Wake(this, new Wake.Sink() {
+            @Override public boolean onWakeDetected(String persona) {
+                long deadline = wakeTestUntil;
+                wakeTestUntil = 0;
+                if (deadline == 0 || android.os.SystemClock.elapsedRealtime() > deadline) return false;
+                android.widget.Toast.makeText(TermService.this, "Wake detected: " + persona.replace('_', ' ') + " (test only; no command sent)", android.widget.Toast.LENGTH_LONG).show();
+                return true;
+            }
             @Override
-            public void onCommand(String text) {
-                handler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        android.util.Log.i("Termant", "wake: the task is '" + text + "'");
-                        if (chat != null) chat.sendSpoken(text);
+            public void onCommand(String text, String persona) {
+                handler.post(() -> {
+                    if (chat == null) return;
+                    String selected = "termant".equals(persona) ? "" : persona;
+                    if (!persona.isEmpty() && (!chat.selectPersonaChat(selected) || chat.isBusy())) {
+                        android.widget.Toast.makeText(TermService.this, "That persona is busy; command not sent.", android.widget.Toast.LENGTH_LONG).show();
+                        return;
                     }
+                    if (chat.isBusy()) {
+                        android.widget.Toast.makeText(TermService.this, "This conversation is busy; command not sent.", android.widget.Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    chat.sendSpoken(text);
                 });
             }
 
@@ -206,6 +220,13 @@ public class TermService extends Service implements TerminalSessionClient {
             getSystemService(NotificationManager.class).cancel(WAKE_ARMED_ID);
         }
         refreshNotification();
+    }
+
+    /** The next wake is consumed as a test; it can never dispatch a task. */
+    boolean testOfflineWake() {
+        if (wake == null || !wake.isOn() || !Config.offlineWake(this) || micHeldByOther || replyVoiceActive || offlineScreenOn()) return false;
+        wakeTestUntil = android.os.SystemClock.elapsedRealtime() + 30_000;
+        return true;
     }
 
     /** A changed speech engine takes effect on the next wake-word session. */
@@ -525,18 +546,19 @@ public class TermService extends Service implements TerminalSessionClient {
         StreamingReplyVoice.stop();
     }
 
-    private boolean voiceLocationAllowed(boolean explicitVoice) {
+    private boolean voiceLocationAllowed(Chat.Message message, boolean explicitVoice) {
         boolean foreground = MainActivity.isOnScreen();
         if (foreground || !explicitVoice) return foreground;
         ScreenService screen = ScreenService.get();
         boolean protectedScreen = screen == null || screen.isScreenBlocked();
-        return SpokenReplyPolicy.visibleOrScreenTask(false, true, screen != null, protectedScreen);
+        return SpokenReplyPolicy.visibleOrScreenTask(false, true,
+                message != null && message.spokenScreenTask, protectedScreen);
     }
 
     /** An unavailable phone engine falls back only if no streaming audio was submitted. */
     void streamingVoiceFallback(Chat.Message m, String text, boolean spoken) {
         if (chat == null || chat.onScreen().lastMessage() != m || chat.isBusy() || m.streamingVoiceCancelled
-                || !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(spoken), CallActivity.blocksAgentCapsule(),
+                || !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(m, spoken), CallActivity.blocksAgentCapsule(),
                         micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), text)) return;
         if (spoken) ReplySpeech.start(this, m, text, m.persona);
         else Speak.speak(this, text);
@@ -549,35 +571,21 @@ public class TermService extends Service implements TerminalSessionClient {
         if (c.isBusy()) {
             seenWorking.put(c.id(), System.currentTimeMillis());
             boolean wantsVoice = m != null && (m.spokenRequest || Config.speakReplies(this));
-            boolean locationAllowed = m != null && voiceLocationAllowed(m.spokenRequest);
-            String available = m == null ? "" : !m.text.trim().isEmpty() ? m.text
-                    : !m.progress.isEmpty() ? m.progress.get(m.progress.size() - 1) : "";
+            boolean locationAllowed = m != null && voiceLocationAllowed(m, m.spokenRequest);
+            String available = m == null ? "" : m.text;
             boolean allowed = m != null && SpokenReplyPolicy.allowed(wantsVoice, locationAllowed,
                     CallActivity.blocksAgentCapsule(), micHeldByOther, m.user, m.failed,
                     !m.approve.isEmpty(), available);
             if (!allowed || m.streamingVoiceCancelled) {
                 if (streamingMessage != null && (streamingMessage != m || !wantsVoice || !locationAllowed
                         || CallActivity.blocksAgentCapsule() || micHeldByOther || (m != null && (m.failed || !m.approve.isEmpty()
-                        || (streamingStarted && m.text.trim().isEmpty() && m.progress.isEmpty())))))
+                        || (streamingStarted && m.text.trim().isEmpty())))))
                     cancelStreamingVoice();
                 return;
             }
             if (streamingMessage != m) {
                 Speak.stop();
                 streamingMessage = m; streamingBuffer = new StreamingReplyBuffer(); streamingStarted = false; streamingProgress = 0;
-            }
-            // Queue each visible, app-generated task update in the same voice as the reply.
-            if (streamingProgress < m.progress.size()) {
-                if (!streamingStarted) {
-                    StreamingReplyVoice.start(this, m, m.spokenRequest);
-                    streamingStarted = true;
-                }
-                // A tool boundary ends the previous assistant paragraph.
-                java.util.List<String> before = streamingBuffer.update(m.text, true);
-                if (streamingBuffer.changed()) { cancelStreamingVoice(); return; }
-                StreamingReplyVoice.add(m, before);
-                while (streamingProgress < m.progress.size())
-                    StreamingReplyVoice.add(m, java.util.Collections.singletonList(m.progress.get(streamingProgress++)));
             }
             // Lease the prewarmed model, or load it in the background if it
             // was not ready, while the rest of the reply is still arriving.
@@ -600,13 +608,15 @@ public class TermService extends Service implements TerminalSessionClient {
         if (working == null || System.currentTimeMillis() - working > 10 * 60_000L || m == null) return;
         boolean spoken = m.spokenRequest;
         m.spokenRequest = false;
-        if ((!spoken && !Config.speakReplies(this)) || m.user || m.failed || !m.approve.isEmpty()
+        boolean safePhoneWarning = spoken && m.spokenScreenTask && m.failed
+                && m.text.equals(Lang.of(this).getString(R.string.chat_phone_unverified));
+        if ((!spoken && !Config.speakReplies(this)) || m.user || (m.failed && !safePhoneWarning) || !m.approve.isEmpty()
                 || m.text.trim().isEmpty() || m.streamingVoiceCancelled) {
             if (streamingMessage == m) cancelStreamingVoice();
             return;
         }
-        if (spoken && !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(true), CallActivity.blocksAgentCapsule(),
-                micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), m.text)) {
+        if (spoken && !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(m, true), CallActivity.blocksAgentCapsule(),
+                micHeldByOther, m.user, m.failed && !safePhoneWarning, !m.approve.isEmpty(), m.text)) {
             if (streamingMessage == m) cancelStreamingVoice();
             return;
         }

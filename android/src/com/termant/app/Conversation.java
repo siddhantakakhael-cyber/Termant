@@ -194,6 +194,7 @@ final class Conversation {
         reply.persona = Config.persona(context);
         if (phoneTaskGuard) reply.taskState = "running";
         reply.spokenRequest = spoken;
+        reply.spokenScreenTask = phoneTaskGuard;
         quiet = hidden;
         messages.add(reply);
         // the conversation as turns, for the fast question (a snapshot: the thread must not
@@ -1200,19 +1201,8 @@ final class Conversation {
             }
         }
 
-        /** Only app-written activity labels; never read raw tool output or other apps' screen text aloud. */
-        private void announce(final int kind) {
-            if (kind < 0 || kind > Chat.ACT_WAIT) return;
-            final String[] titles = Lang.of(context).getResources().getStringArray(R.array.activity_titles);
-            if (kind >= titles.length) return;
-            final String title = titles[kind];
-            host.main().post(() -> {
-                if (id != run || !busy || !reply.spokenRequest || reply.streamingVoiceCancelled || reply.progress.size() >= 200) return;
-                if (!reply.progress.isEmpty() && title.equals(reply.progress.get(reply.progress.size() - 1))) return;
-                reply.progress.add(title);
-                host.changed();
-            });
-        }
+        /** Activity stays in the live indicator; it is not answer text or speech. */
+        private void announce(final int kind) { }
 
         String completedText() { return text.prefix(); }
 

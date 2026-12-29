@@ -359,6 +359,22 @@ final class Config {
     }
 
     /** Whether the agent waits for the words "hey Termant" in the background. */
+    static int hotwordSensitivity(Context c) { return Math.max(0, Math.min(2, prefs(c).getInt("hotword_sensitivity", 1))); }
+    static void setHotwordSensitivity(Context c, int level) { prefs(c).edit().putInt("hotword_sensitivity", Math.max(0, Math.min(2, level))).apply(); }
+    static double hotwordThreshold(Context c) { int level = hotwordSensitivity(c); return level == 0 ? 0.02 : level == 2 ? 0.006 : 0.01; }
+    static boolean offlineWake(Context c) { return prefs(c).getBoolean("offline_wake", false); }
+    static void setOfflineWake(Context c, boolean on) { prefs(c).edit().putBoolean("offline_wake", on).apply(); }
+    static java.util.LinkedHashMap<String, String> hotwordPhrases(Context c) {
+        String[][] defaults = {{"termant", "Hey Termant"}, {"jarvis", "Hey Jarvis"}, {"friday", "Hey Friday"},
+                {"ultron", "Hey Ultron"}, {"miss_minute", "Hey Miss Minute"}};
+        java.util.LinkedHashMap<String, String> result = new java.util.LinkedHashMap<>();
+        for (String[] entry : defaults) result.put(entry[0], prefs(c).getString("hotword_phrase:" + entry[0], entry[1]));
+        return result;
+    }
+    static void setHotwordPhrase(Context c, String persona, String phrase) {
+        if (!hotwordPhrases(c).containsKey(persona)) throw new IllegalArgumentException("persona");
+        prefs(c).edit().putString("hotword_phrase:" + persona, phrase.trim()).apply();
+    }
     static boolean wakeWord(Context c) {
         return prefs(c).getBoolean("wake_word", false);
     }

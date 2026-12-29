@@ -62,6 +62,15 @@ else
 fi
 # CI supplies the pinned public archive to the isolated model installation test.
 tar -C "$RUNNER_TEMP" -cf - hotword-kws.tar.bz2 | adb shell 'run-as com.termant.app tar -xf - -C files'
+tar -xjf "$RUNNER_TEMP/hotword-kws.tar.bz2" -C "$TMP" --wildcards '*/test_wavs/0.wav'
+python3 - "$TMP" "$TMP/hotword-test.pcm" <<'PYHOTWORD'
+import pathlib, sys, wave
+wav = next(pathlib.Path(sys.argv[1]).rglob('test_wavs/0.wav'))
+with wave.open(str(wav), 'rb') as source:
+    assert source.getnchannels() == 1 and source.getsampwidth() == 2 and source.getframerate() == 16000
+    pathlib.Path(sys.argv[2]).write_bytes(source.readframes(source.getnframes()))
+PYHOTWORD
+tar -C "$TMP" -cf - hotword-test.pcm | adb shell 'run-as com.termant.app tar -xf - -C files'
 # Fake device TTS generates tones only; test the no-key fallback without Google.
 adb shell settings put secure tts_default_synth com.whatsapp
 # Supply deterministic local tone data only; never a key or real Gemini audio.

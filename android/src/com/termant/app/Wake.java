@@ -22,7 +22,10 @@ final class Wake implements RecognitionListener {
     /** What the service wants of the listener; all callbacks are on the main thread. */
     interface Sink {
         /** The task heard after the wake word. */
-        void onCommand(String text);
+        void onCommand(String text, String persona);
+
+        /** Consume a wake for the settings test without starting a command. */
+        boolean onWakeDetected(String persona);
 
         /** The wake word was just heard: the next words are the task. */
         void onArmed(boolean armed);
@@ -48,6 +51,10 @@ final class Wake implements RecognitionListener {
     private final Sink sink;
     private final Handler main = new Handler(Looper.getMainLooper());
     private Mic mic;
+    private OfflineWake offline;
+    private boolean offlineCommand;
+    private String detectedPersona = "";
+    private long lastOfflineTrigger = -1000;
     private boolean wanted;
     private boolean suspended;
     private boolean armed;
@@ -77,6 +84,7 @@ final class Wake implements RecognitionListener {
         main.removeCallbacks(listeningNow);
         armed = false;
         cancelRec();
+        stopOffline();
         sink.onArmed(false);
     }
 
@@ -90,6 +98,7 @@ final class Wake implements RecognitionListener {
             main.removeCallbacks(listeningNow);
             sink.onArmed(false);
             cancelRec();
+            stopOffline();
         } else if (wanted) {
             errors = 0;
             listening();
@@ -118,6 +127,10 @@ final class Wake implements RecognitionListener {
     /** Asks the engine to listen once more; it ends after every answer. */
     private void listening() {
         if (!wanted || suspended) return;
+        if (Config.offlineWake(context) && !offlineCommand) {
+            listenOffline();
+            return;
+        }
         if (!Voice.available(context)) {
             giveUp("no speech service");
             return;
@@ -139,6 +152,47 @@ final class Wake implements RecognitionListener {
         }
     }
 
+    private void listenOffline() {
+        if (offline != null) return;
+        final OfflineWake[] owner = new OfflineWake[1];
+        owner[0] = new OfflineWake(context, new OfflineWake.Listener() {
+            @Override public void detected(String persona) {
+                if (offline != owner[0] || !wanted || suspended) return;
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (now - lastOfflineTrigger < HotwordGate.COOLDOWN_MS) return;
+                lastOfflineTrigger = now;
+                offline = null; // worker has released the only AudioRecord
+                if (sink.onWakeDetected(persona)) {
+                    main.postDelayed(listeningNow, HotwordGate.COOLDOWN_MS);
+                    return;
+                }
+                detectedPersona = persona;
+                offlineCommand = true;
+                arm();
+                // SpeechRecognizer owns the mic after KWS releases it. This is
+                // deliberately a pause-and-speak handoff; pre-roll cannot be
+                // injected into the platform recognizer.
+                listening();
+            }
+            @Override public void problem(String message) {
+                if (offline == owner[0] && wanted && !suspended) { offline = null; giveUp(message); }
+            }
+            @Override public void stopped() {
+                if (offline != owner[0]) return;
+                offline = null;
+                if (wanted && !suspended && !offlineCommand) main.postDelayed(listeningNow, 300);
+            }
+        });
+        offline = owner[0];
+        offline.start();
+    }
+
+    private void stopOffline() {
+        if (offline != null) offline.cancel();
+        offlineCommand = false;
+        detectedPersona = "";
+    }
+
     private void fail(Exception e) {
         android.util.Log.i("Termant", "wake: " + e);
         errors++;
@@ -152,6 +206,7 @@ final class Wake implements RecognitionListener {
         main.removeCallbacks(disarm);
         main.removeCallbacks(listeningNow);
         cancelRec();
+        stopOffline();
         sink.onArmed(false);
         sink.onProblem(detail);
     }
@@ -180,6 +235,10 @@ final class Wake implements RecognitionListener {
             if (armed) {
                 armed = false;
                 sink.onArmed(false);
+                if (offlineCommand) {
+                    offlineCommand = false; detectedPersona = ""; cancelRec();
+                    if (wanted && !suspended) main.postDelayed(listeningNow, 800);
+                }
             }
         }
     };
@@ -216,7 +275,12 @@ final class Wake implements RecognitionListener {
         armed = false;
         main.removeCallbacks(disarm);
         sink.onArmed(false);
-        sink.onCommand(text);
+        String persona = offlineCommand ? detectedPersona : "";
+        offlineCommand = false;
+        detectedPersona = "";
+        if (Config.offlineWake(context)) cancelRec();
+        sink.onCommand(text, persona);
+        if (wanted && !suspended && Config.offlineWake(context)) main.postDelayed(listeningNow, HotwordGate.COOLDOWN_MS);
     }
 
     /** Combining vowel signs and virama are essential parts of Devanagari words. */
@@ -256,20 +320,27 @@ final class Wake implements RecognitionListener {
     public void onPartialResults(Bundle partial) {
         if (ignoring) return;
         String text = Voice.words(partial);
-        if (!text.isEmpty()) heard(text, false);
+        if (!text.isEmpty() && !offlineCommand) heard(text, false);
     }
 
     @Override
     public void onResults(Bundle results) {
         if (ignoring) return;
         String text = Voice.words(results);
-        if (!text.isEmpty()) heard(text, true);
+        if (offlineCommand) {
+            if (!text.isEmpty()) command(text);
+            else { offlineCommand = false; detectedPersona = ""; cancelRec(); disarm.run(); main.postDelayed(listeningNow, 800); }
+        } else if (!text.isEmpty()) heard(text, true);
     }
 
     @Override
     public void onError(int error) {
         android.util.Log.i("Termant", "wake: error " + error);
         if (ignoring || !wanted || suspended) return;
+        if (offlineCommand && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+            offlineCommand = false; detectedPersona = ""; cancelRec(); disarm.run();
+            main.postDelayed(listeningNow, 800); return;
+        }
         if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
             giveUp("microphone not allowed");
             return;
@@ -282,7 +353,7 @@ final class Wake implements RecognitionListener {
     @Override
     public void onEndOfSpeech() {
         if (ignoring) return;
-        if (wanted && !suspended) main.postDelayed(listeningNow, 300);
+        if (wanted && !suspended && !offlineCommand) main.postDelayed(listeningNow, 300);
     }
 
     @Override

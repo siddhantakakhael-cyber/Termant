@@ -262,7 +262,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     CharSequence label = item.getContentDescription();
                     boolean keep = label != null && (("Theme".equals(sectionPage)
                             && (label.equals(c.getString(R.string.theme_title)) || label.equals(c.getString(R.string.lang_title))))
-                            || ("Voice".equals(sectionPage) && (label.equals(c.getString(R.string.wake_title)) || label.equals("Offline hotword model")))
+                            || ("Voice".equals(sectionPage) && (label.equals(c.getString(R.string.wake_title)) || label.equals("Offline hotword model") || label.equals("Offline wake mode") || label.equals("Wake phrases") || label.equals("Wake sensitivity") || label.equals("Test wake")))
                             || ("About me".equals(sectionPage) && (label.equals(c.getString(R.string.persona_title))
                                     || label.equals(c.getString(R.string.persona_style_title))
                                     || label.equals(c.getString(R.string.user_name_title)))));
@@ -396,18 +396,44 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     }
                 });
         row("Offline hotword model", HotwordModel.downloading() ? "Downloading" : HotwordModel.present(c) ? "Downloaded" : "Not downloaded",
-                "Optional English model (~17.6 MB download). Offline hotword listening and persona routing are not available yet.", v -> {
+                "Optional English keyword model (~17.6 MB); wake spotting runs locally. Battery and accuracy vary by phone.", v -> {
                     if (HotwordModel.downloading()) {
                         new AlertDialog.Builder(c).setMessage("Cancel the hotword model download?")
                                 .setNegativeButton(R.string.cancel, null)
                                 .setPositiveButton("Cancel download", (d, w) -> HotwordModel.cancel()).show();
                     } else if (!HotwordModel.present(c)) {
                         new AlertDialog.Builder(c).setTitle("Download offline hotword model?")
-                                .setMessage("Downloads about 17.6 MB over the internet and needs about 100 MB free temporarily. The English model is experimental; installing it does not enable hotword listening yet.")
+                                .setMessage("Downloads about 17.6 MB over the internet and needs about 100 MB free temporarily. The English wake model is experimental. Enable Offline wake mode separately after downloading.")
                                 .setNegativeButton(R.string.cancel, null)
                                 .setPositiveButton("Download", (d, w) -> { HotwordModel.download(c, this::refresh); refresh(); }).show();
                     }
                 });
+        row("Offline wake mode", Config.offlineWake(c) ? "On" : "Off",
+                "Wake word stays on device. After detection, pause and speak: the phone speech service hears the command and may use the network. Continuous listening uses battery.", v -> {
+                    if (!Config.offlineWake(c) && !HotwordModel.present(c)) {
+                        Toast.makeText(c, "Download the offline hotword model first.", Toast.LENGTH_LONG).show(); return;
+                    }
+                    new AlertDialog.Builder(c).setTitle(Config.offlineWake(c) ? "Use phone wake service?" : "Enable offline wake spotting?")
+                            .setMessage("Wake spotting is English-only and local. Wait after the wake phrase before speaking the command; command recognition uses your phone's speech service and may be online. Keep the wake switch on and allow microphone access. Battery use and accuracy vary.")
+                            .setNegativeButton(R.string.cancel, null)
+                            .setPositiveButton(R.string.save, (d, w) -> {
+                                Config.setOfflineWake(c, !Config.offlineWake(c));
+                                TermService service = TermService.get(); if (service != null) service.speechEngineChanged();
+                                refresh();
+                            }).show();
+                });
+        row("Wake phrases", "Edit", "English letters only; each phrase routes to its own persona. Changes apply to the next wake.", v -> editHotwordPhrase());
+        row("Wake sensitivity", new String[]{"Low", "Normal", "High"}[Config.hotwordSensitivity(c)],
+                "Voice activity threshold; higher sensitivity can cause more false wakes. Test in your own environment.", v -> {
+                    Config.setHotwordSensitivity(c, (Config.hotwordSensitivity(c) + 1) % 3);
+                    TermService service = TermService.get(); if (service != null) service.speechEngineChanged();
+                    refresh();
+                });
+        row("Test wake", "Test", "The next wake within 30 seconds only shows the persona; it does not send or perform a command.", v -> {
+            TermService service = TermService.get();
+            boolean ready = service != null && service.testOfflineWake();
+            Toast.makeText(c, ready ? "Say a wake phrase now. Test only; no command will run." : "Turn on offline wake and release the microphone first.", Toast.LENGTH_LONG).show();
+        });
         heading(R.string.settings_voice, 0);
         // there is one voice: the line's own Gemini voice; the row says who speaks
         row(c.getString(R.string.voice_title), c.getString(R.string.voice_gemini),
@@ -838,6 +864,36 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private void editHotwordPhrase() {
+        Context c = getContext();
+        if (!HotwordModel.present(c)) { Toast.makeText(c, "Download the offline hotword model first.", Toast.LENGTH_LONG).show(); return; }
+        java.util.LinkedHashMap<String, String> phrases = Config.hotwordPhrases(c);
+        String[] ids = phrases.keySet().toArray(new String[0]);
+        String[] labels = new String[ids.length];
+        for (int i = 0; i < ids.length; i++) labels[i] = ids[i].replace('_', ' ') + " · " + phrases.get(ids[i]);
+        new AlertDialog.Builder(c).setTitle("Choose persona").setItems(labels, (dialog, index) -> {
+            EditText box = new EditText(c);
+            box.setSingleLine(true);
+            box.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+            box.setText(phrases.get(ids[index])); box.setSelection(box.length());
+            AlertDialog edit = new AlertDialog.Builder(c).setTitle("Wake phrase · " + ids[index].replace('_', ' '))
+                    .setMessage("Use 3–80 English letters and spaces. Each persona must have a distinct phrase.")
+                    .setView(box).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.save, null).create();
+            edit.setOnShowListener(ignored -> edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String phrase = box.getText().toString().trim();
+                java.util.LinkedHashMap<String, String> candidate = new java.util.LinkedHashMap<>(phrases);
+                candidate.put(ids[index], phrase);
+                try {
+                    OfflineWake.phrases(c, candidate);
+                    Config.setHotwordPhrase(c, ids[index], phrase);
+                    TermService service = TermService.get(); if (service != null) service.speechEngineChanged();
+                    edit.dismiss(); refresh();
+                } catch (Exception e) { box.setError(e.getMessage() == null ? "Invalid phrase" : e.getMessage()); }
+            }));
+            edit.show();
+        }).setNegativeButton(R.string.cancel, null).show();
     }
 
     /** Edits only the selected preset's next chat turn, never a live call or running turn. */

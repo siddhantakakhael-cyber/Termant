@@ -120,9 +120,9 @@ public final class PreviewTest extends Instrumentation {
                     + "android-indic=" + (indicModelPassed ? "PASS (recorded Hindi audio; emulator)" : "SKIPPED (model absent)") + "\n"
                     + "spoken-reply=PASS (synthetic turn; mocked audio; no microphone)\n"
                     + "streaming-reply=PASS (synthetic partials; mock phone TTS; no microphone)\n"
-                    + "spoken-progress=PASS (synthetic progress and messages; mock phone TTS)\n"
+                    + "spoken-progress=PASS (activity labels silent; synthetic messages; mock phone TTS)\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
-                    + "hotword-model-install=PASS (pinned archive; corruption and nonreplacement)\n"
+                    + "hotword-model-install=PASS (pinned archive; corruption, nonreplacement, recorded KWS)\n"
                     + "phone-action-report=PASS (synthetic model text and tool events)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
                     + "direct-navigation=PASS (mock app; no model or microphone)\n"
@@ -1015,6 +1015,7 @@ public final class PreviewTest extends Instrumentation {
                 install.invoke(null, isolated, good);
             }
             if (!(Boolean) verified.invoke(null, isolated)) throw new AssertionError("installed model not verified");
+            checkRecordedHotword(loader, isolated);
             java.io.File tokens = new java.io.File(root, "hotword-gigaspeech-en-v1/tokens.txt");
             try (java.io.FileOutputStream corrupt = new java.io.FileOutputStream(tokens, true)) { corrupt.write(0); }
             if ((Boolean) verified.invoke(null, isolated)) throw new AssertionError("tampering not detected");
@@ -1022,9 +1023,48 @@ public final class PreviewTest extends Instrumentation {
                 try { install.invoke(null, isolated, empty); throw new AssertionError("existing corrupt model overwritten"); }
                 catch (java.lang.reflect.InvocationTargetException expected) { }
             }
-            System.out.println("hotword-model-install=PASS (pinned archive; corruption and nonreplacement)");
-        } finally { deleteTestTree(root); new java.io.File(target.getFilesDir(), "hotword-kws.tar.bz2").delete(); }
+            System.out.println("hotword-model-install=PASS (pinned archive; corruption, nonreplacement, recorded KWS)");
+        } finally { deleteTestTree(root); new java.io.File(target.getFilesDir(), "hotword-kws.tar.bz2").delete(); new java.io.File(target.getFilesDir(), "hotword-test.pcm").delete(); }
     }
+    /** Recorded official keyword, real Android JNI; does not claim live custom-phrase accuracy. */
+    private void checkRecordedHotword(ClassLoader loader, android.content.Context isolated) throws Exception {
+        java.io.File keywords = new java.io.File(isolated.getFilesDir(), "fixture-keywords.txt");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(keywords)) {
+            out.write("▁ L IGHT ▁UP\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        Class<?> wake = loader.loadClass("com.termant.app.OfflineWake");
+        Method open = wake.getDeclaredMethod("openSpotter", android.content.Context.class, java.io.File.class); open.setAccessible(true);
+        Object spotter = open.invoke(null, isolated, keywords);
+        Class<?> spot = spotter.getClass();
+        Method create = spot.getMethod("createStream", String.class), ready = null, decode = null, result = null, release = spot.getMethod("release");
+        Object stream = create.invoke(spotter, "");
+        try {
+            Class<?> streamType = stream.getClass();
+            ready = spot.getMethod("isReady", streamType); decode = spot.getMethod("decode", streamType); result = spot.getMethod("getResult", streamType);
+            Method accept = streamType.getMethod("acceptWaveform", float[].class, int.class);
+            byte[] bytes;
+            try (java.io.InputStream in = new java.io.FileInputStream(new java.io.File(getTargetContext().getFilesDir(), "hotword-test.pcm"));
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192]; for (int n; (n = in.read(buffer)) != -1;) out.write(buffer, 0, n); bytes = out.toByteArray();
+            }
+            boolean detected = false;
+            int samples = bytes.length / 2;
+            for (int start = 0; start < samples + 12800; start += 1600) {
+                int n = Math.min(1600, samples + 12800 - start); float[] pcm = new float[n];
+                for (int i = 0; i < n && start + i < samples; i++) {
+                    int pos = (start + i) * 2; pcm[i] = (short)((bytes[pos] & 255) | (bytes[pos+1] << 8)) / 32768f;
+                }
+                accept.invoke(stream, pcm, 16000);
+                while ((Boolean) ready.invoke(spotter, stream)) {
+                    decode.invoke(spotter, stream);
+                    Object res = result.invoke(spotter, stream);
+                    if ("LIGHT UP".equals(res.getClass().getMethod("getKeyword").invoke(res))) detected = true;
+                }
+            }
+            if (!detected) throw new AssertionError("real KWS did not detect recorded LIGHT UP");
+        } finally { stream.getClass().getMethod("release").invoke(stream); release.invoke(spotter); keywords.delete(); }
+    }
+
     private static void deleteTestTree(java.io.File file) {
         java.io.File[] children = file.listFiles();
         if (children != null) for (java.io.File child : children) deleteTestTree(child);
@@ -1595,13 +1635,15 @@ public final class PreviewTest extends Instrumentation {
                 @SuppressWarnings("unchecked") java.util.List<String> updates = (java.util.List<String>) progress.get(message);
                 updates.add("Searching the web"); observe.invoke(service);
                 Object session = current.get(null);
-                if (session == null) throw new AssertionError("progress did not start voice before answer");
-                text.set(message, "Ruko, main check kar rahi hoon."); observe.invoke(service);
+                if (session != null) throw new AssertionError("activity labels started voice");
+                text.set(message, "Ruko, main check kar rahi hoon. "); observe.invoke(service);
+                session = current.get(null);
+                if (session == null) throw new AssertionError("answer did not start voice");
                 updates.add("Looking at the result"); observe.invoke(service); observe.invoke(service);
-                text.set(message, "Ruko, main check kar rahi hoon.\n\nYeh raha jawab.");
+                text.set(message, "Ruko, main check kar rahi hoon. \n\nYeh raha jawab.");
                 busy.setBoolean(conversation, false); observe.invoke(service);
                 @SuppressWarnings("unchecked") java.util.List<String> queued = (java.util.List<String>) pending.get(session);
-                java.util.List<String> expected = java.util.Arrays.asList("Searching the web", "Ruko, main check kar rahi", "hoon.", "Looking at the result", "Yeh raha jawab.");
+                java.util.List<String> expected = java.util.Arrays.asList("Ruko, main check kar rahi hoon.", "Yeh raha jawab.");
                 if (!queued.equals(expected)) throw new AssertionError("ordered queue: " + queued);
             } catch (Throwable e) { error[0] = e; }
             finally {

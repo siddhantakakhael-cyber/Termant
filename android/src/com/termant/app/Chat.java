@@ -1133,6 +1133,8 @@ final class Chat {
         String providerIssue = "";
         /** Transient: speak the answer to this voice request once, never restored from history. */
         boolean spokenRequest;
+        /** In-memory only: a spoken request identified as a phone-control task. */
+        boolean spokenScreenTask;
         /** A stopped incremental reply must not resume or play again at completion. */
         boolean streamingVoiceCancelled;
         /** A line under the answer: what can be undone, which model took the attached file. */

@@ -66,7 +66,7 @@ final class HotwordModel {
                 synchronized (HotwordModel.class) { downloading = false; worker = null; }
                 boolean result = ok;
                 main.post(() -> {
-                    Toast.makeText(app, result ? "Offline hotword model downloaded; listener is not yet available." : "Offline hotword model download failed or was cancelled.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(app, result ? "Offline hotword model downloaded. Enable offline wake mode in settings." : "Offline hotword model download failed or was cancelled.", Toast.LENGTH_LONG).show();
                     if (refresh != null) refresh.run();
                 });
             }
