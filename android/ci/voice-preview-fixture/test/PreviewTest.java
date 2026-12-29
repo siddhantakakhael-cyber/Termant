@@ -122,6 +122,7 @@ public final class PreviewTest extends Instrumentation {
                     + "streaming-reply=PASS (synthetic partials; mock phone TTS; no microphone)\n"
                     + "spoken-progress=PASS (synthetic progress and messages; mock phone TTS)\n"
                     + "model-retry=PASS (synthetic provider events; no real service)\n"
+                    + "hotword-model-install=PASS (pinned archive; corruption and nonreplacement)\n"
                     + "phone-action-report=PASS (synthetic model text and tool events)\n"
                     + "compact-tap=PASS (mock decision and mock app; no real model)\n"
                     + "direct-navigation=PASS (mock app; no model or microphone)\n"
