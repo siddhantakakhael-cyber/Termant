@@ -20,13 +20,14 @@ final class ChatBrowser {
     private static ChatBrowser current;
     private final WeakReference<Chat> chat;
     final Chat.Message message;
+    private final String conversationId;
     private String initial;
     private MutableContextWrapper wrapper;
     private WebView web;
     private String host = "";
 
     private ChatBrowser(Chat chat, Chat.Message message, String url) {
-        this.chat = new WeakReference<>(chat); this.message = message; this.initial = url;
+        this.chat = new WeakReference<>(chat); this.message = message; this.initial = url; this.conversationId = chat.id();
     }
     static boolean validUrl(String value) {
         try {
@@ -54,6 +55,10 @@ final class ChatBrowser {
         context.startActivity(new Intent(context, BrowserTakeoverActivity.class));
     }
     static void stop(Chat.Message m) { if (active(m)) current.stop(); }
+    static void stopForConversation(Chat owner, String id) {
+        if (current != null && current.chat.get() == owner && current.conversationId.equals(id)) current.stop();
+    }
+    static void stopAll() { if (current != null) current.stop(); }
     static ChatBrowser current() { return current; }
     private void changed() { Chat c = chat.get(); if (c != null) c.changed(); }
     WebView attach(Activity activity) {

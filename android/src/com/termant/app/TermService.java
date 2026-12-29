@@ -487,6 +487,7 @@ public class TermService extends Service implements TerminalSessionClient {
         if (offlineScreen != null) offlineScreen.stop();
         LocalModel.shutdown();
         if (wake != null) wake.destroy();
+        ChatBrowser.stopAll();
         super.onDestroy();
     }
 

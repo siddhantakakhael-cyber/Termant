@@ -555,6 +555,7 @@ final class Chat {
     }
 
     void delete(String chatId) {
+        ChatBrowser.stopForConversation(this, chatId);
         new File(archive, chatId + ".json").delete();
         invalidateSummary(chatId);
         if (chatId.equals(current.id())) {
@@ -577,6 +578,7 @@ final class Chat {
         if (old.isEmpty()) return true;
         Conversation target = liveConversation(old);
         if (target != null && target.isBusy()) return false;
+        ChatBrowser.stopForConversation(this, old);
         if (current != null && old.equals(current.id())) {
             current = new Conversation(this, Conversation.newId(), null);
             context.getSharedPreferences("termant", Context.MODE_PRIVATE).edit()
