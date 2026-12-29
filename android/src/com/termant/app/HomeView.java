@@ -159,7 +159,7 @@ final class HomeView extends LinearLayout {
                     if (e.getActionMasked() == MotionEvent.ACTION_UP) {
                         float dx = e.getX() - downX;
                         if (horizontalGesture && Math.abs(dx) > dp(72)) showTab(Math.max(0, Math.min(3, tab + (dx < 0 ? 1 : -1))));
-                        else if (pullGesture) focusSearch();
+                        else if (pullGesture) HomeView.this.focusSearch();
                         horizontalGesture = pullGesture = false;
                     } else if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) horizontalGesture = pullGesture = false;
                     return true;
