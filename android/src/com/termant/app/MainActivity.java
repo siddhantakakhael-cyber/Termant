@@ -106,6 +106,26 @@ public class MainActivity extends Activity
         return onScreen;
     }
 
+    private boolean resumedForRead;
+    private View selectedPanel;
+    /** A reply is read only while its chat is actually the focused, unlocked foreground panel. */
+    static boolean readingChat(Chat chat) {
+        MainActivity a = visible;
+        if (a == null || !a.resumedForRead || a.service == null || a.service.chat != chat
+                || a.selectedPanel != a.chatPanel || !a.hasWindowFocus()) return false;
+        android.app.KeyguardManager lock = (android.app.KeyguardManager) a.getSystemService(Context.KEYGUARD_SERVICE);
+        return lock != null && !lock.isKeyguardLocked();
+    }
+
+    private void markVisibleChatRead() {
+        if (service != null && readingChat(service.chat)) service.chat.markCurrentRead();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) markVisibleChatRead();
+    }
+
     /** Refresh only the configurable chat surface; keep draft, attachments and running tasks. */
     static void dynamicUiChanged() {
         MainActivity activity = visible;
@@ -538,8 +558,15 @@ public class MainActivity extends Activity
 
     @Override protected void onResume() {
         super.onResume();
+        resumedForRead = true;
+        markVisibleChatRead();
         if (chatPanel != null) chatPanel.refreshCallBanner();
         TermService.pokeSurfaces(); // a private request can reappear after unlock
+    }
+
+    @Override protected void onPause() {
+        resumedForRead = false;
+        super.onPause();
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -781,6 +808,8 @@ public class MainActivity extends Activity
      * untouched, so showing the same place twice is as quiet as it was.
      */
     private void swapPanel(final View in) {
+        selectedPanel = in;
+        markVisibleChatRead();
         for (View v : new View[]{setupPanel, chatPanel, homePanel, voicePanel, terminalPanel, settingsPanel}) {
             if (v == in || v.getVisibility() != View.VISIBLE) continue;
             if (v.getAlpha() < 1f) {

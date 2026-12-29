@@ -104,6 +104,12 @@ final class Chat {
                     JSONArray messages = saved.optJSONArray("messages");
                     JSONObject last = messages == null || messages.length() == 0 ? null : messages.optJSONObject(messages.length() - 1);
                     if (last != null) loaded.title = last.optString("text");
+                    for (int i = 0; messages != null && i < messages.length(); i++) {
+                        JSONObject message = messages.optJSONObject(i);
+                        if (message != null && !message.optBoolean("user") && message.optBoolean("unread", false)) {
+                            loaded.unread = true; break;
+                        }
+                    }
                 }
             } catch (Exception e) { ok = false; }
             final boolean success = ok;
@@ -114,6 +120,9 @@ final class Chat {
                     personaSummaries.put(id, loaded);
                     Runnable update = summaryListener.get();
                     if (update != null) update.run();
+                } else if (success && version != current) {
+                    // A save raced this disk read. Retry only after the old read releases its slot.
+                    loadSummaryAsync(id);
                 }
             });
         }, "termant-summary").start();
@@ -198,6 +207,19 @@ final class Chat {
         List<Conversation> all = new ArrayList<>();
         if (parked != null && parked.isBusy()) all.add(parked);
         return all;
+    }
+
+    void unreadChanged() {
+        Runnable update = summaryListener.get();
+        if (update != null) update.run();
+    }
+
+    boolean reading(Conversation conversation) {
+        return conversation == current && MainActivity.readingChat(this);
+    }
+
+    void markCurrentRead() {
+        if (reading(current)) current.markRead();
     }
 
     /** A task that runs behind the screen comes to an end; the user may be looking elsewhere. */
@@ -516,9 +538,11 @@ final class Chat {
         } else if (cached == null) {
             loadSummaryAsync(result.id);
         }
-        if (cached != null) { result.title = cached.title; result.updated = cached.updated; }
+        if (cached != null) { result.title = cached.title; result.updated = cached.updated; result.unread = cached.unread; }
         if (live != null) {
             result.title = "";
+            result.unread = false;
+            for (Message m : live.messages()) if (!m.user && m.unread) { result.unread = true; break; }
             if (!live.messages().isEmpty()) {
                 Message m = live.messages().get(live.messages().size() - 1);
                 result.title = m.text == null ? "" : m.text;
@@ -634,6 +658,7 @@ final class Chat {
 
     /** A chat changed while busy or was parked: the screen and the service both want to know. */
     void changed() {
+        markCurrentRead();
         if (listener != null) listener.onChatChanged();
         if (watcher != null) watcher.run();
     }
@@ -645,6 +670,7 @@ final class Chat {
         String id;
         String title;
         long updated;
+        boolean unread;
     }
 
     /** Earlier chats, newest first (at most 100). */
@@ -1180,6 +1206,8 @@ final class Chat {
         boolean user;
         /** Marker only; page addresses, content, cookies and screenshots are never stored in chat. */
         boolean browserCard;
+        /** Set on a completed, unseen assistant reply; legacy records default to read. */
+        boolean unread;
         String text = "";
         /** Creation time on this device; 0 means the older record did not contain one. */
         long createdAt = System.currentTimeMillis();

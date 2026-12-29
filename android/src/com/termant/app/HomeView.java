@@ -300,9 +300,8 @@ final class HomeView extends LinearLayout {
             row.setPadding(dp(16), dp(10), dp(16), dp(10));
             row.setBackground(Ui.pressable(getContext(), 0x00000000, 0));
             row.setContentDescription("Open " + NAMES[i] + " chat");
-            Chat.Message lastMessage = live == null ? null : live.lastMessage();
-            boolean replyAvailable = lastMessage != null && "response".equals(lastMessage.taskState);
-            row.addView(avatar(i, running, approval, replyAvailable), new LayoutParams(dp(52), dp(52)));
+            boolean unread = summary != null && summary.unread;
+            row.addView(avatar(i, running, approval, unread), new LayoutParams(dp(52), dp(52)));
             LinearLayout copy = new LinearLayout(getContext()); copy.setOrientation(VERTICAL);
             LayoutParams copySize = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             copySize.leftMargin = dp(12);
@@ -369,7 +368,7 @@ final class HomeView extends LinearLayout {
         });
         menu.show();
     }
-    private View avatar(int i, boolean running, boolean approval, boolean replyAvailable) {
+    private View avatar(int i, boolean running, boolean approval, boolean unread) {
         FrameLayout frame = new FrameLayout(getContext());
         GradientDrawable circle = new GradientDrawable(); circle.setShape(GradientDrawable.OVAL);
         circle.setColor(Theme.isLight() ? TINTS[i] : 0xff292c28); circle.setStroke(dp(2), RINGS[i]);
@@ -377,11 +376,11 @@ final class HomeView extends LinearLayout {
         TextView initial = text(i == 3 ? "M" : NAMES[i].substring(0, 1), 21, Theme.isLight() ? 0xff353d38 : 0xfff5f2e9);
         initial.setTypeface(Typeface.DEFAULT_BOLD); initial.setGravity(Gravity.CENTER);
         frame.addView(initial, new FrameLayout.LayoutParams(-1, -1));
-        if (running || approval || replyAvailable) {
+        if (running || approval || unread) {
             View dot = new View(getContext()) { @Override protected void onDetachedFromWindow() { clearAnimation(); super.onDetachedFromWindow(); } };
             GradientDrawable mark = new GradientDrawable(); mark.setShape(GradientDrawable.OVAL);
             mark.setColor(approval ? 0xffe4aa4d : running ? Theme.accent() : Theme.code()); mark.setStroke(dp(2), Theme.bg()); dot.setBackground(mark);
-            dot.setContentDescription(approval ? "Approval pending" : running ? "Task running" : "Reply available; outcome not verified");
+            dot.setContentDescription(approval ? "Approval pending" : running ? "Task running" : "Unread reply");
             FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(dp(14), dp(14), Gravity.RIGHT | Gravity.BOTTOM); frame.addView(dot, pos);
             if (running && !approval) {
                 android.view.animation.AlphaAnimation pulse = new android.view.animation.AlphaAnimation(.55f, 1f);

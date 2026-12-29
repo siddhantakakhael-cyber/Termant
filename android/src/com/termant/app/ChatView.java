@@ -178,7 +178,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private String rowSig(Chat.Message m, boolean working, String prompt) {
         // the who of a reply is the persona: a new speaker is a new row
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + m.providerIssue + "|" + m.progress + "|" + m.browserCard + "|" + ChatBrowser.active(m) + "|" + ChatBrowser.domain(m) + "|" + m.pictures.size() + "|" + working + "|" + prompt
+                + "|" + m.providerIssue + "|" + m.progress + "|" + m.browserCard + "|" + ChatBrowser.active(m) + "|" + ChatBrowser.domain(m) + "|" + ChatBrowser.previewVersion(m) + "|" + m.pictures.size() + "|" + working + "|" + prompt
                 + "|" + (m.persona == null ? Config.persona(getContext()) : m.persona)
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0)
                 + "|" + (messengerMode ? m.createdAt + "|" + dateLabel(m) : "legacy");
@@ -1548,7 +1548,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         if (last < 0) return "";
         Chat.Message m = chat.messages().get(last);
         return last + "|" + busy + "|" + m.user + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
-                + "|" + chat.status().isEmpty() + "|" + m.providerIssue + "|" + m.progress + "|" + m.browserCard + "|" + ChatBrowser.active(m) + "|" + ChatBrowser.domain(m) + "|" + m.pictures.size()
+                + "|" + chat.status().isEmpty() + "|" + m.providerIssue + "|" + m.progress + "|" + m.browserCard + "|" + ChatBrowser.active(m) + "|" + ChatBrowser.domain(m) + "|" + ChatBrowser.previewVersion(m) + "|" + m.pictures.size()
                 + "|" + Config.persona(getContext())
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0);
     }

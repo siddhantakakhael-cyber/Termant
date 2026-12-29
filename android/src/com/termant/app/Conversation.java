@@ -104,6 +104,21 @@ final class Conversation {
         return title;
     }
 
+    void markRead() {
+        boolean changed = false;
+        for (Chat.Message message : messages) {
+            if (!message.user && message.unread) { message.unread = false; changed = true; }
+        }
+        if (changed) { save(); host.unreadChanged(); }
+    }
+
+    private void markCompletedUnread(Chat.Message reply) {
+        if (messages.contains(reply) && !reply.text.trim().isEmpty()) {
+            reply.unread = !host.reading(this);
+            host.unreadChanged();
+        }
+    }
+
     boolean addBrowserCard(Chat.Message message) {
         if (busy || message == null) return false;
         messages.add(message); save(); host.changed(); return true;
@@ -294,6 +309,7 @@ final class Conversation {
                                         else Capsule.idle();
                                         if (!reply.taskState.isEmpty()) reply.taskState = "response";
                                         finishRun();
+                                        markCompletedUnread(reply);
                                         if (!host.isOnScreen(Conversation.this)) reply.spokenRequest = false;
                                         save();
                                         host.changed();
@@ -718,6 +734,7 @@ final class Conversation {
                     }
                     // After a free limit too: a key saved since then may have brought models to move to.
                     if ((exit == 0 || freeLimit) && Config.cachedModels(context).isEmpty()) host.refreshModels();
+                    markCompletedUnread(reply);
                     host.taskFinished(Conversation.this, wasQuiet);
                     save();
                 }
@@ -1685,7 +1702,7 @@ final class Conversation {
             JSONArray list = new JSONArray();
             for (Chat.Message m : messages) {
                 list.put(new JSONObject().put("user", m.user).put("text", m.text).put("first", m.first)
-                        .put("browserCard", m.browserCard).put("failed", m.failed).put("providerIssue", m.providerIssue).put("note", m.note).put("steps", new JSONArray(m.steps))
+                        .put("browserCard", m.browserCard).put("unread", m.unread).put("failed", m.failed).put("providerIssue", m.providerIssue).put("note", m.note).put("steps", new JSONArray(m.steps))
                         .put("progress", new JSONArray(m.progress))
                         .put("pictures", new JSONArray(m.pictures)).put("approve", m.approve)
                         .put("ms", m.ms).put("createdAt", m.createdAt).put("taskState", m.taskState)
@@ -1716,6 +1733,7 @@ final class Conversation {
                 Chat.Message m = new Chat.Message();
                 m.user = j.optBoolean("user");
                 m.browserCard = j.optBoolean("browserCard", false);
+                m.unread = !m.user && j.optBoolean("unread", false);
                 m.text = j.optString("text");
                 // Historic records had no time. Do not invent dates during migration.
                 m.createdAt = Math.max(0L, j.optLong("createdAt", 0L));

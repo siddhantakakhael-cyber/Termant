@@ -17,12 +17,48 @@ final class BrowserCardView extends LinearLayout {
         title.setTextColor(Theme.text()); title.setTextSize(15); title.setTypeface(Ui.medium()); addView(title);
         TextView privacy = new TextView(context); privacy.setText("Manual only. Page content and credentials are not shared with the agent.");
         privacy.setTextColor(Theme.muted()); privacy.setTextSize(13); privacy.setPadding(0, Ui.dp(context, 8), 0, Ui.dp(context, 8)); addView(privacy);
+        byte[] thumbnail = ChatBrowser.preview(message);
+        if (active && thumbnail != null) {
+            SecurePreview picture = new SecurePreview(context, thumbnail);
+            LayoutParams size = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            size.bottomMargin = Ui.dp(context, 8); addView(picture, size);
+        }
         if (active) {
             LinearLayout buttons = new LinearLayout(context); buttons.setOrientation(HORIZONTAL);
             TextView open = button(context, "Open", true); open.setOnClickListener(v -> ChatBrowser.open(context, message));
             TextView stop = button(context, "Stop", false); stop.setOnClickListener(v -> ChatBrowser.stop(message));
             buttons.addView(open, new LayoutParams(Ui.dp(context, 84), Ui.dp(context, 40)));
             LayoutParams sp = new LayoutParams(Ui.dp(context, 84), Ui.dp(context, 40)); sp.leftMargin = Ui.dp(context, 8); buttons.addView(stop, sp); addView(buttons);
+        }
+    }
+    /** A secure surface is excluded from system screenshots and accessibility screen capture. */
+    private static final class SecurePreview extends android.view.SurfaceView implements android.view.SurfaceHolder.Callback {
+        private final byte[] jpeg;
+        SecurePreview(Context context, byte[] jpeg) {
+            super(context); this.jpeg = jpeg; setSecure(true);
+            setContentDescription("Private browser preview, visible only on this device");
+            getHolder().addCallback(this);
+        }
+        @Override protected void onMeasure(int width, int height) {
+            int w = android.view.View.MeasureSpec.getSize(width);
+            setMeasuredDimension(w, Math.max(1, w * 9 / 16));
+        }
+        @Override public void surfaceCreated(android.view.SurfaceHolder holder) { drawPreview(holder); }
+        @Override public void surfaceChanged(android.view.SurfaceHolder holder, int format, int width, int height) { drawPreview(holder); }
+        @Override public void surfaceDestroyed(android.view.SurfaceHolder holder) { }
+        private void drawPreview(android.view.SurfaceHolder holder) {
+            android.graphics.Bitmap bitmap = null; android.graphics.Canvas canvas = null;
+            try {
+                bitmap = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                canvas = holder.lockCanvas();
+                if (canvas != null && bitmap != null) canvas.drawBitmap(bitmap, null,
+                        new android.graphics.Rect(0, 0, canvas.getWidth(), canvas.getHeight()), null);
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // A missing preview is safer than exposing page content through a fallback view.
+            } finally {
+                if (canvas != null) holder.unlockCanvasAndPost(canvas);
+                if (bitmap != null) bitmap.recycle();
+            }
         }
     }
     private static TextView button(Context c, String label, boolean primary) {

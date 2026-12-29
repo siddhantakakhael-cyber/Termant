@@ -131,7 +131,7 @@ public final class PreviewTest extends Instrumentation {
                     + "dynamic-chat-ui=PASS (synthetic configuration, consent and draft preservation)\n"
                     + "simple-reply-ui=PASS (synthetic progress and word reveal)\n"
                     + "persona-chats=PASS (isolated persistence and running-task preservation)\n"
-                    + "home-browser=PASS (synthetic filters, safe clear and URL restrictions; no web login)\n"
+                    + "home-browser=PASS (synthetic swipes, filters, unread persistence, safe clear and URL restrictions; no web login)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
                     + "screen-approval=PASS (routine swipe, taps, search enter; serious/unknown deny; allow; stale)\n");
@@ -718,12 +718,24 @@ public final class PreviewTest extends Instrumentation {
         Method clearPersona = chatClass.getDeclaredMethod("clearPersona", String.class); clearPersona.setAccessible(true);
         Class<?> conv = loader.loadClass("com.termant.app.Conversation");
         java.lang.reflect.Field busy = conv.getDeclaredField("busy"); busy.setAccessible(true);
+        Class<?> msg = loader.loadClass("com.termant.app.Chat$Message");
+        Constructor<?> msgCtor = msg.getDeclaredConstructor(); msgCtor.setAccessible(true);
+        java.lang.reflect.Field msgText = msg.getDeclaredField("text"); msgText.setAccessible(true);
+        java.lang.reflect.Field unread = msg.getDeclaredField("unread"); unread.setAccessible(true);
+        Method messages = conv.getDeclaredMethod("messages"); messages.setAccessible(true);
+        Method complete = conv.getDeclaredMethod("markCompletedUnread", msg); complete.setAccessible(true);
+        Method markRead = conv.getDeclaredMethod("markRead"); markRead.setAccessible(true);
+        Method save = conv.getDeclaredMethod("save"); save.setAccessible(true);
+        Method summary = chatClass.getDeclaredMethod("personaSummary", String.class); summary.setAccessible(true);
+        java.lang.reflect.Field summaryUnread = loader.loadClass("com.termant.app.Chat$Summary").getDeclaredField("unread"); summaryUnread.setAccessible(true);
         Class<?> home = loader.loadClass("com.termant.app.HomeView"), host = loader.loadClass("com.termant.app.HomeView$Host");
         Constructor<?> homeCtor = home.getDeclaredConstructor(android.content.Context.class, host); homeCtor.setAccessible(true);
         Method bind = home.getDeclaredMethod("bind", chatClass); bind.setAccessible(true);
         java.lang.reflect.Field filters = home.getDeclaredField("filters"); filters.setAccessible(true);
         java.lang.reflect.Field body = home.getDeclaredField("body"); body.setAccessible(true);
         java.lang.reflect.Field activeFilter = home.getDeclaredField("filter"); activeFilter.setAccessible(true);
+        java.lang.reflect.Field homeTab = home.getDeclaredField("tab"); homeTab.setAccessible(true);
+        java.lang.reflect.Field scrollField = home.getDeclaredField("scroll"); scrollField.setAccessible(true);
         Class<?> config = loader.loadClass("com.termant.app.Config");
         Method mute = config.getDeclaredMethod("setPersonaVoiceMuted", android.content.Context.class, String.class, boolean.class); mute.setAccessible(true);
         Method muted = config.getDeclaredMethod("personaVoiceMuted", android.content.Context.class, String.class); muted.setAccessible(true);
@@ -733,6 +745,22 @@ public final class PreviewTest extends Instrumentation {
                 try {
                     Object chat = chatCtor.newInstance(isolated);
                     select.invoke(chat, "friday"); Object friday = current.invoke(chat);
+                    Object reply = msgCtor.newInstance(); msgText.set(reply, "Synthetic finished reply");
+                    ((java.util.List) messages.invoke(friday)).add(reply);
+                    complete.invoke(friday, reply); save.invoke(friday);
+                    if (!unread.getBoolean(reply) || !summaryUnread.getBoolean(summary.invoke(chat, "friday")))
+                        throw new AssertionError("background reply not marked unread");
+                    Object restored = chatCtor.newInstance(isolated);
+                    select.invoke(restored, "friday"); Object restoredFriday = current.invoke(restored);
+                    Object restoredReply = ((java.util.List) messages.invoke(restoredFriday)).get(0);
+                    if (!unread.getBoolean(restoredReply) || !summaryUnread.getBoolean(summary.invoke(restored, "friday")))
+                        throw new AssertionError("unread reply did not survive reload");
+                    markRead.invoke(restoredFriday);
+                    if (unread.getBoolean(restoredReply) || summaryUnread.getBoolean(summary.invoke(restored, "friday")))
+                        throw new AssertionError("opening chat did not clear unread");
+                    Object again = chatCtor.newInstance(isolated); select.invoke(again, "friday");
+                    if (unread.getBoolean(((java.util.List) messages.invoke(current.invoke(again))).get(0)))
+                        throw new AssertionError("read state did not persist");
                     busy.setBoolean(friday, true);
                     if ((Boolean) clearPersona.invoke(chat, "friday") || !busy.getBoolean(friday)) throw new AssertionError("cleared active task");
                     Object hostObj = Proxy.newProxyInstance(loader, new Class<?>[]{host}, (p, m, a) -> null);
@@ -744,6 +772,15 @@ public final class PreviewTest extends Instrumentation {
                         throw new AssertionError("running filter missed active persona");
                     chips.getChildAt(2).performClick();
                     if (activeFilter.getInt(view) != 2) throw new AssertionError("approval filter");
+                    android.view.View root = (android.view.View) view;
+                    root.measure(android.view.View.MeasureSpec.makeMeasureSpec(1000, android.view.View.MeasureSpec.EXACTLY),
+                            android.view.View.MeasureSpec.makeMeasureSpec(1600, android.view.View.MeasureSpec.EXACTLY));
+                    root.layout(0, 0, 1000, 1600);
+                    android.view.View scroll = (android.view.View) scrollField.get(view);
+                    swipeFixture(scroll, 850, 150);
+                    if (homeTab.getInt(view) != 1) throw new AssertionError("swipe to tasks failed");
+                    swipeFixture(scroll, 150, 850);
+                    if (homeTab.getInt(view) != 0) throw new AssertionError("swipe to chats failed");
                     mute.invoke(null, isolated, "friday", true);
                     if (!(Boolean) muted.invoke(null, isolated, "friday") || (Boolean) muted.invoke(null, isolated, "jarvis"))
                         throw new AssertionError("persona mute not isolated");
@@ -760,6 +797,16 @@ public final class PreviewTest extends Instrumentation {
             target.deleteSharedPreferences(name + "_termant"); target.deleteSharedPreferences(name + "_termant_home");
             deleteFixtureFiles(dir);
         }
+    }
+
+    /** Synthetic view dispatch, not a substitute for physical-device gesture testing. */
+    private static void swipeFixture(android.view.View view, float from, float to) {
+        long now = android.os.SystemClock.uptimeMillis(); float y = Math.max(20, view.getHeight() / 2f);
+        android.view.MotionEvent down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, from, y, 0);
+        android.view.MotionEvent move = android.view.MotionEvent.obtain(now, now + 40, android.view.MotionEvent.ACTION_MOVE, to, y, 0);
+        android.view.MotionEvent up = android.view.MotionEvent.obtain(now, now + 80, android.view.MotionEvent.ACTION_UP, to, y, 0);
+        try { view.dispatchTouchEvent(down); view.dispatchTouchEvent(move); view.dispatchTouchEvent(up); }
+        finally { down.recycle(); move.recycle(); up.recycle(); }
     }
 
     /** Tests the installed renderer and consent path; never runs shortcut commands. */

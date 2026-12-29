@@ -25,6 +25,11 @@ final class ChatBrowser {
     private MutableContextWrapper wrapper;
     private WebView web;
     private String host = "";
+    private String pageTitle = "";
+    private WeakReference<BrowserTakeoverActivity> takeover = new WeakReference<>(null);
+    // Ephemeral local-only JPEG; never put it in a message, intent, log, file, or bridge response.
+    private byte[] preview;
+    private int previewVersion;
 
     private ChatBrowser(Chat chat, Chat.Message message, String url) {
         this.chat = new WeakReference<>(chat); this.message = message; this.initial = url; this.conversationId = chat.id();
@@ -49,7 +54,10 @@ final class ChatBrowser {
         return true;
     }
     static boolean active(Chat.Message m) { return current != null && current.message == m; }
-    static String domain(Chat.Message m) { return active(m) ? current.host : ""; }
+    // Never expose a URL or domain in chat/accessibility: a hostname itself may contain a token.
+    static String domain(Chat.Message m) { return ""; }
+    static byte[] preview(Chat.Message m) { return active(m) ? current.preview : null; }
+    static int previewVersion(Chat.Message m) { return active(m) ? current.previewVersion : 0; }
     static void open(Context context, Chat.Message m) {
         if (!active(m)) return;
         context.startActivity(new Intent(context, BrowserTakeoverActivity.class));
@@ -62,6 +70,10 @@ final class ChatBrowser {
     static ChatBrowser current() { return current; }
     private void changed() { Chat c = chat.get(); if (c != null) c.changed(); }
     WebView attach(Activity activity) {
+        if (activity instanceof BrowserTakeoverActivity) {
+            takeover = new WeakReference<>((BrowserTakeoverActivity) activity);
+            updateTakeoverTitle();
+        }
         if (web == null) {
             wrapper = new MutableContextWrapper(activity);
             web = new WebView(wrapper);
@@ -77,6 +89,10 @@ final class ChatBrowser {
             web.setWebChromeClient(new WebChromeClient() {
                 @Override public void onPermissionRequest(android.webkit.PermissionRequest request) { request.deny(); }
                 @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage message) { return true; }
+                @Override public void onReceivedTitle(WebView view, String title) {
+                    pageTitle = title == null ? "" : title.substring(0, Math.min(title.length(), 120));
+                    updateTakeoverTitle();
+                }
             });
             web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -90,8 +106,10 @@ final class ChatBrowser {
                 @Override public void onPageFinished(WebView view, String url) {
                     Uri parsed = Uri.parse(url == null ? "" : url);
                     host = parsed.getHost() == null ? "" : parsed.getHost();
+                    updateTakeoverTitle();
                     CookieManager.getInstance().flush();
                     changed();
+                    view.postDelayed(() -> { if (current == ChatBrowser.this && web == view) capturePreview(); }, 400);
                 }
             });
             String url = initial; initial = null; // no persistent copy of the address or query
@@ -101,8 +119,33 @@ final class ChatBrowser {
         web.onResume();
         return web;
     }
+    private void updateTakeoverTitle() {
+        BrowserTakeoverActivity activity = takeover.get();
+        if (activity != null) activity.setPageTitle(host, pageTitle);
+    }
+    /** Captures a local preview only. The secure card surface prevents screenshot/agent capture. */
+    private void capturePreview() {
+        if (web == null || web.getWidth() <= 0 || web.getHeight() <= 0) return;
+        android.graphics.Bitmap bitmap = null;
+        try {
+            bitmap = android.graphics.Bitmap.createBitmap(320, 180, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+            canvas.drawColor(android.graphics.Color.WHITE);
+            float scale = Math.min(320f / web.getWidth(), 180f / web.getHeight());
+            canvas.translate((320 - web.getWidth() * scale) / 2f, (180 - web.getHeight() * scale) / 2f);
+            canvas.scale(scale, scale); web.draw(canvas);
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            if (bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 45, bytes)) {
+                preview = bytes.toByteArray(); previewVersion++; changed();
+            }
+        } catch (RuntimeException | OutOfMemoryError ignored) {
+            preview = null; previewVersion++; changed();
+        } finally { if (bitmap != null) bitmap.recycle(); }
+    }
     void detach(Activity activity) {
         if (web == null) return;
+        capturePreview();
+        takeover.clear();
         if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
         web.onPause();
         CookieManager.getInstance().flush();
@@ -112,7 +155,7 @@ final class ChatBrowser {
     boolean canGoBack() { return web != null && web.canGoBack(); }
     void stop() {
         if (current == this) current = null;
-        initial = null; host = "";
+        initial = null; host = ""; pageTitle = ""; takeover.clear(); preview = null; previewVersion++;
         if (web != null) {
             if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
             web.stopLoading(); web.setWebChromeClient(null); web.setWebViewClient(new WebViewClient()); web.destroy(); web = null;
