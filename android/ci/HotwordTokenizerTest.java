@@ -28,6 +28,20 @@ public final class HotwordTokenizerTest {
             try { tokenizer.encode(invalid); throw new AssertionError("accepted unsupported input: " + invalid); }
             catch (java.io.IOException expected) { }
         }
+        java.util.Map<String, String> phrases = new java.util.LinkedHashMap<>();
+        phrases.put("termant", "Hey Termant"); phrases.put("jarvis", "Hey Jarvis");
+        phrases.put("friday", "Hey Friday"); phrases.put("ultron", "Hey Ultron"); phrases.put("miss_minute", "Hey Miss Minute");
+        HotwordPhrases compiled = HotwordPhrases.compile(tokenizer, phrases);
+        if (!"jarvis".equals(compiled.personaFor("HEY JARVIS")) || !"termant".equals(compiled.personaFor("hey termant"))
+                || compiled.personaFor("HELLO JARVIS") != null || !compiled.keywords.contains("▁HE Y ▁JA R VI S"))
+            throw new AssertionError("phrase routing or model tokens");
+        phrases.put("friday", "hey jarvis");
+        try { HotwordPhrases.compile(tokenizer, phrases); throw new AssertionError("duplicate wake phrase"); }
+        catch (java.io.IOException expected) { }
+        phrases.put("friday", "हेलो");
+        try { HotwordPhrases.compile(tokenizer, phrases); throw new AssertionError("unsupported phrase"); }
+        catch (java.io.IOException expected) { }
+        System.out.println("persona keyword compilation=PASS");
         System.out.println("tokenizer matches official SentencePiece: " + vectors.size() + " phrases");
     }
 }

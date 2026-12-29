@@ -262,7 +262,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     CharSequence label = item.getContentDescription();
                     boolean keep = label != null && (("Theme".equals(sectionPage)
                             && (label.equals(c.getString(R.string.theme_title)) || label.equals(c.getString(R.string.lang_title))))
-                            || ("Voice".equals(sectionPage) && label.equals(c.getString(R.string.wake_title)))
+                            || ("Voice".equals(sectionPage) && (label.equals(c.getString(R.string.wake_title)) || label.equals("Offline hotword model")))
                             || ("About me".equals(sectionPage) && (label.equals(c.getString(R.string.persona_title))
                                     || label.equals(c.getString(R.string.persona_style_title))
                                     || label.equals(c.getString(R.string.user_name_title)))));
@@ -393,6 +393,19 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     public void onClick(View v) {
                         host.onToggleWake();
                         refresh();
+                    }
+                });
+        row("Offline hotword model", HotwordModel.downloading() ? "Downloading" : HotwordModel.present(c) ? "Downloaded" : "Not downloaded",
+                "Optional English model (~17.6 MB download). Offline hotword listening and persona routing are not available yet.", v -> {
+                    if (HotwordModel.downloading()) {
+                        new AlertDialog.Builder(c).setMessage("Cancel the hotword model download?")
+                                .setNegativeButton(R.string.cancel, null)
+                                .setPositiveButton("Cancel download", (d, w) -> HotwordModel.cancel()).show();
+                    } else if (!HotwordModel.present(c)) {
+                        new AlertDialog.Builder(c).setTitle("Download offline hotword model?")
+                                .setMessage("Downloads about 17.6 MB over the internet and needs about 100 MB free temporarily. The English model is experimental; installing it does not enable hotword listening yet.")
+                                .setNegativeButton(R.string.cancel, null)
+                                .setPositiveButton("Download", (d, w) -> { HotwordModel.download(c, this::refresh); refresh(); }).show();
                     }
                 });
         heading(R.string.settings_voice, 0);

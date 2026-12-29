@@ -108,6 +108,7 @@ public final class PreviewTest extends Instrumentation {
             checkStreamingReply(loader);
             checkSpokenProgress(loader);
             checkModelRetry(loader);
+            checkHotwordInstall(loader);
             checkDynamicChatUi(loader);
             checkSimpleReplyUi(loader);
             checkPersonaChats(loader);
@@ -991,6 +992,42 @@ public final class PreviewTest extends Instrumentation {
             if ((Long) cooldown.invoke(null, isolated, first) != 0 || !first.equals(active.invoke(null, isolated)))
                 throw new AssertionError("explicit selection must clear cooldown and previous switch");
         } finally { target.deleteSharedPreferences(prefsName + "_termant"); }
+    }
+
+    private void checkHotwordInstall(ClassLoader loader) throws Exception {
+        android.content.Context target = getTargetContext();
+        java.io.File root = new java.io.File(target.getCacheDir(), "hotword-install-" + System.nanoTime());
+        if (!root.mkdirs()) throw new AssertionError("cannot create isolated hotword directory");
+        android.content.Context isolated = new android.content.ContextWrapper(target) {
+            @Override public java.io.File getFilesDir() { return root; }
+        };
+        Class<?> model = loader.loadClass("com.termant.app.HotwordModel");
+        Method install = model.getDeclaredMethod("install", android.content.Context.class, java.io.InputStream.class); install.setAccessible(true);
+        Method verified = model.getDeclaredMethod("verified", android.content.Context.class); verified.setAccessible(true);
+        try {
+            try (java.io.InputStream bad = new java.io.ByteArrayInputStream(new byte[]{1, 2, 3})) {
+                try { install.invoke(null, isolated, bad); throw new AssertionError("bad archive accepted"); }
+                catch (java.lang.reflect.InvocationTargetException expected) { }
+            }
+            if ((Boolean) verified.invoke(null, isolated)) throw new AssertionError("partial model published");
+            try (java.io.InputStream good = new java.io.FileInputStream(new java.io.File(target.getFilesDir(), "hotword-kws.tar.bz2"))) {
+                install.invoke(null, isolated, good);
+            }
+            if (!(Boolean) verified.invoke(null, isolated)) throw new AssertionError("installed model not verified");
+            java.io.File tokens = new java.io.File(root, "hotword-gigaspeech-en-v1/tokens.txt");
+            try (java.io.FileOutputStream corrupt = new java.io.FileOutputStream(tokens, true)) { corrupt.write(0); }
+            if ((Boolean) verified.invoke(null, isolated)) throw new AssertionError("tampering not detected");
+            try (java.io.InputStream empty = new java.io.ByteArrayInputStream(new byte[0])) {
+                try { install.invoke(null, isolated, empty); throw new AssertionError("existing corrupt model overwritten"); }
+                catch (java.lang.reflect.InvocationTargetException expected) { }
+            }
+            System.out.println("hotword-model-install=PASS (pinned archive; corruption and nonreplacement)");
+        } finally { deleteTestTree(root); new java.io.File(target.getFilesDir(), "hotword-kws.tar.bz2").delete(); }
+    }
+    private static void deleteTestTree(java.io.File file) {
+        java.io.File[] children = file.listFiles();
+        if (children != null) for (java.io.File child : children) deleteTestTree(child);
+        file.delete();
     }
 
     private void checkSherpaRuntime(ClassLoader loader) throws Exception {

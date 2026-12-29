@@ -224,6 +224,11 @@ jobs:
       - name: Stage pinned offline reply model for Android inference test
         run: bash android/ci/fetch-reply-model.sh "$RUNNER_TEMP/reply-model"
 
+      - name: Stage pinned hotword archive for installation fixture
+        run: |
+          curl -fL --retry 3 --max-time 180 'https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2' -o "$RUNNER_TEMP/hotword-kws.tar.bz2"
+          echo "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a  $RUNNER_TEMP/hotword-kws.tar.bz2" | sha256sum -c -
+
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
