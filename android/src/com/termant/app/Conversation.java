@@ -181,6 +181,7 @@ final class Conversation {
             if (!last.taskState.isEmpty() || !last.steps.isEmpty()) last.taskState = "stopped";
             last.approve = ""; // the command that waited is not run after all
             if (last.text.isEmpty()) last.text = Lang.of(context).getString(R.string.chat_stopped);
+            markCompletedUnread(last);
         }
         quiet = false;
         save();
