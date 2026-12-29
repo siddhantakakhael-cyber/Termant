@@ -114,6 +114,7 @@ public final class PreviewTest extends Instrumentation {
             checkPersonaChats(loader);
             checkHomeAndBrowser(loader);
             checkWakeAndCapsule(loader);
+            checkManualBrowserSession(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)\n"
                     + "streaming-supertonic=PASS (real model; synthetic phrases; no microphone)\n"
@@ -133,6 +134,7 @@ public final class PreviewTest extends Instrumentation {
                     + "persona-chats=PASS (isolated persistence and running-task preservation)\n"
                     + "home-browser=PASS (synthetic swipes, filters, unread persistence, safe clear and URL restrictions; no web login)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
+                    + "manual-browser=PASS (synthetic local HTML; same WebView after reopen; no login)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
                     + "screen-approval=PASS (routine swipe, taps, search enter; serious/unknown deny; allow; stale)\n");
             finish(Activity.RESULT_OK, result);
@@ -807,6 +809,82 @@ public final class PreviewTest extends Instrumentation {
         android.view.MotionEvent up = android.view.MotionEvent.obtain(now, now + 80, android.view.MotionEvent.ACTION_UP, to, y, 0);
         try { view.dispatchTouchEvent(down); view.dispatchTouchEvent(move); view.dispatchTouchEvent(up); }
         finally { down.recycle(); move.recycle(); up.recycle(); }
+    }
+
+    /** Exercise a real Android WebView with local synthetic HTML, without an external site or credentials. */
+    private void checkManualBrowserSession(ClassLoader loader) throws Exception {
+        android.content.Context target = getTargetContext();
+        String name = "browser_fixture_" + System.nanoTime();
+        java.io.File dir = new java.io.File(target.getCacheDir(), name);
+        if (!dir.mkdirs()) throw new AssertionError("browser fixture directory");
+        android.content.Context isolated = new android.content.ContextWrapper(target) {
+            @Override public android.content.Context getApplicationContext() { return this; }
+            @Override public java.io.File getFilesDir() { return dir; }
+            @Override public android.content.SharedPreferences getSharedPreferences(String key, int mode) {
+                return target.getSharedPreferences(name + "_" + key, mode);
+            }
+        };
+        Class<?> chat = loader.loadClass("com.termant.app.Chat");
+        Class<?> message = loader.loadClass("com.termant.app.Chat$Message");
+        Class<?> browser = loader.loadClass("com.termant.app.ChatBrowser");
+        Constructor<?> chatCtor = chat.getDeclaredConstructor(android.content.Context.class); chatCtor.setAccessible(true);
+        Constructor<?> msgCtor = message.getDeclaredConstructor(); msgCtor.setAccessible(true);
+        Constructor<?> browserCtor = browser.getDeclaredConstructor(chat, message, String.class); browserCtor.setAccessible(true);
+        Method normalize = browser.getDeclaredMethod("normalizeUrl", String.class); normalize.setAccessible(true);
+        if (!"https://example.com/path".equals(normalize.invoke(null, "example.com/path")))
+            throw new AssertionError("bare address not normalized");
+        for (String unsafe : new String[]{"http://example.com", "javascript:alert(1)", "https://u:p@example.com/", "file:///data/secret", "example.com/a b"})
+            if (!"".equals(normalize.invoke(null, unsafe))) throw new AssertionError("unsafe address accepted");
+        java.lang.reflect.Field current = browser.getDeclaredField("current"); current.setAccessible(true);
+        java.lang.reflect.Field web = browser.getDeclaredField("web"); web.setAccessible(true);
+        Method stop = browser.getDeclaredMethod("stop"); stop.setAccessible(true);
+        Object[] session = {null}; Activity[] activity = {null};
+        try {
+            runOnMainSync(() -> {
+                try {
+                    if (current.get(null) != null) throw new AssertionError("unexpected browser session");
+                    session[0] = browserCtor.newInstance(chatCtor.newInstance(isolated), msgCtor.newInstance(), "about:blank");
+                    current.set(null, session[0]);
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            android.content.Intent intent = new android.content.Intent();
+            intent.setClassName(target, "com.termant.app.BrowserTakeoverActivity");
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity[0] = startActivitySync(intent);
+            android.webkit.WebView first = (android.webkit.WebView) web.get(session[0]);
+            if (first == null) throw new AssertionError("WebView not created");
+            runOnMainSync(() -> first.loadDataWithBaseURL("https://fixture.invalid/",
+                    "<!doctype html><html><body><button id='fixture'>fixture-browser-ready</button></body></html>",
+                    "text/html", "UTF-8", null));
+            assertBrowserDom(first);
+            runOnMainSync(() -> activity[0].finish()); waitForIdleSync();
+            activity[0] = startActivitySync(intent);
+            if (web.get(session[0]) != first) throw new AssertionError("reopen replaced WebView session");
+            assertBrowserDom(first);
+        } finally {
+            runOnMainSync(() -> {
+                try {
+                    if (session[0] != null) stop.invoke(session[0]);
+                    if (activity[0] != null) activity[0].finish();
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            waitForIdleSync();
+            target.deleteSharedPreferences(name + "_termant"); deleteFixtureFiles(dir);
+        }
+    }
+    private void assertBrowserDom(android.webkit.WebView view) throws Exception {
+        long until = SystemClock.uptimeMillis() + 12000;
+        while (SystemClock.uptimeMillis() < until) {
+            java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            final String[] value = {""};
+            runOnMainSync(() -> view.evaluateJavascript("document.getElementById('fixture') && document.getElementById('fixture').textContent", result -> {
+                value[0] = result; done.countDown();
+            }));
+            if (!done.await(3, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("WebView script did not respond");
+            if (value[0] != null && value[0].contains("fixture-browser-ready")) return;
+            SystemClock.sleep(150);
+        }
+        throw new AssertionError("synthetic browser page did not load");
     }
 
     /** Tests the installed renderer and consent path; never runs shortcut commands. */

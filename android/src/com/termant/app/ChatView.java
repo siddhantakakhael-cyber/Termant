@@ -686,13 +686,13 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         Context c = getContext();
         EditText url = new EditText(c);
         url.setSingleLine(true); url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        url.setHint("https://example.com");
+        url.setHint("example.com ya https://example.com");
         new android.app.AlertDialog.Builder(c).setTitle("Manual in-chat browser")
                 .setMessage("You control this page yourself. The agent cannot read, fill, submit, or view it. Only HTTPS addresses are supported; saved site cookies stay on this device. Existing running tasks must finish first.")
                 .setView(url).setNegativeButton(R.string.cancel, null).setPositiveButton("Open", (d, w) -> {
-                    String address = url.getText().toString().trim();
-                    if (!(c instanceof android.app.Activity) || chat == null || !ChatBrowser.validUrl(address)) {
-                        android.widget.Toast.makeText(c, "Enter a valid HTTPS address without embedded credentials.", android.widget.Toast.LENGTH_LONG).show();
+                    String address = ChatBrowser.normalizeUrl(url.getText().toString());
+                    if (!(c instanceof android.app.Activity) || chat == null || address.isEmpty()) {
+                        android.widget.Toast.makeText(c, "Valid website address dalein (sirf HTTPS, bina credentials).", android.widget.Toast.LENGTH_LONG).show();
                     } else if (!ChatBrowser.begin((android.app.Activity) c, chat, address)) {
                         android.widget.Toast.makeText(c, "Wait for running tasks to finish before opening the browser.", android.widget.Toast.LENGTH_LONG).show();
                     }

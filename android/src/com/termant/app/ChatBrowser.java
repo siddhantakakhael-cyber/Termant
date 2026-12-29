@@ -35,6 +35,18 @@ final class ChatBrowser {
     private ChatBrowser(Chat chat, Chat.Message message, String url) {
         this.chat = new WeakReference<>(chat); this.message = message; this.initial = url; this.conversationId = chat.id();
     }
+    /** Accept a bare host as HTTPS, but never silently downgrade explicit non-HTTPS URLs. */
+    static String normalizeUrl(String value) {
+        String address = value == null ? "" : value.trim();
+        if (address.isEmpty() || address.matches(".*\\s+.*")) return "";
+        if (!address.matches("^[A-Za-z][A-Za-z0-9+.-]*://.*")) {
+            // URI-like schemes without // (e.g. javascript:) are not bare hosts.
+            if (address.matches("^[A-Za-z][A-Za-z0-9+.-]*:.*")
+                    && !address.matches("^[^/:]+:[0-9]+(?:/.*)?$")) return "";
+            address = "https://" + address;
+        }
+        return validUrl(address) ? address : "";
+    }
     static boolean validUrl(String value) {
         try {
             Uri uri = Uri.parse(value == null ? "" : value.trim());
@@ -103,7 +115,19 @@ final class ChatBrowser {
                 }
                 @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return !validUrl(url); }
                 @Override public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler,
-                        android.net.http.SslError error) { handler.cancel(); }
+                        android.net.http.SslError error) { handler.cancel(); showLoadError("Secure connection failed. Check the address and try again."); }
+                @Override public void onReceivedError(WebView view, WebResourceRequest request,
+                        android.webkit.WebResourceError error) {
+                    if (request.isForMainFrame()) showLoadError("Page load nahi hua. Internet aur address check karke Retry dabayein.");
+                }
+                @Override public void onReceivedHttpError(WebView view, WebResourceRequest request,
+                        android.webkit.WebResourceResponse response) {
+                    if (request.isForMainFrame() && response.getStatusCode() >= 400)
+                        showLoadError("Website ne page open nahi kiya (HTTP " + response.getStatusCode() + ").");
+                }
+                @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                    BrowserTakeoverActivity a = takeover.get(); if (a != null) a.showLoading();
+                }
                 @Override public void onReceivedHttpAuthRequest(WebView view, android.webkit.HttpAuthHandler handler,
                         String hostname, String realm) { handler.cancel(); }
                 @Override public void onPageFinished(WebView view, String url) {
@@ -122,6 +146,17 @@ final class ChatBrowser {
         web.onResume();
         return web;
     }
+    private void showLoadError(String message) {
+        BrowserTakeoverActivity activity = takeover.get();
+        if (activity != null) activity.showLoadError(message);
+    }
+    boolean navigate(String input) {
+        String address = normalizeUrl(input);
+        if (address.isEmpty() || web == null) return false;
+        web.loadUrl(address);
+        return true;
+    }
+    void reload() { if (web != null) web.reload(); }
     private void updateTakeoverTitle() {
         BrowserTakeoverActivity activity = takeover.get();
         if (activity != null) activity.setPageTitle(host, pageTitle);
@@ -146,7 +181,7 @@ final class ChatBrowser {
         } finally { if (bitmap != null) bitmap.recycle(); }
     }
     void detach(Activity activity) {
-        if (web == null) return;
+        if (web == null || takeover.get() != activity) return;
         capturePreview();
         takeover.clear();
         if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
