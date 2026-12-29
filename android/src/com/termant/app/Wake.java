@@ -70,12 +70,14 @@ final class Wake implements RecognitionListener {
         return wanted;
     }
 
-    void start() {
+    void start() { start(false); }
+
+    void start(boolean hold) {
         if (wanted) return;
         wanted = true;
-        suspended = false; // a pause while dictating does not outlive a new start
+        suspended = hold;
         errors = 0;
-        listening();
+        if (!suspended) listening();
     }
 
     void stop() {

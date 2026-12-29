@@ -213,8 +213,7 @@ public class TermService extends Service implements TerminalSessionClient {
         wakeDetail = "";
         Config.setWakeWord(this, on);
         if (on) {
-            wake.start();
-            if (offlineScreenOn() || replyVoiceActive || micHeldByOther) wake.suspend(true);
+            wake.start(offlineScreenOn() || replyVoiceActive || micHeldByOther || CallActivity.blocksAgentCapsule());
         } else {
             wake.stop();
             getSystemService(NotificationManager.class).cancel(WAKE_ARMED_ID);
@@ -233,8 +232,7 @@ public class TermService extends Service implements TerminalSessionClient {
     void speechEngineChanged() {
         if (wake == null || !wake.isOn()) return;
         wake.destroy();
-        wake.start();
-        if (micHeldByOther || replyVoiceActive || offlineScreenOn()) wake.suspend(true);
+        wake.start(micHeldByOther || replyVoiceActive || offlineScreenOn() || CallActivity.blocksAgentCapsule());
     }
 
     /** The app's own microphone button is listening now, so the wake word must be quiet. */
