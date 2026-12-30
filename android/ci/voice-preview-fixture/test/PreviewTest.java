@@ -936,7 +936,11 @@ public final class PreviewTest extends Instrumentation {
                 if (lastRead.startsWith("{")) { snapshot = new org.json.JSONObject(lastRead); if ("READY".equals(snapshot.optString("status"))) break; }
                 SystemClock.sleep(200);
             }
-            if (snapshot == null || !"READY".equals(snapshot.optString("status"))) throw new AssertionError("agent page unreadable: " + lastRead);
+            if (snapshot == null || !"READY".equals(snapshot.optString("status"))) {
+                java.lang.reflect.Field dom = browser.getDeclaredField("domPolicy"); dom.setAccessible(true);
+                String raw = evalBrowser(web, "(function(){" + dom.get(session) + ";var p=window.TermantExperimentalDomPolicy;var s=p.snapshot(document,window.getComputedStyle.bind(window));return {snapshot:s,fingerprint:JSON.stringify(s),origin:p.redactUrl(location.href),title:p.clean(document.title)};})()");
+                throw new AssertionError("agent page unreadable: " + lastRead + " synthetic DOM=" + raw);
+            }
             if (snapshot.toString().contains("synthetic-private-value")) throw new AssertionError("input value leaked");
             int id = snapshot.getJSONArray("elements").getJSONObject(0).getInt("id");
             String generation = Long.toString(snapshot.getLong("pageGeneration"));
