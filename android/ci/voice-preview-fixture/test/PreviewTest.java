@@ -1037,6 +1037,8 @@ public final class PreviewTest extends Instrumentation {
     /** Wait for the synthetic navigation itself, then for its DOM, without replacing the app's callbacks. */
     private void loadAgentBrowserFixture(android.webkit.WebView web) throws Exception {
         final String fixtureUrl = "https://fixture.invalid/synthetic-agent-page";
+        final String html = "<!doctype html><html><body><button id='fixture' aria-label='Next' onclick='document.body.dataset.clicked=&quot;yes&quot;'>fixture-browser-ready</button>"
+                + "<input placeholder='Name' value='synthetic-private-value'></body></html>";
         final java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.CountDownLatch domReady = new java.util.concurrent.CountDownLatch(1);
         final String[] domResult = {"no DOM result"};
@@ -1064,6 +1066,14 @@ public final class PreviewTest extends Instrumentation {
                 @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView view, String url) {
                     return delegate.shouldOverrideUrlLoading(view, url);
                 }
+                @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view, android.webkit.WebResourceRequest request) {
+                    if (fixtureUrl.equals(request.getUrl().toString())) return fixtureResponse(html);
+                    return delegate.shouldInterceptRequest(view, request);
+                }
+                @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view, String url) {
+                    if (fixtureUrl.equals(url)) return fixtureResponse(html);
+                    return delegate.shouldInterceptRequest(view, url);
+                }
                 @Override public void onReceivedError(android.webkit.WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
                     delegate.onReceivedError(view, request, error);
                 }
@@ -1078,9 +1088,9 @@ public final class PreviewTest extends Instrumentation {
                 }
             });
             web.stopLoading();
-            web.loadDataWithBaseURL(fixtureUrl,
-                    "<!doctype html><html><body><button id='fixture' aria-label='Next' onclick='document.body.dataset.clicked=&quot;yes&quot;'>fixture-browser-ready</button>"
-                            + "<input placeholder='Name' value='synthetic-private-value'></body></html>", "text/html", "UTF-8", null);
+            // A real navigation is essential: detached WebViews can omit onPageFinished
+            // for loadDataWithBaseURL even with a complete synthetic DOM.
+            web.loadUrl(fixtureUrl);
         });
         if (!finished.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
             final String[] observed = {""};
@@ -1090,6 +1100,11 @@ public final class PreviewTest extends Instrumentation {
         }
         if (!domReady.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("synthetic browser DOM check did not complete");
         if (!"true".equals(domResult[0])) throw new AssertionError("synthetic browser DOM was not ready: " + domResult[0]);
+    }
+
+    private android.webkit.WebResourceResponse fixtureResponse(String html) {
+        return new android.webkit.WebResourceResponse("text/html", "UTF-8",
+                new java.io.ByteArrayInputStream(html.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
     /** onPageFinished also starts the app's asynchronous policy read; wait for that read to finish. */
