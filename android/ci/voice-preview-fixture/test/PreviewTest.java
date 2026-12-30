@@ -930,13 +930,13 @@ public final class PreviewTest extends Instrumentation {
                     "<!doctype html><html><body><button id='fixture' aria-label='Next' onclick='document.body.dataset.clicked=&quot;yes&quot;'>fixture-browser-ready</button>"
                             + "<input placeholder='Name' value='synthetic-private-value'></body></html>", "text/html", "UTF-8", null); });
             assertBrowserDom(web);
-            org.json.JSONObject snapshot = null; long until = SystemClock.uptimeMillis() + 12000;
+            org.json.JSONObject snapshot = null; String lastRead = ""; long until = SystemClock.uptimeMillis() + 12000;
             while (SystemClock.uptimeMillis() < until) {
-                String text = callBrowser(command, callback, service, state[0], owner, turn, "read");
-                if (text.startsWith("{")) { snapshot = new org.json.JSONObject(text); if ("READY".equals(snapshot.optString("status"))) break; }
+                lastRead = callBrowser(command, callback, service, state[0], owner, turn, "read");
+                if (lastRead.startsWith("{")) { snapshot = new org.json.JSONObject(lastRead); if ("READY".equals(snapshot.optString("status"))) break; }
                 SystemClock.sleep(200);
             }
-            if (snapshot == null || !"READY".equals(snapshot.optString("status"))) throw new AssertionError("agent page unreadable");
+            if (snapshot == null || !"READY".equals(snapshot.optString("status"))) throw new AssertionError("agent page unreadable: " + lastRead);
             if (snapshot.toString().contains("synthetic-private-value")) throw new AssertionError("input value leaked");
             int id = snapshot.getJSONArray("elements").getJSONObject(0).getInt("id");
             String generation = Long.toString(snapshot.getLong("pageGeneration"));
