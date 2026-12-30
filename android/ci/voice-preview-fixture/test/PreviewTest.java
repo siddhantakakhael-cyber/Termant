@@ -993,13 +993,16 @@ public final class PreviewTest extends Instrumentation {
         final java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.CountDownLatch domReady = new java.util.concurrent.CountDownLatch(1);
         final String[] domResult = {"no DOM result"};
+        final StringBuilder events = new StringBuilder(); // synthetic URLs only
         runOnMainSync(() -> {
             android.webkit.WebViewClient delegate = web.getWebViewClient();
             web.setWebViewClient(new android.webkit.WebViewClient() {
                 @Override public void onPageStarted(android.webkit.WebView view, String url, android.graphics.Bitmap icon) {
+                    events.append("start=").append(url).append("; ");
                     delegate.onPageStarted(view, url, icon);
                 }
                 @Override public void onPageFinished(android.webkit.WebView view, String url) {
+                    events.append("finish=").append(url).append("; ");
                     delegate.onPageFinished(view, url);
                     if (!fixtureUrl.equals(url)) return;
                     finished.countDown();
@@ -1032,7 +1035,12 @@ public final class PreviewTest extends Instrumentation {
                     "<!doctype html><html><body><button id='fixture' aria-label='Next' onclick='document.body.dataset.clicked=&quot;yes&quot;'>fixture-browser-ready</button>"
                             + "<input placeholder='Name' value='synthetic-private-value'></body></html>", "text/html", "UTF-8", null);
         });
-        if (!finished.await(20, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("synthetic browser page did not finish loading");
+        if (!finished.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
+            final String[] observed = {""};
+            runOnMainSync(() -> observed[0] = events.toString() + " current=" + web.getUrl() + " progress=" + web.getProgress());
+            String state = evalBrowser(web, "({url:location.href, state:document.readyState, fixture:!!document.getElementById('fixture')})");
+            throw new AssertionError("synthetic browser page did not finish loading: " + observed[0] + " DOM=" + state);
+        }
         if (!domReady.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("synthetic browser DOM check did not complete");
         if (!"true".equals(domResult[0])) throw new AssertionError("synthetic browser DOM was not ready: " + domResult[0]);
     }
