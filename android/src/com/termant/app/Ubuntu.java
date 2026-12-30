@@ -233,9 +233,9 @@ final class Ubuntu {
     }
 
     /**
-     * Copies Termant's helper files into Ubuntu. The mark remembers which version
-     * of the app has done it, so a start takes a second's copy only the first
-     * time after an update — and a repair row can force the copy any time.
+     * Copies Termant's helper files into Ubuntu. The mark includes the package's
+     * update time as well as its version: preview APKs can share a versionCode.
+     * Managed helpers are copied again after any APK update, without touching user data.
      */
     static void refreshFiles(Context c) throws IOException {
         if (!needsRefresh(c)) return;
@@ -257,8 +257,7 @@ final class Ubuntu {
             try {
                 String line = in.readLine();
                 if (line == null) return true;
-                long version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
-                return !line.equals("guest " + version);
+                return !line.equals(guestRefreshStamp(c));
             } finally {
                 in.close();
             }
@@ -267,10 +266,14 @@ final class Ubuntu {
         }
     }
 
+    private static String guestRefreshStamp(Context c) throws android.content.pm.PackageManager.NameNotFoundException {
+        android.content.pm.PackageInfo info = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+        return "guest " + info.versionCode + " " + info.lastUpdateTime;
+    }
+
     private static void markRefreshed(Context c) {
         try {
-            long version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
-            Installer.write(refreshedMark(c), "guest " + version + "\n");
+            Installer.write(refreshedMark(c), guestRefreshStamp(c) + "\n");
         } catch (Exception e) {
             // without the mark the files are copied again next start: the slow, safe way
         }

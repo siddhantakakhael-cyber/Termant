@@ -115,6 +115,7 @@ public final class PreviewTest extends Instrumentation {
             checkHomeAndBrowser(loader);
             checkWakeAndCapsule(loader);
             checkManualBrowserSession(loader);
+            checkGuestRefresh(loader);
             checkAgentBrowser(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)\n"
@@ -137,7 +138,8 @@ public final class PreviewTest extends Instrumentation {
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "manual-browser=PASS (synthetic local HTML; same WebView after reopen; no login)\n"
                     + "browser-dom-policy=PASS (synthetic WebView fixture)\n"
-                    + "agent-browser=PASS (synthetic page, ownership and inline allow/deny; no real website)\n"
+                    + "guest-helper-refresh=PASS (same-version update and legacy mark)\n"
+                    + "agent-browser=PASS (synthetic page, authenticated socket, ownership and inline allow/deny; no real website)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
                     + "screen-approval=PASS (routine swipe, taps, search enter; serious/unknown deny; allow; stale)\n");
             finish(Activity.RESULT_OK, result);
@@ -878,6 +880,43 @@ public final class PreviewTest extends Instrumentation {
             target.deleteSharedPreferences(name + "_termant"); deleteFixtureFiles(dir);
         }
     }
+    /** Same-version preview upgrades must replace stale managed helpers, without touching user files. */
+    private void checkGuestRefresh(ClassLoader loader) throws Exception {
+        android.content.Context target = getTargetContext();
+        java.io.File dir = new java.io.File(target.getCacheDir(), "guest_refresh_" + System.nanoTime());
+        if (!dir.mkdirs()) throw new AssertionError("guest refresh directory");
+        android.content.Context isolated = new android.content.ContextWrapper(target) {
+            @Override public android.content.Context getApplicationContext() { return this; }
+            @Override public java.io.File getFilesDir() { return dir; }
+        };
+        Class<?> ubuntu = loader.loadClass("com.termant.app.Ubuntu");
+        Method refresh = ubuntu.getDeclaredMethod("refreshFiles", android.content.Context.class); refresh.setAccessible(true);
+        java.io.File mark = new java.io.File(dir, "guest-refreshed");
+        java.io.File phone = new java.io.File(dir, "rootfs/usr/local/bin/phone");
+        java.io.File user = new java.io.File(dir, "rootfs/root/personal-note");
+        try {
+            user.getParentFile().mkdirs();
+            java.nio.file.Files.write(user.toPath(), "keep".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            int version = target.getPackageManager().getPackageInfo(target.getPackageName(), 0).versionCode;
+            java.nio.file.Files.write(mark.toPath(), ("guest " + version + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            refresh.invoke(null, isolated);
+            String fresh = new String(java.nio.file.Files.readAllBytes(phone.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+            if (!fresh.contains("set -- browser")) throw new AssertionError("stale guest phone not refreshed");
+            String stamped = new String(java.nio.file.Files.readAllBytes(mark.toPath()), java.nio.charset.StandardCharsets.UTF_8).trim();
+            if (!stamped.matches("guest " + version + " [0-9]+")) throw new AssertionError("missing APK update time in refresh mark");
+            java.nio.file.Files.write(phone.toPath(), "unchanged".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            refresh.invoke(null, isolated);
+            if (!"unchanged".equals(new String(java.nio.file.Files.readAllBytes(phone.toPath()), java.nio.charset.StandardCharsets.UTF_8)))
+                throw new AssertionError("unchanged APK refreshed again");
+            java.nio.file.Files.write(mark.toPath(), ("guest " + version + " 0\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            refresh.invoke(null, isolated);
+            fresh = new String(java.nio.file.Files.readAllBytes(phone.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+            if (!fresh.contains("set -- browser")) throw new AssertionError("same-version update did not refresh helpers");
+            if (!"keep".equals(new String(java.nio.file.Files.readAllBytes(user.toPath()), java.nio.charset.StandardCharsets.UTF_8)))
+                throw new AssertionError("guest refresh touched user file");
+        } finally { deleteFixtureFiles(dir); }
+    }
+
     private void checkAgentBrowser(ClassLoader loader) throws Exception {
         android.content.Context target = getTargetContext();
         String name = "agent_browser_fixture_" + System.nanoTime();
@@ -912,23 +951,31 @@ public final class PreviewTest extends Instrumentation {
         java.lang.reflect.Field current = browser.getDeclaredField("current"); current.setAccessible(true);
         java.lang.reflect.Field webField = browser.getDeclaredField("web"); webField.setAccessible(true);
         java.lang.reflect.Field message = browser.getDeclaredField("message"); message.setAccessible(true);
-        String turn = "synthetic-browser-turn"; Object[] state = new Object[2];
+        java.lang.reflect.Field serviceChat = serviceType.getDeclaredField("chat"); serviceChat.setAccessible(true);
+        String turn = "synthetic-browser-turn"; Object[] state = new Object[2]; Object[] savedChat = new Object[1];
         try {
             runOnMainSync(() -> {
                 try {
+                    savedChat[0] = serviceChat.get(service);
                     state[0] = ctor.newInstance(isolated); state[1] = getConv.invoke(state[0]);
+                    serviceChat.set(service, state[0]);
                     ((java.util.List) getMessages.invoke(state[1])).add(messageCtor.newInstance());
                     busy.setBoolean(state[1], true); register.invoke(null, turn, getId.invoke(state[1]), state[0]);
                 } catch (Exception e) { throw new RuntimeException(e); }
             });
             String owner = String.valueOf(getId.invoke(state[1]));
-            String opened = callBrowser(command, callback, service, state[0], owner, turn, "open", "https://fixture.invalid/initial");
+            String staleHelper = callBrowserBridge(service, "browser", "open", "https://fixture.invalid/initial");
+            if (!staleHelper.contains("out of date")) throw new AssertionError("old helper not diagnosed: " + staleHelper);
+            if (!callBrowserBridge(service, "browser", "read").contains("out of date")) throw new AssertionError("old read helper not diagnosed");
+            String wrongTurn = callBrowserBridge(service, "browser", "unknown-turn", "open", "https://fixture.invalid/initial");
+            if (!wrongTurn.contains("unavailable")) throw new AssertionError("unknown owner was not refused");
+            String opened = callBrowserBridge(service, "browser", turn, "open", "https://fixture.invalid/initial");
             if (!opened.contains("opened")) throw new AssertionError("agent browser did not open: " + opened);
             Object session = current.get(null); android.webkit.WebView web = (android.webkit.WebView) webField.get(session);
             Object card = message.get(session);
             loadAgentBrowserFixture(web);
             awaitAgentBrowserIdle(browser, session);
-            String read = callBrowser(command, callback, service, state[0], owner, turn, "read");
+            String read = callBrowserBridge(service, "browser", turn, "read");
             if (!read.startsWith("{")) throw new AssertionError("agent page unreadable after page finished: " + read);
             org.json.JSONObject snapshot = new org.json.JSONObject(read);
             if (!"READY".equals(snapshot.optString("status"))) throw new AssertionError("agent page not ready: " + read);
@@ -956,7 +1003,7 @@ public final class PreviewTest extends Instrumentation {
             generation = Long.toString(snapshot.getLong("pageGeneration"));
             final String deniedGeneration = generation;
             java.util.concurrent.FutureTask<String> deniedCall = new java.util.concurrent.FutureTask<>(
-                    () -> callBrowser(command, callback, service, state[0], owner, turn, "click", String.valueOf(id), deniedGeneration));
+                    () -> callBrowserBridge(service, "browser", turn, "click", String.valueOf(id), deniedGeneration));
             new Thread(deniedCall, "browser-deny-test").start();
             waitBrowserApproval(pending, card);
             if (evalBrowser(web, "document.body.dataset.clicked || ''").contains("yes")) throw new AssertionError("click ran before allow");
@@ -971,7 +1018,7 @@ public final class PreviewTest extends Instrumentation {
             generation = Long.toString(snapshot.getLong("pageGeneration"));
             final String allowedGeneration = generation;
             java.util.concurrent.FutureTask<String> allowedCall = new java.util.concurrent.FutureTask<>(
-                    () -> callBrowser(command, callback, service, state[0], owner, turn, "click", String.valueOf(id), allowedGeneration));
+                    () -> callBrowserBridge(service, "browser", turn, "click", String.valueOf(id), allowedGeneration));
             new Thread(allowedCall, "browser-allow-test").start();
             waitBrowserApproval(pending, card);
             runOnMainSync(() -> { try { decide.invoke(null, card, true); } catch (Exception e) { throw new RuntimeException(e); } });
@@ -981,7 +1028,7 @@ public final class PreviewTest extends Instrumentation {
             if (!evalBrowser(web, "document.body.dataset.clicked || ''").contains("yes")) throw new AssertionError("allowed click did not run");
         } finally {
             runOnMainSync(() -> {
-                try { stop.invoke(null); unregister.invoke(null, turn); if (state[1] != null) busy.setBoolean(state[1], false); }
+                try { stop.invoke(null); unregister.invoke(null, turn); if (state[1] != null) busy.setBoolean(state[1], false); serviceChat.set(service, savedChat[0]); }
                 catch (Exception e) { throw new RuntimeException(e); }
             });
             waitForIdleSync(); target.deleteSharedPreferences(name + "_termant"); deleteFixtureFiles(dir);
@@ -1065,6 +1112,31 @@ public final class PreviewTest extends Instrumentation {
         boolean ready = idle.await(10, java.util.concurrent.TimeUnit.SECONDS);
         runOnMainSync(() -> { cancelled[0] = true; main.removeCallbacks(check); });
         if (!ready) throw new AssertionError("agent browser remained loading or checking after page finished");
+    }
+
+    /** Send the same authenticated NUL-framed request as the guest phone wrapper. */
+    private String callBrowserBridge(Object service, String... args) throws Exception {
+        java.lang.reflect.Field bridgeField = service.getClass().getDeclaredField("bridge"); bridgeField.setAccessible(true);
+        Object bridge = bridgeField.get(service);
+        java.lang.reflect.Field serverField = bridge.getClass().getDeclaredField("server"); serverField.setAccessible(true);
+        java.lang.reflect.Field tokenField = bridge.getClass().getDeclaredField("token"); tokenField.setAccessible(true);
+        java.net.ServerSocket server = (java.net.ServerSocket) serverField.get(bridge);
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", server.getLocalPort())) {
+            socket.setSoTimeout(15000);
+            java.io.OutputStream out = socket.getOutputStream();
+            String[] fields = new String[args.length + 2]; fields[0] = (String) tokenField.get(bridge);
+            fields[1] = String.valueOf(args.length); System.arraycopy(args, 0, fields, 2, args.length);
+            for (String field : fields) { out.write(field.getBytes(java.nio.charset.StandardCharsets.UTF_8)); out.write(0); }
+            out.flush();
+            java.io.ByteArrayOutputStream answer = new java.io.ByteArrayOutputStream();
+            java.io.InputStream in = socket.getInputStream(); byte[] buffer = new byte[1024]; int n;
+            while ((n = in.read(buffer)) != -1) answer.write(buffer, 0, n);
+            String response = new String(answer.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+            int newline = response.indexOf('\n');
+            if (newline < 0 || !(response.startsWith("OK\n") || response.startsWith("ERR\n")))
+                throw new AssertionError("invalid bridge response");
+            return response.substring(newline + 1).trim();
+        }
     }
 
     private void waitBrowserApproval(Method pending, Object card) throws Exception {

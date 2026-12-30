@@ -100,6 +100,7 @@ jobs:
       - name: Test experimental browser DOM policy
         run: |
           node android/ci/browser/dom-policy-test.js
+          python3 android/ci/browser/phone-routing-test.py
           mkdir -p "$RUNNER_TEMP/browser-guard-tests"
           javac -d "$RUNNER_TEMP/browser-guard-tests" android/src/com/termant/app/BrowserSessionGuard.java android/ci/BrowserSessionGuardTest.java
           java -cp "$RUNNER_TEMP/browser-guard-tests" com.termant.app.BrowserSessionGuardTest

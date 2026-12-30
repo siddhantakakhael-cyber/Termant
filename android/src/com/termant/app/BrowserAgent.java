@@ -28,8 +28,14 @@ final class BrowserAgent {
         default boolean active() { return true; }
     }
     static String command(TermService service, List<String> args) throws Exception {
-        if (args.size() < 3) throw new PhoneBridge.Refused("Usage: phone browser open|read|click|type|scroll|back|stop");
+        if (args.size() < 2) throw new PhoneBridge.Refused("Usage: phone browser open|read|click|type|scroll|back|stop");
         String turn = args.get(1);
+        // Old guest helpers sent the action directly and omitted the turn.
+        // Refuse rather than guessing an owner (even for a single live task).
+        if ("open".equals(turn) || "read".equals(turn) || "click".equals(turn)
+                || "type".equals(turn) || "scroll".equals(turn) || "back".equals(turn) || "stop".equals(turn))
+            throw new PhoneBridge.Refused("Browser helper is out of date. Reopen Termant after updating the app.");
+        if (args.size() < 3) throw new PhoneBridge.Refused("Usage: phone browser open|read|click|type|scroll|back|stop");
         Owner owner = TURNS.get(turn);
         if (owner == null || owner.chat != service.chat) throw new PhoneBridge.Refused("Browser task is unavailable or finished.");
         CountDownLatch done = new CountDownLatch(1);
