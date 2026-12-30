@@ -905,6 +905,8 @@ public final class PreviewTest extends Instrumentation {
         Method command = browser.getDeclaredMethod("agentCommand", serviceType, chat, String.class, String.class, java.util.List.class, callback); command.setAccessible(true);
         Method decide = browser.getDeclaredMethod("decide", msg, boolean.class); decide.setAccessible(true);
         Method pending = browser.getDeclaredMethod("approvalPending", msg); pending.setAccessible(true);
+        Method prompt = browser.getDeclaredMethod("approvalPrompt", msg); prompt.setAccessible(true);
+        Method cancel = browser.getDeclaredMethod("cancelRequest", String.class, String.class); cancel.setAccessible(true);
         Method stop = browser.getDeclaredMethod("stopAll"); stop.setAccessible(true);
         java.lang.reflect.Field busy = conv.getDeclaredField("busy"); busy.setAccessible(true);
         java.lang.reflect.Field current = browser.getDeclaredField("current"); current.setAccessible(true);
@@ -938,6 +940,24 @@ public final class PreviewTest extends Instrumentation {
             if (snapshot.toString().contains("synthetic-private-value")) throw new AssertionError("input value leaked");
             int id = snapshot.getJSONArray("elements").getJSONObject(0).getInt("id");
             String generation = Long.toString(snapshot.getLong("pageGeneration"));
+            int inputId = snapshot.getJSONArray("elements").getJSONObject(1).getInt("id");
+            final String typeGeneration = generation;
+            java.util.concurrent.FutureTask<String> cancelledType = new java.util.concurrent.FutureTask<>(
+                    () -> callBrowser(command, callback, service, state[0], owner, turn, "type", String.valueOf(inputId), "Visible sample", typeGeneration));
+            new Thread(cancelledType, "browser-cancel-type-test").start();
+            waitBrowserApproval(pending, card);
+            final String[] promptText = {""};
+            runOnMainSync(() -> { try { promptText[0] = String.valueOf(prompt.invoke(null, card)); } catch (Exception e) { throw new RuntimeException(e); } });
+            if (!promptText[0].contains("Visible sample") || !promptText[0].contains("Name")) throw new AssertionError("approval must show text and target");
+            String busyTurn = "concurrent-browser-turn";
+            runOnMainSync(() -> { try { register.invoke(null, busyTurn, owner, state[0]); } catch (Exception e) { throw new RuntimeException(e); } });
+            String busyReply = callBrowser(command, callback, service, state[0], owner, busyTurn, "read");
+            if (!busyReply.contains("busy")) throw new AssertionError("concurrent task not rejected");
+            runOnMainSync(() -> { try { unregister.invoke(null, busyTurn); cancel.invoke(null, owner, turn); decide.invoke(null, card, true); } catch (Exception e) { throw new RuntimeException(e); } });
+            if (!cancelledType.get(10, java.util.concurrent.TimeUnit.SECONDS).contains("cancelled")) throw new AssertionError("cancel not returned");
+            if (!evalBrowser(web, "document.querySelector('input').value").contains("synthetic-private-value")) throw new AssertionError("cancelled typing ran");
+            snapshot = new org.json.JSONObject(callBrowser(command, callback, service, state[0], owner, turn, "read"));
+            generation = Long.toString(snapshot.getLong("pageGeneration"));
             final String deniedGeneration = generation;
             java.util.concurrent.FutureTask<String> deniedCall = new java.util.concurrent.FutureTask<>(
                     () -> callBrowser(command, callback, service, state[0], owner, turn, "click", String.valueOf(id), deniedGeneration));

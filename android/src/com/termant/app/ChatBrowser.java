@@ -97,7 +97,7 @@ final class ChatBrowser {
     static void ownerTaskCancelled(Chat owner, String id) {
         if (current != null && current.chat.get() == owner && current.conversationId.equals(id)) {
             current.guard.onNavigate(); current.clearApproval(); current.snapshotJson = "";
-            if (current.agentSession) current.status = "PAUSED";
+            if (current.agentSession) { current.userPaused = true; current.status = "PAUSED"; }
             current.changed();
         }
     }
@@ -213,7 +213,13 @@ final class ChatBrowser {
         if (session == null || !session.agentSession) { result.done("No agent browser session is open."); return; }
         try { session.guard.requireOwner(owner); }
         catch (IllegalStateException e) { result.done("Browser busy: another conversation owns it."); return; }
-        session.agentTurn = turn;
+        if (!session.agentTurn.equals(turn)) {
+            if (BrowserAgent.active(session.agentTurn, owner, chat)) {
+                result.done("Browser busy: another task owns it."); return;
+            }
+            session.agentTurn = turn;
+            session.userPaused = true; session.status = "NEEDS_USER"; session.changed();
+        }
         if ("stop".equals(action) && args.size() == 1) { session.stop(); result.done("Browser stopped."); return; }
         if (session.userPaused) { result.done("NEEDS_USER: use Take Over and then Resume Agent."); return; }
         if (session.loading || session.reading) { result.done("Browser page is loading or being checked; try read again."); return; }
@@ -242,14 +248,18 @@ final class ChatBrowser {
                     StringBuilder text = new StringBuilder();
                     for (int i = 2; i < args.size() - 1; i++) { if (text.length() > 0) text.append(' '); text.append(args.get(i)); }
                     value = text.toString();
-                    if (value.length() > 500) { result.done("Text is too long."); return; }
+                    if (value.length() > 500 || value.matches("(?s).*[\\p{Cntrl}\\p{Cf}].*")) {
+                        result.done("Text is too long or contains control characters."); return;
+                    }
                 }
                 String nextApproval = java.util.UUID.randomUUID().toString();
                 session.guard.beginApproval(owner, gen, nextApproval);
                 session.approvalId = nextApproval;
                 session.approvalResult = result; session.approvalTurn = turn;
                 session.approvalKind = action; session.approvalText = value; session.approvalTarget = id; session.approvalGeneration = gen;
-                session.approvalLabel = elements.getJSONObject(id - 1).optString("label", "");
+                org.json.JSONObject target = elements.getJSONObject(id - 1);
+                session.approvalLabel = target.optString("tag", "control") + " #" + id
+                        + (target.optString("label", "").isEmpty() ? "" : " · " + target.optString("label"));
                 session.status = "WAITING_APPROVAL"; session.addStep("● Waiting for approval…");
                 serial++; session.changed();
             } catch (Exception e) { result.done("Browser snapshot is stale or invalid; read again."); }
@@ -314,8 +324,9 @@ final class ChatBrowser {
     static boolean approvalPending(Chat.Message m) { return agent(m) && !current.approvalId.isEmpty(); }
     static String approvalPrompt(Chat.Message m) {
         if (!approvalPending(m)) return "";
-        return ("click".equals(current.approvalKind) ? "Allow click" : "Allow typing")
-                + (current.approvalLabel.isEmpty() ? "?" : " · " + current.approvalLabel + "?");
+        return ("click".equals(current.approvalKind) ? "Allow click on " : "Allow typing into ")
+                + current.approvalLabel + "?"
+                + ("type".equals(current.approvalKind) ? "\nText to type:\n“" + current.approvalText + "”" : "");
     }
     private void clearApproval() {
         BrowserAgent.Result pending = approvalResult; approvalResult = null;
