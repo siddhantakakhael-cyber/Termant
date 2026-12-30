@@ -98,7 +98,11 @@ jobs:
           java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.ProviderFailureTest
 
       - name: Test experimental browser DOM policy
-        run: node android/ci/browser/dom-policy-test.js
+        run: |
+          node android/ci/browser/dom-policy-test.js
+          mkdir -p "$RUNNER_TEMP/browser-guard-tests"
+          javac -d "$RUNNER_TEMP/browser-guard-tests" android/src/com/termant/app/BrowserSessionGuard.java android/ci/BrowserSessionGuardTest.java
+          java -cp "$RUNNER_TEMP/browser-guard-tests" com.termant.app.BrowserSessionGuardTest
 
       - name: Test screen event waits
         run: |

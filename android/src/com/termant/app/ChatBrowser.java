@@ -22,6 +22,7 @@ final class ChatBrowser {
     private final WeakReference<Chat> chat;
     final Chat.Message message;
     private final String conversationId;
+    private final BrowserSessionGuard guard = new BrowserSessionGuard();
     private String initial;
     private MutableContextWrapper wrapper;
     private WebView web;
@@ -34,6 +35,7 @@ final class ChatBrowser {
 
     private ChatBrowser(Chat chat, Chat.Message message, String url) {
         this.chat = new WeakReference<>(chat); this.message = message; this.initial = url; this.conversationId = chat.id();
+        guard.claim(this.conversationId);
     }
     /** Accept a bare host as HTTPS, but never silently downgrade explicit non-HTTPS URLs. */
     static String normalizeUrl(String value) {
@@ -82,10 +84,15 @@ final class ChatBrowser {
         if (current != null && current.chat.get() == owner && current.conversationId.equals(id)) current.stop();
     }
     static void stopAll() { if (current != null) current.stop(); }
+    /** Invalidate page IDs and any future approval when the owning task is cancelled. */
+    static void ownerTaskCancelled(Chat owner, String id) {
+        if (current != null && current.chat.get() == owner && current.conversationId.equals(id)) current.guard.onNavigate();
+    }
     static ChatBrowser current() { return current; }
     private void changed() { Chat c = chat.get(); if (c != null) c.changed(); }
     WebView attach(Activity activity) {
         if (activity instanceof BrowserTakeoverActivity) {
+            guard.onNavigate(); // invalidate any agent snapshot and approval before human takeover
             takeover = new WeakReference<>((BrowserTakeoverActivity) activity);
             updateTakeoverTitle();
         }
@@ -126,11 +133,13 @@ final class ChatBrowser {
                         showLoadError("Website ne page open nahi kiya (HTTP " + response.getStatusCode() + ").");
                 }
                 @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                    if (current == ChatBrowser.this) guard.onNavigate();
                     BrowserTakeoverActivity a = takeover.get(); if (a != null) a.showLoading();
                 }
                 @Override public void onReceivedHttpAuthRequest(WebView view, android.webkit.HttpAuthHandler handler,
                         String hostname, String realm) { handler.cancel(); }
                 @Override public void onPageFinished(WebView view, String url) {
+                    if (current == ChatBrowser.this) guard.onNavigate();
                     Uri parsed = Uri.parse(url == null ? "" : url);
                     host = parsed.getHost() == null ? "" : parsed.getHost();
                     updateTakeoverTitle();
@@ -192,6 +201,7 @@ final class ChatBrowser {
     void back() { if (web != null && web.canGoBack()) web.goBack(); }
     boolean canGoBack() { return web != null && web.canGoBack(); }
     void stop() {
+        guard.cancelAll();
         if (current == this) current = null;
         initial = null; host = ""; pageTitle = ""; takeover.clear(); preview = null; previewVersion++; serial++;
         if (web != null) {

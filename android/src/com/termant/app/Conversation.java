@@ -160,6 +160,7 @@ final class Conversation {
 
     void stop() {
         if (!busy) return;
+        ChatBrowser.ownerTaskCancelled(host, id);
         TermService service = TermService.get();
         if (service != null && host.isOnScreen(this)) service.cancelStreamingVoice();
         Ask.close(Ask.pending()); // nobody is waiting for that answer any more
