@@ -893,6 +893,16 @@ public final class PreviewTest extends Instrumentation {
         if (!protectedPage.contains("NEEDS_USER") || protectedPage.contains("synthetic-password-value"))
             throw new AssertionError("protected page not blocked");
         evalBrowser(view, "document.querySelector('input[type=password]').remove();true");
+        String redacted = evalBrowser(view, prefix + "return window.TermantExperimentalDomPolicy.redactUrl("
+                + "'https://example.com/private?code=synthetic-code&x=synthetic-token#fragment');})()");
+        if (!redacted.contains("example.com/") || redacted.contains("synthetic-code") || redacted.contains("synthetic-token")
+                || redacted.contains("private") || redacted.contains("fragment"))
+            throw new AssertionError("URL policy redaction failed");
+        String creditCard = evalBrowser(view, prefix + "var p=document.createElement('input');"
+                + "p.autocomplete='cc-number';p.value='synthetic-card';document.body.appendChild(p);" + read);
+        if (!creditCard.contains("NEEDS_USER") || creditCard.contains("synthetic-card"))
+            throw new AssertionError("payment field not blocked");
+        evalBrowser(view, "document.querySelector('input[autocomplete=cc-number]').remove();true");
     }
     private String evalBrowser(android.webkit.WebView view, String javascript) throws Exception {
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);

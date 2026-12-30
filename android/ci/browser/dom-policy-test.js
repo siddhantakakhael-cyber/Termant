@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const policy = require('../../assets/browser/dom-policy.js');
 function el(tag, attrs = {}, text = '', shown = true) {
   return {tagName:tag.toUpperCase(), textContent:text, hidden:false, disabled:false, labels:[],
-    getAttribute:k => attrs[k] || '', getClientRects:() => shown ? [{}] : [],
+    getAttribute:k => { if (k.toLowerCase() === 'value') throw Error('value attribute must never be read'); return attrs[k] || ''; },
+    getClientRects:() => shown ? [{}] : [],
     get value() { throw Error('input value must never be read'); }};
 }
 function doc(nodes) { return {querySelectorAll:s => s === '*' ? nodes : nodes.filter(n => /^(A|BUTTON|INPUT|TEXTAREA|SELECT)$/.test(n.tagName))}; }
@@ -16,7 +17,8 @@ assert.equal(r.status, 'READY');
 assert.deepEqual(r.elements.map(e => [e.id, e.tag, e.type, e.label]), [
   [1,'input','text','Name'], [2,'input','email','Email'], [3,'button','','Next']]);
 for (const secretNode of [el('input', {type:'password'}), el('input', {type:'password'}, '', false), el('input', {autocomplete:'one-time-code'}),
-  el('input', {placeholder:'OTP'}), el('div', {class:'g-recaptcha'}), el('button', {}, 'Sign in'),
+  el('input', {autocomplete:'section-ship cc-number'}, '', false), el('input', {autocomplete:'current-password'}, '', false),
+  el('input', {autocomplete:'new-password'}), el('input', {placeholder:'OTP'}), el('div', {class:'g-recaptcha'}), el('button', {}, 'Sign in'),
   el('iframe'), Object.assign(el('div'), {shadowRoot:{}})]) {
   r = policy.snapshot(doc([nodes[0], secretNode]), style);
   assert.equal(r.status, 'NEEDS_USER'); assert.deepEqual(r.elements, []);
@@ -26,6 +28,16 @@ for (const label of ['Submit', 'Publish', 'Post', 'Pay', 'Buy', 'Send', 'Delete'
   assert(policy.sensitiveButton(label), `sensitive action not detected: ${label}`);
 let redacted = policy.snapshot(doc([el('button', {}, 'Bearer abcdefghijklmnopqrstuvwxyz')]), style);
 assert(!JSON.stringify(redacted).includes('abcdefghijklmnopqrstuvwxyz'));
+assert.equal(policy.redactUrl('https://example.com/path?token=secret&x=private#code=123'), 'https://example.com/');
+assert.equal(policy.redactUrl('https://example.com/path/secret?unknown=secret'), 'https://example.com/');
+assert.equal(policy.redactUrl('https://user:password@example.com/'), '');
+assert.equal(policy.redactUrl('http://example.com/'), '');
+assert.equal(policy.redactUrl('https://abcdefghijklmnopqrstuvwxyz.example/'), '');
+assert.equal(policy.redactUrl('not a URL'), '');
+const strangeType = policy.snapshot(doc([el('input', {type:'ordinaryshortsecret'})]), style);
+assert(!JSON.stringify(strangeType).includes('ordinaryshortsecret'));
+const jwt = policy.snapshot(doc([el('button', {}, 'Sign eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.xxxxxxxxxxxxxxxxxxx')]), style);
+assert(!JSON.stringify(jwt).includes('eyJhbGci'));
 assert(policy.approvalRequired('Next')); // arbitrary page script can submit on a harmless-looking click
 assert(!policy.sensitiveButton('Next'));
 assert.equal(policy.snapshot({querySelectorAll(){ throw Error('failure'); }}, style).status, 'NEEDS_USER');
