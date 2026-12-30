@@ -13,9 +13,13 @@ final class BrowserCardView extends LinearLayout {
         GradientDrawable back = Ui.rounded(context, Theme.surface(), 16); back.setStroke(Ui.dp(context, 1), Theme.outline()); setBackground(back);
         boolean active = ChatBrowser.active(message);
         String domain = ChatBrowser.domain(message);
-        TextView title = new TextView(context); title.setText((domain.isEmpty() ? "Manual browser" : domain) + (active ? "  ·  Open" : "  ·  Closed"));
+        boolean agent = ChatBrowser.agent(message);
+        TextView title = new TextView(context); title.setText((agent ? "Agent browser" : domain.isEmpty() ? "Manual browser" : domain)
+                + (active ? "  ·  " + (agent ? ChatBrowser.agentStatus(message) : "Open") : "  ·  Closed"));
         title.setTextColor(Theme.text()); title.setTextSize(15); title.setTypeface(Ui.medium()); addView(title);
-        TextView privacy = new TextView(context); privacy.setText("Manual only. Page content and credentials are not shared with the agent.");
+        TextView privacy = new TextView(context); privacy.setText(agent
+                ? "Interactive page controls are shared with the agent. Login and sensitive actions need you."
+                : "Manual only. Page content and credentials are not shared with the agent.");
         privacy.setTextColor(Theme.muted()); privacy.setTextSize(13); privacy.setPadding(0, Ui.dp(context, 8), 0, Ui.dp(context, 8)); addView(privacy);
         byte[] thumbnail = ChatBrowser.preview(message);
         if (active && thumbnail != null) {
@@ -23,11 +27,26 @@ final class BrowserCardView extends LinearLayout {
             LayoutParams size = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             size.bottomMargin = Ui.dp(context, 8); addView(picture, size);
         }
+        if (agent) {
+            for (String step : ChatBrowser.agentSteps(message)) {
+                TextView line = new TextView(context); line.setText(step); line.setTextColor(Theme.muted()); line.setTextSize(12); addView(line);
+            }
+            if (ChatBrowser.approvalPending(message)) {
+                TextView prompt = new TextView(context); prompt.setText(ChatBrowser.approvalPrompt(message));
+                prompt.setTextColor(Theme.text()); prompt.setPadding(0, Ui.dp(context, 8), 0, Ui.dp(context, 8)); addView(prompt);
+                LinearLayout choices = new LinearLayout(context);
+                TextView allow = button(context, "Allow", true); allow.setOnClickListener(v -> ChatBrowser.decide(message, true));
+                TextView deny = button(context, "Deny", false); deny.setOnClickListener(v -> ChatBrowser.decide(message, false));
+                choices.addView(allow, new LayoutParams(Ui.dp(context, 84), Ui.dp(context, 40)));
+                LayoutParams gap = new LayoutParams(Ui.dp(context, 84), Ui.dp(context, 40)); gap.leftMargin = Ui.dp(context, 8);
+                choices.addView(deny, gap); addView(choices);
+            }
+        }
         if (active) {
             LinearLayout buttons = new LinearLayout(context); buttons.setOrientation(HORIZONTAL);
-            TextView open = button(context, "Open", true); open.setOnClickListener(v -> ChatBrowser.open(context, message));
+            TextView open = button(context, agent ? "Take Over" : "Open", true); open.setOnClickListener(v -> ChatBrowser.open(context, message));
             TextView stop = button(context, "Stop", false); stop.setOnClickListener(v -> ChatBrowser.stop(message));
-            buttons.addView(open, new LayoutParams(Ui.dp(context, 84), Ui.dp(context, 40)));
+            buttons.addView(open, new LayoutParams(Ui.dp(context, agent ? 104 : 84), Ui.dp(context, 40)));
             LayoutParams sp = new LayoutParams(Ui.dp(context, 84), Ui.dp(context, 40)); sp.leftMargin = Ui.dp(context, 8); buttons.addView(stop, sp); addView(buttons);
         }
     }

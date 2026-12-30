@@ -115,6 +115,7 @@ public final class PreviewTest extends Instrumentation {
             checkHomeAndBrowser(loader);
             checkWakeAndCapsule(loader);
             checkManualBrowserSession(loader);
+            checkAgentBrowser(loader);
             result.putString("stream", "\npreview=PASS (synthetic partials; mocked planner and loopback; mock WhatsApp; no message sent; synthetic audio)\n"
                     + "android-offline-reply=PASS (real model; mixed-script text; emulator; not a quality rating)\n"
                     + "streaming-supertonic=PASS (real model; synthetic phrases; no microphone)\n"
@@ -135,7 +136,8 @@ public final class PreviewTest extends Instrumentation {
                     + "home-browser=PASS (synthetic swipes, filters, unread persistence, safe clear and URL restrictions; no web login)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "manual-browser=PASS (synthetic local HTML; same WebView after reopen; no login)\n"
-                    + "browser-dom-policy=PASS (synthetic WebView fixture; policy is not connected to agent)\n"
+                    + "browser-dom-policy=PASS (synthetic WebView fixture)\n"
+                    + "agent-browser=PASS (synthetic page, ownership and inline allow/deny; no real website)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
                     + "screen-approval=PASS (routine swipe, taps, search enter; serious/unknown deny; allow; stale)\n");
             finish(Activity.RESULT_OK, result);
@@ -876,6 +878,122 @@ public final class PreviewTest extends Instrumentation {
             target.deleteSharedPreferences(name + "_termant"); deleteFixtureFiles(dir);
         }
     }
+    private void checkAgentBrowser(ClassLoader loader) throws Exception {
+        android.content.Context target = getTargetContext();
+        String name = "agent_browser_fixture_" + System.nanoTime();
+        java.io.File dir = new java.io.File(target.getCacheDir(), name);
+        if (!dir.mkdirs()) throw new AssertionError("agent browser directory");
+        android.content.Context isolated = new android.content.ContextWrapper(target) {
+            @Override public android.content.Context getApplicationContext() { return this; }
+            @Override public java.io.File getFilesDir() { return dir; }
+            @Override public android.content.SharedPreferences getSharedPreferences(String key, int mode) {
+                return target.getSharedPreferences(name + "_" + key, mode);
+            }
+        };
+        Class<?> chat = loader.loadClass("com.termant.app.Chat"), conv = loader.loadClass("com.termant.app.Conversation");
+        Class<?> browser = loader.loadClass("com.termant.app.ChatBrowser"), agent = loader.loadClass("com.termant.app.BrowserAgent");
+        Class<?> serviceType = loader.loadClass("com.termant.app.TermService"), msg = loader.loadClass("com.termant.app.Chat$Message");
+        Class<?> callback = loader.loadClass("com.termant.app.BrowserAgent$Result");
+        Constructor<?> ctor = chat.getDeclaredConstructor(android.content.Context.class); ctor.setAccessible(true);
+        Method getService = serviceType.getDeclaredMethod("get"); getService.setAccessible(true); Object service = getService.invoke(null);
+        Method getConv = chat.getDeclaredMethod("onScreen"); getConv.setAccessible(true);
+        Method getId = conv.getDeclaredMethod("id"); getId.setAccessible(true);
+        Method getMessages = conv.getDeclaredMethod("messages"); getMessages.setAccessible(true);
+        Constructor<?> messageCtor = msg.getDeclaredConstructor(); messageCtor.setAccessible(true);
+        Method register = agent.getDeclaredMethod("register", String.class, String.class, chat); register.setAccessible(true);
+        Method unregister = agent.getDeclaredMethod("unregister", String.class); unregister.setAccessible(true);
+        Method command = browser.getDeclaredMethod("agentCommand", serviceType, chat, String.class, String.class, java.util.List.class, callback); command.setAccessible(true);
+        Method decide = browser.getDeclaredMethod("decide", msg, boolean.class); decide.setAccessible(true);
+        Method pending = browser.getDeclaredMethod("approvalPending", msg); pending.setAccessible(true);
+        Method stop = browser.getDeclaredMethod("stopAll"); stop.setAccessible(true);
+        java.lang.reflect.Field busy = conv.getDeclaredField("busy"); busy.setAccessible(true);
+        java.lang.reflect.Field current = browser.getDeclaredField("current"); current.setAccessible(true);
+        java.lang.reflect.Field webField = browser.getDeclaredField("web"); webField.setAccessible(true);
+        java.lang.reflect.Field message = browser.getDeclaredField("message"); message.setAccessible(true);
+        String turn = "synthetic-browser-turn"; Object[] state = new Object[2];
+        try {
+            runOnMainSync(() -> {
+                try {
+                    state[0] = ctor.newInstance(isolated); state[1] = getConv.invoke(state[0]);
+                    ((java.util.List) getMessages.invoke(state[1])).add(messageCtor.newInstance());
+                    busy.setBoolean(state[1], true); register.invoke(null, turn, getId.invoke(state[1]), state[0]);
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            String owner = String.valueOf(getId.invoke(state[1]));
+            String opened = callBrowser(command, callback, service, state[0], owner, turn, "open", "https://fixture.invalid/");
+            if (!opened.contains("opened")) throw new AssertionError("agent browser did not open: " + opened);
+            Object session = current.get(null); android.webkit.WebView web = (android.webkit.WebView) webField.get(session);
+            Object card = message.get(session);
+            runOnMainSync(() -> { web.stopLoading(); web.loadDataWithBaseURL("https://fixture.invalid/",
+                    "<!doctype html><html><body><button id='fixture' aria-label='Next' onclick='document.body.dataset.clicked=&quot;yes&quot;'>fixture-browser-ready</button>"
+                            + "<input placeholder='Name' value='synthetic-private-value'></body></html>", "text/html", "UTF-8", null); });
+            assertBrowserDom(web);
+            org.json.JSONObject snapshot = null; long until = SystemClock.uptimeMillis() + 12000;
+            while (SystemClock.uptimeMillis() < until) {
+                String text = callBrowser(command, callback, service, state[0], owner, turn, "read");
+                if (text.startsWith("{")) { snapshot = new org.json.JSONObject(text); if ("READY".equals(snapshot.optString("status"))) break; }
+                SystemClock.sleep(200);
+            }
+            if (snapshot == null || !"READY".equals(snapshot.optString("status"))) throw new AssertionError("agent page unreadable");
+            if (snapshot.toString().contains("synthetic-private-value")) throw new AssertionError("input value leaked");
+            int id = snapshot.getJSONArray("elements").getJSONObject(0).getInt("id");
+            String generation = Long.toString(snapshot.getLong("pageGeneration"));
+            final String deniedGeneration = generation;
+            java.util.concurrent.FutureTask<String> deniedCall = new java.util.concurrent.FutureTask<>(
+                    () -> callBrowser(command, callback, service, state[0], owner, turn, "click", String.valueOf(id), deniedGeneration));
+            new Thread(deniedCall, "browser-deny-test").start();
+            waitBrowserApproval(pending, card);
+            if (evalBrowser(web, "document.body.dataset.clicked || ''").contains("yes")) throw new AssertionError("click ran before allow");
+            runOnMainSync(() -> { try { decide.invoke(null, card, false); } catch (Exception e) { throw new RuntimeException(e); } });
+            if (!deniedCall.get(10, java.util.concurrent.TimeUnit.SECONDS).contains("denied")) throw new AssertionError("deny not returned to caller");
+            if (evalBrowser(web, "document.body.dataset.clicked || ''").contains("yes")) throw new AssertionError("denied click ran");
+            String stale = callBrowser(command, callback, service, state[0], owner, turn, "click", String.valueOf(id), generation);
+            if (!stale.contains("stale")) throw new AssertionError("stale snapshot accepted");
+            String other = callBrowser(command, callback, service, state[0], "another-conversation", turn, "read");
+            if (!other.contains("busy")) throw new AssertionError("other owner was not rejected");
+            snapshot = new org.json.JSONObject(callBrowser(command, callback, service, state[0], owner, turn, "read"));
+            generation = Long.toString(snapshot.getLong("pageGeneration"));
+            final String allowedGeneration = generation;
+            java.util.concurrent.FutureTask<String> allowedCall = new java.util.concurrent.FutureTask<>(
+                    () -> callBrowser(command, callback, service, state[0], owner, turn, "click", String.valueOf(id), allowedGeneration));
+            new Thread(allowedCall, "browser-allow-test").start();
+            waitBrowserApproval(pending, card);
+            runOnMainSync(() -> { try { decide.invoke(null, card, true); } catch (Exception e) { throw new RuntimeException(e); } });
+            if (!allowedCall.get(10, java.util.concurrent.TimeUnit.SECONDS).contains("after approval")) throw new AssertionError("allow not returned to caller");
+            until = SystemClock.uptimeMillis() + 8000;
+            while (SystemClock.uptimeMillis() < until && !evalBrowser(web, "document.body.dataset.clicked || ''").contains("yes")) SystemClock.sleep(100);
+            if (!evalBrowser(web, "document.body.dataset.clicked || ''").contains("yes")) throw new AssertionError("allowed click did not run");
+        } finally {
+            runOnMainSync(() -> {
+                try { stop.invoke(null); unregister.invoke(null, turn); if (state[1] != null) busy.setBoolean(state[1], false); }
+                catch (Exception e) { throw new RuntimeException(e); }
+            });
+            waitForIdleSync(); target.deleteSharedPreferences(name + "_termant"); deleteFixtureFiles(dir);
+        }
+    }
+    private void waitBrowserApproval(Method pending, Object card) throws Exception {
+        long until = SystemClock.uptimeMillis() + 8000;
+        while (SystemClock.uptimeMillis() < until) {
+            final boolean[] value = {false};
+            runOnMainSync(() -> { try { value[0] = (Boolean) pending.invoke(null, card); } catch (Exception e) { throw new RuntimeException(e); } });
+            if (value[0]) return;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("browser approval did not appear");
+    }
+    private String callBrowser(Method command, Class<?> callback, Object service, Object chat, String owner, String turn, String... args) throws Exception {
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1); String[] result = {""};
+        Object listener = Proxy.newProxyInstance(getTargetContext().getClassLoader(), new Class<?>[]{callback}, (p, m, a) -> {
+            if ("done".equals(m.getName())) { result[0] = String.valueOf(a[0]); done.countDown(); }
+            if ("active".equals(m.getName())) return true;
+            return null;
+        });
+        runOnMainSync(() -> { try { command.invoke(null, service, chat, owner, turn, java.util.Arrays.asList(args), listener); }
+            catch (Exception e) { throw new RuntimeException(e); } });
+        if (!done.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("browser command timed out");
+        return result[0];
+    }
+
     private void assertBrowserPolicy(android.content.Context context, android.webkit.WebView view) throws Exception {
         java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
         try (java.io.InputStream in = context.getAssets().open("browser/dom-policy.js")) {

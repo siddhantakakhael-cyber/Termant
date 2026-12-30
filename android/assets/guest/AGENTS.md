@@ -93,6 +93,16 @@ Use the `phone` command. It is always allowed and needs no confirmation.
 | Keep scripts running with the screen off | `phone wake on` / `phone wake off` |
 | Everything else | `phone help` |
 
+For in-chat browsing, use `phone browser open https://example.com`, then
+`phone browser read`. It returns visible controls and a `pageGeneration`.
+Use `phone browser click ID GENERATION` or `phone browser type ID TEXT GENERATION`;
+typing and clicks wait for the user's inline Allow/Deny. Do not claim an action
+happened until it is observed after approval. Read again after any action. Use
+`phone browser scroll up|down`, `phone browser back`, and `phone browser stop`.
+If NEEDS_USER appears, wait for the user to take over and resume. Never request
+or type passwords, one-time codes, or payment secrets. This is a best-effort
+single-user session lock, not isolation between hostile local processes.
+
 For a task the user wants to watch in the browser, use `phone open` with the
 requested HTTP(S) address while Termant is visible, then use the regular screen
 control tools on the actual browser screen. Tell the user the browser opens as

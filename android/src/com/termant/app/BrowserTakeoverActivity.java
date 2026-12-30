@@ -17,6 +17,7 @@ public final class BrowserTakeoverActivity extends Activity {
     private static volatile boolean visible;
     private ChatBrowser session;
     private boolean heldWake;
+    private boolean resumeRequested;
     private TextView title;
     private TextView errorText;
     private LinearLayout errorBar;
@@ -37,6 +38,11 @@ public final class BrowserTakeoverActivity extends Activity {
         TextView close = new TextView(this); close.setText("Close"); close.setTextColor(Theme.onAccent()); close.setGravity(Gravity.CENTER);
         close.setBackground(Ui.rounded(this, Theme.accent(), 999)); close.setContentDescription("Close manual browser");
         close.setOnClickListener(v -> finish()); bar.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 40)));
+        if (session.isAgentSession()) {
+            TextView resume = new TextView(this); resume.setText("Resume Agent"); resume.setTextColor(Theme.text()); resume.setGravity(Gravity.CENTER);
+            resume.setOnClickListener(v -> { resumeRequested = true; finish(); });
+            bar.addView(resume, new LinearLayout.LayoutParams(Ui.dp(this, 110), Ui.dp(this, 40)));
+        }
         root.addView(bar);
         LinearLayout addressBar = new LinearLayout(this);
         addressBar.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 8));
@@ -99,7 +105,10 @@ public final class BrowserTakeoverActivity extends Activity {
     @Override protected void onStop() { visible = false; super.onStop(); }
     @Override protected void onDestroy() {
         visible = false;
-        if (session != null) session.detach(this);
+        if (session != null) {
+            session.detach(this);
+            if (resumeRequested) session.resumeAgent();
+        }
         if (heldWake) { TermService service = TermService.get(); if (service != null) service.resumeWake(); }
         super.onDestroy();
     }

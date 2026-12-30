@@ -1,7 +1,6 @@
 /*
- * Experimental snapshot policy. NOT connected to PhoneBridge or the agent.
- * Keep disabled until browser-session ownership, page isolation, stale-snapshot
- * checks and the approval lifecycle are implemented and verified on WebView.
+ * Compact DOM inspection for the in-chat browser. This is a best-effort
+ * single-user policy, not a hostile-page isolation boundary.
  * This file deliberately never reads an input's value or a link's destination.
  */
 (function (root) {
@@ -49,7 +48,7 @@
     return clean(s);
   }
   function sensitiveButton(s) { return finalAction.test(String(s || '').toLowerCase()); }
-  function snapshot(doc, style) {
+  function snapshot(doc, style, targets) {
     // Any failure or unsupported embedded document is a handoff, not an empty safe page.
     try {
       var all = doc.querySelectorAll('*');
@@ -78,6 +77,7 @@
         if (containsSecret(hint(el))) return {status:'NEEDS_USER', elements:[]};
         var safeLabel = label(el);
         if (!safeLabel && (name === 'a' || name === 'button')) continue;
+        if (targets) targets.push(el);
         out.push({id:out.length + 1, tag:name, type:name === 'input' ? kind : '', label:safeLabel,
           sensitive:sensitiveButton(safeLabel) || kind === 'submit' || kind === 'image'});
         if (out.length >= 100) break;
@@ -85,7 +85,25 @@
       return {status:'READY', elements:out};
     } catch (_) { return {status:'NEEDS_USER', elements:[]}; }
   }
-  var policy = {snapshot:snapshot, sensitiveButton:sensitiveButton, redactUrl:redactUrl,
+  function perform(doc, style, expected, kind, id, text) {
+    try {
+      var targets = [], current = snapshot(doc, style, targets);
+      if (current.status !== 'READY' || JSON.stringify(current) !== expected) return 'STALE';
+      if (!Number.isInteger(id) || id < 1 || id > targets.length) return 'STALE';
+      var target = targets[id - 1], entry = current.elements[id - 1];
+      if (kind === 'click') { target.click(); return 'OK'; }
+      if (kind === 'type') {
+        if (!(entry.tag === 'textarea' || (entry.tag === 'input' && /^(?:text|email|search|tel|url|number)$/.test(entry.type)))) return 'REFUSED';
+        if (typeof text !== 'string' || text.length > 500 || containsSecret(text)) return 'REFUSED';
+        target.focus(); target.value = text;
+        target.dispatchEvent(new Event('input', {bubbles:true}));
+        target.dispatchEvent(new Event('change', {bubbles:true}));
+        return 'OK';
+      }
+      return 'REFUSED';
+    } catch (_) { return 'REFUSED'; }
+  }
+  var policy = {snapshot:snapshot, perform:perform, sensitiveButton:sensitiveButton, redactUrl:redactUrl, clean:clean,
     // An unknown click may submit via JS even if its label looks harmless.
     approvalRequired:function () { return true; }};
   if (typeof module !== 'undefined' && module.exports) module.exports = policy;

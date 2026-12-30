@@ -19,6 +19,12 @@ termant_turn() {
   [ -n "$t" ] || t="by-hand-$(date +%Y%m%d)"
   printf '%s' "$t"
 }
+# Best-effort single-user ownership routing, not an OS isolation boundary.
+# The kept server reads its active turn using the same mechanism as the kit.
+if [ "$1" = browser ]; then
+  shift
+  set -- browser "$(termant_turn)" "$@"
+fi
 # A text message costs money and cannot be taken back. The Android bridge always
 # asks for consent, including commands typed by hand or called without this wrapper.
 # A job the agent does alone is refused here before opening any approval prompt.

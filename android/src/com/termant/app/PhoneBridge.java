@@ -81,6 +81,7 @@ final class PhoneBridge {
                     + "  phone battery               charge level\n"
                     + "  phone clipboard get|set TEXT\n"
                     + "  phone open URL              open a link\n"
+                    + "  phone browser open|read|click|type|scroll|back|stop  in-chat browser (click requires user approval)\n"
                     + "  phone ask QUESTION [CHOICE...]   ask the user and wait: with choices they pick one, without they type;\n"
                     + "                              shown over whatever app is on screen; prints the answer\n"
                     + "  phone app NAME              open an app by its name (phone apps lists them)\n"
@@ -253,7 +254,7 @@ final class PhoneBridge {
     private static boolean mayAwaitApproval(String command) {
         return "tap".equals(command) || "key".equals(command) || "seq".equals(command)
                 || "sms".equals(command) || "sms-ask".equals(command)
-                || "ui".equals(command) || "ask".equals(command);
+                || "ui".equals(command) || "ask".equals(command) || "browser".equals(command);
     }
 
     private static String field(InputStream in) throws IOException {
@@ -316,6 +317,8 @@ final class PhoneBridge {
             case "--help":
             case "-h":
                 return HELP;
+            case "browser":
+                return BrowserAgent.command(service, args);
             case "alarm":
                 return alarm(args);
             case "timer":

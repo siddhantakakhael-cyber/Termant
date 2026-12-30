@@ -38,7 +38,15 @@ const strangeType = policy.snapshot(doc([el('input', {type:'ordinaryshortsecret'
 assert(!JSON.stringify(strangeType).includes('ordinaryshortsecret'));
 const jwt = policy.snapshot(doc([el('button', {}, 'Sign eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.xxxxxxxxxxxxxxxxxxx')]), style);
 assert(!JSON.stringify(jwt).includes('eyJhbGci'));
+let clicks = 0;
+const next = el('button', {}, 'Next'); next.click = () => { clicks++; };
+let actionable = policy.snapshot(doc([next]), style);
+assert.equal(policy.perform(doc([next]), style, JSON.stringify(actionable), 'click', 1, ''), 'OK');
+assert.equal(clicks, 1);
+next.textContent = 'Changed';
+assert.equal(policy.perform(doc([next]), style, JSON.stringify(actionable), 'click', 1, ''), 'STALE');
+assert.equal(clicks, 1);
 assert(policy.approvalRequired('Next')); // arbitrary page script can submit on a harmless-looking click
 assert(!policy.sensitiveButton('Next'));
 assert.equal(policy.snapshot({querySelectorAll(){ throw Error('failure'); }}, style).status, 'NEEDS_USER');
-console.log('browser DOM policy tests: PASS (fake DOM, experimental policy not enabled)');
+console.log('browser DOM policy tests: PASS (fake DOM; WebView also requires integration tests)');

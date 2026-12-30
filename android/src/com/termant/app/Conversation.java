@@ -119,6 +119,12 @@ final class Conversation {
         }
     }
 
+    boolean addAgentBrowserCard(Chat.Message message) {
+        if (!busy || message == null || messages.isEmpty()) return false;
+        // Keep the active reply last; streaming code depends on this ordering.
+        messages.add(messages.size() - 1, message); save(); host.changed(); return true;
+    }
+
     boolean addBrowserCard(Chat.Message message) {
         if (busy || message == null) return false;
         messages.add(message); save(); host.changed(); return true;
@@ -161,6 +167,8 @@ final class Conversation {
     void stop() {
         if (!busy) return;
         ChatBrowser.ownerTaskCancelled(host, id);
+        BrowserAgent.unregister(browserTurn);
+        browserTurn = null;
         TermService service = TermService.get();
         if (service != null && host.isOnScreen(this)) service.cancelStreamingVoice();
         Ask.close(Ask.pending()); // nobody is waiting for that answer any more
@@ -251,7 +259,9 @@ final class Conversation {
         }
         // Every message is one "turn": its number names the things that go with it
         // (`safe` keeps it, `draw` lists its pictures in it)
-        final String turn = Long.toString(System.currentTimeMillis(), 36) + "-" + Integer.toString(run, 36);
+        final String turn = Long.toString(System.currentTimeMillis(), 36) + "-" + java.util.UUID.randomUUID().toString().replace("-", "");
+        browserTurn = turn;
+        BrowserAgent.register(turn, this.id, host);
         // `draw` lists the pictures it makes for this message in the file named for it; they are
         // shown under the reply. The kept server outlives the message and only knows the turn,
         // so the list is named for the turn, not the chat.
@@ -653,6 +663,9 @@ final class Conversation {
 
     /** What the run leaves in the state when it is done (called on the main thread). */
     private void finishRun() {
+        ChatBrowser.ownerTaskCancelled(host, id);
+        BrowserAgent.unregister(browserTurn);
+        browserTurn = null;
         busy = false;
         process = null;
         workerThread = null;
@@ -1468,6 +1481,7 @@ final class Conversation {
     Process process;
     volatile int run; // identifies the current request; stale threads are ignored
     private volatile Thread workerThread;
+    private String browserTurn;
     boolean busy;
     /** The run may take the kept OpenCode server: no other conversation is working. */
     boolean solo;
