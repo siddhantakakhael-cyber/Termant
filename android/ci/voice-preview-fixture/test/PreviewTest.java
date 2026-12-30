@@ -922,25 +922,17 @@ public final class PreviewTest extends Instrumentation {
                 } catch (Exception e) { throw new RuntimeException(e); }
             });
             String owner = String.valueOf(getId.invoke(state[1]));
-            String opened = callBrowser(command, callback, service, state[0], owner, turn, "open", "https://fixture.invalid/");
+            String opened = callBrowser(command, callback, service, state[0], owner, turn, "open", "https://fixture.invalid/initial");
             if (!opened.contains("opened")) throw new AssertionError("agent browser did not open: " + opened);
             Object session = current.get(null); android.webkit.WebView web = (android.webkit.WebView) webField.get(session);
             Object card = message.get(session);
-            runOnMainSync(() -> { web.stopLoading(); web.loadDataWithBaseURL("https://fixture.invalid/",
-                    "<!doctype html><html><body><button id='fixture' aria-label='Next' onclick='document.body.dataset.clicked=&quot;yes&quot;'>fixture-browser-ready</button>"
-                            + "<input placeholder='Name' value='synthetic-private-value'></body></html>", "text/html", "UTF-8", null); });
-            assertBrowserDom(web);
-            org.json.JSONObject snapshot = null; String lastRead = ""; long until = SystemClock.uptimeMillis() + 12000;
-            while (SystemClock.uptimeMillis() < until) {
-                lastRead = callBrowser(command, callback, service, state[0], owner, turn, "read");
-                if (lastRead.startsWith("{")) { snapshot = new org.json.JSONObject(lastRead); if ("READY".equals(snapshot.optString("status"))) break; }
-                SystemClock.sleep(200);
-            }
-            if (snapshot == null || !"READY".equals(snapshot.optString("status"))) {
-                java.lang.reflect.Field dom = browser.getDeclaredField("domPolicy"); dom.setAccessible(true);
-                String raw = evalBrowser(web, "(function(){" + dom.get(session) + ";var p=window.TermantExperimentalDomPolicy;var s=p.snapshot(document,window.getComputedStyle.bind(window));return {snapshot:s,fingerprint:JSON.stringify(s),origin:p.redactUrl(location.href),title:p.clean(document.title)};})()");
-                throw new AssertionError("agent page unreadable: " + lastRead + " synthetic DOM=" + raw);
-            }
+            loadAgentBrowserFixture(web);
+            awaitAgentBrowserIdle(browser, session);
+            String read = callBrowser(command, callback, service, state[0], owner, turn, "read");
+            if (!read.startsWith("{")) throw new AssertionError("agent page unreadable after page finished: " + read);
+            org.json.JSONObject snapshot = new org.json.JSONObject(read);
+            if (!"READY".equals(snapshot.optString("status"))) throw new AssertionError("agent page not ready: " + read);
+            long until;
             if (snapshot.toString().contains("synthetic-private-value")) throw new AssertionError("input value leaked");
             int id = snapshot.getJSONArray("elements").getJSONObject(0).getInt("id");
             String generation = Long.toString(snapshot.getLong("pageGeneration"));
@@ -995,6 +987,78 @@ public final class PreviewTest extends Instrumentation {
             waitForIdleSync(); target.deleteSharedPreferences(name + "_termant"); deleteFixtureFiles(dir);
         }
     }
+    /** Wait for the synthetic navigation itself, then for its DOM, without replacing the app's callbacks. */
+    private void loadAgentBrowserFixture(android.webkit.WebView web) throws Exception {
+        final String fixtureUrl = "https://fixture.invalid/synthetic-agent-page";
+        final java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch domReady = new java.util.concurrent.CountDownLatch(1);
+        final String[] domResult = {"no DOM result"};
+        runOnMainSync(() -> {
+            android.webkit.WebViewClient delegate = web.getWebViewClient();
+            web.setWebViewClient(new android.webkit.WebViewClient() {
+                @Override public void onPageStarted(android.webkit.WebView view, String url, android.graphics.Bitmap icon) {
+                    delegate.onPageStarted(view, url, icon);
+                }
+                @Override public void onPageFinished(android.webkit.WebView view, String url) {
+                    delegate.onPageFinished(view, url);
+                    if (!fixtureUrl.equals(url)) return;
+                    finished.countDown();
+                    view.evaluateJavascript("document.readyState === 'complete' && !!document.getElementById('fixture')", value -> {
+                        domResult[0] = value;
+                        domReady.countDown();
+                    });
+                }
+                @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView view, android.webkit.WebResourceRequest request) {
+                    return delegate.shouldOverrideUrlLoading(view, request);
+                }
+                @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView view, String url) {
+                    return delegate.shouldOverrideUrlLoading(view, url);
+                }
+                @Override public void onReceivedError(android.webkit.WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
+                    delegate.onReceivedError(view, request, error);
+                }
+                @Override public void onReceivedHttpError(android.webkit.WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceResponse response) {
+                    delegate.onReceivedHttpError(view, request, response);
+                }
+                @Override public void onReceivedSslError(android.webkit.WebView view, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
+                    delegate.onReceivedSslError(view, handler, error);
+                }
+                @Override public void onReceivedHttpAuthRequest(android.webkit.WebView view, android.webkit.HttpAuthHandler handler, String host, String realm) {
+                    delegate.onReceivedHttpAuthRequest(view, handler, host, realm);
+                }
+            });
+            web.stopLoading();
+            web.loadDataWithBaseURL(fixtureUrl,
+                    "<!doctype html><html><body><button id='fixture' aria-label='Next' onclick='document.body.dataset.clicked=&quot;yes&quot;'>fixture-browser-ready</button>"
+                            + "<input placeholder='Name' value='synthetic-private-value'></body></html>", "text/html", "UTF-8", null);
+        });
+        if (!finished.await(20, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("synthetic browser page did not finish loading");
+        if (!domReady.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("synthetic browser DOM check did not complete");
+        if (!"true".equals(domResult[0])) throw new AssertionError("synthetic browser DOM was not ready: " + domResult[0]);
+    }
+
+    /** onPageFinished also starts the app's asynchronous policy read; wait for that read to finish. */
+    private void awaitAgentBrowserIdle(Class<?> browser, Object session) throws Exception {
+        java.lang.reflect.Field loading = browser.getDeclaredField("loading"); loading.setAccessible(true);
+        java.lang.reflect.Field reading = browser.getDeclaredField("reading"); reading.setAccessible(true);
+        java.util.concurrent.CountDownLatch idle = new java.util.concurrent.CountDownLatch(1);
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        final boolean[] cancelled = {false};
+        Runnable check = new Runnable() {
+            @Override public void run() {
+                if (cancelled[0]) return;
+                try {
+                    if (!loading.getBoolean(session) && !reading.getBoolean(session)) { idle.countDown(); return; }
+                } catch (IllegalAccessException e) { throw new RuntimeException(e); }
+                main.postDelayed(this, 25);
+            }
+        };
+        main.post(check);
+        boolean ready = idle.await(10, java.util.concurrent.TimeUnit.SECONDS);
+        runOnMainSync(() -> { cancelled[0] = true; main.removeCallbacks(check); });
+        if (!ready) throw new AssertionError("agent browser remained loading or checking after page finished");
+    }
+
     private void waitBrowserApproval(Method pending, Object card) throws Exception {
         long until = SystemClock.uptimeMillis() + 8000;
         while (SystemClock.uptimeMillis() < until) {
