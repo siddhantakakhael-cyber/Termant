@@ -33,7 +33,6 @@ final class ChatBrowser {
     private byte[] preview;
     private int previewVersion;
     private boolean agentSession, userPaused, loading, reading;
-    private long readingGeneration = -1;
     private String agentTurn = "";
     private String status = "LOADING", snapshotJson = "", domPolicy = "";
     private String approvalId = "", approvalKind = "", approvalText = "", approvalLabel = "", approvalTurn = "";
@@ -152,7 +151,7 @@ final class ChatBrowser {
                 }
                 @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                     if (current == ChatBrowser.this) {
-                        guard.onNavigate(); clearApproval(); snapshotJson = ""; loading = true; reading = false;
+                        guard.onNavigate(); clearApproval(); snapshotJson = ""; loading = true;
                         if (agentSession && !userPaused) status = "LOADING";
                         changed();
                     }
@@ -162,7 +161,7 @@ final class ChatBrowser {
                         String hostname, String realm) { handler.cancel(); }
                 @Override public void onPageFinished(WebView view, String url) {
                     if (current == ChatBrowser.this) {
-                        guard.onNavigate(); clearApproval(); snapshotJson = ""; loading = false; reading = false;
+                        guard.onNavigate(); clearApproval(); snapshotJson = ""; loading = false;
                         if (agentSession && !userPaused) status = "READY";
                     }
                     Uri parsed = Uri.parse(url == null ? "" : url);
@@ -223,13 +222,8 @@ final class ChatBrowser {
         }
         if ("stop".equals(action) && args.size() == 1) { session.stop(); result.done("Browser stopped."); return; }
         if (session.userPaused) { result.done("NEEDS_USER: use Take Over and then Resume Agent."); return; }
-        if (session.reading) { result.done("Browser page is being checked; try read again."); return; }
+        if (session.loading || session.reading) { result.done("Browser page is loading or being checked; try read again."); return; }
         if (!session.approvalId.isEmpty()) { result.done("Waiting for user approval in the browser card."); return; }
-        if (session.loading) {
-            if ("read".equals(action) && args.size() == 1) session.readWhenReady(owner, turn, result);
-            else result.done("Browser page is loading; try read again.");
-            return;
-        }
         if ("read".equals(action) && args.size() == 1) { session.read(owner, turn, result); return; }
         if ("back".equals(action) && args.size() == 1) {
             session.guard.onNavigate(); session.snapshotJson = "";
@@ -273,35 +267,15 @@ final class ChatBrowser {
         }
         result.done("Invalid browser command.");
     }
-    /** A cancelled load can omit onPageFinished. Only recover a complete, unchanged HTTPS document. */
-    private void readWhenReady(String owner, String turn, BrowserAgent.Result result) {
-        final long generation = guard.pageGeneration(owner);
-        final String url = web.getUrl();
-        if (!validUrl(url)) { result.done("Browser page is loading; try read again."); return; }
-        reading = true; readingGeneration = generation;
-        web.evaluateJavascript("(function(){return document.readyState === 'complete' && location.href === "
-                + org.json.JSONObject.quote(url) + ";})()", ready -> {
-            if (readingGeneration == generation) reading = false;
-            try {
-                guard.requireSnapshot(owner, generation);
-                if (current != this || userPaused || !result.active() || !BrowserAgent.active(turn, owner, chat.get())
-                        || !url.equals(web.getUrl()) || !"true".equals(ready)) {
-                    result.done("Browser page is loading; try read again."); return;
-                }
-                loading = false; status = "READY"; read(owner, turn, result);
-            } catch (IllegalStateException e) { result.done("Browser changed; read again."); }
-        });
-    }
     private void read(String owner, String turn, BrowserAgent.Result result) {
         if (reading) { result.done("Browser is busy; try again."); return; }
         guard.onNavigate(); snapshotJson = ""; reading = true;
         final long generation = guard.pageGeneration(owner);
-        readingGeneration = generation;
         String js = "(function(){" + domPolicy + ";var p=window.TermantExperimentalDomPolicy;"
                 + "var s=p.snapshot(document,window.getComputedStyle.bind(window));"
                 + "return {snapshot:s,fingerprint:JSON.stringify(s),origin:p.redactUrl(location.href),title:p.clean(document.title)};})()";
         web.evaluateJavascript(js, raw -> {
-            if (readingGeneration == generation) reading = false;
+            reading = false;
             if (current != this || !BrowserAgent.active(turn, owner, chat.get())) { result.done("Browser task ended."); return; }
             try {
                 guard.requireSnapshot(owner, generation);
