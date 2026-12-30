@@ -135,6 +135,7 @@ public final class PreviewTest extends Instrumentation {
                     + "home-browser=PASS (synthetic swipes, filters, unread persistence, safe clear and URL restrictions; no web login)\n"
                     + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
                     + "manual-browser=PASS (synthetic local HTML; same WebView after reopen; no login)\n"
+                    + "browser-dom-policy=PASS (synthetic WebView fixture; policy is not connected to agent)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
                     + "screen-approval=PASS (routine swipe, taps, search enter; serious/unknown deny; allow; stale)\n");
             finish(Activity.RESULT_OK, result);
@@ -854,9 +855,12 @@ public final class PreviewTest extends Instrumentation {
             android.webkit.WebView first = (android.webkit.WebView) web.get(session[0]);
             if (first == null) throw new AssertionError("WebView not created");
             runOnMainSync(() -> first.loadDataWithBaseURL("https://fixture.invalid/",
-                    "<!doctype html><html><body><button id='fixture'>fixture-browser-ready</button></body></html>",
+                    "<!doctype html><html><body><button id='fixture'>fixture-browser-ready</button>"
+                    + "<input placeholder='Name' value='synthetic-private-value'><input type='hidden' value='synthetic-hidden-value'>"
+                    + "</body></html>",
                     "text/html", "UTF-8", null));
             assertBrowserDom(first);
+            assertBrowserPolicy(target, first);
             runOnMainSync(() -> activity[0].finish()); waitForIdleSync();
             activity[0] = startActivitySync(intent);
             if (web.get(session[0]) != first) throw new AssertionError("reopen replaced WebView session");
@@ -871,6 +875,31 @@ public final class PreviewTest extends Instrumentation {
             waitForIdleSync();
             target.deleteSharedPreferences(name + "_termant"); deleteFixtureFiles(dir);
         }
+    }
+    private void assertBrowserPolicy(android.content.Context context, android.webkit.WebView view) throws Exception {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.InputStream in = context.getAssets().open("browser/dom-policy.js")) {
+            byte[] buf = new byte[4096]; int n;
+            while ((n = in.read(buf)) != -1) bytes.write(buf, 0, n);
+        }
+        String script = new String(bytes.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        String prefix = "(function(){" + script + ";";
+        String read = "return window.TermantExperimentalDomPolicy.snapshot(document,window.getComputedStyle.bind(window));})()";
+        String ready = evalBrowser(view, prefix + read);
+        if (!ready.contains("READY") || !ready.contains("Name") || ready.contains("synthetic-private-value")
+                || ready.contains("synthetic-hidden-value")) throw new AssertionError("DOM policy filtering failed");
+        String protectedPage = evalBrowser(view, prefix + "var p=document.createElement('input');p.type='password';"
+                + "p.value='synthetic-password-value';document.body.appendChild(p);" + read);
+        if (!protectedPage.contains("NEEDS_USER") || protectedPage.contains("synthetic-password-value"))
+            throw new AssertionError("protected page not blocked");
+        evalBrowser(view, "document.querySelector('input[type=password]').remove();true");
+    }
+    private String evalBrowser(android.webkit.WebView view, String javascript) throws Exception {
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        final String[] value = {""};
+        runOnMainSync(() -> view.evaluateJavascript(javascript, result -> { value[0] = result; done.countDown(); }));
+        if (!done.await(3, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("WebView script did not respond");
+        return value[0] == null ? "" : value[0];
     }
     private void assertBrowserDom(android.webkit.WebView view) throws Exception {
         long until = SystemClock.uptimeMillis() + 12000;

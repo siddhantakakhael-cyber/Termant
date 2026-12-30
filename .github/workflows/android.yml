@@ -97,6 +97,9 @@ jobs:
           java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.SpokenReplyPolicyTest
           java -cp "$RUNNER_TEMP/reply-text-tests" com.termant.app.ProviderFailureTest
 
+      - name: Test experimental browser DOM policy
+        run: node android/ci/browser/dom-policy-test.js
+
       - name: Test screen event waits
         run: |
           mkdir -p "$RUNNER_TEMP/screen-event-tests"

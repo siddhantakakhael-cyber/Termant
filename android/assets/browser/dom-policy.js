@@ -1,0 +1,76 @@
+/*
+ * Experimental snapshot policy. NOT connected to PhoneBridge or the agent.
+ * Keep disabled until browser-session ownership, page isolation, stale-snapshot
+ * checks and the approval lifecycle are implemented and verified on WebView.
+ * This file deliberately never reads an input's value or a link's destination.
+ */
+(function (root) {
+  'use strict';
+  var secret = /password|passcode|passphrase|one[ -]?time|\botp\b|\bpin\b|verification[ -]?code|security[ -]?code|auth(?:entication)?[ -]?token|access[ -]?token|api[ -]?key|पासवर्ड|पासकोड|ओटीपी|सत्यापन\s*कोड/i;
+  var captcha = /captcha|recaptcha|hcaptcha|turnstile|human verification|verify you are human|रोबोट नहीं/i;
+  var login = /log[ -]?in|sign[ -]?in|लॉग[ -]?इन|साइन[ -]?इन/i;
+  var finalAction = /(?:\b(?:submit|post|publish|pay|buy|send|delete|confirm|checkout|purchase|approve|place order|bhejo|bhej|khareed|kharid|bhugtan|hataye|hatao|mitao|jama|pushti)\b|भेजें|भेजो|भेजना|जमा|प्रकाशित|पोस्ट|भुगतान|खरीदें|खरीदो|हटाएं|हटाएँ|मिटाएं|हटाओ|पुष्टि|सहमति)/i;
+  var token = /(?:bearer\s+\S+|\b(?:sk|pk|ghp|github_pat)_[a-z0-9_-]{8,}|\b[a-z0-9_-]{24,}\b)/i;
+  function containsSecret(s) { return secret.test(String(s || '')) || token.test(String(s || '')); }
+  function clean(s) {
+    s = String(s || '').replace(/[\u0000-\u001f\u007f|]/g, ' ').replace(/\s+/g, ' ').trim();
+    return containsSecret(s) ? '' : s.slice(0, 80);
+  }
+  function attr(el, name) { return el.getAttribute(name) || ''; }
+  function visible(el, style) {
+    if (el.hidden || attr(el, 'aria-hidden').toLowerCase() === 'true') return false;
+    var css = style(el), rects = el.getClientRects();
+    return !!(rects && rects.length && css && css.display !== 'none' && css.visibility !== 'hidden'
+      && css.visibility !== 'collapse' && Number(css.opacity) !== 0);
+  }
+  function hint(el) {
+    return [attr(el, 'type'), attr(el, 'name'), attr(el, 'id'), attr(el, 'placeholder'),
+      attr(el, 'aria-label'), attr(el, 'autocomplete'), attr(el, 'title')].join(' ');
+  }
+  function label(el) {
+    var tag = String(el.tagName || '').toLowerCase(), s = attr(el, 'aria-label');
+    if (!s && el.labels && el.labels.length) s = el.labels[0].textContent || '';
+    if (!s) s = attr(el, 'placeholder') || attr(el, 'title');
+    if (!s && (tag === 'a' || tag === 'button')) s = el.textContent || '';
+    return clean(s);
+  }
+  function sensitiveButton(s) { return finalAction.test(String(s || '').toLowerCase()); }
+  function snapshot(doc, style) {
+    // Any failure or unsupported embedded document is a handoff, not an empty safe page.
+    try {
+      var all = doc.querySelectorAll('*');
+      if (all.length > 5000) return {status:'NEEDS_USER', elements:[]};
+      for (var i = 0; i < all.length; i++) {
+        var node = all[i], tag = String(node.tagName || '').toLowerCase();
+        if (node.shadowRoot || tag === 'iframe' || tag === 'frame') return {status:'NEEDS_USER', elements:[]};
+        // Hidden password fields may be revealed after the next interaction.
+        if (tag === 'input' && attr(node, 'type').toLowerCase() === 'password') return {status:'NEEDS_USER', elements:[]};
+        if (!visible(node, style)) continue;
+        var h = hint(node), type = attr(node, 'type').toLowerCase();
+        var meta = h + ' ' + attr(node, 'class') + ' ' + attr(node, 'role');
+        if ((tag === 'input' && type === 'password') || secret.test(h) || captcha.test(meta))
+          return {status:'NEEDS_USER', elements:[]};
+        if ((tag === 'a' || tag === 'button') && login.test(node.textContent || attr(node, 'aria-label')))
+          return {status:'NEEDS_USER', elements:[]};
+      }
+      var controls = doc.querySelectorAll('a,button,input,textarea,select'), out = [];
+      for (var j = 0; j < controls.length; j++) {
+        var el = controls[j], name = String(el.tagName || '').toLowerCase();
+        var kind = attr(el, 'type').toLowerCase() || (name === 'input' ? 'text' : '');
+        if (!visible(el, style) || el.disabled || kind === 'hidden' || kind === 'password') continue;
+        if (containsSecret(hint(el))) return {status:'NEEDS_USER', elements:[]};
+        var safeLabel = label(el);
+        if (!safeLabel && (name === 'a' || name === 'button')) continue;
+        out.push({id:out.length + 1, tag:name, type:name === 'input' ? kind : '', label:safeLabel,
+          sensitive:sensitiveButton(safeLabel) || kind === 'submit' || kind === 'image'});
+        if (out.length >= 100) break;
+      }
+      return {status:'READY', elements:out};
+    } catch (_) { return {status:'NEEDS_USER', elements:[]}; }
+  }
+  var policy = {snapshot:snapshot, sensitiveButton:sensitiveButton,
+    // An unknown click may submit via JS even if its label looks harmless.
+    approvalRequired:function () { return true; }};
+  if (typeof module !== 'undefined' && module.exports) module.exports = policy;
+  else root.TermantExperimentalDomPolicy = policy;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
