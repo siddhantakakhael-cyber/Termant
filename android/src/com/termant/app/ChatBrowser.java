@@ -282,7 +282,10 @@ final class ChatBrowser {
                 org.json.JSONObject value = new org.json.JSONObject(raw), snap = value.getJSONObject("snapshot");
                 if (!"READY".equals(snap.optString("status"))) {
                     userPaused = true; status = "NEEDS_USER"; snapshotJson = ""; addStep("● Waiting for you to take over");
-                    serial++; changed(); result.done("{\"status\":\"NEEDS_USER\",\"elements\":[]}"); return;
+                    org.json.JSONObject paused = new org.json.JSONObject();
+                    paused.put("origin", ""); paused.put("title", ""); paused.put("pageGeneration", generation);
+                    paused.put("status", "NEEDS_USER"); paused.put("elements", new org.json.JSONArray());
+                    serial++; changed(); result.done(paused.toString()); return;
                 }
                 snapshotJson = value.getString("fingerprint");
                 org.json.JSONArray source = snap.getJSONArray("elements"), safe = new org.json.JSONArray();

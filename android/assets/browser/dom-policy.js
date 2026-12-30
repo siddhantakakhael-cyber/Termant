@@ -74,7 +74,9 @@
         if (!visible(el, style) || el.disabled || kind === 'hidden' || kind === 'password') continue;
         // An attacker can put arbitrary text in the type attribute. Never emit it.
         if (name === 'input' && !/^(?:text|email|search|tel|url|number|checkbox|radio|submit|button|reset|image|date|time|range|color|file)$/.test(kind)) kind = 'text';
-        if (containsSecret(hint(el))) return {status:'NEEDS_USER', elements:[]};
+        // A visible <label> can carry the only OTP/password hint.
+        var associatedLabel = el.labels && el.labels.length ? el.labels[0].textContent || '' : '';
+        if (containsSecret(hint(el)) || secret.test(associatedLabel)) return {status:'NEEDS_USER', elements:[]};
         var safeLabel = label(el);
         if (!safeLabel && (name === 'a' || name === 'button')) continue;
         if (targets) targets.push(el);

@@ -24,6 +24,9 @@ for (const secretNode of [el('input', {type:'password'}), el('input', {type:'pas
   assert.equal(r.status, 'NEEDS_USER'); assert.deepEqual(r.elements, []);
   assert(!JSON.stringify(r).includes('password'));
 }
+const otpWithLabel = el('input', {type:'text'});
+otpWithLabel.labels = [{textContent:'One-time code'}];
+assert.equal(policy.snapshot(doc([otpWithLabel]), style).status, 'NEEDS_USER');
 for (const label of ['Submit', 'Publish', 'Post', 'Pay', 'Buy', 'Send', 'Delete', 'Confirm', 'भेजें', 'भुगतान', 'खरीदें', 'पुष्टि', 'bhejo'])
   assert(policy.sensitiveButton(label), `sensitive action not detected: ${label}`);
 let redacted = policy.snapshot(doc([el('button', {}, 'Bearer abcdefghijklmnopqrstuvwxyz')]), style);
