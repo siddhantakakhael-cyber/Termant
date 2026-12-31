@@ -223,6 +223,8 @@ public class MainActivity extends Activity
     protected void onCreate(Bundle state) {
         Theme.apply(this);
         setTheme(Theme.isLight() ? R.style.AppTheme_Light : R.style.AppTheme);
+        getWindow().setStatusBarColor(Theme.bg());
+        getWindow().setNavigationBarColor(Theme.bg());
         super.onCreate(state);
         if (state != null) {
             startOfflineScreenAfterPermission = state.getBoolean("screen_voice_permission_pending", false);

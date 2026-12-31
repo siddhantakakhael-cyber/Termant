@@ -168,6 +168,8 @@ jobs:
           java -cp "$RUNNER_TEMP/stream-reply-tests" com.termant.app.UiHistoryTest
           javac -d "$RUNNER_TEMP/stream-reply-tests" android/src/com/termant/app/StrictJson.java android/ci/StrictJsonTest.java
           java -cp "$RUNNER_TEMP/stream-reply-tests" com.termant.app.StrictJsonTest
+          javac -d "$RUNNER_TEMP/stream-reply-tests" android/src/com/termant/app/ThemePalette.java android/ci/ThemePaletteTest.java
+          java -cp "$RUNNER_TEMP/stream-reply-tests" com.termant.app.ThemePaletteTest
 
       - name: Test message date boundaries
         run: |

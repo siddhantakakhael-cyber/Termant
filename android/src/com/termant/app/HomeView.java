@@ -281,7 +281,7 @@ final class HomeView extends LinearLayout {
         for (int position = 0; position < labels.length; position++) {
             final int index = tabOrder[position];
             int i = index;
-            int color = tab == i ? (Theme.isLight() ? 0xff1e694d : 0xffd6bc79) : Theme.muted();
+            int color = tab == i ? Theme.accent() : Theme.muted();
             LinearLayout button = new LinearLayout(getContext());
             button.setOrientation(VERTICAL); button.setGravity(Gravity.CENTER);
             button.setContentDescription(labels[i]);

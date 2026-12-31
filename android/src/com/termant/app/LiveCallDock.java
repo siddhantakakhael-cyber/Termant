@@ -1,0 +1,97 @@
+package com.termant.app;
+
+import android.content.Context;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.util.Locale;
+
+/** Bottom-only call controls for the existing call; never owns a second microphone or call. */
+final class LiveCallDock {
+    interface Actions { void open(); void mute(); void end(); }
+    private final Context context;
+    private final WindowManager manager;
+    private final LinearLayout view;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final TextView timer;
+    private boolean closed;
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (closed) return;
+            long seconds = CallActivity.callElapsedMillis() / 1000;
+            timer.setText(String.format(Locale.US, "%02d:%02d  ·  Live", seconds / 60, seconds % 60));
+            main.postDelayed(this, 1000);
+        }
+    };
+
+    static LiveCallDock show(Context app, Actions actions) {
+        Context host = ScreenService.get() != null ? ScreenService.get() : app;
+        if (!(host instanceof ScreenService) && !Overlay.allowed(host)) return null;
+        try { return new LiveCallDock(host, actions); }
+        catch (Exception e) { android.util.Log.w("Termant", "live call dock unavailable", e); return null; }
+    }
+
+    private LiveCallDock(Context context, Actions actions) {
+        this.context = context;
+        manager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        int type = context instanceof ScreenService ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                : Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64), type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        params.x = 0; params.y = dp(12); params.horizontalMargin = .035f;
+        params.setTitle("Termant live call controls");
+        view = new LinearLayout(context);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setPadding(dp(12), 0, dp(12), 0);
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xe61f2c34);
+        bg.setCornerRadius(dp(32)); bg.setStroke(dp(1), 0x9900a884); view.setBackground(bg);
+
+        String name = context.getString(Chat.personaLabelRes(Config.persona(context), false));
+        TextView avatar = new TextView(context);
+        avatar.setText(name.isEmpty() ? "T" : name.substring(0, 1)); avatar.setTextColor(0xffe9edef);
+        avatar.setTextSize(16); avatar.setTypeface(Typeface.DEFAULT_BOLD); avatar.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable(); circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(0xff005c4b); avatar.setBackground(circle);
+        avatar.setContentDescription("Open live call"); avatar.setOnClickListener(v -> actions.open());
+        view.addView(avatar, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout title = new LinearLayout(context); title.setOrientation(LinearLayout.VERTICAL);
+        title.setPadding(dp(9), 0, 0, 0); title.setContentDescription("Open live call");
+        TextView label = new TextView(context); label.setText(name); label.setSingleLine(true);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END); label.setTextColor(0xffe9edef);
+        label.setTextSize(14); label.setTypeface(Typeface.DEFAULT_BOLD); title.addView(label);
+        timer = new TextView(context); timer.setTextColor(0xffa6d5c9); timer.setTextSize(11); title.addView(timer);
+        title.setOnClickListener(v -> actions.open());
+        view.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        button(R.drawable.ic_mic, "Mute or unmute", 0xff31434b, v -> actions.mute());
+        button(R.drawable.ic_call, context.getString(R.string.call_end), 0xffc5343c, v -> actions.end());
+        manager.addView(view, params);
+        tick.run();
+    }
+    private void button(int icon, String label, int color, View.OnClickListener onClick) {
+        ImageView image = Ui.iconButton(context, icon, label, 0xffffffff, 42, 20);
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(color); bg.setShape(GradientDrawable.OVAL);
+        image.setBackground(bg); image.setOnClickListener(onClick);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(42), dp(42)); size.leftMargin = dp(6);
+        view.addView(image, size);
+    }
+    private int dp(float value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
+    void hide() {
+        if (closed) return;
+        closed = true; main.removeCallbacks(tick);
+        try { manager.removeView(view); } catch (Exception ignored) { }
+    }
+}

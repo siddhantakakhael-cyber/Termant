@@ -56,8 +56,7 @@ public class CallActivity extends Activity {
     /** Whether the line is live, so leaving the phone mid-call shrinks to a window, not the home screen. */
     private boolean inCall;
     private boolean returningToChat;
-    // Both surfaces use the status bar. The agent capsule waits while the call
-    // screen or its live call pill is visible, rather than drawing over it.
+    // The running call stays owned by this activity, including when docked.
     private static boolean callScreenVisible, callLive;
     private static long callStartedAt;
     static boolean isCallLive() { return callLive; }
@@ -72,7 +71,7 @@ public class CallActivity extends Activity {
         c.startActivity(intent);
     }
     static boolean blocksAgentCapsule() { return callScreenVisible || callLive; }
-    private CallPill callPill;
+    private LiveCallDock callDock;
     /** Whether this screen paused the wake word's ear for the life of the call. */
     private boolean heldWake;
     /** The page's mic ask, held while Android is asked the same thing. */
@@ -567,15 +566,15 @@ public class CallActivity extends Activity {
     }
 
     /**
-     * Mid-call, leaving for another app does not drop the line: the call shrinks
-     * into the phone's own small call window (Picture-in-Picture), the page's
-     * compact layout takes over, and the line keeps talking underneath.
+     * Keep the existing call alive when leaving. Show a bottom dock when an
+     * overlay is allowed; Android picture-in-picture remains a fallback.
      */
     @Override
     protected void onUserLeaveHint() {
         if (returningToChat) { super.onUserLeaveHint(); return; }
         if (inCall) {
-            callPill = CallPill.show(this, new CallPill.Actions() {
+            hideCallDock();
+            callDock = LiveCallDock.show(this, new LiveCallDock.Actions() {
                 @Override public void open() {
                     startActivity(new Intent(CallActivity.this, CallActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -585,10 +584,10 @@ public class CallActivity extends Activity {
                 }
                 @Override public void end() {
                     if (web != null) web.evaluateJavascript("document.getElementById('end').click()", null);
-                    hideCallPill();
+                    hideCallDock();
                 }
             });
-            if (callPill != null) { super.onUserLeaveHint(); return; }
+            if (callDock != null) { super.onUserLeaveHint(); return; }
         }
         if (inCall && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             try {
@@ -605,15 +604,15 @@ public class CallActivity extends Activity {
         super.onUserLeaveHint();
     }
 
-    private void hideCallPill() {
-        if (callPill != null) { callPill.hide(); callPill = null; }
+    private void hideCallDock() {
+        if (callDock != null) { callDock.hide(); callDock = null; }
     }
 
     @Override protected void onResume() {
         super.onResume();
         callScreenVisible = true;
         returningToChat = false;
-        hideCallPill();
+        hideCallDock();
     }
 
     @Override protected void onPause() {
@@ -689,7 +688,7 @@ public class CallActivity extends Activity {
         callScreenVisible = false;
         callLive = false;
         callStartedAt = 0;
-        hideCallPill();
+        hideCallDock();
         if (poller != null) poller.removeCallbacksAndMessages(null);
         stopPulse();
         // the call had the microphone to itself; the wake word may hear again
@@ -749,7 +748,7 @@ public class CallActivity extends Activity {
                     if (!next) callStartedAt = 0;
                     inCall = next;
                     callLive = inCall;
-                    if (!inCall) hideCallPill();
+                    if (!inCall) hideCallDock();
                 }
             });
         }

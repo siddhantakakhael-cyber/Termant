@@ -97,7 +97,7 @@ check "the model launch has its own progress marker" grep -q 'out.indexOf(Chat.M
 check "a live call can return to chat without ending" grep -q 'if (inCall) {' $A/src/com/termant/app/CallActivity.java
 check "chat can return to a running call" grep -q 'CallActivity.returnToCall(getContext())' $A/src/com/termant/app/ChatView.java
 check "theme has a follow-system mode" grep -q 'UI_MODE_NIGHT_MASK' $A/src/com/termant/app/Theme.java
-check "theme defaults to light for new installs" grep -q 'getString("theme", "light")' $A/src/com/termant/app/Theme.java
+check "theme defaults to dark for new installs" grep -q 'getString("theme", "dark")' $A/src/com/termant/app/Theme.java
 check "launch intro can be skipped" grep -q 'performClick()' $A/src/com/termant/app/IntroView.java
 check "the call is its own activity" grep -q "class CallActivity" $A/src/com/termant/app/CallActivity.java
 check "the call activity is declared" grep -q '.CallActivity' $A/AndroidManifest.xml
@@ -113,7 +113,9 @@ check "the call page sends the frames to Gemini" grep -q "mimeType: 'image/jpeg'
 check "the call may tap and type on the screen" grep -q "'tap', 'swipe', 'type', 'key'" gvoice/server.py
 # The capsule over other apps: the pill, its full view, and the mic the call asks for.
 check "the capsule's full view opens on three taps" grep -q "toggleExpanded" $A/src/com/termant/app/Capsule.java
-check "the task capsule yields to the call capsule" grep -q 'CallActivity.blocksAgentCapsule()' $A/src/com/termant/app/Capsule.java
+check "the top task capsule is disabled" bash -c "grep -A4 'private static boolean canShow()' android/src/com/termant/app/Capsule.java | grep -q 'return false;'"
+check "the call controls are bottom docked" grep -q 'params.gravity = Gravity.BOTTOM' $A/src/com/termant/app/LiveCallDock.java
+check "messenger mode is the default" grep -q 'private boolean messengerMode = true' $A/src/com/termant/app/ChatView.java
 check "the capsule carries the short word of the task" grep -q "Capsule.running(shortTask, Conversation.this.id)" $A/src/com/termant/app/Conversation.java
 check "the capsule can show the user's name" grep -q "user_name" $A/res/values/strings.xml
 check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Capsule.java

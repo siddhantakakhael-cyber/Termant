@@ -54,8 +54,8 @@ final class ScreenVoiceOverlay {
                             WindowManager.LayoutParams.WRAP_CONTENT, type,
                             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                             PixelFormat.TRANSLUCENT);
-                    params.gravity = Gravity.TOP | Gravity.RIGHT;
-                    params.x = (int) (12*d); params.y = (int) (65*d);
+                    params.gravity = Gravity.BOTTOM | Gravity.RIGHT;
+                    params.x = (int) (12*d); params.y = (int) (92*d);
                     params.setTitle("Screen voice: tap to stop");
                     manager.addView(bubble, params);
                 }

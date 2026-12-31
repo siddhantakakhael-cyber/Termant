@@ -239,12 +239,10 @@ final class Overlay {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
-        params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        int bar = host.getResources().getIdentifier("status_bar_height", "dimen", "android");
-        // under the pill, which stands 36dp at the very top: the card is the
-        // capsule's own lower half now, not a card of its own
-        int status = bar > 0 ? host.getResources().getDimensionPixelSize(bar) : px(24);
-        params.y = Math.max(status, px(36)) + px(6);
+        // Keep the question/status card away from the camera and status bar.
+        // It remains interactive so approvals and stop controls still work.
+        params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        params.y = px(88);
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
         params.setTitle("Termant");
 

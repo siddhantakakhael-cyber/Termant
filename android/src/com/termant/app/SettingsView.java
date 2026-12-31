@@ -209,7 +209,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         profile.setOnClickListener(v -> openSection("About me"));
         profile.setContentDescription("Open profile"); content.addView(profile);
         String[] names = {"Voice", "Model", "Phone", "Privacy", "Theme", "About me"};
-        String[] subtitles = {"Speech, listening and wake word", "Models, keys and fallback", "Phone controls and tools", "Permissions, approvals and memory", "Light, Dark or Auto", "Name, personas and memory"};
+        String[] subtitles = {"Speech, listening and wake word", "Models, keys and fallback", "Phone controls and tools", "Permissions, approvals and memory", "Light, Dark, OLED or Auto", "Name, personas and memory"};
         int[] icons = {R.drawable.ic_mic, R.drawable.ic_sparkle, R.drawable.ic_phone,
                 R.drawable.ic_key, R.drawable.ic_theme, R.drawable.ic_person};
         String[] ids = {"voice", "model", "phone", "privacy", "theme", "about"};
@@ -224,7 +224,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
             row.setPadding(dp(8), dp(12), dp(8), dp(12));
             row.setBackground(Ui.pressable(c, 0x00000000, 0));
             row.setContentDescription(destination); row.setOnClickListener(v -> openSection(destination));
-            row.addView(Ui.image(c, icons[i], Theme.isLight() ? 0xff32765a : 0xffc7a75d), new LayoutParams(dp(24), dp(24)));
+            row.addView(Ui.image(c, icons[i], Theme.accent()), new LayoutParams(dp(24), dp(24)));
             LinearLayout copy = new LinearLayout(c); copy.setOrientation(VERTICAL); copy.setPadding(dp(18), 0, 0, 0);
             TextView title = new TextView(c); title.setText(names[i]); title.setTextColor(TEXT); title.setTextSize(16); title.setTypeface(Ui.medium()); copy.addView(title);
             TextView note = new TextView(c); note.setText(subtitles[i]); note.setTextColor(MUTED); note.setTextSize(12); note.setPadding(0, dp(3), 0, 0); copy.addView(note);
@@ -306,13 +306,13 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 });
         final String themeName = Theme.currentName(c);
         String themeLabel = "auto".equals(themeName) ? "Auto"
-                : "light".equals(themeName) ? "Light" : "Dark";
+                : "light".equals(themeName) ? "WhatsApp Light" : "oled".equals(themeName) ? "Pure OLED Black" : "WhatsApp Dark";
         row(c.getString(R.string.theme_title), themeLabel,
-                "Choose Light, Dark, or follow the phone", new OnClickListener() {
+                "Choose WhatsApp Light, Dark, Pure OLED, or follow the phone", new OnClickListener() {
                     @Override public void onClick(View v) {
-                        final String[] names = {"Light", "Dark", "Auto"};
-                        final String[] values = {"light", "dark", "auto"};
-                        int selected = "auto".equals(themeName) ? 2 : "light".equals(themeName) ? 0 : 1;
+                        final String[] names = {"WhatsApp Light", "WhatsApp Dark", "Pure OLED Black", "Auto"};
+                        final String[] values = {"light", "dark", "oled", "auto"};
+                        int selected = "auto".equals(themeName) ? 3 : "oled".equals(themeName) ? 2 : "light".equals(themeName) ? 0 : 1;
                         new AlertDialog.Builder(c).setTitle("Theme")
                                 .setSingleChoiceItems(names, selected, new DialogInterface.OnClickListener() {
                                     @Override public void onClick(DialogInterface dialog, int which) {
@@ -539,16 +539,6 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     }
                 });
 
-        // The pill in the status bar, over any app: what the agent is doing right now.
-        final boolean capsuleOn = Config.capsule(c);
-        row(c.getString(R.string.capsule_title), c.getString(capsuleOn ? R.string.on : R.string.off),
-                c.getString(R.string.capsule_note), new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        Config.setCapsule(c, !capsuleOn);
-                        refresh();
-                    }
-                });
         // A command that destroys things waits for the tap: Allow or Deny.
         final boolean approvalsOn = Config.approvals(c);
         row(c.getString(R.string.approvals_title), c.getString(approvalsOn ? R.string.on : R.string.off),

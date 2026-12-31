@@ -185,12 +185,9 @@ final class Capsule {
 
     /** Whether Android would let the pill be shown at all right now. */
     private static boolean canShow() {
-        TermService service = TermService.get();
-        return service != null
-                && !MainActivity.isOnScreen()
-                && !CallActivity.blocksAgentCapsule()
-                && (ScreenService.get() != null || Overlay.allowed(service))
-                && Config.capsule(service);
+        // Task state and approval routing remain available in chat and notifications.
+        // Never create the old top-of-screen capsule window.
+        return false;
     }
 
     private static void sync() {

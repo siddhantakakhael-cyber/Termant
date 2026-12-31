@@ -2,25 +2,14 @@ package com.termant.app;
 
 import android.content.Context;
 
-/** Termant’s quiet, conversational dark palette. */
+/** WhatsApp-inspired light, dark, OLED and system-following palettes. */
 final class Theme {
     private Theme() {
     }
 
-    // Deep space: the phone at night with a live line on it — a black with a
-    // blue-violet undertone, and an accent that glows instead of shouts.
-    static final int[] DARK = {
-            0xff101211, 0xff1c201e, 0xff292e2b, 0xfff5f2e9,
-            0xffa8aaa3, 0xffc7a75d, 0xff16130c, 0xffd86767,
-            0xffe8ddc4, 0xff9ebfa7, 0x29ffffff, 0xff3a403c,
-            0x33c7a75d, 0xffa98848,
-    };
-    static final int[] LIGHT = {
-            0xfff5f2ec, 0xffffffff, 0xffeeefea, 0xff202825,
-            0xff65716a, 0xff8a6b2d, 0xffffffff, 0xffb52f36,
-            0xff49554c, 0xff35775d, 0x24000000, 0xffdcded8,
-            0x268a6b2d, 0xffa78543,
-    };
+    static final int[] DARK = ThemePalette.DARK;
+    static final int[] LIGHT = ThemePalette.LIGHT;
+    static final int[] OLED = ThemePalette.OLED;
     // The one that is not quiet: a warm black that glows, for the user who wants
     // the phone to feel like it is on fire while it works.
     static final int[] EMBER = {
@@ -71,17 +60,17 @@ final class Theme {
         boolean systemDark = (c.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        current = theme.equals("light") || (theme.equals("auto") && !systemDark) ? LIGHT : DARK;
+        current = ThemePalette.choose(theme, systemDark);
     }
 
     static String currentName(Context c) {
-        String name = c.getSharedPreferences("termant", Context.MODE_PRIVATE).getString("theme", "light");
+        String name = c.getSharedPreferences("termant", Context.MODE_PRIVATE).getString("theme", "dark");
         return "light".equals(name) || "dark".equals(name) || "auto".equals(name)
-                || "ember".equals(name) || "ultron".equals(name) ? name : "light";
+                || "oled".equals(name) || "ember".equals(name) || "ultron".equals(name) ? name : "dark";
     }
 
     static void set(Context c, String name) {
-        if (!"dark".equals(name) && !"light".equals(name) && !"auto".equals(name)) return;
+        if (!"dark".equals(name) && !"light".equals(name) && !"auto".equals(name) && !"oled".equals(name)) return;
         c.getSharedPreferences("termant", Context.MODE_PRIVATE)
                 .edit().putString("theme", name).apply();
         apply(c);
@@ -93,7 +82,7 @@ final class Theme {
 
     /** The terminal stays dark even when the surrounding app is light. */
     static int terminalBg() {
-        return 0xff101211;
+        return 0xff0b141a;
     }
 
     static int code() {

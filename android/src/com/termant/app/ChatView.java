@@ -69,9 +69,9 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private TextView dynamicTitle;
     private TextView personaAvatar, personaStatus;
     private View legacyMenu, legacyMark, headerCall, headerScreen;
-    private boolean messengerMode;
+    private boolean messengerMode = true;
     private TextView callBanner;
-    private final android.os.Handler callBannerHandler = new android.os.Handler();
+    private final android.os.Handler callBannerHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable callBannerTick = new Runnable() {
         @Override public void run() {
             if (callBanner == null) return;
@@ -97,7 +97,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private android.widget.HorizontalScrollView dynamicShortcutsScroll;
     private float dynamicBodySize = Ui.BODY;
     private int dynamicBubbleRadius = 20;
-    private int dynamicBubbleColor = Theme.isLight() ? 0xffd9f2d3 : 0xff205c48;
+    private int dynamicBubbleColor = Theme.isLight() ? 0xffd9fdd3 : 0xff005c4b;
     private boolean dynamicCompact, dynamicBubbleLeft;
 
     private final Host host;
@@ -131,7 +131,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private Chat.Message revealMessage;
     private ReplyWordReveal reveal;
     private boolean revealScheduled;
-    private final android.os.Handler revealHandler = new android.os.Handler();
+    private final android.os.Handler revealHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable revealTick = new Runnable() {
         @Override public void run() {
             revealScheduled = false;
@@ -193,7 +193,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private LinearLayout taskRow;
     private android.widget.HorizontalScrollView taskScroll;
     private final java.util.LinkedHashMap<Conversation, TextView> taskChips = new java.util.LinkedHashMap<>();
-    private final android.os.Handler tick = new android.os.Handler();
+    private final android.os.Handler tick = new android.os.Handler(android.os.Looper.getMainLooper());
     /** Once a second the chips say how long the task has run; the chips themselves change less often. */
     private final Runnable tickRun = new Runnable() {
         @Override
@@ -219,6 +219,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         // top bar: the menu, the name with the line's status, a new chat, the terminal
         LinearLayout bar = new LinearLayout(context);
         bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(SURFACE);
         bar.setPadding(dp(8), dp(10), dp(8), dp(10));
 
         ImageView backToChats = Ui.iconButton(context, R.drawable.ic_back, "Chats", TEXT, 34, 20);
@@ -234,6 +235,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         });
         pressScale(menu);
         legacyMenu = menu;
+        menu.setVisibility(GONE);
         bar.addView(menu, new LayoutParams(dp(36), dp(40)));
 
         // An original decorative mark, not a talking avatar.
@@ -243,6 +245,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         LayoutParams markSize = new LayoutParams(dp(34), dp(34));
         markSize.leftMargin = dp(6);
         legacyMark = mark;
+        mark.setVisibility(GONE);
         bar.addView(mark, markSize);
         // Keep the name and actions readable on narrow phones and split screens.
         if (getResources().getConfiguration().screenWidthDp < 360) mark.setVisibility(GONE);
@@ -277,6 +280,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
 
         // the line's status: a saved key means the paid API, otherwise the free allowance
         apiChip = new TextView(context);
+        apiChip.setVisibility(GONE);
         apiChip.setGravity(Gravity.CENTER);
         apiChip.setTextSize(11);
         apiChip.setTypeface(Ui.medium());
@@ -304,6 +308,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             }
         });
         dynamicNewChat = fresh;
+        fresh.setVisibility(GONE);
         pressScale(fresh);
         bar.addView(fresh, new LayoutParams(dp(34), dp(40)));
 
@@ -318,6 +323,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             }
         });
         dynamicTerminal = terminal;
+        terminal.setVisibility(GONE);
         LayoutParams terminalSize = new LayoutParams(dp(38), dp(36));
         terminalSize.leftMargin = dp(4);
         pressScale(terminal);
@@ -541,7 +547,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         dynamicBubbleRadius = style != null ? style.optInt("bubbleRadius", 20) : 20;
         input.setTextSize(config.has("body_sp") || (style != null && style.has("fontSize")) ? dynamicBodySize : 16);
         setBackgroundColor(config.has("background") ? android.graphics.Color.parseColor(config.optString("background")) : BG);
-        dynamicBubbleColor = config.has("bubble") ? android.graphics.Color.parseColor(config.optString("bubble")) : (Theme.isLight() ? 0xffd9f2d3 : 0xff205c48);
+        dynamicBubbleColor = config.has("bubble") ? android.graphics.Color.parseColor(config.optString("bubble")) : (Theme.isLight() ? 0xffd9fdd3 : 0xff005c4b);
         dynamicCompact = "compact".equals(config.optString("density"));
         dynamicBubbleLeft = "left".equals(config.optString("bubble_side"));
         list.setPadding(dp(dynamicCompact ? 8 : 14), dp(dynamicCompact ? 4 : 8),
@@ -591,7 +597,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
 
     /** Messenger navigation keeps the older controls available in the overflow menu. */
     void setMessengerMode(boolean enabled) {
-        messengerMode = enabled;
+        messengerMode = true; // Every entry point uses the same messenger header.
         updateMessengerHeader();
         if (chat != null) { rowSigs.clear(); rowTexts.clear(); replyControls.clear(); shape = "\u0000"; onChatChanged(); }
     }
@@ -2089,7 +2095,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         list.setGravity(Gravity.TOP);
         TextView text = new TextView(getContext());
         text.setText(shown(m.text));
-        text.setTextColor(Theme.isLight() ? 0xff192a21 : 0xfff2f6f0);
+        text.setTextColor(Theme.isLight() ? 0xff192a21 : 0xffe9edef);
         text.setTextSize(dynamicBodySize);
         text.setLineSpacing(dp(2), 1);
         text.setTextIsSelectable(true);
