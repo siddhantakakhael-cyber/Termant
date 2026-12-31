@@ -613,4 +613,13 @@
     <string name="openrouter_endpoints_error">OpenRouter found no available endpoint for this model. Check the model and provider availability, then try another model.</string>
     <string name="openrouter_privacy_button">Open OpenRouter Privacy</string>
     <string name="openrouter_browser_missing">No browser is available to open OpenRouter Privacy.</string>
+    <string name="wallpaper_title">Chat wallpaper</string>
+    <string name="wallpaper_doodle">Default doodle</string>
+    <string name="wallpaper_solid">Solid color</string>
+    <string name="wallpaper_gallery">Gallery image</string>
+    <string name="wallpaper_note">Choose a local background for your chats.</string>
+    <string name="wallpaper_dim_title">Wallpaper dim</string>
+    <string name="wallpaper_dim_note">Darken the wallpaper from 0 to 85 percent.</string>
+    <string name="wallpaper_color_hint">Enter a color as #RRGGBB.</string>
+    <string name="wallpaper_pick_failed">Could not use this image. Choose a local image again.</string>
 </resources>

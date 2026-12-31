@@ -610,4 +610,13 @@
     <string name="openrouter_endpoints_error">OpenRouter ko is model ke liye koi available endpoint nahi mila. Model aur provider availability dekhein, ya doosra model chunein.</string>
     <string name="openrouter_privacy_button">OpenRouter Privacy kholein</string>
     <string name="openrouter_browser_missing">OpenRouter Privacy kholne ke liye browser nahi mila.</string>
+    <string name="wallpaper_title">Chat wallpaper</string>
+    <string name="wallpaper_doodle">Default doodle</string>
+    <string name="wallpaper_solid">Ek rang</string>
+    <string name="wallpaper_gallery">Gallery ki tasveer</string>
+    <string name="wallpaper_note">Apni chats ke liye phone par background chunein.</string>
+    <string name="wallpaper_dim_title">Wallpaper dim</string>
+    <string name="wallpaper_dim_note">Wallpaper ko 0 se 85 percent tak dark karein.</string>
+    <string name="wallpaper_color_hint">Rang #RRGGBB format mein likhein.</string>
+    <string name="wallpaper_pick_failed">Tasveer nahi khuli. Phone se dobara chunein.</string>
 </resources>

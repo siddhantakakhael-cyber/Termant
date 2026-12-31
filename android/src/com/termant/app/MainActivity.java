@@ -59,6 +59,7 @@ public class MainActivity extends Activity
     private static final int REQUEST_CALL_MIC = 7;
     private static final int REQUEST_ATTACH = 5;
     private static final int REQUEST_CONTACTS = 6;
+    private static final int REQUEST_WALLPAPER = 8;
     /** The biggest file the chat takes with a message. */
     private static final long ATTACH_LIMIT = 200L * 1024 * 1024;
 
@@ -395,6 +396,20 @@ public class MainActivity extends Activity
             @Override
             public void onPickBackups() {
                 pickBackups(false);
+            }
+
+            @Override public void onWallpaperChanged() {
+                if (chatPanel != null) chatPanel.applyWallpaper();
+            }
+            @Override public void onPickWallpaper() {
+                try {
+                    Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    pick.addCategory(Intent.CATEGORY_OPENABLE); pick.setType("image/*");
+                    pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                    startActivityForResult(pick, REQUEST_WALLPAPER);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, R.string.wallpaper_pick_failed, Toast.LENGTH_LONG).show();
+                }
             }
 
             @Override
@@ -1513,6 +1528,19 @@ public class MainActivity extends Activity
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == REQUEST_WALLPAPER) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                android.net.Uri uri = data.getData();
+                try {
+                    if ((data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) throw new SecurityException("Read access not granted");
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    if (!ChatWallpaper.setGallery(this, uri)) throw new SecurityException("Unsupported URI");
+                    if (chatPanel != null) chatPanel.applyWallpaper();
+                    if (settingsPanel != null) settingsPanel.refresh();
+                } catch (Exception e) { Toast.makeText(this, R.string.wallpaper_pick_failed, Toast.LENGTH_LONG).show(); }
+            }
+            return;
+        }
         if (request == REQUEST_ATTACH) {
             if (result == RESULT_OK && data != null) takeAttachments(data);
             return;

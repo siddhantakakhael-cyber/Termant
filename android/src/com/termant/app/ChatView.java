@@ -88,8 +88,13 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         callBannerHandler.removeCallbacks(callBannerTick);
         callBannerTick.run();
     }
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (scroll != null && "gallery".equals(ChatWallpaper.mode(getContext()))) applyWallpaper();
+    }
     @Override protected void onDetachedFromWindow() {
         callBannerHandler.removeCallbacks(callBannerTick);
+        wallpaperGeneration++;
         super.onDetachedFromWindow();
     }
     private View dynamicNewChat, dynamicTerminal, dynamicAttach, dynamicCall;
@@ -104,6 +109,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private final float density;
     private final LinearLayout list;
     private final ScrollView scroll;
+    private int wallpaperGeneration;
     private final EditText input;
     private final ImageView send;
     /** The model and the folder, as the ☰ menu says them. */
@@ -384,6 +390,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.addView(list);
+        applyWallpaper();
         addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         // the ear's own line: it says so only while it listens or the line speaks
@@ -534,6 +541,30 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addView(wrap);
         applyDynamicUi();
+    }
+
+    /** Keep gallery decoding off the UI thread; stale results never replace a newer choice. */
+    void applyWallpaper() {
+        final int generation = ++wallpaperGeneration;
+        final Context app = getContext().getApplicationContext();
+        scroll.setBackground(ChatWallpaper.drawable(app, null));
+        if (!"gallery".equals(ChatWallpaper.mode(app))) return;
+        final String uri = ChatWallpaper.uri(app);
+        final java.lang.ref.WeakReference<ChatView> ref = new java.lang.ref.WeakReference<>(this);
+        new Thread(() -> {
+            final android.graphics.Bitmap image = ChatWallpaper.load(app, uri);
+            if (image == null) return;
+            ChatView view = ref.get();
+            if (view == null || !view.isAttachedToWindow()) { image.recycle(); return; }
+            if (!view.post(() -> {
+                ChatView target = ref.get();
+                if (target == null || !target.isAttachedToWindow() || target.wallpaperGeneration != generation
+                        || !"gallery".equals(ChatWallpaper.mode(app)) || !uri.equals(ChatWallpaper.uri(app))) {
+                    image.recycle(); return;
+                }
+                target.scroll.setBackground(ChatWallpaper.drawable(app, image));
+            })) image.recycle();
+        }, "termant-wallpaper").start();
     }
 
     /** Apply supported runtime settings without recreating the chat or clearing its draft. */

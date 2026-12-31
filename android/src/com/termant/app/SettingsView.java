@@ -51,6 +51,10 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
 
         void onPickBackups();
 
+        /** Change only the chat wallpaper without recreating the conversation. */
+        void onWallpaperChanged();
+        void onPickWallpaper();
+
         /** The language or the theme was changed: every screen has to be built again. */
         void onLookChanged();
 
@@ -267,7 +271,8 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                     View item = body.getChildAt(j);
                     CharSequence label = item.getContentDescription();
                     boolean keep = label != null && (("Theme".equals(sectionPage)
-                            && (label.equals(c.getString(R.string.theme_title)) || label.equals(c.getString(R.string.lang_title))))
+                            && (label.equals(c.getString(R.string.theme_title)) || label.equals(c.getString(R.string.lang_title))
+                                || label.equals(c.getString(R.string.wallpaper_title)) || label.equals(c.getString(R.string.wallpaper_dim_title))))
                             || ("Voice".equals(sectionPage) && (label.equals(c.getString(R.string.wake_title)) || label.equals("Offline hotword model") || label.equals("Offline wake mode") || label.equals("Wake phrases") || label.equals("Wake sensitivity") || label.equals("Test wake")))
                             || ("About me".equals(sectionPage) && (label.equals(c.getString(R.string.persona_title))
                                     || label.equals(c.getString(R.string.persona_style_title))
@@ -323,6 +328,39 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                                 }).setNegativeButton(R.string.cancel, null).show();
                     }
                 });
+
+        row(c.getString(R.string.wallpaper_title), c.getString("doodle".equals(ChatWallpaper.mode(c))
+                        ? R.string.wallpaper_doodle : "solid".equals(ChatWallpaper.mode(c))
+                        ? R.string.wallpaper_solid : R.string.wallpaper_gallery),
+                c.getString(R.string.wallpaper_note), v -> {
+                    String[] choices = {c.getString(R.string.wallpaper_doodle), c.getString(R.string.wallpaper_solid), c.getString(R.string.wallpaper_gallery)};
+                    new AlertDialog.Builder(c).setTitle(R.string.wallpaper_title).setItems(choices, (dialog, which) -> {
+                        if (which == 0) {
+                            ChatWallpaper.setMode(c, "doodle"); host.onWallpaperChanged(); refresh();
+                        } else if (which == 1) {
+                            EditText color = new EditText(c);
+                            color.setSingleLine(true); color.setText(String.format(Locale.US, "#%06X", ChatWallpaper.solidColor(c) & 0xffffff));
+                            AlertDialog box = new AlertDialog.Builder(c).setTitle(R.string.wallpaper_solid)
+                                    .setMessage(R.string.wallpaper_color_hint).setView(color)
+                                    .setNegativeButton(R.string.cancel, null).setPositiveButton(android.R.string.ok, null).create();
+                            box.setOnShowListener(ignored -> box.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+                                String value = color.getText().toString().trim();
+                                if (!value.matches("#[0-9a-fA-F]{6}")) { color.setError(c.getString(R.string.wallpaper_color_hint)); return; }
+                                ChatWallpaper.setColor(c, android.graphics.Color.parseColor(value));
+                                box.dismiss(); host.onWallpaperChanged(); refresh();
+                            }));
+                            box.show();
+                        } else host.onPickWallpaper();
+                    }).setNegativeButton(R.string.cancel, null).show();
+                });
+        row(c.getString(R.string.wallpaper_dim_title), ChatWallpaper.dim(c) + "%", c.getString(R.string.wallpaper_dim_note), v -> {
+            android.widget.SeekBar slider = new android.widget.SeekBar(c);
+            slider.setMax(85); slider.setProgress(ChatWallpaper.dim(c));
+            new AlertDialog.Builder(c).setTitle(R.string.wallpaper_dim_title).setView(slider)
+                    .setNegativeButton(R.string.cancel, null).setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                        ChatWallpaper.setDim(c, slider.getProgress()); host.onWallpaperChanged(); refresh();
+                    }).show();
+        });
 
         heading(R.string.settings_agent, 0);
         row(c.getString(R.string.persona_title),
