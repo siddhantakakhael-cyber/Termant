@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 final class ProviderFailure {
     private static final Pattern RATE = Pattern.compile("(?i)rate[ -]?limit|too many requests|\\b429\\b|resource_exhausted");
     private static final Pattern WAIT = Pattern.compile("(?i)retry\\s+(?:in|after)\\s+(\\d{1,4})\\s*(?:seconds?|secs?|s)\\b");
+    private static final Pattern HEADER = Pattern.compile("^> \\S+ \u00b7 \\S.*$");
     private static final Pattern OPENROUTER_PRIVACY = Pattern.compile(
             "(?i)\\bZDR\\b|zero[ -]data[ -]retention|data[ -](?:retention|policy|policies)|privacy settings");
     private static final Pattern NO_ENDPOINTS = Pattern.compile(
@@ -27,24 +28,26 @@ final class ProviderFailure {
         if (model == null || !model.startsWith("openrouter/")) return Issue.NONE;
         Issue result = classify(providerEvent, endpointsOnly);
         boolean toolOutput = false;
-        StringBuilder block = null;
+        StringBuilder tail = null;
         if (raw != null) for (String line : raw.split("\\n", -1)) {
             String trimmed = line.trim();
-            boolean header = trimmed.startsWith("> ");
+            boolean header = HEADER.matcher(trimmed).matches();
             boolean tool = trimmed.startsWith("$ ") || trimmed.startsWith("← ") || trimmed.startsWith("→ ");
             boolean error = trimmed.startsWith("Error:") || trimmed.startsWith("! retrying (attempt ");
             if (header || tool || error) {
-                if (block != null) result = merge(result, classify(block.toString(), endpointsOnly));
-                block = null;
+                tail = null;
                 if (header) toolOutput = false;
                 if (tool) toolOutput = true;
-                if (error && !toolOutput) block = new StringBuilder(trimmed);
-            } else if (block != null && block.length() < 8192) {
-                int remaining = 8192 - block.length();
-                block.append(' ').append(trimmed, 0, Math.min(trimmed.length(), remaining));
+                if (error && !toolOutput) tail = new StringBuilder();
+            }
+            if (tail != null) {
+                // Classify the entire block incrementally, keeping only a small
+                // overlap for phrases split over lines. Tool/assistant output is excluded.
+                tail.append(' ').append(trimmed);
+                result = merge(result, classify(tail.toString(), endpointsOnly));
+                if (tail.length() > 256) tail.delete(0, tail.length() - 256);
             }
         }
-        if (block != null) result = merge(result, classify(block.toString(), endpointsOnly));
         return result;
     }
 

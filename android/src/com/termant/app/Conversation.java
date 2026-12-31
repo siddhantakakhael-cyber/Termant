@@ -556,9 +556,9 @@ final class Conversation {
                                 || (failure != null && failure.startsWith("provider.") && stream.providerError != null
                                 && UNAVAILABLE.matcher(stream.providerError).find());
                         if (!model.equals(Config.LOCAL_MODEL_ID) && unavailable) Config.forgetModel(context, model);
-                        if (providerIssue == ProviderFailure.Issue.NO_ENDPOINTS
-                                || ProviderFailure.hasNoEndpoints(model, body(raw), stream.providerError))
-                            endpointCooldownUntil = Config.coolDownModel(context, model);
+                        // Both account privacy refusals and empty endpoints should
+                        // avoid another doomed attempt on the next message.
+                        endpointCooldownUntil = Config.coolDownModel(context, model);
                         int next = ProviderFailure.nextOtherProvider(models, attempt);
                         final List<String> done = stepsOf(parse(body(raw)));
                         boolean safe = ProviderFailure.safeToRetry(stream.drained && (!watchdog.fired() || stream.terminalFailed),

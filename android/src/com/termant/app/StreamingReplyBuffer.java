@@ -28,13 +28,19 @@ final class StreamingReplyBuffer {
             int end = -1;
             for (int i = emitted; i < max; i++) {
                 char c = text.charAt(i);
-                if ((c == '.' || c == '!' || c == '?' || c == '।' || c == '\n')
+                if ((c == '.' || c == '!' || c == '?' || c == '।' || c == '\n'
+                        || (c == ',' && i + 1 - emitted >= 18))
                         && (i + 1 == text.length() || Character.isWhitespace(text.charAt(i + 1)))) {
                     end = i + 1; break;
                 }
             }
-            // Prefer a full sentence so the next one can synthesize during playback.
-            // Bound exceptionally long sentences to avoid waiting forever.
+            // Start the first utterance immediately once enough complete words exist.
+            // The unbounded trailing word stays speculative until its delimiter.
+            if (end < 0 && emitted == 0 && max == stable) {
+                String ready = text.substring(0, stable).trim();
+                if (ready.length() >= 12 || wordCount(ready) >= 2) end = stable;
+            }
+            // Later phrases prefer a sentence; exceptionally long ones remain bounded.
             if (end < 0 && (max - emitted >= 120 || finished)) {
                 if (finished && max == stable) end = max;
                 else for (int i = max - 1; i > emitted; i--) if (Character.isWhitespace(text.charAt(i))) { end = i + 1; break; }
@@ -58,10 +64,20 @@ final class StreamingReplyBuffer {
         return result;
     }
 
+    private static int wordCount(String text) {
+        int words = 0; boolean inWord = false;
+        for (int i = 0; i < text.length(); i++) {
+            boolean whitespace = Character.isWhitespace(text.charAt(i));
+            if (!whitespace && !inWord) words++;
+            inWord = !whitespace;
+        }
+        return words;
+    }
+
     private static int completeWords(String text) {
         if (!text.isEmpty()) {
             char last = text.charAt(text.length() - 1);
-            if (last == '.' || last == '?' || last == '!' || last == '।' || last == '\n') return text.length();
+            if (last == '.' || last == '?' || last == '!' || last == '।' || last == ',' || last == '\n') return text.length();
         }
         for (int i = text.length() - 1; i >= 0; i--)
             if (Character.isWhitespace(text.charAt(i))) return i + 1;

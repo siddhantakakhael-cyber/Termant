@@ -62,7 +62,7 @@ final class ScreenPointer {
                 if (animation != null) animation.cancel();
                 final float fromX = lastX, fromY = lastY;
                 animation = ValueAnimator.ofFloat(0, 1);
-                animation.setDuration(320);
+                animation.setDuration(110);
                 animation.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                     @Override public void onAnimationUpdate(ValueAnimator value) {
                         if (view == null || id != serial) return;
