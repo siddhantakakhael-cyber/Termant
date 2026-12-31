@@ -785,8 +785,13 @@ public final class ScreenService extends AccessibilityService {
                 Runnable settled = cursorReady::countDown;
                 if (!main.postDelayed(settled, 120)) throw new PhoneBridge.Refused("Pointer unavailable; tap cancelled.");
                 try {
-                    if (!cursorReady.await(500, TimeUnit.MILLISECONDS))
+                    // The UI thread can be busy processing accessibility events on a
+                    // loaded device. Wait for the actual pointer callback, but remain
+                    // bounded and fail closed if it never arrives.
+                    if (!cursorReady.await(2500, TimeUnit.MILLISECONDS)) {
+                        android.util.Log.i("Termant", "screen pointer: UI callback timed out; tap cancelled");
                         throw new PhoneBridge.Refused("Pointer unavailable; tap cancelled.");
+                    }
                 } finally { main.removeCallbacks(settled); }
                 AccessibilityNodeInfo now = safeRoot();
                 try {

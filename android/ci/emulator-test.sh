@@ -94,8 +94,14 @@ done
 [ -n "$ok" ] || finish "FAIL setup did not finish"
 sleep 8
 shot 2-chat
-adb shell "grep -q 'Namaste' /sdcard/ui.xml" || { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell "grep -q 'Namaste' /sdcard/ui.xml"; } || finish "FAIL the app did not open on the chat"
-tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found"
+# A fresh launch now opens the persona chat list rather than the old chat screen.
+tap_on 'content-desc="Open Termant chat"' || finish "FAIL the Termant chat was not present on Home"
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb shell "grep -q 'Namaste' /sdcard/ui.xml" || finish "FAIL the Termant chat did not open"
+# Terminal is in the chat's More options menu, rather than a visible header icon.
+tap_on 'content-desc="More options"' || finish "FAIL chat menu not found"
+tap_on 'text="Open the Ubuntu terminal"' || finish "FAIL Terminal menu item not found"
 sleep 5
 shot 3-terminal
 
