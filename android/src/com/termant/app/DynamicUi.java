@@ -152,14 +152,11 @@ final class DynamicUi {
     static synchronized boolean undo(Context c) throws Exception {
         SharedPreferences p = prefs(c);
         List<String> snapshots = history(p);
-        String previous;
-        if (!snapshots.isEmpty()) previous = snapshots.remove(snapshots.size() - 1);
-        else if (p.contains("redo")) previous = p.getString("redo", "{}");
-        else return false;
+        if (snapshots.isEmpty()) return false;
+        String previous = snapshots.remove(snapshots.size() - 1);
         validate(previous);
-        String present = current(c);
         if (!p.edit().putString("history", new JSONArray(snapshots).toString()).remove("previous")
-                .putString("redo", present).putString("current", previous).commit())
+                .remove("redo").putString("current", previous).commit())
             throw new Exception("Could not undo UI configuration");
         return true;
     }
@@ -191,7 +188,7 @@ final class DynamicUi {
             set(c, args.get(2)); MainActivity.dynamicUiChanged(); return "Chat UI updated. Undo: phone ui undo";
         }
         if ("undo".equals(op) && args.size() == 2) {
-            if (history(prefs(c)).isEmpty() && !prefs(c).contains("redo")) return "No previous UI configuration.";
+            if (history(prefs(c)).isEmpty()) return "No previous UI configuration.";
             approve(c, "Restore the previous custom chat UI? Chats, keys, models and drafts stay.");
             if (!undo(c)) return "No previous UI configuration.";
             MainActivity.dynamicUiChanged(); return "Previous chat UI restored.";

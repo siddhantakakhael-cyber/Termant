@@ -1295,7 +1295,8 @@ public final class PreviewTest extends Instrumentation {
             });
             if (error[0] != null) throw new AssertionError("renderer: " + error[0]);
             if (!(Boolean) undo.invoke(null, c) || !"{}".equals(current.invoke(null, c))) throw new AssertionError("undo failed");
-            if (!(Boolean) undo.invoke(null, c) || !String.valueOf(current.invoke(null, c)).contains("My Chat")) throw new AssertionError("redo failed");
+            if ((Boolean) undo.invoke(null, c)) throw new AssertionError("empty history should not redo");
+            set.invoke(null, c, valid);
             reset.invoke(null, c);
             if (!"{}".equals(current.invoke(null, c))) throw new AssertionError("reset failed");
             if (!(Boolean) undo.invoke(null, c) || !String.valueOf(current.invoke(null, c)).contains("My Chat")) throw new AssertionError("reset recovery failed");
@@ -1316,6 +1317,7 @@ public final class PreviewTest extends Instrumentation {
                 if (!(Boolean) undo.invoke(null, c) || !String.valueOf(current.invoke(null, c)).contains("Title " + i))
                     throw new AssertionError("five-level UI undo failed at " + i);
             }
+            if ((Boolean) undo.invoke(null, c)) throw new AssertionError("history must stop after five undos");
         } finally {
             android.content.SharedPreferences.Editor e = prefs.edit().clear();
             for (java.util.Map.Entry<String, ?> v : old.entrySet()) if (v.getValue() instanceof String) e.putString(v.getKey(), (String)v.getValue());
