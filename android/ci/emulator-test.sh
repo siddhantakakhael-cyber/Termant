@@ -40,6 +40,12 @@ tap_on() { # <text that identifies the element in the UI dump>
   [ $# -eq 4 ] || return 1
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
+# Both the chat header and Home expose the terminal through More options.
+open_terminal() {
+  tap_on 'content-desc="Open the Ubuntu terminal"' && return 0
+  tap_on 'content-desc="More options"' || return 1
+  tap_on 'text="Open the Ubuntu terminal"' || tap_on 'text="Ubuntu terminal"'
+}
 wait_for_reply() { # <tries of 3 s>: the chat file has no empty reply once the agent is done
   for _ in $(seq 1 "$1"); do
     sleep 3
@@ -94,14 +100,16 @@ done
 [ -n "$ok" ] || finish "FAIL setup did not finish"
 sleep 8
 shot 2-chat
-# A fresh launch now opens the persona chat list rather than the old chat screen.
-tap_on 'content-desc="Open Termant chat"' || finish "FAIL the Termant chat was not present on Home"
-sleep 2
+# Depending on launch state, setup finishes in the Termant chat or on Home.
+# Verify an actual chat composer rather than the removed Namaste placeholder.
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'Namaste' /sdcard/ui.xml" || finish "FAIL the Termant chat did not open"
-# Terminal is in the chat's More options menu, rather than a visible header icon.
-tap_on 'content-desc="More options"' || finish "FAIL chat menu not found"
-tap_on 'text="Open the Ubuntu terminal"' || finish "FAIL Terminal menu item not found"
+if ! adb shell "grep -q 'content-desc=\"Send\"' /sdcard/ui.xml"; then
+  tap_on 'content-desc="Open Termant chat"' || finish "FAIL the Termant chat was not present on Home"
+  sleep 2
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+fi
+adb shell "grep -q 'content-desc=\"Send\"' /sdcard/ui.xml" || finish "FAIL the Termant chat composer did not open"
+open_terminal || finish "FAIL Terminal menu item not found"
 sleep 5
 shot 3-terminal
 
@@ -139,7 +147,7 @@ adb shell am force-stop "$PKG"
 sleep 2
 adb shell am start -W -n "$PKG/.MainActivity"
 sleep 10
-tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found after restart"
+open_terminal || finish "FAIL Terminal button not found after restart"
 sleep 5
 type_line 'sh%st2.sh'
 wait_for_end files/rootfs/root/result2.txt 24 || { run_as cat files/rootfs/root/result2.txt > "$OUT/result2.txt"; finish "FAIL second start"; }
@@ -483,7 +491,7 @@ sleep 1
 sleep 2
 
 echo "Settings reach Ubuntu; Wi-Fi switch"
-tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found at the end"
+open_terminal || finish "FAIL Terminal button not found at the end"
 sleep 4
 type_line 'sh%st4.sh'
 wait_for_end files/rootfs/root/result4.txt 60 || { run_as cat files/rootfs/root/result4.txt > "$OUT/result4.txt"; finish "FAIL settings test did not finish"; }
@@ -716,7 +724,7 @@ PY
 
 echo "Learning: notes and own tools are kept across chats"
 NOTES=files/rootfs/root/.config/termant/learned/notes.txt
-tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL learning: Terminal button not found"
+open_terminal || finish "FAIL learning: Terminal button not found"
 sleep 4
 type_line 'sh%st7.sh'
 wait_for_end files/rootfs/root/result7.txt 24 || { run_as cat files/rootfs/root/result7.txt > "$OUT/result7.txt"; finish "FAIL learning: the test script did not finish"; }
@@ -807,7 +815,7 @@ care_wait() { # <text in the app's log> <how many such lines> <tries of 3 s>
   done
   return 1
 }
-tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL care: Terminal button not found"
+open_terminal || finish "FAIL care: Terminal button not found"
 sleep 4
 type_line 'sh%st8.sh'
 wait_for_end files/rootfs/root/result8.txt 24 || { run_as cat files/rootfs/root/result8.txt > "$OUT/result8.txt"; finish "FAIL care: the test script did not finish"; }
@@ -866,7 +874,7 @@ last_reply 'True'
 if ! last_reply 'not m["failed"]' >/dev/null && run_as cat shared_prefs/termant.xml | grep -q 'name="free_limit_until"'; then
   # OpenCode refused the answer to a check-in with its free limit. Find out whether it refuses everything now
   # (this runner's share is used up) or only the conversation that the agent began.
-  tap_on 'content-desc="Open the Ubuntu terminal"' && sleep 4 && type_line 'sh%st9.sh' && wait_for_end files/rootfs/root/result9.txt 40
+  open_terminal && sleep 4 && type_line 'sh%st9.sh' && wait_for_end files/rootfs/root/result9.txt 40
   run_as cat files/rootfs/root/result9.txt > "$OUT/result9.txt"
   tail -n 12 "$OUT/result9.txt"
   if grep -q '^fresh-exit=0' "$OUT/result9.txt"; then
@@ -1460,14 +1468,14 @@ adb shell dumpsys notification --noredact > "$OUT/gvoice-ring-cleared.txt" 2>&1
 grep -q "Termant is calling" "$OUT/gvoice-ring-cleared.txt" && { shot 55-ring-lingered; finish "FAIL the ring notification outlived the ring"; }
 adb forward --remove tcp:18765
 adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' > "$OUT/after-call-top.txt" 2>&1
-tap_on 'content-desc="Open the Ubuntu terminal"' || {
+open_terminal || {
     shot 55-not-back-to-chat
     cat "$OUT/after-call-top.txt"
     adb shell cmd statusbar collapse 2>/dev/null # a shade that would not let go
     sleep 1
     adb shell am start -W -n "$PKG/.MainActivity" >/dev/null # bring the chat forward one more time
     sleep 3
-    tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL the call's back press did not return to the chat"
+    open_terminal || finish "FAIL the call's back press did not return to the chat"
 }
 sleep 3
 type_line 'sh%st10.sh'
@@ -1494,7 +1502,7 @@ adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumed
     || { shot 55-call-would-not-close; finish "FAIL the call screen would not go back to the chat"; }
 tap_on 'content-desc="Back to the chat"' || { shot 55-still-terminal; finish "FAIL the terminal would not go back to the chat"; }
 sleep 2
-tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found for the screen control test"
+open_terminal || finish "FAIL Terminal button not found for the screen control test"
 sleep 3
 # What the user does by hand in Android's Accessibility settings.
 adb shell settings put secure enabled_accessibility_services "$PKG/$PKG.ScreenService"
@@ -1784,7 +1792,7 @@ adb shell uiautomator dump /sdcard/look-back.xml >/dev/null 2>&1
 adb shell "grep -q 'content-desc=\"Call Termant\"' /sdcard/look-back.xml" 2>/dev/null || { shot 25-no-chat; finish "FAIL the chat's face did not come back before the look test"; }
 
 echo "Look: reference dark theme, then Hindi"
-tap_on 'content-desc="Open the Ubuntu terminal"' || finish "FAIL Terminal button not found for the look test"
+open_terminal || finish "FAIL Terminal button not found for the look test"
 sleep 4
 shot 28-terminal-dark
 python3 android/ci/pixel.py "$OUT/28-terminal-dark.png" 90 20 90 28 90 36 60 40 40 30 > "$OUT/terminal-dark.txt" 2>&1
