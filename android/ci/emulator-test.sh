@@ -40,11 +40,37 @@ tap_on() { # <text that identifies the element in the UI dump>
   [ $# -eq 4 ] || return 1
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
+# Current chat actions are in the three-dot menu. Open the same history
+# drawer used by the older layout; its Settings and Chat options remain tested.
+open_chat_menu() {
+  tap_on 'content-desc="More options"' || tap_on 'content-desc="Aur vikalp"'
+}
+open_history() {
+  open_chat_menu || return 1
+  sleep 1
+  tap_on 'text="Chat history"' || tap_on 'text="Purani chats"' || {
+    adb shell input swipe 260 520 260 180 300; sleep 1
+    tap_on 'text="Chat history"' || tap_on 'text="Purani chats"'
+  }
+}
+start_new_chat() {
+  tap_on 'content-desc="Start a new chat"' && return 0
+  open_chat_menu || return 1
+  sleep 1
+  tap_on 'text="New chat"' || tap_on 'text="Nayi chat"'
+}
 # Both the chat header and Home expose the terminal through More options.
 open_terminal() {
   tap_on 'content-desc="Open the Ubuntu terminal"' && return 0
   tap_on 'content-desc="More options"' || return 1
   tap_on 'text="Open the Ubuntu terminal"' || tap_on 'text="Ubuntu terminal"'
+}
+# Phone settings is a detail page. Back first returns to Settings home,
+# and a second Back returns to the chat that opened it.
+leave_phone_settings() {
+  tap_on 'content-desc="Back to the chat"' || return 1
+  sleep 1
+  tap_on 'content-desc="Back to the chat"'
 }
 wait_for_reply() { # <tries of 3 s>: the chat file has no empty reply once the agent is done
   for _ in $(seq 1 "$1"); do
@@ -304,7 +330,7 @@ run_as cat files/rootfs/root/.cache/termant/server.history > "$OUT/server-histor
 echo "the first chat messages went: $(tr '\n' ';' < "$OUT/server-history-3.txt")"
 
 echo "Model and workspace"
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+open_history || finish "FAIL menu button not found"
 sleep 1
 tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
@@ -313,7 +339,7 @@ sleep 12
 shot 11-models
 tap_on 'text="opencode/big-pickle"' || finish "FAIL model list did not show big-pickle"
 sleep 2
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+open_history || finish "FAIL menu button not found"
 sleep 1
 tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
@@ -358,7 +384,7 @@ adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 3
 
 echo "Arena button"
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+open_history || finish "FAIL menu button not found"
 sleep 1
 tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
@@ -384,9 +410,11 @@ adb shell "grep -q 'content-desc=\"Speak\"' /sdcard/ui.xml" || { shot 20d-voice-
 shot 20-tabs
 
 echo "Settings"
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found"
+open_history || finish "FAIL menu button not found"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found"
+sleep 1
+tap_on 'content-desc="Phone"' || finish "FAIL the Settings Phone page did not open"
 sleep 2
 shot 14-settings
 scroll_to() { # <content-desc of a Settings row>: scrolls down until it is on screen
@@ -470,10 +498,10 @@ shot 16-settings-rules
 run_as grep -q OPENROUTER_API_KEY files/rootfs/root/.config/termant/keys.env || finish "FAIL the API key was not saved"
 tap_on 'content-desc="Back to the chat"' || finish "FAIL Back arrow not found in the API screen"
 sleep 1
-tap_on 'content-desc="Back to the chat"' || finish "FAIL Back arrow not found in settings"
+leave_phone_settings || finish "FAIL Back arrow not found in settings"
 sleep 2
 # the modes, one tap deep in the menu: the builder goes on, the plain chat comes back
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the modes"
+open_history || finish "FAIL menu button not found for the modes"
 sleep 1
 tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
@@ -482,7 +510,7 @@ sleep 1
 shot 15d-mode-builder
 run_as cat shared_prefs/termant.xml > "$OUT/prefs-mode.xml" 2>/dev/null
 grep -q '<string name="chat_mode">builder</string>' "$OUT/prefs-mode.xml" || finish "FAIL the mode was not kept"
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the chat mode"
+open_history || finish "FAIL menu button not found for the chat mode"
 sleep 1
 tap_on 'content-desc="Chat options"' || finish "FAIL Chat options not found in drawer"
 sleep 1
@@ -611,7 +639,7 @@ run_as rm -f "$CACHE/ci-calls.txt" files/rootfs/root/limit-one files/rootfs/root
 run_as touch "$CACHE/ci-busy"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
-tap_on 'content-desc="Start a new chat"' || finish "FAIL busy: New chat button not found"
+start_new_chat || finish "FAIL busy: New chat button not found"
 sleep 2
 ask 'Reply%swith%sa%sgreeting' || finish "FAIL busy: could not send request"
 wait_for_idle_reply 60 || { shot 17b-busy-timeout; finish "FAIL busy: silent retry did not end"; }
@@ -629,7 +657,7 @@ change_prefs model=opencode/big-pickle switched= switched_at= free_limit_until= 
 run_as touch "$CACHE/ci-limit" "$CACHE/ci-limit-first"
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
-tap_on 'content-desc="Start a new chat"' || finish "FAIL free limit: New chat button not found"
+start_new_chat || finish "FAIL free limit: New chat button not found"
 sleep 2
 ask 'First%srun%sthe%scommand:%stouch%s/root/limit-one%sThen%srun%sthe%scommand:%stouch%s/root/limit-two' || finish "FAIL free limit: could not send request"
 wait_for_idle_reply 80 || { shot 17b-limit-timeout; finish "FAIL free limit: no reply"; }
@@ -673,19 +701,22 @@ adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
 
 echo "Chat history: an earlier chat can be reopened and continued"
-tap_on 'content-desc="Start a new chat"' || finish "FAIL New chat button not found"
+start_new_chat || finish "FAIL New chat button not found"
 sleep 2
 ask 'Remember%sthis%sfruit:%smango.%sReply%sonly%sOK' || finish "FAIL could not send in a new chat"
 shot 18-thinking
 wait_for_idle_reply 80 || finish "FAIL history: no completed reply in chat one"
-tap_on 'content-desc="Start a new chat"'
+start_new_chat
 sleep 2
 shot 19-new-chat-with-recent
+open_history || finish "FAIL history was not available after New chat"
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'Remember this fruit' /sdcard/ui.xml" || finish "FAIL the earlier chat is not shown after New chat"
+adb shell "grep -q 'Remember this fruit' /sdcard/ui.xml" || finish "FAIL the earlier chat is not in history after New chat"
+adb shell input keyevent 4
+sleep 1
 ask 'Say%shi%sin%sone%sword' || finish "FAIL could not send in chat two"
 wait_for_idle_reply 80 || finish "FAIL history: no completed reply in chat two"
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the history"
+open_history || finish "FAIL menu button not found for the history"
 sleep 1
 # The redesigned Menu button directly opens the history drawer.
 sleep 2
@@ -745,7 +776,7 @@ sys.exit(0 if eval(sys.argv[2]) else 1)
 PY
 }
 # A note saved before this chat began must be known in it.
-tap_on 'content-desc="Start a new chat"' || finish "FAIL learning: New chat button not found"
+start_new_chat || finish "FAIL learning: New chat button not found"
 sleep 2
 ask 'What%sis%smy%ssecret%sfruit?%sAnswer%swith%sone%sword' || finish "FAIL learning: could not ask about the note"
 wait_for_reply 80 || finish "FAIL learning: no reply about the note"
@@ -761,7 +792,7 @@ last_reply 'True'
 run_as cat "$NOTES" > "$OUT/learn-notes.txt"
 grep -qi 'teal' "$OUT/learn-notes.txt" || finish "FAIL learning: the agent did not save what it was told to remember"
 # A tool saved before must be usable by name.
-tap_on 'content-desc="Start a new chat"'
+start_new_chat
 sleep 2
 ask 'Use%syour%sown%stool%sci-hello%sand%stell%sme%sexactly%swhat%sit%sprints' || finish "FAIL learning: could not ask for the tool"
 wait_for_reply 80 || finish "FAIL learning: no reply about the tool"
@@ -782,9 +813,11 @@ run_as cat files/rootfs/root/.config/termant/learned.md > "$OUT/learned.md"
 run_as cat "$NOTES" > "$OUT/learn-notes.txt"
 at=$(cut -f 2- "$OUT/learn-notes.txt" | grep -n papaya | head -n 1 | cut -d: -f1)
 [ -n "$at" ] || finish "FAIL learning: the first note is gone"
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for learning"
+open_history || finish "FAIL menu button not found for learning"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL learning: Settings button not found"
+sleep 1
+tap_on 'content-desc="Phone"' || finish "FAIL the Settings Phone page did not open"
 sleep 2
 open_section 'WHAT THE AGENT HAS LEARNED' || finish "FAIL learning: section did not expand"
 found=
@@ -803,7 +836,7 @@ sleep 2
 run_as cat "$NOTES" > "$OUT/learn-notes-after.txt"
 grep -q papaya "$OUT/learn-notes-after.txt" && finish "FAIL learning: Settings did not remove the note"
 grep -qi teal "$OUT/learn-notes-after.txt" || finish "FAIL learning: Settings removed the wrong note"
-tap_on 'content-desc="Back to the chat"' || finish "FAIL learning: Back arrow not found in Settings"
+leave_phone_settings || finish "FAIL learning: Back arrow not found in Settings"
 sleep 2
 
 echo "Looking after the user: the agent writes first, nobody asked"
@@ -827,7 +860,7 @@ for want in off-exit=1 off-now-exit=1 badtime-exit=1 manytimes-exit=1 times-exit
 done
 tap_on 'content-desc="Back to the chat"' || finish "FAIL care: Chat button not found"
 sleep 2
-tap_on 'content-desc="Start a new chat"' || finish "FAIL care: New chat button not found"
+start_new_chat || finish "FAIL care: New chat button not found"
 sleep 2
 # The old floating card was deliberately removed. A background check-in must
 # still reach the user through its notification and be saved in the chat below.
@@ -904,11 +937,13 @@ care_row() { # <text of the row>: scrolls Settings until it shows
   done
   return 1
 }
-tap_on 'content-desc="Start a new chat"'
+start_new_chat
 sleep 2
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for care"
+open_history || finish "FAIL menu button not found for care"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL care: Settings button not found"
+sleep 1
+tap_on 'content-desc="Phone"' || finish "FAIL the Settings Phone page did not open"
 sleep 2
 open_section 'LOOKING AFTER YOU' || finish "FAIL care: section did not expand"
 care_row 'Ask me now' || { shot 21g-care-settings; finish "FAIL care: Settings does not show the check-ins"; }
@@ -916,7 +951,7 @@ shot 21g-care-settings
 asked=$(adb logcat -d -s Termant:I | grep -c 'care: asked:')
 tap_on 'text="Ask me now"' || finish "FAIL care: the Ask me now row was not found"
 sleep 2
-tap_on 'content-desc="Back to the chat"' || finish "FAIL care: Back arrow not found in Settings"
+leave_phone_settings || finish "FAIL care: Back arrow not found in Settings"
 sleep 2
 shot 21h-care-writing
 if ! care_wait 'care: asked:' $((asked + 1)) 60; then
@@ -936,9 +971,11 @@ wait_for_reply 80 || finish "FAIL care: no reply to the answer to a check-in"
 sleep 2
 shot 21i2-care-answered
 last_reply 'not m["failed"] and m["text"].strip()' || finish "FAIL care: the answer to a check-in got no proper reply"
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for care, the second time"
+open_history || finish "FAIL menu button not found for care, the second time"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL care: Settings button not found the second time"
+sleep 1
+tap_on 'content-desc="Phone"' || finish "FAIL the Settings Phone page did not open"
 sleep 2
 open_section 'LOOKING AFTER YOU' || finish "FAIL care: section did not expand the second time"
 care_row 'Ask me by itself' || finish "FAIL care: the switch is not in Settings"
@@ -950,11 +987,11 @@ grep -q 'name="care_on" value="false"' "$OUT/prefs-care.xml" || finish "FAIL car
 adb shell dumpsys alarm > "$OUT/dumpsys-alarm-care.txt" 2>&1
 grep -q 'termant://care' "$OUT/dumpsys-alarm-care.txt" && echo "care: alarms are still set after turning off" | tee -a "$OUT/care.txt"
 care_log
-tap_on 'content-desc="Back to the chat"' || finish "FAIL care: Back arrow not found in Settings the second time"
+leave_phone_settings || finish "FAIL care: Back arrow not found in Settings the second time"
 sleep 2
 
 echo "Streaming: the words of a reply show up while it is being written"
-tap_on 'content-desc="Start a new chat"'
+start_new_chat
 sleep 2
 ask 'Write%sa%sstory%sof%sabout%s150%swords%sabout%sa%skite.%sDo%snot%srun%sany%scommand' || finish "FAIL could not send the streaming request"
 for i in 1 2 3 4 5 6 7 8; do sleep 2; shot "22-stream-$i"; done
@@ -1028,7 +1065,7 @@ adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
 sleep 8
 # A synthetic model first claims to act without any tool call. The app must
 # not present that as success. No Instagram app or real account is involved.
-tap_on 'content-desc="Start a new chat"' || finish "FAIL phone routing: New chat button not found"
+start_new_chat || finish "FAIL phone routing: New chat button not found"
 sleep 2
 ask 'Instagram%skholkar%s10%svideo%slagakar%sFIR%sWapas%sYahan%sa%sjao' || finish "FAIL phone routing: could not send task"
 wait_for_reply 100 || finish "FAIL phone routing: no reply to synthetic task"
@@ -1042,7 +1079,7 @@ PY
 # A second deterministic model response chooses the real, read-only phone
 # battery command; it proves that this ordinary Hinglish request can reach the
 # real agent and bridge, not that any real model will always choose correctly.
-tap_on 'content-desc="Start a new chat"' || finish "FAIL phone routing: second chat not found"
+start_new_chat || finish "FAIL phone routing: second chat not found"
 sleep 2
 ask 'phone%sbattery%sdikhao' || finish "FAIL phone routing: could not send battery request"
 wait_for_reply 100 || finish "FAIL phone routing: no battery reply"
@@ -1054,7 +1091,7 @@ print('synthetic provider phone attempt:', m)
 sys.exit(0 if not m['failed'] and any('phone battery' in s for s in m.get('steps', [])) else 1)
 PY
 
-tap_on 'content-desc="Start a new chat"' || finish "FAIL helpers: New chat button not found"
+start_new_chat || finish "FAIL helpers: New chat button not found"
 sleep 2
 ask 'TEAM%splease' || finish "FAIL helpers: could not send the request"
 for i in 1 2 3; do sleep 2; shot "23b-helpers-$i"; done
@@ -1078,7 +1115,7 @@ run_as test -f files/rootfs/root/helper-ran.txt || finish "FAIL helpers: the hel
 grep -q 'activity: .*helper' "$OUT/helpers-activity.txt" || finish "FAIL helpers: the app did not notice that helper agents were working"
 
 echo "Team mode: three teammates at once, then the summary"
-tap_on 'content-desc="Start a new chat"' || finish "FAIL team mode: New chat button not found"
+start_new_chat || finish "FAIL team mode: New chat button not found"
 sleep 2
 ask 'TEAMMODE%sis%schai%sgood' || finish "FAIL team mode: could not send the request"
 wait_for_reply 120 || { shot 24-team-timeout; tail -n 10 "$OUT/helpers-model-asked.txt"; finish "FAIL team mode: no reply"; }
@@ -1099,7 +1136,7 @@ PY
 echo "A picture from words in the chat: the agent runs draw, the picture shows under the reply, the gallery has a copy"
 # The model is the pretend one (asked "RUN command" it runs that command); `draw`, the app and the
 # phone's gallery are the real ones. The picture comes from the pretend picture service.
-tap_on 'content-desc="Start a new chat"' || finish "FAIL picture: New chat button not found"
+start_new_chat || finish "FAIL picture: New chat button not found"
 sleep 2
 ask 'RUN%sdraw%s--wide%ssunrise%sover%sgreen%shills' || finish "FAIL picture: could not send the request"
 wait_for_reply 60 || { shot 23e-picture-timeout; adb logcat -d -s Termant:I | tail -30; finish "FAIL picture: no reply"; }
@@ -1173,7 +1210,7 @@ echo "A command that runs for a while: the chat shows the newest line it has pri
 # prints a line every 2 s, the way a download says how far it is.
 printf '%s\n' 'for i in 1 2 3 4 5 6; do echo "got $i of 6 MB"; sleep 2; done' > "$OUT/slow.sh"
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/slow.sh'" < "$OUT/slow.sh"
-tap_on 'content-desc="Start a new chat"' || finish "FAIL progress: New chat button not found"
+start_new_chat || finish "FAIL progress: New chat button not found"
 sleep 2
 ask 'RUN%sbash%s/root/slow.sh' || finish "FAIL progress: could not send the request"
 sleep 4
@@ -1200,14 +1237,14 @@ printf '%s\n' 'sleep 45; echo PARALLEL-A-DONE' > "$OUT/parallel-a.sh"
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/parallel-a.sh'" < "$OUT/parallel-a.sh"
 printf '%s\n' 'sleep 2; echo PARALLEL-B-DONE' > "$OUT/parallel-b.sh"
 adb shell "run-as $PKG sh -c 'cat > files/rootfs/root/parallel-b.sh'" < "$OUT/parallel-b.sh"
-tap_on 'content-desc="Start a new chat"' || finish "FAIL parallel: New chat button not found"
+start_new_chat || finish "FAIL parallel: New chat button not found"
 sleep 2
 ask 'RUN%sbash%s/root/parallel-a.sh' || finish "FAIL parallel: could not send to chat A"
 sleep 6 # the model has asked for the command and OpenCode is running it now
 run_as cat files/chat.json > "$OUT/chat-a.json" 2>/dev/null
 a_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$OUT/chat-a.json" 2>/dev/null)
 [ -n "$a_id" ] || finish "FAIL parallel: could not read the id of chat A"
-tap_on 'content-desc="Start a new chat"' || finish "FAIL parallel: New chat button not found (the second)"
+start_new_chat || finish "FAIL parallel: New chat button not found (the second)"
 sleep 3
 # the task that runs behind the screen is shown above the messages
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
@@ -1242,12 +1279,12 @@ sys.exit(0 if ok else 1)
 PY
 shot 24c-parallel-both-done
 # the chat on screen comes back to where the test begins: a fresh chat
-tap_on 'content-desc="Start a new chat"' || finish "FAIL parallel: New chat button not found (the third)"
+start_new_chat || finish "FAIL parallel: New chat button not found (the third)"
 sleep 2
 
 echo "APILayer in the chat: the key typed as a message is saved without a model, then the agent calls an API with it"
 # `apilayer`, the app and the chat are the real ones; APILayer is the pretend one, the model too.
-tap_on 'content-desc="Start a new chat"' || finish "FAIL apilayer: New chat button not found"
+start_new_chat || finish "FAIL apilayer: New chat button not found"
 sleep 2
 run_as rm -f files/rootfs/root/.config/termant/apilayer.json
 asked_before=$(wc -l < "$OUT/helpers-model-asked.txt")
@@ -1326,9 +1363,11 @@ sleep 2
 shot 25-mcp
 
 echo "Tools: GitHub token, web search, screen control"
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the tools test"
+open_history || finish "FAIL menu button not found for the tools test"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the tools test"
+sleep 1
+tap_on 'content-desc="Phone"' || finish "FAIL the Settings Phone page did not open"
 sleep 2
 open_section 'TOOLS FOR THE AGENT' || finish "FAIL the Tools section did not expand"
 scroll_to GitHub || finish "FAIL GitHub row not found"
@@ -1355,34 +1394,25 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'Open settings' /sdcard/ui.xml" || adb shell "grep -q 'OPEN SETTINGS' /sdcard/ui.xml" || finish "FAIL the screen control explanation did not open"
 tap_on 'text="Cancel"' || tap_on 'text="CANCEL"' || adb shell input keyevent 4
 sleep 1
-tap_on 'content-desc="Back to the chat"' || finish "FAIL Back arrow not found after the tools rows"
+leave_phone_settings || finish "FAIL Back arrow not found after the tools rows"
 sleep 2
 
-echo "Over other apps: the capsule survives two separate work cycles"
+echo "Over other apps: no top capsule in two background work cycles"
 count_log() { adb logcat -d -s Termant:I | grep -c "$1"; }
-wait_count() { # <log text> <minimum number of lines> <seconds>
-  for _ in $(seq 1 "$3"); do
-    [ "$(count_log "$1")" -ge "$2" ] && return 0
-    sleep 1
-  done
-  return 1
-}
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
 for cycle in 1 2; do
   shown=$(count_log 'capsule: shown')
-  hidden=$(count_log 'capsule: hidden')
-  tap_on 'content-desc="Start a new chat"' || finish "FAIL could not start capsule test chat $cycle"
+  start_new_chat || finish "FAIL could not start background test chat $cycle"
   sleep 2
-  tap_on 'class="android.widget.EditText"' || finish "FAIL message box not found for capsule test $cycle"
+  tap_on 'class="android.widget.EditText"' || finish "FAIL message box not found for background test $cycle"
   adb shell input text 'Write%sa%sshort%sstory%sabout%sa%sriver.%sDo%snot%srun%sany%scommand'
-  tap_on 'content-desc="Send"' || finish "FAIL send not found for capsule test $cycle"
+  tap_on 'content-desc="Send"' || finish "FAIL send not found for background test $cycle"
   adb shell input keyevent 3
-  wait_count 'capsule: shown' $((shown + 1)) 25 || { shot "42-no-capsule-$cycle"; finish "FAIL capsule was not shown in cycle $cycle"; }
-  shot "42-capsule-$cycle"
+  sleep 5
+  [ "$(count_log 'capsule: shown')" -eq "$shown" ] || { shot "42-unexpected-capsule-$cycle"; finish "FAIL top capsule appeared in cycle $cycle"; }
+  shot "42-background-$cycle"
   adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
-  wait_count 'capsule: hidden' $((hidden + 1)) 15 || finish "FAIL capsule did not hide when returning to chat in cycle $cycle"
-  wait_for_reply 40 || finish "FAIL capsule test chat did not finish in cycle $cycle"
-  # Let the result expire and the scheduler become idle before starting again.
+  wait_for_reply 40 || finish "FAIL background test chat did not finish in cycle $cycle"
   sleep 12
 done
 
@@ -1677,18 +1707,20 @@ sleep 3
 # The question test returns to the terminal, whose own Menu is not the chat drawer.
 # Close the terminal first when it is visible, then require the chat controls.
 if tap_on 'content-desc="Back to the chat"'; then sleep 2; fi
-tap_on 'content-desc="Menu"' || finish "FAIL chat menu not found after the questions test"
+open_history || finish "FAIL chat menu not found after the questions test"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings not found after the questions test"
+sleep 1
+tap_on 'content-desc="Phone"' || finish "FAIL the Settings Phone page did not open"
 sleep 2
 open_section 'TOOLS FOR THE AGENT' || finish "FAIL the Tools section did not expand"
 scroll_to 'Screen control' || finish "FAIL Screen control row not found"
 shot 36-screen-control-on
-tap_on 'content-desc="Back to the chat"'
+leave_phone_settings || finish "FAIL could not leave screen-control settings"
 sleep 2
 
 echo "Web search and another app from the chat (reported, do not fail the test: they need the model to choose the tool)"
-tap_on 'content-desc="Start a new chat"'
+start_new_chat
 sleep 2
 if ask 'Search%sthe%sweb%sfor%sthe%snewest%sstable%sPython%sversion%sand%stell%sme%sthe%snumber'; then
   for i in 1 2 3 4 5 6; do sleep 2; shot "37-search-$i"; done
@@ -1800,9 +1832,11 @@ cat "$OUT/terminal-dark.txt"
 [ "$(tail -n 1 "$OUT/terminal-dark.txt")" = dark ] || finish "FAIL the terminal is not in the reference dark theme"
 tap_on 'content-desc="Back to the chat"' || finish "FAIL Chat button not found in the dark theme"
 sleep 2
-tap_on 'content-desc="Menu"' || finish "FAIL menu button not found for the look test"
+open_history || finish "FAIL menu button not found for the look test"
 sleep 1
 tap_on 'content-desc="Settings"' || finish "FAIL Settings button not found for the look test"
+sleep 1
+tap_on 'content-desc="Phone"' || finish "FAIL the Settings Phone page did not open"
 sleep 2
 tap_on 'content-desc="Language"' || finish "FAIL Language row not found"
 sleep 5
@@ -1827,7 +1861,7 @@ adb shell "grep -q 'Nayi chat shuru karein' /sdcard/ui.xml" || finish "FAIL the 
 tap_on 'content-desc="Nayi chat shuru karein"'
 sleep 2
 shot 31-welcome-hindi
-tap_on 'content-desc="Menu"'
+open_history
 sleep 1
 # Menu opens history directly in the redesigned drawer.
 sleep 2
