@@ -15,6 +15,35 @@ import android.widget.TextView;
 public final class MockWhatsApp extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra("fixture_chat_approval", false)) {
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            TextView stateText = new TextView(this);
+            stateText.setText("MOCK CHAT LIST");
+            page.addView(stateText);
+            Button chat = new Button(this);
+            chat.setText("Open chat");
+            page.addView(chat);
+            EditText draft = new EditText(this);
+            draft.setHint("Message");
+            draft.setVisibility(View.GONE);
+            page.addView(draft);
+            Button send = new Button(this);
+            send.setText("Send");
+            send.setVisibility(View.GONE);
+            send.setOnClickListener(v -> stateText.setText("MOCK MESSAGE SENT"));
+            page.addView(send);
+            chat.setOnClickListener(v -> {
+                stateText.setText("MOCK CHAT OPEN");
+                chat.setVisibility(View.GONE);
+                draft.setVisibility(View.VISIBLE);
+                send.setVisibility(View.VISIBLE);
+                draft.requestFocus();
+            });
+            getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            setContentView(page);
+            return;
+        }
         if (getIntent().getBooleanExtra("fixture_enter_gate", false)) {
             LinearLayout page = new LinearLayout(this);
             page.setOrientation(LinearLayout.VERTICAL);

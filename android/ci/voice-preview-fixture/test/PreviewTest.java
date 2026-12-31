@@ -141,7 +141,7 @@ public final class PreviewTest extends Instrumentation {
                     + "guest-helper-refresh=PASS (same-version update and legacy mark)\n"
                     + "agent-browser=PASS (synthetic page, authenticated socket, ownership and inline allow/deny; no real website)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
-                    + "screen-approval=PASS (routine swipe, taps, search enter; serious/unknown deny; allow; stale)\n");
+                    + "screen-approval=PASS (routine actions; safe refusal; deny, allow, stale)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -260,6 +260,29 @@ public final class PreviewTest extends Instrumentation {
         return result[0];
     }
 
+    private String runRefusedWithoutApproval(ClassLoader loader, Object screen, Method action, Object argument) throws Exception {
+        Class<?> ask = loader.loadClass("com.termant.app.Ask");
+        Method pending = ask.getDeclaredMethod("pending"); pending.setAccessible(true);
+        final String[] result = {null};
+        Thread worker = new Thread(() -> {
+            try { result[0] = "OK:" + action.invoke(screen, argument); }
+            catch (java.lang.reflect.InvocationTargetException e) { result[0] = "ERR:" + e.getCause(); }
+            catch (Exception e) { result[0] = "ERR:" + e; }
+        });
+        worker.start();
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (worker.isAlive() && SystemClock.uptimeMillis() < deadline) {
+            if (pending.invoke(null) != null) {
+                worker.interrupt(); worker.join(3000);
+                throw new AssertionError("ambiguous action unexpectedly requested approval");
+            }
+            SystemClock.sleep(30);
+        }
+        if (worker.isAlive()) { worker.interrupt(); worker.join(3000); throw new AssertionError("action hung"); }
+        if (result[0] == null || !result[0].startsWith("ERR:")) throw new AssertionError("action should be refused: " + result[0]);
+        return result[0];
+    }
+
     private String runScreenApproval(ClassLoader loader, Object screen, Method action, Object argument,
                                      String answer, boolean changeScreen) throws Exception {
         Class<?> ask = loader.loadClass("com.termant.app.Ask");
@@ -369,6 +392,25 @@ public final class PreviewTest extends Instrumentation {
         Method tap = screen.getClass().getDeclaredMethod("tap", java.util.List.class); tap.setAccessible(true);
         Method key = screen.getClass().getDeclaredMethod("key", String.class); key.setAccessible(true);
         Method swipe = screen.getClass().getDeclaredMethod("swipe", String.class); swipe.setAccessible(true);
+        android.content.Intent chatFixture = new android.content.Intent();
+        chatFixture.setClassName("com.whatsapp", "com.whatsapp.MockWhatsApp");
+        chatFixture.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        chatFixture.putExtra("fixture_chat_approval", true);
+        getTargetContext().startActivity(chatFixture);
+        long chatDeadline = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < chatDeadline && !String.valueOf(describe.invoke(screen, 80)).contains("MOCK CHAT LIST")) SystemClock.sleep(100);
+        if (!String.valueOf(describe.invoke(screen, 80)).contains("MOCK CHAT LIST")) throw new AssertionError("mock chat list unavailable");
+        runRoutineWithoutApproval(loader, screen, tap, java.util.Arrays.asList("Open chat"));
+        Method draftType = screen.getClass().getDeclaredMethod("type", String.class); draftType.setAccessible(true);
+        runRoutineWithoutApproval(loader, screen, draftType, "Hello from a draft");
+        if (!String.valueOf(describe.invoke(screen, 80)).contains("Hello from a draft")) throw new AssertionError("draft not entered");
+        String sendDenied = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Send"), "Deny", false);
+        if (!sendDenied.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("MOCK CHAT OPEN")) throw new AssertionError("denied Send executed");
+        String sendAllowed = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Send"), "Allow", false);
+        if (!sendAllowed.startsWith("OK:")) throw new AssertionError("allowed Send failed: " + sendAllowed);
+        chatDeadline = SystemClock.uptimeMillis() + 5000;
+        while (SystemClock.uptimeMillis() < chatDeadline && !String.valueOf(describe.invoke(screen, 80)).contains("MOCK MESSAGE SENT")) SystemClock.sleep(100);
+        if (!String.valueOf(describe.invoke(screen, 80)).contains("MOCK MESSAGE SENT")) throw new AssertionError("mock Send did not occur");
         openRoutineFixture(screen);
         runRoutineWithoutApproval(loader, screen, swipe, "up");
         runRoutineWithoutApproval(loader, screen, tap, java.util.Arrays.asList("Next"));
@@ -385,11 +427,11 @@ public final class PreviewTest extends Instrumentation {
         if (!String.valueOf(describe.invoke(screen, 80)).contains("MOCK ENTER PERFORMED"))
             throw new AssertionError("routine search Enter did not occur");
         openEnterFixture(screen, true, false);
-        String seriousEnter = runScreenApproval(loader, screen, key, "enter", "Deny", false);
-        if (!seriousEnter.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("ENTER FIXTURE READY"))
-            throw new AssertionError("serious screen Enter bypassed approval: " + seriousEnter);
+        runRoutineWithoutApproval(loader, screen, key, "enter");
+        if (!String.valueOf(describe.invoke(screen, 80)).contains("MOCK ENTER PERFORMED"))
+            throw new AssertionError("search Enter should ignore unrelated screen text");
         openEnterFixture(screen, false, true);
-        String messageEnter = runScreenApproval(loader, screen, key, "enter", "Deny", false);
+        String messageEnter = runRefusedWithoutApproval(loader, screen, key, "enter");
         if (!messageEnter.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("ENTER FIXTURE READY"))
             throw new AssertionError("message Enter bypassed approval: " + messageEnter);
         openApprovalFixture(screen);
@@ -399,9 +441,10 @@ public final class PreviewTest extends Instrumentation {
         String mismatchPoint = runScreenApproval(loader, screen, tap, pointFor(screen, "Open"), "Deny", false);
         if (!mismatchPoint.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
             throw new AssertionError("sensitive coordinate description was ignored: " + mismatchPoint);
-        String generic = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Next"), "Deny", false);
-        if (!generic.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
-            throw new AssertionError("generic confirmation on serious screen was executed: " + generic);
+        runRoutineWithoutApproval(loader, screen, tap, java.util.Arrays.asList("Next"));
+        if (!String.valueOf(describe.invoke(screen, 80)).contains("GATE NEXT"))
+            throw new AssertionError("Next on an ordinary screen was not executed");
+        openApprovalFixture(screen);
         String sensitivePoint = runScreenApproval(loader, screen, tap, pointFor(screen, "Delete account"), "Deny", false);
         if (!sensitivePoint.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE READY"))
             throw new AssertionError("sensitive coordinate was executed: " + sensitivePoint);
@@ -411,9 +454,9 @@ public final class PreviewTest extends Instrumentation {
         String stale = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Delete account"), "Allow", true);
         if (!stale.startsWith("ERR:") || !String.valueOf(describe.invoke(screen, 80)).contains("GATE CHANGED"))
             throw new AssertionError("stale approval was executed: " + stale);
-        String point = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("5", "5"), "Deny", false);
+        String point = runRefusedWithoutApproval(loader, screen, tap, java.util.Arrays.asList("5", "5"));
         if (!point.startsWith("ERR:")) throw new AssertionError("unknown coordinate bypassed approval: " + point);
-        String enter = runScreenApproval(loader, screen, key, "enter", "Deny", false);
+        String enter = runRefusedWithoutApproval(loader, screen, key, "enter");
         if (!enter.startsWith("ERR:")) throw new AssertionError("enter bypassed approval: " + enter);
         openApprovalFixture(screen);
         String allowed = runScreenApproval(loader, screen, tap, java.util.Arrays.asList("Delete account"), "Allow", false);
