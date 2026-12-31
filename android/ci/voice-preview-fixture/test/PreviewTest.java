@@ -1299,6 +1299,23 @@ public final class PreviewTest extends Instrumentation {
             reset.invoke(null, c);
             if (!"{}".equals(current.invoke(null, c))) throw new AssertionError("reset failed");
             if (!(Boolean) undo.invoke(null, c) || !String.valueOf(current.invoke(null, c)).contains("My Chat")) throw new AssertionError("reset recovery failed");
+            org.json.JSONObject normalized = (org.json.JSONObject) validate.invoke(null,
+                    "{\"schemaVersion\":1,\"appTitle\":\"Termant Test\",\"homeTabsOrder\":[\"settings\",\"approvals\",\"tasks\",\"chats\"],\"settingsSectionsOrder\":[\"about\",\"voice\",\"model\",\"phone\",\"privacy\",\"theme\"],\"chatStyle\":{\"fontSize\":100,\"bubbleRadius\":-10}}");
+            org.json.JSONObject style = normalized.getJSONObject("chatStyle");
+            if (style.getInt("fontSize") != 24 || style.getInt("bubbleRadius") != 0)
+                throw new AssertionError("UI size clamps failed");
+            String[] invalidNew = {"{\"schemaVersion\":2}", "{\"chatStyle\":{\"fontSize\":\"large\"}}",
+                    "{\"chatStyle\":{\"shell\":\"rm\"}}", "{\"homeTabsOrder\":[\"chats\",\"chats\",\"tasks\",\"settings\"]}", "{} trailing"};
+            for (String value : invalidNew) {
+                try { validate.invoke(null, value); throw new AssertionError("invalid versioned UI accepted"); }
+                catch (java.lang.reflect.InvocationTargetException expected) { }
+            }
+            prefs.edit().clear().commit();
+            for (int i = 0; i < 7; i++) set.invoke(null, c, "{\"appTitle\":\"Title " + i + "\"}");
+            for (int i = 5; i >= 1; i--) {
+                if (!(Boolean) undo.invoke(null, c) || !String.valueOf(current.invoke(null, c)).contains("Title " + i))
+                    throw new AssertionError("five-level UI undo failed at " + i);
+            }
         } finally {
             android.content.SharedPreferences.Editor e = prefs.edit().clear();
             for (java.util.Map.Entry<String, ?> v : old.entrySet()) if (v.getValue() instanceof String) e.putString(v.getKey(), (String)v.getValue());

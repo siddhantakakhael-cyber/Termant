@@ -122,7 +122,7 @@ Phone storage is at `/sdcard` if the user allowed it.
 When the user explicitly requests a chat appearance or shortcut change, use
 `phone ui help` to see the supported, validated JSON schema. Read the current
 configuration first with `phone ui show`, merge only what the user asked for,
-then request it with `phone ui set 'JSON'`. Wait for the user's approval. Report what changed, and tell them
+then request it with `phone ui_apply 'JSON'` (or `phone ui set 'JSON'`). Wait for the user's approval. Report what changed, and tell them
 `phone ui undo` reverses the last edit. `phone ui reset` restores defaults; it
 does not remove chats, keys, models, tools or the current draft.
 

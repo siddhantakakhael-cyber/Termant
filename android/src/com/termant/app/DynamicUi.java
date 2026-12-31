@@ -14,7 +14,8 @@ import java.util.Set;
 /** Validated, reversible data for the chat's optional runtime UI. No executable code. */
 final class DynamicUi {
     private static final String PREFS = "termant_dynamic_ui";
-    private static final Set<String> ROOT = names("title", "hint", "body_sp", "background", "bubble", "density", "bubble_side", "show", "shortcuts");
+    private static final Set<String> ROOT = names("schemaVersion", "appTitle", "chatStyle", "homeTabsOrder", "settingsSectionsOrder", "title", "hint", "body_sp", "background", "bubble", "density", "bubble_side", "show", "shortcuts");
+    private static final Set<String> CHAT_STYLE = names("fontSize", "bubbleRadius");
     private static final Set<String> SHOW = names("new_chat", "terminal", "attachment", "voice", "call");
     private static final Set<String> SHORTCUT = names("id", "label", "prompt");
     private DynamicUi() { }
@@ -46,10 +47,46 @@ final class DynamicUi {
         if ((dark && light > 75) || (!dark && light < 160)) throw new Exception(key + " lacks contrast");
     }
 
+    private static void clamp(JSONObject object, String key, int min, int max) throws Exception {
+        if (!object.has(key)) return;
+        Object value = object.get(key);
+        if (!(value instanceof Integer || value instanceof Long)) throw new Exception(key + " must be an integer");
+        long number = ((Number) value).longValue();
+        object.put(key, (int) Math.max(min, Math.min(max, number)));
+    }
+
+    private static void order(JSONObject root, String key, String... allowed) throws Exception {
+        if (!root.has(key)) return;
+        JSONArray array = root.getJSONArray(key);
+        Set<String> remaining = names(allowed);
+        if (array.length() != remaining.size()) throw new Exception(key + " must contain every section exactly once");
+        for (int i = 0; i < array.length(); i++) {
+            Object item = array.get(i);
+            if (!(item instanceof String) || !remaining.remove(item)) throw new Exception(key + " contains an invalid or duplicate section");
+        }
+    }
+
     /** Reject unsupported keys and actions rather than interpreting them as code. */
     static JSONObject validate(String json) throws Exception {
         if (json == null || json.length() > 12000) throw new Exception("UI configuration is too large");
-        JSONObject root = new JSONObject(json); keys(root, ROOT);
+        StrictJson.object(json);
+        org.json.JSONTokener parser = new org.json.JSONTokener(json);
+        Object parsed = parser.nextValue();
+        if (!(parsed instanceof JSONObject) || parser.nextClean() != 0) throw new Exception("Expected one JSON object");
+        JSONObject root = (JSONObject) parsed; keys(root, ROOT);
+        if (root.has("schemaVersion")) {
+            Object v = root.get("schemaVersion");
+            if (!(v instanceof Integer || v instanceof Long) || ((Number) v).longValue() != 1)
+                throw new Exception("Unsupported UI schema version");
+        }
+        if (root.has("appTitle")) text(root, "appTitle", 32);
+        if (root.has("chatStyle")) {
+            JSONObject style = root.getJSONObject("chatStyle"); keys(style, CHAT_STYLE);
+            clamp(style, "fontSize", 13, 24);
+            clamp(style, "bubbleRadius", 0, 40);
+        }
+        order(root, "homeTabsOrder", "chats", "tasks", "approvals", "settings");
+        order(root, "settingsSectionsOrder", "voice", "model", "phone", "privacy", "theme", "about");
         if (root.has("title")) text(root, "title", 32);
         if (root.has("hint")) text(root, "hint", 80);
         if (root.has("body_sp")) {
@@ -85,6 +122,21 @@ final class DynamicUi {
         try { return validate(current(c)); } catch (Exception ignored) { return new JSONObject(); }
     }
 
+    private static List<String> history(SharedPreferences p) {
+        List<String> result = new java.util.ArrayList<>();
+        try {
+            if (p.contains("history")) {
+                JSONArray all = new JSONArray(p.getString("history", "[]"));
+                for (int i = Math.max(0, all.length() - UiHistory.LIMIT); i < all.length(); i++) {
+                    String item = all.getString(i); validate(item); result.add(item);
+                }
+            } else if (p.contains("previous")) {
+                String item = p.getString("previous", "{}"); validate(item); result.add(item);
+            }
+        } catch (Exception ignored) { result.clear(); }
+        return result;
+    }
+
     static synchronized void set(Context c, String json) throws Exception {
         JSONObject valid = validate(json);
         for (String secret : Config.keys(c).values()) {
@@ -92,15 +144,22 @@ final class DynamicUi {
                 throw new Exception("Saved API keys cannot be stored in UI configuration");
         }
         SharedPreferences p = prefs(c);
-        if (!p.edit().putString("previous", current(c)).putString("current", valid.toString()).commit())
+        List<String> snapshots = UiHistory.push(history(p), current(c));
+        if (!p.edit().putString("history", new JSONArray(snapshots).toString())
+                .remove("previous").remove("redo").putString("current", valid.toString()).commit())
             throw new Exception("Could not save UI configuration");
     }
     static synchronized boolean undo(Context c) throws Exception {
         SharedPreferences p = prefs(c);
-        if (!p.contains("previous")) return false;
-        String previous = p.getString("previous", "{}"); validate(previous);
+        List<String> snapshots = history(p);
+        String previous;
+        if (!snapshots.isEmpty()) previous = snapshots.remove(snapshots.size() - 1);
+        else if (p.contains("redo")) previous = p.getString("redo", "{}");
+        else return false;
+        validate(previous);
         String present = current(c);
-        if (!p.edit().putString("previous", present).putString("current", previous).commit())
+        if (!p.edit().putString("history", new JSONArray(snapshots).toString()).remove("previous")
+                .putString("redo", present).putString("current", previous).commit())
             throw new Exception("Could not undo UI configuration");
         return true;
     }
@@ -114,7 +173,7 @@ final class DynamicUi {
     static String command(TermService c, List<String> args) throws Exception {
         if (args.size() < 2 || "help".equals(args.get(1))) return
                 "phone ui show | set 'JSON' | undo | reset\n"
-                + "JSON keys: title, hint, body_sp (13-24), background (dark #RRGGBB), bubble (light #RRGGBB), "
+                + "JSON keys: schemaVersion (1), appTitle, chatStyle {fontSize,bubbleRadius}, homeTabsOrder [chats,tasks,approvals,settings], settingsSectionsOrder [voice,model,phone,privacy,theme,about], title, hint, body_sp (13-24), background (dark #RRGGBB), bubble (light #RRGGBB), "
                 + "density (comfortable|compact), bubble_side (left|right), show {new_chat,terminal,attachment,voice,call}, shortcuts [{id,label,prompt}]. "
                 + "A shortcut only adds its prompt to the draft after the user reviews it; it never runs code or sends automatically. "
                 + "Changes require the user's approval. Chat history, menu, settings, send/stop and recovery cannot be removed.\n"
@@ -132,7 +191,7 @@ final class DynamicUi {
             set(c, args.get(2)); MainActivity.dynamicUiChanged(); return "Chat UI updated. Undo: phone ui undo";
         }
         if ("undo".equals(op) && args.size() == 2) {
-            if (!prefs(c).contains("previous")) return "No previous UI configuration.";
+            if (history(prefs(c)).isEmpty() && !prefs(c).contains("redo")) return "No previous UI configuration.";
             approve(c, "Restore the previous custom chat UI? Chats, keys, models and drafts stay.");
             if (!undo(c)) return "No previous UI configuration.";
             MainActivity.dynamicUiChanged(); return "Previous chat UI restored.";

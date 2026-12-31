@@ -108,6 +108,7 @@ final class PhoneBridge {
                     + "                              press send (the user is the one who sends)\n"
                     + "  phone call NUMBER|NAME      the dialer with that number ready; the user presses the\n"
                     + "                              green button (the call goes out from this phone's SIM)\n"
+                    + "  phone ui_apply 'JSON'       apply a validated, approved UI configuration\n"
                     + "  phone ui ...                configure reversible chat UI and draft shortcuts (phone ui help)\n"
                     + "  phone rule ...              automation: run a command when something happens (phone rule help)\n"
                     + "  phone care ...              write to the user first, now or later (phone care help)\n"
@@ -372,6 +373,9 @@ final class PhoneBridge {
             }
             case "torch":
                 return torch(args);
+            case "ui_apply":
+                if (args.size() != 2) throw new Refused("usage: phone ui_apply 'JSON'");
+                return DynamicUi.command(service, java.util.Arrays.asList("ui", "set", args.get(1)));
             case "ui":
                 // UI changes may require the user's answer; never block the main thread.
                 return DynamicUi.command(service, args);

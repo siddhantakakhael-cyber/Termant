@@ -96,6 +96,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private LinearLayout dynamicShortcuts;
     private android.widget.HorizontalScrollView dynamicShortcutsScroll;
     private float dynamicBodySize = Ui.BODY;
+    private int dynamicBubbleRadius = 20;
     private int dynamicBubbleColor = Theme.isLight() ? 0xffd9f2d3 : 0xff205c48;
     private boolean dynamicCompact, dynamicBubbleLeft;
 
@@ -533,10 +534,12 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     void applyDynamicUi() {
         Context c = getContext();
         org.json.JSONObject config = DynamicUi.load(c);
-        dynamicTitle.setText(config.optString("title", c.getString(Chat.personaLabelRes(Config.persona(c), false))));
+        dynamicTitle.setText(config.optString("appTitle", config.optString("title", c.getString(Chat.personaLabelRes(Config.persona(c), false)))));
         input.setHint(earOpen ? c.getString(R.string.voice_listening) : config.optString("hint", c.getString(R.string.ask_hint)));
-        dynamicBodySize = config.optInt("body_sp", (int) Ui.BODY);
-        input.setTextSize(config.has("body_sp") ? dynamicBodySize : 16);
+        org.json.JSONObject style = config.optJSONObject("chatStyle");
+        dynamicBodySize = style != null && style.has("fontSize") ? style.optInt("fontSize") : config.optInt("body_sp", (int) Ui.BODY);
+        dynamicBubbleRadius = style != null ? style.optInt("bubbleRadius", 20) : 20;
+        input.setTextSize(config.has("body_sp") || (style != null && style.has("fontSize")) ? dynamicBodySize : 16);
         setBackgroundColor(config.has("background") ? android.graphics.Color.parseColor(config.optString("background")) : BG);
         dynamicBubbleColor = config.has("bubble") ? android.graphics.Color.parseColor(config.optString("bubble")) : (Theme.isLight() ? 0xffd9f2d3 : 0xff205c48);
         dynamicCompact = "compact".equals(config.optString("density"));
@@ -661,7 +664,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private void refreshApiChip() {
         if (apiChip == null) return;
         Context c = getContext();
-        if (dynamicTitle != null && !DynamicUi.load(c).has("title"))
+        if (dynamicTitle != null && !DynamicUi.load(c).has("title") && !DynamicUi.load(c).has("appTitle"))
             dynamicTitle.setText(c.getString(Chat.personaLabelRes(Config.persona(c), false)));
         boolean key = Config.hasModelKey(c);
         int green = 0xFF2FA860;
@@ -712,6 +715,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         popup.getMenu().add(0, 7, 4, R.string.screen_agent_title);
         popup.getMenu().add(0, 10, 5, R.string.browser_open);
         popup.getMenu().add(0, 11, 5, "Manual in-chat browser");
+        popup.getMenu().add(0, 12, 6, "Undo UI");
         popup.getMenu().add(0, 9, 6, R.string.dynamic_ui_reset);
         popup.getMenu().add(0, 8, 7, R.string.history_title);
         popup.setOnMenuItemClickListener(new android.widget.PopupMenu.OnMenuItemClickListener() {
@@ -726,11 +730,17 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
                     case 10: host.onOpenBrowser(); return true;
                     case 11: manualBrowserDialog(); return true;
                     case 8: showHistory(); return true;
+                    case 12:
+                        try {
+                            if (DynamicUi.undo(c)) MainActivity.dynamicUiChanged();
+                            else android.widget.Toast.makeText(c, "No UI change to undo", android.widget.Toast.LENGTH_SHORT).show();
+                        } catch (Exception e) { android.widget.Toast.makeText(c, R.string.dynamic_ui_save_failed, android.widget.Toast.LENGTH_LONG).show(); }
+                        return true;
                     case 9:
                         new android.app.AlertDialog.Builder(c).setMessage(R.string.dynamic_ui_reset_confirm)
                                 .setNegativeButton(R.string.cancel, null)
                                 .setPositiveButton(R.string.dynamic_ui_reset, (dialog, which) -> {
-                                    try { DynamicUi.reset(c); applyDynamicUi(); }
+                                    try { DynamicUi.reset(c); MainActivity.dynamicUiChanged(); }
                                     catch (Exception e) { android.widget.Toast.makeText(c, R.string.dynamic_ui_save_failed, android.widget.Toast.LENGTH_LONG).show(); }
                                 }).show();
                         return true;
@@ -2085,7 +2095,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         text.setTextIsSelectable(true);
         android.graphics.drawable.GradientDrawable back = new android.graphics.drawable.GradientDrawable();
         back.setColor(dynamicBubbleColor);
-        float r = dp(20), tip = dp(6);
+        float r = dp(dynamicBubbleRadius), tip = dp(Math.min(6, dynamicBubbleRadius));
         back.setCornerRadii(dynamicBubbleLeft ? new float[]{r, r, r, r, r, r, tip, tip}
                 : new float[]{r, r, r, r, tip, tip, r, r});
         if (!messengerMode) {

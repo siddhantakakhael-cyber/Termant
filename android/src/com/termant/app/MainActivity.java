@@ -130,7 +130,10 @@ public class MainActivity extends Activity
     static void dynamicUiChanged() {
         MainActivity activity = visible;
         if (activity != null) activity.runOnUiThread(() -> {
-            if (visible == activity && activity.chatPanel != null) activity.chatPanel.applyDynamicUi();
+            if (visible != activity) return;
+            if (activity.chatPanel != null) activity.chatPanel.applyDynamicUi();
+            if (activity.homePanel != null) activity.homePanel.applyDynamicUi();
+            if (activity.settingsPanel != null) activity.settingsPanel.refresh();
         });
     }
 

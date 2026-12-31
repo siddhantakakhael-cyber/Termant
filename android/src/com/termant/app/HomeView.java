@@ -53,10 +53,12 @@ final class HomeView extends LinearLayout {
     private String liveSignature = "";
     private final EditText search;
     private final TextView callBanner;
+    private final TextView appTitle;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Chat chat;
     private final Runnable summariesUpdated = () -> { if (isAttachedToWindow() && this.tab == 0) render(); };
     private int tab;
+    private final int[] tabOrder = {0, 1, 2, 3};
     private java.util.List<Chat.TaskSummary> savedTasks = java.util.Collections.emptyList();
     private long savedTasksRead;
     private boolean savedTasksLoading;
@@ -85,9 +87,9 @@ final class HomeView extends LinearLayout {
         LinearLayout header = new LinearLayout(c);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(18), dp(12), dp(10), dp(6));
-        TextView title = text("Termant", 23, Theme.text());
-        title.setTypeface(Ui.medium());
-        header.addView(title, new LayoutParams(0, dp(44), 1));
+        appTitle = text(DynamicUi.load(c).optString("appTitle", "Termant"), 23, Theme.text());
+        appTitle.setTypeface(Ui.medium());
+        header.addView(appTitle, new LayoutParams(0, dp(44), 1));
         ImageView find = Ui.iconButton(c, R.drawable.ic_search, "Search chats", Theme.text(), 40, 21);
         header.addView(find, new LayoutParams(dp(40), dp(40)));
         ImageView more = Ui.iconButton(c, R.drawable.ic_more, "More options", Theme.text(), 40, 21);
@@ -158,7 +160,7 @@ final class HomeView extends LinearLayout {
                 if (horizontalGesture || pullGesture) {
                     if (e.getActionMasked() == MotionEvent.ACTION_UP) {
                         float dx = e.getX() - downX;
-                        if (horizontalGesture && Math.abs(dx) > dp(72)) showTab(Math.max(0, Math.min(3, tab + (dx < 0 ? 1 : -1))));
+                        if (horizontalGesture && Math.abs(dx) > dp(72)) showTab(tabOrder[Math.max(0, Math.min(3, tabPosition(tab) + (dx < 0 ? 1 : -1)))]);
                         else if (pullGesture) HomeView.this.focusSearch();
                         horizontalGesture = pullGesture = false;
                     } else if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) horizontalGesture = pullGesture = false;
@@ -182,7 +184,7 @@ final class HomeView extends LinearLayout {
             if (slide == null || !slide.isRunning()) indicator.setTranslationX(indicatorPosition(tab));
         });
         addView(footerFrame, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(65)));
-        renderFooter();
+        applyDynamicUi();
     }
 
     void bind(Chat chat) {
@@ -193,6 +195,24 @@ final class HomeView extends LinearLayout {
         savedTasksRead = 0; savedTasks(); refresh();
     }
     void refresh() { updateCallBanner(); render(); renderFooter(); }
+
+    void applyDynamicUi() {
+        org.json.JSONObject config = DynamicUi.load(getContext());
+        appTitle.setText(config.optString("appTitle", "Termant"));
+        org.json.JSONArray order = config.optJSONArray("homeTabsOrder");
+        String[] ids = {"chats", "tasks", "approvals", "settings"};
+        for (int i = 0; i < tabOrder.length; i++) {
+            tabOrder[i] = i;
+            if (order != null) for (int j = 0; j < ids.length; j++)
+                if (ids[j].equals(order.optString(i))) { tabOrder[i] = j; break; }
+        }
+        renderFooter();
+        indicator.setTranslationX(indicatorPosition(tab));
+    }
+    private int tabPosition(int id) {
+        for (int i = 0; i < tabOrder.length; i++) if (tabOrder[i] == id) return i;
+        return 0;
+    }
     private int dp(float x) { return Ui.dp(getContext(), x); }
     private TextView text(String value, float size, int color) {
         TextView view = new TextView(getContext());
@@ -220,7 +240,7 @@ final class HomeView extends LinearLayout {
         slide.setDuration(180); slide.addUpdateListener(a -> indicator.setTranslationX((Float) a.getAnimatedValue())); slide.start();
     }
     private float indicatorPosition(int index) {
-        return (footerFrame.getWidth() / 4f) * (index + .5f) - dp(21);
+        return (footerFrame.getWidth() / 4f) * (tabPosition(index) + .5f) - dp(21);
     }
     private void focusSearch() {
         if (tab != 0) showTab(0);
@@ -258,8 +278,9 @@ final class HomeView extends LinearLayout {
         footer.removeAllViews();
         String[] labels = {"Chats", "Tasks", "Approvals", "Settings"};
         int[] icons = {R.drawable.ic_chat, R.drawable.ic_list, R.drawable.ic_check, R.drawable.ic_settings};
-        for (int i = 0; i < labels.length; i++) {
-            final int index = i;
+        for (int position = 0; position < labels.length; position++) {
+            final int index = tabOrder[position];
+            int i = index;
             int color = tab == i ? (Theme.isLight() ? 0xff1e694d : 0xffd6bc79) : Theme.muted();
             LinearLayout button = new LinearLayout(getContext());
             button.setOrientation(VERTICAL); button.setGravity(Gravity.CENTER);

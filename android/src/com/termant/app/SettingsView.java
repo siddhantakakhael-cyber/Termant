@@ -212,7 +212,13 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
         String[] subtitles = {"Speech, listening and wake word", "Models, keys and fallback", "Phone controls and tools", "Permissions, approvals and memory", "Light, Dark or Auto", "Name, personas and memory"};
         int[] icons = {R.drawable.ic_mic, R.drawable.ic_sparkle, R.drawable.ic_phone,
                 R.drawable.ic_key, R.drawable.ic_theme, R.drawable.ic_person};
-        for (int i = 0; i < names.length; i++) {
+        String[] ids = {"voice", "model", "phone", "privacy", "theme", "about"};
+        org.json.JSONArray order = DynamicUi.load(c).optJSONArray("settingsSectionsOrder");
+        for (int position = 0; position < names.length; position++) {
+            int selected = position;
+            if (order != null) for (int j = 0; j < ids.length; j++)
+                if (ids[j].equals(order.optString(position))) { selected = j; break; }
+            int i = selected;
             final String destination = names[i];
             LinearLayout row = new LinearLayout(c); row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(8), dp(12), dp(8), dp(12));
