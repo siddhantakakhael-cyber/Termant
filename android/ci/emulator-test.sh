@@ -1851,10 +1851,16 @@ sleep 2
 tap_on 'content-desc="Language"' || finish "FAIL Language row not found"
 sleep 5
 shot 29-settings-hindi
+# Changing language recreates the activity and returns to Settings home.
+# Reopen Phone to verify the translated legacy settings, rather than assuming
+# the previous detail page remains visible across recreation.
+tap_on 'content-desc="Phone"' || finish "FAIL Settings Phone page missing after language change"
+sleep 2
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell "grep -q 'Bhasha (Language)' /sdcard/ui.xml" || finish "FAIL Language row is not in Hindi"
+open_section 'AI AGENT' || finish "FAIL Hindi agent settings did not open"
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 # Parse on the host: Android's grep can crash on the long single-line UI XML.
-# The Agent heading retains its expansion arrow in Hindi mode.
 adb shell cat /sdcard/ui.xml > "$OUT/settings-hindi.xml"
 python3 - "$OUT/settings-hindi.xml" <<'PYXML' || finish "FAIL Settings sections are not in Hindi"
 import sys
@@ -1863,17 +1869,19 @@ root = ET.parse(sys.argv[1]).getroot()
 assert any(node.get('text', '').upper() in ('▸ AI AGENT', '▾ AI AGENT')
            for node in root.iter('node'))
 PYXML
-tap_on 'content-desc="Chat par wapas jayein"' || finish "FAIL Hindi back button not found"
+tap_on 'content-desc="Chat par wapas jayein"' || finish "FAIL Hindi detail back button not found"
+sleep 1
+tap_on 'content-desc="Chat par wapas jayein"' || finish "FAIL Hindi settings back button not found"
 sleep 2
 shot 30-chat-hindi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell "grep -q 'Nayi chat shuru karein' /sdcard/ui.xml" || finish "FAIL the chat is not in Hindi after choosing it"
-tap_on 'content-desc="Nayi chat shuru karein"'
+adb shell "grep -q 'Aur vikalp' /sdcard/ui.xml" || finish "FAIL the chat menu is not in Hindi after choosing it"
+start_new_chat || finish "FAIL Hindi New chat menu item not found"
 sleep 2
 shot 31-welcome-hindi
-open_history
+open_history || finish "FAIL Hindi chat history did not open"
 sleep 1
-# Menu opens history directly in the redesigned drawer.
+# History opens through the redesigned menu.
 sleep 2
 shot 41-history-hindi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
