@@ -1401,6 +1401,14 @@ sleep 2
 
 echo "Over other apps: no top capsule in two background work cycles"
 count_log() { adb logcat -d -s Termant:I | grep -c "$1"; }
+# Also used by the background question notification test below.
+wait_count() { # <log text> <minimum number of lines> <seconds>
+  for _ in $(seq 1 "$3"); do
+    [ "$(count_log "$1")" -ge "$2" ] && return 0
+    sleep 1
+  done
+  return 1
+}
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
 for cycle in 1 2; do
   shown=$(count_log 'capsule: shown')
