@@ -567,9 +567,11 @@ ask() { # <text with %s for spaces>
   sleep 3
 }
 
-echo "Simulated busy model: a silent retry switches to a free backup"
-# A local stand-in simulates a silent retry and a free-limit error after a tool.
-# The named free backup is simulated too; no provider or paid endpoint is contacted.
+echo "Simulated busy model: a silent retry stops without unsafe replay"
+# The local stand-in never reports a terminal session failure: a killed CLI
+# alone cannot prove that its agent or a tool has stopped. The turn must fail
+# closed instead of replaying on another model. The separate free-limit case
+# below still verifies that completed tool work is not repeated.
 change_prefs() { # <name=value, or name= to remove it> ...: stops the app and changes its settings
   sleep 2
   adb shell am force-stop "$PKG"
@@ -645,10 +647,10 @@ ask 'Reply%swith%sa%sgreeting' || finish "FAIL busy: could not send request"
 wait_for_idle_reply 60 || { shot 17b-busy-timeout; finish "FAIL busy: silent retry did not end"; }
 adb logcat -d -s Termant:I > "$OUT/phone-log.txt"
 grep -q 'model retry timed out; stopping this attempt' "$OUT/phone-log.txt" || finish "FAIL busy: watchdog did not stop the stalled attempt"
-limit_check "opencode/big-pickle openrouter/recursive/flint-v1.1:free" \
-  'not m["failed"] and "BUSY_BACKUP_OK" in m["text"] and "Switched to" in m["note"]' \
-  || finish "FAIL busy: the simulated backup did not answer"
-echo 'busy-retry=PASS (silent fake provider; simulated free backup)'
+limit_check "opencode/big-pickle" \
+  'm["failed"] and "retry" in m["note"].lower() and "BUSY_BACKUP_OK" not in m["text"] and "Switched to" not in m["note"]' \
+  || finish "FAIL busy: a timed-out uncertain session was replayed or did not report failure"
+echo 'busy-retry=PASS (silent fake provider; uncertain session not replayed)'
 
 # A prior tool action must not be repeated when the provider limit is reached.
 echo "Free limit after a tool: preserve work and never replay it"
