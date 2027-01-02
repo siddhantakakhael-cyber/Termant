@@ -1,0 +1,8 @@
+mock-screen='Task: find Tiku\nScreen data:\nApp: Mock WhatsApp (com.whatsapp), screen 320x640\n1. [text] "MOCK WHATSAPP — TEST ONLY" @160,60\n2. [button] "SEARCH" (Search) @160,97\n(the app tells next to nothing; phone screen ocr reads a picture of it)\n'
+local-action=tap
+mock-screen='Task: find Tiku\nScreen data:\nApp: Mock WhatsApp (com.whatsapp), screen 320x640\n1. [text] "MOCK WHATSAPP — TEST ONLY" @160,60\n2. [input] "Search contacts" (typing goes here) @160,96\n(the app tells next to nothing; phone screen ocr reads a picture of it)\n'
+local-action=type
+mock-screen='Task: find Tiku\nScreen data:\nApp: Mock WhatsApp (com.whatsapp), screen 320x640\n1. [text] "MOCK WHATSAPP — TEST ONLY" @160,60\n2. [input] "Tiku" (typing goes here) @160,96\n3. [button] "TIKU" @160,143\n'
+local-action=tap
+mock-screen='Task: find Tiku\nScreen data:\nApp: Mock WhatsApp (com.whatsapp), screen 320x640\n1. [text] "MOCK CHAT OPENED: Tiku — no message sent" @160,74\n2. [button] "CHANGE SCREEN" @160,124\n(the app tells next to nothing; phone screen ocr reads a picture of it)\n'
+local-action=done

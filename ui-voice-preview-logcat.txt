@@ -1,0 +1,99 @@
+--------- beginning of main
+01-02 16:26:25.508  2447  2468 I Termant : call page scope fixture PASS
+01-02 16:26:25.520  2447  2468 I Termant : assistant/share synthetic fixture PASS
+01-02 16:26:25.528  2447  2468 I Termant : theme/wallpaper Android fixture PASS
+01-02 16:26:27.030  2447  2468 I Termant : preview fixture: instrumentation started
+01-02 16:26:28.867  2447  2447 I Termant : screen control: on
+01-02 16:26:31.052  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:32.089  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:32.505  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:33.120  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:33.894  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:35.930  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:37.209  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:37.711  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:39.756  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:41.068  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:41.942  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:43.188  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:43.443  2447  2660 I Termant : ask: screen action approval requested
+01-02 16:26:43.448  2447  2447 I Termant : overlay: with screen control
+01-02 16:26:43.452  2447  2447 I Termant : overlay: question shown
+01-02 16:26:43.480  2447  2660 I Termant : ask: answered
+01-02 16:26:43.496  2447  2447 I Termant : overlay: hidden
+01-02 16:26:43.507  2447  2662 I Termant : ask: screen action approval requested
+01-02 16:26:43.512  2447  2447 I Termant : overlay: with screen control
+01-02 16:26:43.515  2447  2447 I Termant : overlay: question shown
+01-02 16:26:43.566  2447  2662 I Termant : ask: answered
+01-02 16:26:43.568  2447  2447 I Termant : overlay: hidden
+01-02 16:26:43.572  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:44.320  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:44.736  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:45.853  2447  2693 I Termant : ask: screen action approval requested
+01-02 16:26:45.858  2447  2447 I Termant : overlay: with screen control
+01-02 16:26:45.862  2447  2447 I Termant : overlay: question shown
+01-02 16:26:45.889  2447  2693 I Termant : ask: answered
+01-02 16:26:45.921  2447  2447 I Termant : overlay: hidden
+01-02 16:26:45.924  2447  2695 I Termant : ask: screen action approval requested
+01-02 16:26:45.929  2447  2447 I Termant : overlay: with screen control
+01-02 16:26:45.932  2447  2447 I Termant : overlay: question shown
+01-02 16:26:45.953  2447  2695 I Termant : ask: answered
+01-02 16:26:45.956  2447  2447 I Termant : overlay: hidden
+01-02 16:26:45.986  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:46.439  2447  2701 I Termant : ask: screen action approval requested
+01-02 16:26:46.444  2447  2447 I Termant : overlay: with screen control
+01-02 16:26:46.447  2447  2447 I Termant : overlay: question shown
+01-02 16:26:46.480  2447  2701 I Termant : ask: answered
+01-02 16:26:46.482  2447  2447 I Termant : overlay: hidden
+01-02 16:26:46.500  2447  2703 I Termant : ask: screen action approval requested
+01-02 16:26:46.503  2447  2447 I Termant : overlay: with screen control
+01-02 16:26:46.506  2447  2447 I Termant : overlay: question shown
+01-02 16:26:46.538  2447  2447 I Termant : overlay: hidden
+01-02 16:26:46.575  2447  2706 I Termant : ask: screen action approval requested
+01-02 16:26:46.580  2447  2447 I Termant : overlay: with screen control
+01-02 16:26:46.584  2447  2447 I Termant : overlay: question shown
+01-02 16:26:46.618  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:46.991  2447  2706 I Termant : ask: answered
+01-02 16:26:46.991  2447  2447 I Termant : overlay: hidden
+01-02 16:26:47.238  2447  2713 I Termant : ask: screen action approval requested
+01-02 16:26:47.243  2447  2447 I Termant : overlay: with screen control
+01-02 16:26:47.247  2447  2447 I Termant : overlay: question shown
+01-02 16:26:47.296  2447  2713 I Termant : ask: answered
+01-02 16:26:47.298  2447  2447 I Termant : overlay: hidden
+01-02 16:26:47.305  2447  2447 I Termant : screen pointer: moving to actual tap
+01-02 16:26:47.524  2447  2715 I Termant : ask: screen action approval requested
+01-02 16:26:47.530  2447  2447 I Termant : overlay: with screen control
+01-02 16:26:47.533  2447  2447 I Termant : overlay: question shown
+01-02 16:26:47.664  2447  2715 I Termant : ask: answered
+01-02 16:26:47.666  2447  2447 I Termant : overlay: hidden
+01-02 16:26:47.768  2447  2720 I Termant : ask: screen action approval requested
+01-02 16:26:47.789  2447  2447 I Termant : ask: shown as a notification
+01-02 16:26:47.930  2447  2720 I Termant : ask: answered
+01-02 16:26:47.931  2447  2721 I Termant : ask: screen action approval requested
+01-02 16:26:47.933  2447  2447 I Termant : ask: shown as a notification
+01-02 16:26:48.062  2447  2721 I Termant : ask: answered
+01-02 16:34:01.648  2447  2468 I Termant : streaming Supertonic real model PASS (synthetic phrases)
+01-02 16:34:02.473  2447  2468 I Termant : android offline reply real model PASS (synthetic mixed-script text)
+01-02 16:34:08.548  2447  2799 I Termant : reply voice: using phone TTS (Gemini unavailable)
+01-02 16:34:08.565  2447  2799 I Termant : phone reply voice: engine ready
+01-02 16:34:08.608  2447  2799 I Termant : phone reply voice: language ready
+01-02 16:34:08.642  2447  2799 I Termant : phone reply voice: synthesis queued true
+01-02 16:34:09.272  2447  2813 I Termant : reply voice: using phone TTS (Gemini unavailable)
+01-02 16:34:09.277  2447  2813 I Termant : phone reply voice: engine ready
+01-02 16:34:09.309  2447  2813 I Termant : phone reply voice: language ready
+01-02 16:34:09.341  2447  2813 I Termant : phone reply voice: synthesis queued true
+01-02 16:34:09.342  2447  2813 I Termant : reply voice unavailable: IOException
+01-02 16:35:08.240  2447  2828 I Termant : ask: Apply this chat UI configuration?
+01-02 16:35:08.240  2447  2828 I Termant : 
+01-02 16:35:08.240  2447  2828 I Termant : {"title":"My Chat","hint":"Ask here","body_sp":18,"background":"#101820","bubble":"#A0BEEE","density":"compact","bubble_side":"left","show":{"call":false},"shortcuts":[{"id":"timer","label":"Timer","prompt":"Set a timer"}]}
+01-02 16:35:08.240  2447  2828 I Termant : 
+01-02 16:35:08.240  2447  2828 I Termant : Shortcuts show their full prompt before adding it to your draft. [Apply, Cancel]
+01-02 16:35:08.243  2447  2447 I Termant : ask: shown as a notification
+01-02 16:35:08.289  2447  2828 I Termant : ask: answered
+01-02 16:35:08.291  2447  2829 I Termant : ask: Apply this chat UI configuration?
+01-02 16:35:08.291  2447  2829 I Termant : 
+01-02 16:35:08.291  2447  2829 I Termant : {"title":"My Chat","hint":"Ask here","body_sp":18,"background":"#101820","bubble":"#A0BEEE","density":"compact","bubble_side":"left","show":{"call":false},"shortcuts":[{"id":"timer","label":"Timer","prompt":"Set a timer"}]}
+01-02 16:35:08.291  2447  2829 I Termant : 
+01-02 16:35:08.291  2447  2829 I Termant : Shortcuts show their full prompt before adding it to your draft. [Apply, Cancel]
+01-02 16:35:08.293  2447  2447 I Termant : ask: shown as a notification
+01-02 16:35:08.340  2447  2829 I Termant : ask: answered
