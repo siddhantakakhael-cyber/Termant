@@ -143,7 +143,7 @@ public final class PreviewTest extends Instrumentation {
                     + "agent-browser=PASS (synthetic page, authenticated socket, ownership and inline allow/deny; no real website)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
                     + "screen-approval=PASS (routine actions; safe refusal; deny, allow, stale)\n"
-                    + "dock-approval=PASS (synthetic full review, deny, allow and stale button)\n");
+                    + "dock-approval=PASS (synthetic status, full review, deny, allow and stale button)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -540,6 +540,38 @@ public final class PreviewTest extends Instrumentation {
         runOnMainSync(() -> { try { dock[0] = show.invoke(null, getTargetContext(), actions); }
                               catch (Exception e) { throw new RuntimeException(e); } });
         if (dock[0] == null) throw new AssertionError("dock did not open with accessibility overlay");
+        // Test status with synthetic field values, then restore the real conversation unchanged.
+        Class<?> chatType = loader.loadClass("com.termant.app.Chat");
+        Class<?> conversationType = loader.loadClass("com.termant.app.Conversation");
+        java.lang.reflect.Field chatField = serviceType.getDeclaredField("chat"); chatField.setAccessible(true);
+        Object chat = chatField.get(service);
+        java.lang.reflect.Field current = chatType.getDeclaredField("current"); current.setAccessible(true);
+        Object conversation = current.get(chat);
+        java.lang.reflect.Field busy = conversationType.getDeclaredField("busy"); busy.setAccessible(true);
+        java.lang.reflect.Field quiet = conversationType.getDeclaredField("quiet"); quiet.setAccessible(true);
+        java.lang.reflect.Field status = conversationType.getDeclaredField("status"); status.setAccessible(true);
+        java.lang.reflect.Field taskButton = dockType.getDeclaredField("stopTask"); taskButton.setAccessible(true);
+        java.lang.reflect.Field taskLabel = dockType.getDeclaredField("statusLabel"); taskLabel.setAccessible(true);
+        Method syncStatus = dockType.getDeclaredMethod("syncStatus", chatType); syncStatus.setAccessible(true);
+        runOnMainSync(() -> {
+            try {
+                boolean oldBusy = busy.getBoolean(conversation), oldQuiet = quiet.getBoolean(conversation);
+                Object oldStatus = status.get(conversation);
+                try {
+                    busy.setBoolean(conversation, true); quiet.setBoolean(conversation, false);
+                    status.set(conversation, "sensitive raw progress"); syncStatus.invoke(null, chat);
+                    if (((android.view.View) taskButton.get(dock[0])).getVisibility() != android.view.View.VISIBLE
+                            || String.valueOf(taskLabel.get(dock[0])).contains("sensitive raw progress"))
+                        throw new AssertionError("dock status missing or raw output leaked");
+                    quiet.setBoolean(conversation, true); syncStatus.invoke(null, chat);
+                    if (((android.view.View) taskButton.get(dock[0])).getVisibility() != android.view.View.GONE)
+                        throw new AssertionError("quiet check-in exposed as task");
+                } finally {
+                    busy.setBoolean(conversation, oldBusy); quiet.setBoolean(conversation, oldQuiet);
+                    status.set(conversation, oldStatus); syncStatus.invoke(null, chat);
+                }
+            } catch (Exception e) { throw new RuntimeException(e); }
+        });
         Thread worker = null;
         try {
             StringBuilder request = new StringBuilder("Review the complete action:\n");

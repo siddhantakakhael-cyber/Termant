@@ -189,6 +189,9 @@ final class Overlay {
         service.surfacesChanged();
     }
 
+    /** The caller suppresses result cards; a finished turn must still reset swipe state. */
+    static void resetBusy() { wasBusy = false; }
+
     static void hide() {
         if (shown == null) return;
         try {
@@ -237,12 +240,13 @@ final class Overlay {
                 : WindowManager.LayoutParams.TYPE_PHONE;
         params = new WindowManager.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_SECURE,
                 PixelFormat.TRANSLUCENT);
         // Keep the question/status card away from the camera and status bar.
         // It remains interactive so approvals and stop controls still work.
         params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        params.y = px(88);
+        params.y = px(12);
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
         params.setTitle("Termant");
 
@@ -328,7 +332,7 @@ final class Overlay {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(px(12), px(6), px(8), px(6));
         ChatView.Working working = new ChatView.Working(context, service.chat, dp);
-        working.followWriting = true;
+        working.followWriting = false; // do not put reply content over another app
         row.addView(working, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         final TextView stop = new TextView(context);

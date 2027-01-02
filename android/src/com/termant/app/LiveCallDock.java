@@ -29,6 +29,8 @@ final class LiveCallDock {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final TextView timer;
     private final TextView caption;
+    private final ImageView stopTask;
+    private String statusChatId = "", statusLabel = "";
     private static volatile LiveCallDock shown;
     private boolean closed, captureHidden, screenOff;
     private final android.content.BroadcastReceiver screenState = new android.content.BroadcastReceiver() {
@@ -46,11 +48,16 @@ final class LiveCallDock {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (closed) return;
-            long seconds = CallActivity.callElapsedMillis() / 1000;
-            timer.setText(String.format(Locale.US, "%02d:%02d  ·  Live", seconds / 60, seconds % 60));
+            updateTimer();
             main.postDelayed(this, 1000);
         }
     };
+
+    private void updateTimer() {
+        long seconds = CallActivity.callElapsedMillis() / 1000;
+        timer.setText(String.format(Locale.US, "%02d:%02d  ·  %s", seconds / 60, seconds % 60,
+                statusLabel.isEmpty() ? "Live" : statusLabel));
+    }
 
     static LiveCallDock show(Context app, Actions actions) {
         Context host = ScreenService.get() != null ? ScreenService.get() : app;
@@ -101,12 +108,18 @@ final class LiveCallDock {
         TextView label = new TextView(context); label.setText(name); label.setSingleLine(true);
         label.setEllipsize(android.text.TextUtils.TruncateAt.END); label.setTextColor(0xffe9edef);
         label.setTextSize(14); label.setTypeface(Typeface.DEFAULT_BOLD); title.addView(label);
-        timer = new TextView(context); timer.setTextColor(0xffa6d5c9); timer.setTextSize(11); title.addView(timer);
+        timer = new TextView(context); timer.setTextColor(0xffa6d5c9); timer.setTextSize(11);
+        timer.setSingleLine(true); timer.setEllipsize(android.text.TextUtils.TruncateAt.END); title.addView(timer);
         caption = new TextView(context); caption.setTextColor(0xffe9edef); caption.setTextSize(11);
         caption.setSingleLine(true); caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
         caption.setVisibility(View.GONE); title.addView(caption);
         title.setOnClickListener(v -> actions.open());
         controls.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        stopTask = button(R.drawable.ic_stop, context.getString(R.string.task_stop), 0xff31434b, v -> {
+            TermService service = TermService.get();
+            if (service != null && !statusChatId.isEmpty()) service.chat.stopTask(statusChatId);
+        });
+        stopTask.setVisibility(View.GONE);
         button(R.drawable.ic_mic, "Mute or unmute", 0xff31434b, v -> actions.mute());
         button(R.drawable.ic_call, context.getString(R.string.call_end), 0xffc5343c, v -> actions.end());
         manager.addView(view, params);
@@ -121,12 +134,13 @@ final class LiveCallDock {
         applyVisibility();
         tick.run();
     }
-    private void button(int icon, String label, int color, View.OnClickListener onClick) {
+    private ImageView button(int icon, String label, int color, View.OnClickListener onClick) {
         ImageView image = Ui.iconButton(context, icon, label, 0xffffffff, 42, 20);
         GradientDrawable bg = new GradientDrawable(); bg.setColor(color); bg.setShape(GradientDrawable.OVAL);
         image.setBackground(bg); image.setOnClickListener(onClick);
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(42), dp(42)); size.leftMargin = dp(6);
         controls.addView(image, size);
+        return image;
     }
     /** Use this same window for a private screen-action approval when a call is docked. */
     static boolean syncApproval(Ask.Question question) {
@@ -192,6 +206,22 @@ final class LiveCallDock {
         approvalView = null;
         params.height = dp(64);
         try { manager.updateViewLayout(view, params); } catch (Exception ignored) { }
+    }
+
+    /** Show a human-readable task stage, not commands or raw output, in the call bar. */
+    static void syncStatus(Chat chat) {
+        LiveCallDock dock = shown;
+        if (dock == null || dock.closed) return;
+        boolean busy = chat != null && chat.isBusy() && !chat.quiet();
+        dock.statusChatId = busy ? chat.id() : "";
+        if (busy) {
+            Context words = Lang.of(dock.context);
+            String[] titles = words.getResources().getStringArray(R.array.activity_titles);
+            int index = Math.max(0, Math.min(titles.length - 1, chat.activity()));
+            dock.statusLabel = chat.status().isEmpty() ? titles[index] : words.getString(R.string.activity_setup);
+        } else dock.statusLabel = "";
+        dock.stopTask.setVisibility(busy ? View.VISIBLE : View.GONE);
+        dock.updateTimer();
     }
 
     void caption(String who, String text) {

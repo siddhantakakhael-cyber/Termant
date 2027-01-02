@@ -100,6 +100,14 @@ public class TermService extends Service implements TerminalSessionClient {
     private boolean streamingStarted;
     private int streamingProgress;
     private MediaPlayer ringer;
+    private boolean screenOff;
+    private final android.content.BroadcastReceiver screenState = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            screenOff = Intent.ACTION_SCREEN_OFF.equals(intent.getAction());
+            if (screenOff) Overlay.hide();
+            surfacesChanged();
+        }
+    };
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable ringTimeout = new Runnable() {
         @Override
@@ -136,6 +144,11 @@ public class TermService extends Service implements TerminalSessionClient {
             }
         });
         instance = this;
+        PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        screenOff = power == null || !power.isInteractive();
+        android.content.IntentFilter screenFilter = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
+        screenFilter.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(screenState, screenFilter);
         rules = new Rules(this);
         rules.start();
         care = new Care(this);
@@ -475,6 +488,8 @@ public class TermService extends Service implements TerminalSessionClient {
         cancelStreamingVoice();
         OfflineReplyVoice.evict();
         instance = null;
+        try { unregisterReceiver(screenState); } catch (Exception ignored) { }
+        handler.removeCallbacks(surfaces);
         Ask.close(Ask.pending());
         Overlay.hide();
         killAll();
@@ -504,15 +519,18 @@ public class TermService extends Service implements TerminalSessionClient {
     private final Runnable surfaces = new Runnable() {
         @Override
         public void run() {
-            // Keep ordinary task cards hidden, but show private action approvals
-            // over the current app so consent does not change the target screen.
+            // Use one bottom surface: the live dock when present, otherwise the
+            // task/approval overlay. Keep consent on the unchanged target screen.
             Ask.Question q = Ask.pending();
             android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            boolean unlocked = keyguard != null && !keyguard.isKeyguardLocked();
+            boolean unlocked = !screenOff && keyguard != null && !keyguard.isKeyguardLocked();
+            LiveCallDock.syncStatus(chat);
             boolean inDock = LiveCallDock.syncApproval(unlocked ? q : null);
-            if (!inDock && q != null && q.privateApproval && unlocked)
+            boolean taskStatus = q == null && chat.isBusy() && !chat.quiet() && !LiveCallDock.isShown();
+            if (unlocked && !inDock && ((q != null && q.privateApproval) || taskStatus))
                 Overlay.sync(TermService.this);
             else Overlay.hide();
+            if (!chat.isBusy()) Overlay.resetBusy();
             MainActivity.showQuestion();
             notifyQuestion();
             if (care != null) care.sync();
