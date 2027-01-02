@@ -1,0 +1,4 @@
+first-as-the-app-asks exit=0 seconds=4
+second-at-once exit=1 seconds=350
+third-after-the-wait exit=1 seconds=306
+slow-service exit=0 seconds=306
