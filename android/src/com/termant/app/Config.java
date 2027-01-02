@@ -169,7 +169,7 @@ final class Config {
 
     // ------------------------------------------------------------ the user's name
 
-    /** What the agent may call the user; the capsule's full view shows it too. */
+    /** What the agent may call the user; used in the app. */
     static String userName(Context c) {
         return prefs(c).getString("user_name", "").trim();
     }
@@ -334,17 +334,6 @@ final class Config {
 
     static void setRetryTimeoutSeconds(Context c, int seconds) {
         prefs(c).edit().putInt("retry_timeout", Math.max(3, Math.min(60, seconds))).apply();
-    }
-
-    // ------------------------------------------------------------ the dynamic capsule
-
-    /** The little pill in the status bar, centred on the camera: on by default. */
-    static boolean capsule(Context c) {
-        return prefs(c).getBoolean("capsule", true);
-    }
-
-    static void setCapsule(Context c, boolean on) {
-        prefs(c).edit().putBoolean("capsule", on).apply();
     }
 
     /** Ask the user before the agent runs a command that destroys things. */

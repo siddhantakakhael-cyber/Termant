@@ -70,7 +70,7 @@ public class CallActivity extends Activity {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(intent);
     }
-    static boolean blocksAgentCapsule() { return callScreenVisible || callLive; }
+    static boolean blocksAgentVoice() { return callScreenVisible || callLive; }
     private LiveCallDock callDock;
     /** Whether this screen paused the wake word's ear for the life of the call. */
     private boolean heldWake;

@@ -32,7 +32,7 @@ check "chat microphone delegates to its activity without recursion" grep -q 'Mai
 check "composer controls are vertically centered" grep -q 'pill.setGravity(Gravity.CENTER_VERTICAL)' $A/src/com/termant/app/ChatView.java
 check "screen agent is offered from the chat menu" grep -q 'R.string.screen_agent_title' $A/src/com/termant/app/ChatView.java
 check "screen agent checks the screen before actions" grep -q 'AccessibilityNodeInfo root = safeRoot()' $A/src/com/termant/app/ScreenService.java
-check "screen agent makes the capsule pass gestures through" grep -q 'Capsule.letThrough(aside)' $A/src/com/termant/app/ScreenService.java
+check "screen agent makes the approval overlay pass gestures through" grep -q 'Overlay.letThrough(aside)' $A/src/com/termant/app/ScreenService.java
 
 # Removed options remain hidden, but downloaded data is left alone.
 check "local model row is hidden" bash -c "! grep -q 'row(c.getString(R.string.local_title)' android/src/com/termant/app/SettingsView.java"
@@ -111,14 +111,11 @@ check "the call can share the screen live" grep -q "screenOn" $A/src/com/termant
 check "the frames come from the screen service" grep -q "liveFrame" $A/src/com/termant/app/ScreenService.java
 check "the call page sends the frames to Gemini" grep -q "mimeType: 'image/jpeg'" gvoice/index.html
 check "the call may tap and type on the screen" grep -q "'tap', 'swipe', 'type', 'key'" gvoice/server.py
-# The capsule over other apps: the pill, its full view, and the mic the call asks for.
-check "the capsule's full view opens on three taps" grep -q "toggleExpanded" $A/src/com/termant/app/Capsule.java
-check "the top task capsule is disabled" bash -c "grep -A4 'private static boolean canShow()' android/src/com/termant/app/Capsule.java | grep -q 'return false;'"
+# No camera-cutout task capsule may be packaged. Call controls remain bottom-docked.
+check "the top task capsule is removed" bash -c "test ! -e android/src/com/termant/app/Capsule.java && ! grep -R -q 'Capsule\.' android/src/com/termant/app --include='*.java'"
 check "the call controls are bottom docked" grep -q 'params.gravity = Gravity.BOTTOM' $A/src/com/termant/app/LiveCallDock.java
 check "messenger mode is the default" grep -q 'private boolean messengerMode = true' $A/src/com/termant/app/ChatView.java
-check "the capsule carries the short word of the task" grep -q "Capsule.running(shortTask, Conversation.this.id)" $A/src/com/termant/app/Conversation.java
-check "the capsule can show the user's name" grep -q "user_name" $A/res/values/strings.xml
-check "the reply hangs transparent under the capsule" grep -q "0xB807090C" $A/src/com/termant/app/Capsule.java
+check "private approvals remain accessible" grep -q 'Ask.askPrivate' $A/src/com/termant/app/ScreenActionApproval.java
 check "the call asks Android for the mic it needs" grep -q "REQ_MIC" $A/src/com/termant/app/CallActivity.java
 check "the call page asks for the mic again when it is allowed" grep -q "micReady" gvoice/index.html
 check "Vosk libraries are not included in the build" bash -c "! grep -Eq 'fetch_vosk|vosk.jar|libvosk' android/build.sh android/build-real.sh"

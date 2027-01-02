@@ -361,8 +361,8 @@ like this:
     TERMANT_APPROVE: rm -rf /tmp/cache
 
 Then stop: no more commands, no more text of your own. The user sees the
-command on a card with Allow and Deny, and from any app, on the little pill
-in the status bar.
+command on a chat card with Allow and Deny. If Termant is not visible,
+return to the chat or use its notification to review the request.
 
 - When the next message says **Approved: run this command now**, run that
   command exactly as it is written, nothing more and nothing less, then
@@ -782,9 +782,8 @@ fewer looks:
   something or changes an account, say exactly what you are about to tap and
   get a clear yes with `phone ask "..." "Haan" "Nahi"`. Looking, searching,
   opening and scrolling need no question.
-- While you work in another app, the Termant capsule may show real progress
-  with a stop button when its overlay permission is available. It is not part
-  of the app being controlled. A tap already dispatched may still finish.
+- While you work in another app, task status remains in Termant and its
+  notifications. A tap already dispatched may still finish after stopping.
 - When done, tell the user what you did and what is on the screen now.
 
 ## Looking after the user

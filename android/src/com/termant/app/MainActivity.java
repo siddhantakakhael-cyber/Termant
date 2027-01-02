@@ -191,10 +191,10 @@ public class MainActivity extends Activity
     /** Set while the screens are rebuilt after a change of language or theme, to land in Settings again. */
     private static boolean backToSettings;
 
-    /** Set when the capsule's full view over other apps asks for Settings: land there once the screen is up. */
+    /** Set when an external surface asks for Settings: land there once the screen is up. */
     private static boolean openSettingsOnce;
 
-    /** Opens Termant on its Settings screen — the capsule asks for it from over other apps. */
+    /** Opens Termant on its Settings screen from another surface. */
     static void openSettings(Context c) {
         openSettingsOnce = true;
         try {
@@ -564,7 +564,7 @@ public class MainActivity extends Activity
             service.screenVoiceForegroundChanged(true);
         }
         finishOpenChat();
-        // the capsule asked for Settings while Termant was behind: land there
+        // a surface asked for Settings while Termant was behind: land there
         if (openSettingsOnce && service != null) {
             openSettingsOnce = false;
             showSettings();

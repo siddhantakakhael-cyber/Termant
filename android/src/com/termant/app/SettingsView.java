@@ -950,7 +950,7 @@ final class SettingsView extends LinearLayout implements Rules.Listener {
                 .show();
     }
 
-    /** The name the agent may call the user; the capsule's full view shows it too. */
+    /** The name the agent may call the user; used in the app. */
     private void editUserName() {
         final Context c = getContext();
         final EditText box = new EditText(c);

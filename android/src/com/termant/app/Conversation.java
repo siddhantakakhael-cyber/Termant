@@ -177,7 +177,6 @@ final class Conversation {
         workerThread = null;
         if (waiting != null) waiting.interrupt();
         busy = false;
-        Capsule.idle();
         status = "";
         if (process != null) process.destroy();
         process = null;
@@ -232,7 +231,6 @@ final class Conversation {
         final List<Fast.Turn> turns = new ArrayList<Fast.Turn>();
         for (Chat.Message m : messages) turns.add(new Fast.Turn(m.user, m.text));
         busy = true;
-        if (!hidden) Capsule.running(request.length() > 30 ? request.substring(0, 29) + "…" : request, Conversation.this.id);
         status = "";
         startedAt = android.os.SystemClock.elapsedRealtime();
         trail(true);
@@ -317,8 +315,6 @@ final class Conversation {
                                     public void run() {
                                         if (id != run) return;
                                         reply.note = note;
-                                        if (!reply.text.trim().isEmpty()) Capsule.done(reply.text.trim());
-                                        else Capsule.idle();
                                         if (!reply.taskState.isEmpty()) reply.taskState = "response";
                                         finishRun();
                                         markCompletedUnread(reply);
@@ -452,10 +448,6 @@ final class Conversation {
                                 else p.destroy();
                             }
                         });
-                        // the pill carries the short word of the task while it runs
-                        String shortTask = prompt == null ? "" : prompt.trim().split("\n", 2)[0].trim();
-                        if (shortTask.length() > 30) shortTask = shortTask.substring(0, 29) + "\u2026";
-                        Capsule.running(shortTask, Conversation.this.id);
                         Reader in = new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8);
                         char[] buf = new char[4096];
                         int n;
@@ -477,7 +469,6 @@ final class Conversation {
                                 if (end >= 0) command = command.substring(0, end).trim();
                                 if (!command.isEmpty()) {
                                     reply.approve = command;
-                                    Capsule.approval(command, Conversation.this.id);
                                     stuck = true;
                                     p.destroyForcibly();
                                     if (solo) host.dropServer();
@@ -506,8 +497,7 @@ final class Conversation {
                             int currentRetry = retries(soFar);
                             if (currentRetry > lastRetry) {
                                 lastRetry = currentRetry;
-                                long deadline = watchdog.retry();
-                                if (deadline > 0) Capsule.retrying(deadline, Conversation.this.id);
+                                watchdog.retry();
                             }
                             long now2 = System.currentTimeMillis();
                             if (now2 - shown > 150) { // do not redraw for every few bytes
@@ -722,10 +712,6 @@ final class Conversation {
                     if (!told.isEmpty()) reply.note = reply.note.isEmpty() ? told : told + " \u00b7 " + reply.note;
                     takePictures(reply);
                     boolean wasQuiet = quiet;
-                    if (reply.approve.isEmpty()) {
-                        if (!reply.text.trim().isEmpty()) Capsule.done(reply.text.trim());
-                        else Capsule.idle();
-                    }
                     finishRun();
                     if (!host.isOnScreen(Conversation.this)) reply.spokenRequest = false;
                     if (reply.first && wasQuiet && (exit != 0 || reply.failed || reply.text.trim().isEmpty())) {
@@ -1213,8 +1199,7 @@ final class Conversation {
                         announce(Chat.ACT_RESULT);
                         return false;
                     case "session.retry.scheduled": {
-                        long deadline = watchdog.retry();
-                        if (deadline > 0) Capsule.retrying(deadline, Conversation.this.id);
+                        watchdog.retry();
                         doing(Chat.ACT_RETRY, "");
                         return false;
                     }

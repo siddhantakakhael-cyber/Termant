@@ -489,15 +489,13 @@
     <string name="answer_hint">Apna jawab likhein</string>
     <string name="ask_channel">Agent ke sawaal</string>
     <string name="ask_notification">Agent aapse kuch poochna chahta hai</string>
-    <string name="capsule_title">Status bar capsule</string>
-    <string name="capsule_note">Status bar mein camera ke beech mein ek chhota pill batata hai ki agent kya kar raha hai — kisi bhi app se: retry ka countdown, chal raha kaam (uska chhota shabd andar), aapke Allow ya Deny ka intezaar karna wala command, aur mukammal hua natija. Ek tap Termant kholta hai; teen tap poori view — abhi tak ka chat, Settings, persona aur aapka naam.</string>
     <string name="user_name_title">Aapka naam</string>
     <string name="user_name_note">Agent aapko chat mein kya bulaye.</string>
     <string name="full_you">Aap:</string>
     <string name="full_chat">Chat</string>
     <string name="full_empty">Abhi tak kuch nahi — chat yahin bharega.</string>
     <string name="approvals_title">Command approvals</string>
-    <string name="approvals_note">Koi bhi aisa command jo cheezein khatam kare (rm -rf, dd, mkfs, disk wipe …) — pehle agent ruke aur pooche. Aap chat card par ya pill par Allow ya Deny dabate hain. Yeh band karne par woh bina pooche chalata hai.</string>
+    <string name="approvals_note">Koi bhi aisa command jo cheezein khatam kare (rm -rf, dd, mkfs, disk wipe …) — pehle agent ruke aur pooche. Aap chat card par Allow ya Deny dabate hain. Yeh band karne par woh bina pooche chalata hai.</string>
     <string name="overlay_title">Doosre apps ke upar dikhayein</string>
     <string name="overlay_note">Jab agent kaam kar raha ho aur aap kisi doosre app mein hon, to upar ek chhota card batata hai ki woh kya kar raha hai, use rokne ka button deta hai, uske sawaal dikhata hai (chunne ke buttons ya likhne ka box), aur jawab aane par 10 second tak jawab aur agla message likhne ka box dikhata hai. Card ko upar swipe karke hata sakte hain. Screen control ke saath yeh apne aap milta hai; uske bina yahan se ijazat dein.</string>
     <string name="overlay_with_screen">Chalu (Screen control ke saath)</string>
@@ -557,8 +555,6 @@
     <string name="call_unmute">Unmute</string>
     <string name="call_mute">Mute</string>
     <string name="call_end">Call samaapt</string>
-    <string name="capsule_review">Allow karne se pehle poora command dekhein</string>
-    <string name="capsule_short_note">Camera ke paas capsule</string>
     <string name="approvals_short_note">Nuksaan waale command se pehle poochein</string>
     <string name="voice_saved_draft">Baat draft mein rakhi hai. Check karke send dabayein.</string>
     <string name="screen_voice_stop">Screen voice control band karein</string>

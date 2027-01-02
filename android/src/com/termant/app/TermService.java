@@ -213,7 +213,7 @@ public class TermService extends Service implements TerminalSessionClient {
         wakeDetail = "";
         Config.setWakeWord(this, on);
         if (on) {
-            wake.start(offlineScreenOn() || replyVoiceActive || micHeldByOther || CallActivity.blocksAgentCapsule());
+            wake.start(offlineScreenOn() || replyVoiceActive || micHeldByOther || CallActivity.blocksAgentVoice());
         } else {
             wake.stop();
             getSystemService(NotificationManager.class).cancel(WAKE_ARMED_ID);
@@ -232,7 +232,7 @@ public class TermService extends Service implements TerminalSessionClient {
     void speechEngineChanged() {
         if (wake == null || !wake.isOn()) return;
         wake.destroy();
-        wake.start(micHeldByOther || replyVoiceActive || offlineScreenOn() || CallActivity.blocksAgentCapsule());
+        wake.start(micHeldByOther || replyVoiceActive || offlineScreenOn() || CallActivity.blocksAgentVoice());
     }
 
     /** The app's own microphone button is listening now, so the wake word must be quiet. */
@@ -477,7 +477,6 @@ public class TermService extends Service implements TerminalSessionClient {
         instance = null;
         Ask.close(Ask.pending());
         Overlay.hide();
-        Capsule.idle(); // the pill goes with the service
         killAll();
         setWakeLock(false);
         stopRinging();
@@ -558,7 +557,7 @@ public class TermService extends Service implements TerminalSessionClient {
     void streamingVoiceFallback(Chat.Message m, String text, boolean spoken) {
         if (chat == null || chat.onScreen().lastMessage() != m || chat.isBusy() || m.streamingVoiceCancelled
                 || Config.personaVoiceMuted(this, m.persona)
-                || !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(m, spoken), CallActivity.blocksAgentCapsule(),
+                || !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(m, spoken), CallActivity.blocksAgentVoice(),
                         micHeldByOther, m.user, m.failed, !m.approve.isEmpty(), text)) return;
         if (spoken) ReplySpeech.start(this, m, text, m.persona);
         else Speak.speak(this, text);
@@ -575,11 +574,11 @@ public class TermService extends Service implements TerminalSessionClient {
             boolean locationAllowed = m != null && voiceLocationAllowed(m, m.spokenRequest);
             String available = m == null ? "" : m.text;
             boolean allowed = m != null && SpokenReplyPolicy.allowed(wantsVoice, locationAllowed,
-                    CallActivity.blocksAgentCapsule(), micHeldByOther, m.user, m.failed,
+                    CallActivity.blocksAgentVoice(), micHeldByOther, m.user, m.failed,
                     !m.approve.isEmpty(), available);
             if (!allowed || m.streamingVoiceCancelled) {
                 if (streamingMessage != null && (streamingMessage != m || !wantsVoice || !locationAllowed
-                        || CallActivity.blocksAgentCapsule() || micHeldByOther || (m != null && (m.failed || !m.approve.isEmpty()
+                        || CallActivity.blocksAgentVoice() || micHeldByOther || (m != null && (m.failed || !m.approve.isEmpty()
                         || (streamingStarted && m.text.trim().isEmpty())))))
                     cancelStreamingVoice();
                 return;
@@ -616,7 +615,7 @@ public class TermService extends Service implements TerminalSessionClient {
             if (streamingMessage == m) cancelStreamingVoice();
             return;
         }
-        if (spoken && !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(m, true), CallActivity.blocksAgentCapsule(),
+        if (spoken && !SpokenReplyPolicy.allowed(true, voiceLocationAllowed(m, true), CallActivity.blocksAgentVoice(),
                 micHeldByOther, m.user, m.failed && !safePhoneWarning, !m.approve.isEmpty(), m.text)) {
             if (streamingMessage == m) cancelStreamingVoice();
             return;

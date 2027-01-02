@@ -113,7 +113,7 @@ public final class PreviewTest extends Instrumentation {
             checkSimpleReplyUi(loader);
             checkPersonaChats(loader);
             checkHomeAndBrowser(loader);
-            checkWakeAndCapsule(loader);
+            checkWakeAndNoCapsule(loader);
             checkManualBrowserSession(loader);
             checkGuestRefresh(loader);
             checkAgentBrowser(loader);
@@ -135,7 +135,7 @@ public final class PreviewTest extends Instrumentation {
                     + "simple-reply-ui=PASS (synthetic progress and word reveal)\n"
                     + "persona-chats=PASS (isolated persistence and running-task preservation)\n"
                     + "home-browser=PASS (synthetic swipes, filters, unread persistence, safe clear and URL restrictions; no web login)\n"
-                    + "wake-capsule=PASS (synthetic Hindi wake and two scheduling cycles)\n"
+                    + "wake-and-no-capsule=PASS (synthetic Hindi wake; legacy UI absent)\n"
                     + "manual-browser=PASS (synthetic local HTML; same WebView after reopen; no login)\n"
                     + "browser-dom-policy=PASS (synthetic WebView fixture)\n"
                     + "guest-helper-refresh=PASS (same-version update and legacy mark)\n"
@@ -577,7 +577,7 @@ public final class PreviewTest extends Instrumentation {
         if (!"Deny".equals(value.get(denied))) throw new AssertionError("approval answer changed twice");
     }
 
-    private void checkWakeAndCapsule(ClassLoader loader) throws Exception {
+    private void checkWakeAndNoCapsule(ClassLoader loader) throws Exception {
         Class<?> wake = loader.loadClass("com.termant.app.Wake");
         Method norm = wake.getDeclaredMethod("norm", String.class); norm.setAccessible(true);
         Method tail = wake.getDeclaredMethod("tailAfter", String.class, int.class); tail.setAccessible(true);
@@ -591,18 +591,10 @@ public final class PreviewTest extends Instrumentation {
             String command = (String) tail.invoke(null, example[0], match.end());
             if (!command.equals(example[1])) throw new AssertionError("wake tail: " + command);
         }
-        Class<?> capsule = loader.loadClass("com.termant.app.Capsule");
-        Method idle = capsule.getDeclaredMethod("idle"); idle.setAccessible(true);
-        Method running = capsule.getDeclaredMethod("running", String.class, String.class); running.setAccessible(true);
-        java.lang.reflect.Field watching = capsule.getDeclaredField("watching"); watching.setAccessible(true);
-        for (int cycle = 0; cycle < 2; cycle++) {
-            runOnMainSync(() -> invokeStatic(running, "fixture", "fixture"));
-            SystemClock.sleep(400);
-            if (!watching.getBoolean(null)) throw new AssertionError("capsule watcher did not start");
-            runOnMainSync(() -> invokeStatic(idle));
-            SystemClock.sleep(700);
-            if (watching.getBoolean(null)) throw new AssertionError("capsule watcher did not stop");
-        }
+        try {
+            loader.loadClass("com.termant.app.Capsule");
+            throw new AssertionError("legacy top capsule class is still packaged");
+        } catch (ClassNotFoundException expected) { }
     }
 
     /** Separate persona chats preserve legacy messages and never cancel two running jobs. */

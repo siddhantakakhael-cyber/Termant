@@ -492,15 +492,13 @@
     <string name="answer_hint">Type your answer</string>
     <string name="ask_channel">Questions from the agent</string>
     <string name="ask_notification">The agent has a question for you</string>
-    <string name="capsule_title">Status bar capsule</string>
-    <string name="capsule_note">A small pill in the status bar, centred on the camera, says what the agent is doing from any app: the retry countdown, the running work with its short words, a command waiting for your Allow or Deny, and the finished result. One tap opens Termant; three taps open it fully — the chat so far, Settings, the persona and your name.</string>
     <string name="user_name_title">Your name</string>
     <string name="user_name_note">What the agent may call you in conversations.</string>
     <string name="full_you">You:</string>
     <string name="full_chat">Chat</string>
     <string name="full_empty">Nothing said yet — the chat fills in here.</string>
     <string name="approvals_title">Command approvals</string>
-    <string name="approvals_note">Before a command that destroys things (rm -rf, dd, mkfs, wiping a disk …), the agent stops and asks. You tap Allow or Deny, on the chat card or on the pill. Turn this off to let it run without asking.</string>
+    <string name="approvals_note">Before a command that destroys things (rm -rf, dd, mkfs, wiping a disk …), the agent stops and asks. You tap Allow or Deny, on the chat card. Turn this off to let it run without asking.</string>
     <string name="overlay_title">Show over other apps</string>
     <string name="overlay_note">While the agent works and you are in another app, a small card at the top says what it is doing, lets you stop it, shows its questions with buttons to choose or a box to type in, and keeps the answer up for 10 seconds with a box for your next message. Swipe the card up to send it away. Screen control brings this along; without it, allow it here.</string>
     <string name="overlay_with_screen">On (with Screen control)</string>
@@ -560,8 +558,6 @@
     <string name="call_unmute">Unmute</string>
     <string name="call_mute">Mute</string>
     <string name="call_end">End call</string>
-    <string name="capsule_review">Review the full command before allowing</string>
-    <string name="capsule_short_note">Camera-cutout overlay</string>
     <string name="approvals_short_note">Ask before destructive commands</string>
     <string name="voice_saved_draft">Speech saved as a draft. Review and tap send.</string>
     <string name="screen_voice_stop">Stop screen voice control</string>
