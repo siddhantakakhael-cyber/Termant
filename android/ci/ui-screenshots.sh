@@ -43,9 +43,16 @@ tap 'text="Continue"' || tap 'text="CONTINUE"'
 sleep 2; shot screen-agent-permission
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell cat /sdcard/ui.xml | grep -qi 'restricted setting' || { echo 'Screen control permission guidance missing'; exit 1; }
+# Back dismisses the Screen control consent and returns directly to the chat.
+# The legacy hamburger is hidden in messenger mode: history is in More options.
 adb shell input keyevent 4; sleep 1
-tap 'content-desc="Back to the chat"'; sleep 2
-tap 'content-desc="Menu"'; sleep 2; shot drawer
+tap 'content-desc="More options"' || { shot history-menu-missing; echo 'More options missing after consent'; exit 1; }
+sleep 1
+tap 'text="Chat history"' || {
+  adb shell input swipe 260 520 260 180 300; sleep 1
+  tap 'text="Chat history"' || { shot history-option-missing; echo 'Chat history option missing'; exit 1; }
+}
+sleep 2; shot drawer
 # The keyboard must not squeeze the history results out of the drawer.
 tap 'content-desc="Search chats"'; adb shell input text 'qzxnosuchchat'; sleep 2
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
@@ -168,7 +175,8 @@ if [ -n "$ready" ]; then
   adb shell cat /sdcard/ui.xml | grep -q 'Simulation - no live call' || { shot call-return-failed; echo 'Returning to call lost the existing page'; exit 1; }
   echo 'simulated-call-return=PASS'
   adb shell input keyevent 3; sleep 2; shot call-pill-compact-SIMULATED
-  adb shell input tap 150 42; sleep 1; shot call-pill-expanded-SIMULATED
+  # The old top pill was removed; do not tap the status bar or imply an expanded pill.
+  sleep 1; shot call-dock-SIMULATED
 else
   echo 'Simulated call screen not found'; exit 1
 fi
