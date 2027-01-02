@@ -77,14 +77,18 @@ for label in ('Voice', 'Model', 'Phone', 'Privacy', 'Theme', 'About me'):
     assert label in desc, label
 PYSETTINGS
 tap 'content-desc="Voice"'; sleep 1
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-adb shell cat /sdcard/ui.xml > "$OUT/ui-settings-voice.xml"
-python3 - "$OUT/ui-settings-voice.xml" <<'PYVOICE'
-import sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-assert any(n.get('content-desc') == 'Speaking speed' for n in root.iter()), 'voice settings missing'
-PYVOICE
 shot settings-voice
+# This page now has wake controls above speech rate. Scroll instead of
+# assuming that Speaking speed fits on the first small-screen viewport.
+voice_speed=
+for _ in $(seq 1 6); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > "$OUT/ui-settings-voice.xml"
+  if grep -q 'content-desc="Speaking speed"' "$OUT/ui-settings-voice.xml"; then voice_speed=1; break; fi
+  adb shell input swipe 160 520 160 200 300; sleep 1
+done
+[ -n "$voice_speed" ] || { shot settings-voice-speed-missing; echo 'Voice speaking-speed setting missing'; exit 1; }
+shot settings-voice-speed
 # Use the visible in-app back arrow first; the system Back may first dismiss
 # an IME left open by the earlier history-search test.
 tap 'content-desc="Back to the chat"'; sleep 1
