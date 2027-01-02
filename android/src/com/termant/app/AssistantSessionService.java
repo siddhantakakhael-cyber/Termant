@@ -30,7 +30,7 @@ public final class AssistantSessionService extends VoiceInteractionSessionServic
                 Intent entry = new Intent(service, AssistantEntryActivity.class);
                 try {
                     if (Build.VERSION.SDK_INT >= 26) startAssistantActivity(entry);
-                    else startVoiceActivity(entry);
+                    else service.startActivity(entry.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     finish();
                 } catch (RuntimeException e) {
                     android.widget.Toast.makeText(service, R.string.assistant_open_failed, android.widget.Toast.LENGTH_LONG).show();

@@ -45,11 +45,62 @@ public final class PreviewTest extends Instrumentation {
         android.util.Log.i("Termant", "assistant/share synthetic fixture PASS");
     }
 
+    /** Android-backed persistence and rendering smoke test; not physical-device visual QA. */
+    private void checkThemeAndWallpaper(ClassLoader loader) throws Exception {
+        android.content.Context c = getTargetContext();
+        android.content.SharedPreferences themePrefs = c.getSharedPreferences("termant", 0);
+        boolean hadTheme = themePrefs.contains("theme");
+        String oldTheme = themePrefs.getString("theme", "dark");
+        android.content.SharedPreferences wallpaperPrefs = c.getSharedPreferences("termant_chat_wallpaper", 0);
+        java.util.Map<String, ?> oldWallpaper = new java.util.HashMap<>(wallpaperPrefs.getAll());
+        Class<?> theme = loader.loadClass("com.termant.app.Theme");
+        Method set = theme.getDeclaredMethod("set", android.content.Context.class, String.class); set.setAccessible(true);
+        Method apply = theme.getDeclaredMethod("apply", android.content.Context.class); apply.setAccessible(true);
+        Method bg = theme.getDeclaredMethod("bg"); bg.setAccessible(true);
+        Class<?> wall = loader.loadClass("com.termant.app.ChatWallpaper");
+        Method setColor = wall.getDeclaredMethod("setColor", android.content.Context.class, int.class); setColor.setAccessible(true);
+        Method setDim = wall.getDeclaredMethod("setDim", android.content.Context.class, int.class); setDim.setAccessible(true);
+        Method dim = wall.getDeclaredMethod("dim", android.content.Context.class); dim.setAccessible(true);
+        Method setGallery = wall.getDeclaredMethod("setGallery", android.content.Context.class, android.net.Uri.class); setGallery.setAccessible(true);
+        Method drawable = wall.getDeclaredMethod("drawable", android.content.Context.class, android.graphics.Bitmap.class); drawable.setAccessible(true);
+        try {
+            set.invoke(null, c, "light");
+            if ((Integer) bg.invoke(null) != 0xffefeae2) throw new AssertionError("light theme");
+            set.invoke(null, c, "oled");
+            if ((Integer) bg.invoke(null) != 0xff000000) throw new AssertionError("OLED theme");
+            set.invoke(null, c, "dark");
+            if ((Integer) bg.invoke(null) != 0xff0b141a) throw new AssertionError("dark theme");
+            setColor.invoke(null, c, 0xff123456); setDim.invoke(null, c, 0);
+            android.graphics.drawable.Drawable image = (android.graphics.drawable.Drawable) drawable.invoke(null, c, null);
+            image.setBounds(0, 0, 16, 16);
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888);
+            image.draw(new android.graphics.Canvas(bitmap));
+            if (bitmap.getPixel(8, 8) != 0xff123456) throw new AssertionError("solid wallpaper draw");
+            bitmap.recycle();
+            setDim.invoke(null, c, 100);
+            if ((Integer) dim.invoke(null, c) != 85 || (Boolean) setGallery.invoke(null, c, android.net.Uri.parse("file:///unsafe")))
+                throw new AssertionError("wallpaper policy");
+        } finally {
+            android.content.SharedPreferences.Editor restoreTheme = themePrefs.edit();
+            if (hadTheme) restoreTheme.putString("theme", oldTheme); else restoreTheme.remove("theme");
+            restoreTheme.commit(); apply.invoke(null, c);
+            android.content.SharedPreferences.Editor restore = wallpaperPrefs.edit().clear();
+            for (java.util.Map.Entry<String, ?> entry : oldWallpaper.entrySet()) {
+                Object v = entry.getValue();
+                if (v instanceof String) restore.putString(entry.getKey(), (String) v);
+                else if (v instanceof Integer) restore.putInt(entry.getKey(), (Integer) v);
+            }
+            restore.commit();
+        }
+        android.util.Log.i("Termant", "theme/wallpaper Android fixture PASS");
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
             ClassLoader loader = getTargetContext().getClassLoader();
             checkAssistantAndShare(loader);
+            checkThemeAndWallpaper(loader);
             checkSherpaRuntime(loader);
             realModelPassed = checkAndroidNemotron(loader);
             indicModelPassed = checkAndroidIndic(loader);

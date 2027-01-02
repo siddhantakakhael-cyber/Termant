@@ -25,7 +25,7 @@ public final class AssistantRecognitionService extends RecognitionService {
 
     @Override protected void onStartListening(Intent intent, Callback caller) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
-                || getPackageManager().checkUidPermission(Manifest.permission.RECORD_AUDIO, caller.getCallingUid())
+                || checkPermission(Manifest.permission.RECORD_AUDIO, -1, caller.getCallingUid())
                 != PackageManager.PERMISSION_GRANTED) {
             send(() -> caller.error(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS));
             return;
@@ -38,7 +38,7 @@ public final class AssistantRecognitionService extends RecognitionService {
             boolean system = item.serviceInfo.applicationInfo != null &&
                     (item.serviceInfo.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
             // Never send a caller's audio to an arbitrary newly installed recognizer.
-            if (!google && !system) continue;
+            if (!system) continue;
             ComponentName candidate = new ComponentName(item.serviceInfo.packageName, item.serviceInfo.name);
             if (chosen == null || google) chosen = candidate;
         }
