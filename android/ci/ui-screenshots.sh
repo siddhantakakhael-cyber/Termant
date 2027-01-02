@@ -43,9 +43,11 @@ tap 'text="Continue"' || tap 'text="CONTINUE"'
 sleep 2; shot screen-agent-permission
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
 adb shell cat /sdcard/ui.xml | grep -qi 'restricted setting' || { echo 'Screen control permission guidance missing'; exit 1; }
-# Back dismisses the Screen control consent and returns directly to the chat.
-# The legacy hamburger is hidden in messenger mode: history is in More options.
+# Back dismisses the Screen control consent and returns to Settings; its
+# back arrow returns to chat. The old hamburger is hidden in messenger mode.
 adb shell input keyevent 4; sleep 1
+tap 'content-desc="Back to the chat"' || { shot history-settings-back-missing; echo 'Settings back arrow missing after consent'; exit 1; }
+sleep 1
 tap 'content-desc="More options"' || { shot history-menu-missing; echo 'More options missing after consent'; exit 1; }
 sleep 1
 tap 'text="Chat history"' || {
