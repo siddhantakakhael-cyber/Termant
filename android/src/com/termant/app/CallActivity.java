@@ -43,6 +43,7 @@ import android.widget.TextView;
 public class CallActivity extends Activity {
 
     static final String EXTRA_URL = "url";
+    private static final String EXTRA_START_DOCKED = "assistant_docked";
     /** The call's own ask to Android for the microphone (a call picked up from a notification). */
     private static final int REQ_MIC = 41;
 
@@ -56,6 +57,7 @@ public class CallActivity extends Activity {
     /** Whether the line is live, so leaving the phone mid-call shrinks to a window, not the home screen. */
     private boolean inCall;
     private boolean returningToChat;
+    private boolean startDocked;
     // The running call stays owned by this activity, including when docked.
     private static boolean callScreenVisible, callLive;
     private static long callStartedAt;
@@ -84,6 +86,12 @@ public class CallActivity extends Activity {
         i.putExtra(EXTRA_URL, url);
         // the service's wake is not an activity; from it the system wants the flag
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        c.startActivity(i);
+    }
+
+    static void openDocked(Context c, String url) {
+        Intent i = new Intent(c, CallActivity.class).putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_START_DOCKED, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
     }
 
@@ -122,6 +130,7 @@ public class CallActivity extends Activity {
         // the url rides the intent, not the saved state; a recreation keeps the intent too
         Intent it = getIntent();
         pendingUrl = it != null ? it.getStringExtra(EXTRA_URL) : (b != null ? b.getString(EXTRA_URL) : null);
+        startDocked = it != null && it.getBooleanExtra(EXTRA_START_DOCKED, false);
         callPersonaId = Config.persona(this);
         if (pendingUrl != null) startLine();
     }
@@ -764,6 +773,11 @@ public class CallActivity extends Activity {
                     if (!next) callStartedAt = 0;
                     inCall = next;
                     callLive = inCall;
+                    if (inCall && startDocked) {
+                        startDocked = false;
+                        showCallDock();
+                        if (callDock != null) moveTaskToBack(true);
+                    }
                     if (!inCall) hideCallDock();
                 }
             });

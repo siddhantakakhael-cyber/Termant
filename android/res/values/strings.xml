@@ -621,4 +621,9 @@
     <string name="call_persona_change">Change live persona</string>
     <string name="call_persona_reset_note">Switching reconnects and resets live call context.</string>
     <string name="call_persona_busy">Wait for the current action or approval before switching.</string>
+    <string name="assistant_bar_name">Termant assistant</string>
+    <string name="assistant_start_live">Start live</string>
+    <string name="assistant_return_call">Return to call</string>
+    <string name="assistant_open_failed">Could not open the assistant.</string>
+    <string name="assistant_connecting">Connecting to Termant…</string>
 </resources>

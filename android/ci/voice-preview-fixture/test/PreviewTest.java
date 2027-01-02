@@ -17,10 +17,39 @@ public final class PreviewTest extends Instrumentation {
 
     @Override public void onCreate(Bundle b) { super.onCreate(b); start(); }
 
+    /** Synthetic manifest, consent surface, and per-chat inbox checks; not a device assistant test. */
+    private void checkAssistantAndShare(ClassLoader loader) throws Exception {
+        android.content.Context c = getTargetContext();
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        android.content.ComponentName entry = new android.content.ComponentName(c, "com.termant.app.AssistantEntryActivity");
+        if (pm.getActivityInfo(entry, 0).exported) throw new AssertionError("assistant entry exported");
+        android.content.ComponentName voice = new android.content.ComponentName(c, "com.termant.app.AssistantService");
+        android.content.pm.ServiceInfo info = pm.getServiceInfo(voice, android.content.pm.PackageManager.GET_META_DATA);
+        if (!"android.permission.BIND_VOICE_INTERACTION".equals(info.permission) || info.metaData == null)
+            throw new AssertionError("assistant service permission or metadata");
+        Class<?> inbox = loader.loadClass("com.termant.app.ShareInbox");
+        Method add = inbox.getDeclaredMethod("add", android.content.Context.class, String.class, String.class); add.setAccessible(true);
+        Method take = inbox.getDeclaredMethod("take", android.content.Context.class, String.class, int.class); take.setAccessible(true);
+        String a = "fixture-share-a", b = "fixture-share-b";
+        c.getSharedPreferences("termant_share_inbox", 0).edit().remove(a).remove(b).commit();
+        add.invoke(null, c, a, "/root/uploads/a.png");
+        add.invoke(null, c, a, "/root/uploads/b.png");
+        add.invoke(null, c, a, "/root/uploads/a.png");
+        add.invoke(null, c, b, "/root/uploads/c.png");
+        add.invoke(null, c, b, "/elsewhere/unsafe.png");
+        if (!take.invoke(null, c, a, 1).equals(java.util.Arrays.asList("/root/uploads/a.png")) ||
+            !take.invoke(null, c, b, 10).equals(java.util.Arrays.asList("/root/uploads/c.png")) ||
+            !take.invoke(null, c, a, 10).equals(java.util.Arrays.asList("/root/uploads/b.png")) ||
+            !((java.util.List) take.invoke(null, c, a, 10)).isEmpty())
+            throw new AssertionError("per-chat share inbox isolation or limit");
+        android.util.Log.i("Termant", "assistant/share synthetic fixture PASS");
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
             ClassLoader loader = getTargetContext().getClassLoader();
+            checkAssistantAndShare(loader);
             checkSherpaRuntime(loader);
             realModelPassed = checkAndroidNemotron(loader);
             indicModelPassed = checkAndroidIndic(loader);

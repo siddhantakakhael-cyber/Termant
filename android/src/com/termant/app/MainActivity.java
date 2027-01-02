@@ -62,6 +62,9 @@ public class MainActivity extends Activity
     private static final int REQUEST_WALLPAPER = 8;
     /** The biggest file the chat takes with a message. */
     private static final long ATTACH_LIMIT = 200L * 1024 * 1024;
+    private String pendingSharedText = "";
+    private final java.util.ArrayList<android.net.Uri> pendingSharedImages = new java.util.ArrayList<>();
+
 
     // Colours come from Theme (dark/light). These methods keep old call sites working.
     static int bg() {
@@ -218,6 +221,8 @@ public class MainActivity extends Activity
         state.putBoolean("use_persona_home", useHome);
         state.putBoolean("home_visible", homePanel != null && homePanel.getVisibility() == View.VISIBLE);
         state.putBoolean("settings_from_home", settingsFromHome);
+        state.putString("pending_shared_text", pendingSharedText);
+        state.putParcelableArrayList("pending_shared_images", pendingSharedImages);
     }
 
     @Override
@@ -233,6 +238,9 @@ public class MainActivity extends Activity
             useHome = state.getBoolean("use_persona_home", false);
             homeOnReady = state.getBoolean("home_visible", false);
             settingsFromHome = state.getBoolean("settings_from_home", false);
+            pendingSharedText = state.getString("pending_shared_text", "");
+            java.util.ArrayList<android.net.Uri> restored = state.getParcelableArrayList("pending_shared_images");
+            if (restored != null) pendingSharedImages.addAll(restored);
         } else {
             Intent opening = getIntent();
             homeOnReady = opening != null && Intent.ACTION_MAIN.equals(opening.getAction())
@@ -548,6 +556,7 @@ public class MainActivity extends Activity
             throw new IllegalStateException("Cannot bind terminal service");
         }
         noteOpenChat(getIntent()); // a notification may have opened the app, to a chat behind the screen
+        noteShare(getIntent());
     }
 
     @Override
@@ -580,7 +589,7 @@ public class MainActivity extends Activity
         super.onResume();
         resumedForRead = true;
         markVisibleChatRead();
-        if (chatPanel != null) chatPanel.refreshCallBanner();
+        if (chatPanel != null) { chatPanel.refreshCallBanner(); chatPanel.deliverSharedAttachments(); }
         TermService.pokeSurfaces(); // a private request can reappear after unlock
     }
 
@@ -603,6 +612,8 @@ public class MainActivity extends Activity
         super.onNewIntent(intent);
         setIntent(intent);
         noteOpenChat(intent);
+        noteShare(intent);
+        if (service != null && Ubuntu.isInstalled(this)) applyPendingShare();
         // A launcher intent can also come from phone app Termant while a task
         // is running. Returning to an existing activity must preserve the
         // visible terminal/chat and its focus rather than replace it with home.
@@ -1430,6 +1441,71 @@ public class MainActivity extends Activity
         askInput.requestFocus();
     }
 
+    /** Consume a share once; the sender's temporary content grants stay with this activity. */
+    private void noteShare(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        String mime = intent.getType();
+        if (mime == null || !("text/plain".equalsIgnoreCase(mime) || mime.toLowerCase(java.util.Locale.ROOT).startsWith("image/"))) return;
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (text != null && text.length() > 0) {
+            String addition = text.toString();
+            if (addition.length() > 100_000) addition = addition.substring(0, 100_000);
+            pendingSharedText = pendingSharedText.isEmpty() ? addition : pendingSharedText + "\n" + addition;
+            if (pendingSharedText.length() > 100_000) pendingSharedText = pendingSharedText.substring(0, 100_000);
+        }
+        if (mime.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) {
+            try {
+                android.os.Parcelable stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (stream instanceof android.net.Uri) addSharedImage((android.net.Uri) stream);
+                android.content.ClipData clip = intent.getClipData();
+                if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) addSharedImage(clip.getItemAt(i).getUri());
+            } catch (RuntimeException e) {
+                android.util.Log.w("Termant", "share: invalid image payload");
+            }
+        }
+        intent.setAction(null); // never append the same share again on recreation
+    }
+
+    private void addSharedImage(android.net.Uri uri) {
+        if (uri == null || !"content".equalsIgnoreCase(uri.getScheme()) || pendingSharedImages.size() >= 10
+                || pendingSharedImages.contains(uri)) return;
+        pendingSharedImages.add(uri);
+    }
+
+    /** Text is a draft, not a sent message. Images are copied with the existing size cap. */
+    private void applyPendingShare() {
+        if (service == null || chatPanel == null || !Ubuntu.isInstalled(this)
+                || (pendingSharedText.isEmpty() && pendingSharedImages.isEmpty())) return;
+        final String targetChat = service.chat.id();
+        showChat();
+        if (!pendingSharedText.isEmpty()) {
+            String existing = chatPanel.draft();
+            chatPanel.setDraft(existing.isEmpty() ? pendingSharedText : existing + "\n" + pendingSharedText);
+            pendingSharedText = "";
+        }
+        final java.util.List<android.net.Uri> images = new java.util.ArrayList<>(pendingSharedImages);
+        pendingSharedImages.clear();
+        if (images.isEmpty()) return;
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            for (android.net.Uri uri : images) {
+                String path = null;
+                try {
+                    String actual = app.getContentResolver().getType(uri);
+                    if (actual == null || actual.toLowerCase(java.util.Locale.ROOT).startsWith("image/"))
+                        path = copyIntoUbuntu(app, uri);
+                } catch (Exception e) { android.util.Log.w("Termant", "share: image unavailable"); }
+                if (path != null) ShareInbox.add(app, targetChat, path);
+                final boolean ok = path != null;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (ok) chatPanel.deliverSharedAttachments();
+                    else Toast.makeText(MainActivity.this, R.string.attach_failed, Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "share-attach").start();
+    }
+
     /** Lets the user pick pictures or files (any kind) to send with the next message. */
     private void pickAttachment() {
         Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
@@ -1486,7 +1562,7 @@ public class MainActivity extends Activity
     }
 
     /** The path inside Ubuntu of a copy of the picked file, or null when it is too big or cannot be read. */
-    private static String copyIntoUbuntu(Context c, android.net.Uri uri) throws Exception {
+    private static synchronized String copyIntoUbuntu(Context c, android.net.Uri uri) throws Exception {
         String name = null;
         try (android.database.Cursor row = c.getContentResolver().query(uri,
                 new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
@@ -1521,7 +1597,7 @@ public class MainActivity extends Activity
             if (!whole) target.delete();
         }
         if (!whole) return null;
-        android.util.Log.i("Termant", "attach: " + target.getName() + " (" + total + " bytes)");
+        android.util.Log.i("Termant", "attach: copied " + total + " bytes");
         return "/root/uploads/" + target.getName();
     }
 
@@ -1634,7 +1710,7 @@ public class MainActivity extends Activity
         homePanel.bind(service.chat);
         voicePanel.attach(service.chat);
         settingsPanel.attach(service.rules);
-        prewarmCallMic(); // the call asks for the mic before the first call, not during it
+        if (pendingSharedText.isEmpty() && pendingSharedImages.isEmpty()) prewarmCallMic();
         if (segmentWrap != null) {
             // Chat and voice tabs are intentionally hidden; the call opens from chat.
             segmentWrap.setVisibility(View.GONE);
@@ -1651,6 +1727,7 @@ public class MainActivity extends Activity
             openSettingsOnce = false;
             showSettings();
         }
+        applyPendingShare();
     }
 
     private void showHome() {

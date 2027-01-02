@@ -126,6 +126,13 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private Chat chat;
     /** Files waiting to go with the next message, as paths inside Ubuntu. */
     private final java.util.List<String> attached = new java.util.ArrayList<>();
+    private static final class ComposerState {
+        String text = "";
+        final java.util.List<String> files = new java.util.ArrayList<>();
+    }
+    private final java.util.Map<String, ComposerState> composers = new java.util.HashMap<>();
+    private String composerChatId = "";
+
     private LinearLayout attachRow;
     /** The offer of skills that rises while the user types an @ in the box. */
     private Skills.Sheet skillSheet;
@@ -1147,6 +1154,31 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         submit(text.trim(), true);
     }
 
+    /** Keep drafts and attachments on the chat where the user put them. */
+    private void syncComposerChat() {
+        if (chat == null) return;
+        String id = chat.id();
+        if (!id.equals(composerChatId)) {
+            if (!composerChatId.isEmpty()) {
+                ComposerState previous = new ComposerState();
+                previous.text = input.getText().toString(); previous.files.addAll(attached);
+                composers.put(composerChatId, previous);
+                ComposerState next = composers.remove(id);
+                input.setText(next == null ? "" : next.text);
+                attached.clear();
+                if (next != null) attached.addAll(next.files);
+                showAttached();
+            }
+            composerChatId = id;
+        }
+        deliverSharedAttachments();
+    }
+
+    void deliverSharedAttachments() {
+        if (chat == null || !chat.id().equals(composerChatId)) return;
+        for (String path : ShareInbox.take(getContext(), chat.id(), 10 - attached.size())) addAttachment(path);
+    }
+
     /** A file the user picked, already copied to where Ubuntu reads it. It goes with the next message. */
     void addAttachment(String path) {
         if (path == null || path.isEmpty() || attached.contains(path) || attached.size() >= 10) return;
@@ -1462,6 +1494,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     @Override
     public void onChatChanged() {
         if (chat == null) return;
+        syncComposerChat();
         refreshTasks();
         refreshChips();
         updateMessengerHeader(); // auto-switch may have moved to another model

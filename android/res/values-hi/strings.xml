@@ -618,4 +618,9 @@
     <string name="call_persona_change">Live persona badlein</string>
     <string name="call_persona_reset_note">Badalne par call reconnect hogi aur live context reset hoga.</string>
     <string name="call_persona_busy">Persona badalne se pehle action ya approval poora hone dein.</string>
+    <string name="assistant_bar_name">Termant assistant</string>
+    <string name="assistant_start_live">Live shuru</string>
+    <string name="assistant_return_call">Call par lautein</string>
+    <string name="assistant_open_failed">Assistant nahi khul saka.</string>
+    <string name="assistant_connecting">Termant se jud raha hai…</string>
 </resources>
