@@ -183,6 +183,27 @@ body { background:#141414; }
  #s-call .call-action { gap:2px; font-size:10px; }
  #s-call .call-action button { width:42px; height:42px; }
 }
+/* Conversation-first call styling, with accessible controls and a visible persona picker. */
+:root { --acc:#00a884; --acc2:#087f68; --tx:#e9edef; --dim:#aebac1; }
+#s-call { background:#0b141a; }
+#s-call .call-head button { background:#202c33; }
+#s-call .avatar { background:#202c33; border:2px solid #00a884; box-shadow:0 0 0 14px rgba(0,168,132,.08); }
+#s-call .call-name { color:#e9edef; }
+#s-call #timer { color:#aebac1; }
+#s-call .call-persona-label { position:absolute; top:10%; left:0; width:100%; color:#aebac1; font-size:11px; }
+#s-call #callPersona { position:absolute; top:14%; left:50%; transform:translateX(-50%); max-width:75%;
+  min-height:36px; padding:6px 14px; border:1px solid #3b4a54; border-radius:18px;
+  background:#202c33; color:#e9edef; font-size:14px; }
+#s-call #callPersona:focus-visible { outline:2px solid #00a884; outline-offset:2px; }
+#s-call .call-action #mute[aria-pressed="true"] { background:#00a884; color:#fff; }
+.btn.ok { background:#00a884; color:#fff; box-shadow:none; }
+@media (max-height:400px) {
+  #s-call .call-persona-label { display:none; }
+  #s-call #callPersona { top:10%; min-height:28px; padding:2px 8px; font-size:11px; }
+  #s-call .call-name { top:47%; font-size:14px; }
+  #s-call #timer { top:55%; font-size:11px; }
+  #s-call #status { top:64%; font-size:11px; }
+}
 @media (prefers-reduced-motion: reduce){
   .avatar.ringing::before,.avatar.ringing::after,.chip.pulse{ animation:none; }
 }
@@ -225,7 +246,7 @@ body { background:#141414; }
     </div>
     <div class="avatar" aria-hidden="true"></div>
     <div id="callName" class="call-name">Termant</div>
-    <label for="callPersona" style="font-size:12px;color:#a6d5c9">Persona (switching reconnects and resets call context)</label>
+    <label for="callPersona" class="call-persona-label">Voice persona · switching resets call context</label>
     <select id="callPersona" aria-label="Change live call persona">
       <option value="">Termant</option><option value="ultron">Ultron</option>
       <option value="jarvis">Jarvis</option><option value="miss_minute">Miss Minute</option><option value="friday">Friday</option>
@@ -333,6 +354,13 @@ function jget(u) {
   });
 }
 function fire(u) { return fetch(u, { method: 'POST', keepalive: true }).catch(function () {}); }
+function boundedConfig() {
+  var timeout;
+  var limit = new Promise(function (_, reject) {
+    timeout = setTimeout(function () { reject(new Error('config timeout')); }, 12000);
+  });
+  return Promise.race([jget('/config'), limit]).finally(function () { clearTimeout(timeout); });
+}
 function say(who, text) {
   fetch('/said?who=' + who + '&text=' + encodeURIComponent(String(text).slice(0, 500)), { method: 'POST' }).catch(function () {});
 }
@@ -622,10 +650,9 @@ function openWs() {
   setupTimer = setTimeout(function () {
     setupTimer = null;
     if (socket !== ws || setupReady || S.ended || !S.inCall) return;
-    $('status').textContent = 'Connection timeout — network aur key check karein';
     socket.onclose = null;
     try { socket.close(); } catch (e) {}
-    setTimeout(function () { if (socket === ws && S.inCall && !S.ended) endCall(); }, 3000);
+    failCall('Connection timeout — internet, Gemini key aur Live model access check karein.');
   }, 25000);
   socket.onopen = function () {
     if (socket !== ws || S.ended || !S.inCall) return;
@@ -676,8 +703,7 @@ function openWs() {
     setupReady = false;
     stopMic();
     if (resumeHandle && S.inCall && !S.ended) { reconnectWs(); return; }
-    $('status').textContent = 'Call connection closed — key aur model check karein';
-    setTimeout(function () { if (socket === ws && S.inCall && !S.ended) endCall(); }, 3000);
+    failCall('Call connect nahi hua — Gemini key, Live model access aur internet check karein.');
   };
   socket.onerror = function () {
     if (socket === ws && !S.ended && S.inCall) $('status').textContent = 'connection problem…';
@@ -786,6 +812,11 @@ function onMsg(ev) {
   if (m.setupComplete && !setupReady && S.inCall && !S.ended) {
     if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
     setupReady = true;
+    if (!S.startedAt) {
+      S.startedAt = Date.now();
+      clearInterval(S.timerInt);
+      S.timerInt = setInterval(function () { $('timer').textContent = fmt(Date.now() - S.startedAt); }, 500);
+    }
     $('status').textContent = S.muted ? 'Microphone muted' : 'Mic shuru ho raha hai…';
     startMic();
     // The call begins with its own greeting and avoids an idle setup timeout.
@@ -952,6 +983,7 @@ async function beginCall() {
   if (chatWatch) { clearInterval(chatWatch); chatWatch = null; }
   var epoch = ++callEpoch;
   setupReady = false;
+  S.startedAt = 0;
   $('muteLabel').textContent = 'Mute';
   $('mute').setAttribute('aria-label', 'Mute');
   $('mute').setAttribute('aria-pressed', 'false');
@@ -967,29 +999,38 @@ async function beginCall() {
   $('status').textContent = 'connecting…';
   // key baad me dali gayi ho sakti hai: purani (khali) config mat use karo
   try {
-    var freshConfig = (callProfile || !cfg || !cfg.key) ? await jget('/config') : cfg;
+    var freshConfig = await boundedConfig();
   }
-  catch (e) { if (epoch === callEpoch && !S.ended) failCall('server se config nahi mila'); return; }
+  catch (e) { if (epoch === callEpoch && !S.ended) failCall('Call server se config nahi mila. Dobara try karein.'); return; }
   if (epoch !== callEpoch || S.ended || !S.inCall) return;
+  // The Android bridge is only attached to our local call WebView. Do not
+  // expose the settings key in the unauthenticated local /config endpoint.
+  if (freshConfig && !freshConfig.key && EMBED && window.termant && termant.googleCallKey) {
+    try { freshConfig.key = termant.googleCallKey() || ''; } catch (e) {}
+  }
   baseCfg = freshConfig;
   cfg = configuredPersona(baseCfg, callProfile);
   $('callPersona').value = profileId || '';
   tellPersona();
-  if (!cfg || !cfg.key) return failCall('API key nahi mila — ~/.config/termant/gemini.key');
+  if (!cfg || !cfg.key) return failCall('Google Gemini API key Settings → Model mein add karein.');
   try { openWs(); } catch (e) { return failCall('Call connection shuru nahi hua'); }
-  S.startedAt = Date.now();
-  clearInterval(S.timerInt);
-  S.timerInt = setInterval(function () { $('timer').textContent = fmt(Date.now() - S.startedAt); }, 500);
   refreshTap();
 }
 function failCall(msg) {
+  var failedEpoch = ++callEpoch;
   $('status').textContent = msg;
+  $('call1sub').textContent = msg;
   S.inCall = false;
   setupReady = false;
+  if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }
+  if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
+  clearInterval(S.timerInt);
   stopMic();
   var begun = beginRequest;
   beginRequest = null;
-  Promise.resolve(begun).then(function () { return fire('/back'); });
+  Promise.resolve(begun).then(function () {
+    if (callEpoch === failedEpoch && !S.inCall) return fire('/back');
+  });
   tellApp('idle');
   setTimeout(function () { if (!S.inCall) screen(mode === 'idle' ? 'idle' : 'call1'); }, 3000);
 }

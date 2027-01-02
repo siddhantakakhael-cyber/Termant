@@ -14,7 +14,7 @@ Default listener sirf loopback hai; optional GVOICE_HOST se bind badalta hai.
 
 Key:      ~/.config/termant/gemini.key      (ek line)
 Persona:  ~/.config/opencode/persona        (optional)
-Model:    GVOICE_MODEL env (default gemini-live-1)
+Model:    GVOICE_MODEL env (default gemini-3.1-flash-live-preview)
 Voice:    GVOICE_VOICE env (default Puck)
 
 Design notes (traps se bachne ke liye):
@@ -51,7 +51,7 @@ BUILD_MEMORY = os.path.join(DIR, 'build-memory.py')
 INDEX_FILE = os.path.join(DIR, 'index.html')
 CHAT_CANDIDATES = (os.path.join(DIR, 'chat.txt'), os.path.join(CFG, 'chat.txt'))
 
-MODEL = os.environ.get('GVOICE_MODEL', 'gemini-live-1')
+MODEL = os.environ.get('GVOICE_MODEL', 'gemini-3.1-flash-live-preview')
 VOICE = os.environ.get('GVOICE_VOICE', 'Puck')
 # The words the app wants read aloud (the `Listen` button) come from the TTS model,
 # not the live call.

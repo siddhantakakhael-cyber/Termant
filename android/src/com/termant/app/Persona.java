@@ -6,6 +6,7 @@ final class Persona {
 
     static String valid(String name) {
         if (name == null) return "";
+        if (name.matches("custom_[a-f0-9]{32}")) return name;
         switch (name) {
             // Preserve choices saved by earlier versions as well as the current picker.
             case "gf": case "employee": case "secretary": case "manager":

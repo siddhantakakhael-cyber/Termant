@@ -842,6 +842,11 @@ public final class PreviewTest extends Instrumentation {
         java.lang.reflect.Field body = msgClass.getDeclaredField("text"); body.setAccessible(true);
         java.lang.reflect.Field user = msgClass.getDeclaredField("user"); user.setAccessible(true);
         java.lang.reflect.Field timestamp = msgClass.getDeclaredField("createdAt"); timestamp.setAccessible(true);
+        java.lang.reflect.Field quoteText = msgClass.getDeclaredField("quoteText"); quoteText.setAccessible(true);
+        java.lang.reflect.Field quoteAuthor = msgClass.getDeclaredField("quoteAuthor"); quoteAuthor.setAccessible(true);
+        Class<?> customClass = loader.loadClass("com.termant.app.CustomAgents");
+        Method addCustom = customClass.getDeclaredMethod("add", android.content.Context.class, String.class, String.class); addCustom.setAccessible(true);
+        Method customName = customClass.getDeclaredMethod("name", android.content.Context.class, String.class); customName.setAccessible(true);
         java.lang.reflect.Field busy = convClass.getDeclaredField("busy"); busy.setAccessible(true);
         java.lang.reflect.Field parked = chatClass.getDeclaredField("parked"); parked.setAccessible(true);
         final Throwable[] failure = {null};
@@ -868,6 +873,7 @@ public final class PreviewTest extends Instrumentation {
                     Object fm = msgCtor.newInstance(); body.set(fm, "Friday only"); user.setBoolean(fm, true);
                     if (timestamp.getLong(fm) <= 0) throw new AssertionError("new message lacks a timestamp");
                     timestamp.setLong(fm, 1700000000123L);
+                    quoteText.set(fm, "earlier assistant text"); quoteAuthor.set(fm, "Assistant");
                     ((java.util.List) messages.invoke(friday)).add(fm);
                     Object interrupted = msgCtor.newInstance(); body.set(interrupted, "partial work");
                     taskState.set(interrupted, "running"); ((java.util.List) steps.get(interrupted)).add("Inspecting");
@@ -921,6 +927,17 @@ public final class PreviewTest extends Instrumentation {
                         throw new AssertionError("persona history did not persist");
                     if (timestamp.getLong(((java.util.List) messages.invoke(restored)).get(0)) != 1700000000123L)
                         throw new AssertionError("message timestamp did not persist");
+                    Object restoredFirst = ((java.util.List) messages.invoke(restored)).get(0);
+                    if (!"earlier assistant text".equals(quoteText.get(restoredFirst)) || !"Assistant".equals(quoteAuthor.get(restoredFirst)))
+                        throw new AssertionError("quoted reply did not persist");
+                    String customId = (String) addCustom.invoke(null, isolated, "Research helper", "Be concise");
+                    if (!customId.matches("custom_[a-f0-9]{32}") || !"Research helper".equals(customName.invoke(null, isolated, customId))
+                            || !"Be concise".equals(getStyle.invoke(null, isolated, customId)))
+                        throw new AssertionError("custom agent creation or style failed");
+                    if (!(Boolean) select.invoke(restarted, customId)) throw new AssertionError("custom agent chat did not open");
+                    String customChatId = String.valueOf(id.invoke(onScreen.invoke(restarted)));
+                    if (customChatId.equals(mainId) || customChatId.equals(ultronId)) throw new AssertionError("custom agent reused another chat");
+                    if (!(Boolean) openTask.invoke(restarted, customChatId)) throw new AssertionError("custom agent task did not reopen");
                     if (!"interrupted".equals(taskState.get(((java.util.List) messages.invoke(restored)).get(1))))
                         throw new AssertionError("running task was not marked interrupted after restart");
                     boolean pendingRestored = false;
@@ -931,6 +948,7 @@ public final class PreviewTest extends Instrumentation {
             if (failure[0] != null) throw new AssertionError("persona chats", failure[0]);
         } finally {
             target.deleteSharedPreferences(prefsName + "_termant");
+            target.deleteSharedPreferences(prefsName + "_termant_custom_agents");
             deleteFixtureFiles(dir);
         }
     }

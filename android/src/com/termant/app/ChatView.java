@@ -127,13 +127,16 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     /** Files waiting to go with the next message, as paths inside Ubuntu. */
     private final java.util.List<String> attached = new java.util.ArrayList<>();
     private static final class ComposerState {
-        String text = "";
+        String text = "", quoteText = "", quoteAuthor = "";
         final java.util.List<String> files = new java.util.ArrayList<>();
     }
     private final java.util.Map<String, ComposerState> composers = new java.util.HashMap<>();
     private String composerChatId = "";
 
     private LinearLayout attachRow;
+    private LinearLayout quoteRow;
+    private TextView quotePreview;
+    private String quoteText = "", quoteAuthor = "";
     /** The offer of skills that rises while the user types an @ in the box. */
     private Skills.Sheet skillSheet;
     private int skillSheetStart = -1;
@@ -194,6 +197,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         return m.user + "|" + m.first + "|" + m.failed + "|" + m.text.isEmpty() + "|" + m.note
                 + "|" + m.providerIssue + "|" + m.progress + "|" + m.browserCard + "|" + (m.browserCard ? ChatBrowser.serial() : 0) + "|" + ChatBrowser.active(m) + "|" + ChatBrowser.domain(m) + "|" + ChatBrowser.previewVersion(m) + "|" + m.pictures.size() + "|" + working + "|" + prompt
                 + "|" + (m.persona == null ? Config.persona(getContext()) : m.persona)
+                + "|" + m.quoteText + "|" + m.quoteAuthor
                 + "|" + m.approve.isEmpty() + "|" + (m.ms > 0)
                 + "|" + (messengerMode ? m.createdAt + "|" + dateLabel(m) : "legacy");
     }
@@ -532,6 +536,21 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         addView(attachScroll);
         attachRow.setVisibility(GONE);
 
+        quoteRow = new LinearLayout(context);
+        quoteRow.setGravity(Gravity.CENTER_VERTICAL);
+        quoteRow.setPadding(dp(12), dp(5), dp(8), dp(5));
+        quoteRow.setBackground(Ui.rounded(context, Theme.surface(), 12));
+        quotePreview = new TextView(context);
+        quotePreview.setTextColor(Theme.text()); quotePreview.setTextSize(13); quotePreview.setMaxLines(2);
+        quotePreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        quoteRow.addView(quotePreview, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        ImageView cancelQuote = Ui.iconButton(context, R.drawable.ic_close, "Cancel reply", Theme.muted(), 40, 20);
+        cancelQuote.setOnClickListener(v -> clearQuote());
+        quoteRow.addView(cancelQuote, new LayoutParams(dp(40), dp(40)));
+        LayoutParams quoteSize = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        quoteSize.setMargins(dp(12), dp(4), dp(12), 0);
+        addView(quoteRow, quoteSize); quoteRow.setVisibility(GONE);
+
         // the work in progress, the way it is now: which process, the line it is on,
         // and the screen's own window while the screen is the work
         statusRow = new StatusRow(context);
@@ -578,7 +597,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     void applyDynamicUi() {
         Context c = getContext();
         org.json.JSONObject config = DynamicUi.load(c);
-        dynamicTitle.setText(config.optString("appTitle", config.optString("title", c.getString(Chat.personaLabelRes(Config.persona(c), false)))));
+        dynamicTitle.setText(config.optString("appTitle", config.optString("title", Config.personaName(c, Config.persona(c)))));
         input.setHint(earOpen ? c.getString(R.string.voice_listening) : config.optString("hint", c.getString(R.string.ask_hint)));
         org.json.JSONObject style = config.optJSONObject("chatStyle");
         dynamicBodySize = style != null && style.has("fontSize") ? style.optInt("fontSize") : config.optInt("body_sp", (int) Ui.BODY);
@@ -657,7 +676,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         personaAvatar.setVisibility(messengerMode ? VISIBLE : GONE);
         personaStatus.setVisibility(messengerMode ? VISIBLE : GONE);
         String persona = Config.persona(getContext());
-        String name = getContext().getString(Chat.personaLabelRes(persona, false));
+        String name = Config.personaName(getContext(), persona);
         personaAvatar.setText(name.isEmpty() ? "T" : name.substring(0, 1));
         int ring = "ultron".equals(persona) ? 0xff7c858c : "jarvis".equals(persona) ? 0xff788e9f
                 : "miss_minute".equals(persona) ? 0xffc28d4e : "friday".equals(persona) ? 0xff71977e : 0xffaa8740;
@@ -709,7 +728,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         if (apiChip == null) return;
         Context c = getContext();
         if (dynamicTitle != null && !DynamicUi.load(c).has("title") && !DynamicUi.load(c).has("appTitle"))
-            dynamicTitle.setText(c.getString(Chat.personaLabelRes(Config.persona(c), false)));
+            dynamicTitle.setText(Config.personaName(c, Config.persona(c)));
         boolean key = Config.hasModelKey(c);
         int green = 0xFF2FA860;
         int soft = key ? 0x222FA860 : 0x1F8A8A8A;
@@ -1162,12 +1181,15 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             if (!composerChatId.isEmpty()) {
                 ComposerState previous = new ComposerState();
                 previous.text = input.getText().toString(); previous.files.addAll(attached);
+                previous.quoteText = quoteText; previous.quoteAuthor = quoteAuthor;
                 composers.put(composerChatId, previous);
                 ComposerState next = composers.remove(id);
                 input.setText(next == null ? "" : next.text);
                 attached.clear();
                 if (next != null) attached.addAll(next.files);
-                showAttached();
+                quoteText = next == null ? "" : next.quoteText;
+                quoteAuthor = next == null ? "" : next.quoteAuthor;
+                showQuote(); showAttached();
             }
             composerChatId = id;
         }
@@ -1177,6 +1199,30 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     void deliverSharedAttachments() {
         if (chat == null || !chat.id().equals(composerChatId)) return;
         for (String path : ShareInbox.take(getContext(), chat.id(), 10 - attached.size())) addAttachment(path);
+    }
+
+    private void startQuote(Chat.Message message) {
+        if (message == null || message.text.trim().isEmpty()) return;
+        quoteText = message.text.trim();
+        if (quoteText.length() > 2000) quoteText = quoteText.substring(0, 2000);
+        quoteAuthor = message.user ? "You" : "Assistant";
+        showQuote(); input.requestFocus();
+    }
+    private void clearQuote() { quoteText = ""; quoteAuthor = ""; showQuote(); }
+    private void showQuote() {
+        if (quoteRow == null) return;
+        quotePreview.setText(quoteAuthor + "\n" + shown(quoteText));
+        quoteRow.setVisibility(quoteText.isEmpty() ? GONE : VISIBLE);
+    }
+    private TextView quoteBubble(Chat.Message message) {
+        TextView view = new TextView(getContext());
+        view.setText(message.quoteAuthor + "\n" + shown(message.quoteText));
+        view.setTextColor(Theme.text()); view.setTextSize(12); view.setMaxLines(3);
+        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        view.setPadding(dp(9), dp(7), dp(9), dp(7));
+        view.setBackground(Ui.rounded(getContext(), Theme.accentSoft(), 8));
+        view.setContentDescription("Reply to " + message.quoteAuthor + ": " + shown(message.quoteText));
+        return view;
     }
 
     /** A file the user picked, already copied to where Ubuntu reads it. It goes with the next message. */
@@ -1240,7 +1286,10 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         input.setText("");
         InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(getWindowToken(), 0);
-        if (spoken) chat.sendSpoken(text);
+        if (!quoteText.isEmpty()) {
+            String quoted = quoteText, author = quoteAuthor; clearQuote();
+            chat.sendQuoted(text, quoted, author, spoken);
+        } else if (spoken) chat.sendSpoken(text);
         else chat.send(text);
     }
 
@@ -1636,7 +1685,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
     private void addMessengerEmpty() {
         final Context c = getContext();
         list.setGravity(Gravity.CENTER);
-        String name = c.getString(Chat.personaLabelRes(Config.persona(c), false));
+        String name = Config.personaName(c, Config.persona(c));
         TextView note = new TextView(c);
         note.setText("Start a conversation with " + name);
         note.setTextSize(13); note.setTextColor(MUTED); note.setGravity(Gravity.CENTER);
@@ -2186,6 +2235,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             }
             LinearLayout bubble = new LinearLayout(getContext()); bubble.setOrientation(VERTICAL);
             bubble.setPadding(dp(14), dp(9), dp(14), dp(7)); bubble.setBackground(back);
+            if (!m.quoteText.isEmpty()) bubble.addView(quoteBubble(m));
             bubble.addView(text);
             if (m.createdAt > 0) bubble.addView(messageTime(m));
             LayoutParams bubbleSize = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2195,6 +2245,7 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             LayoutParams rowSize = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rowSize.topMargin = dp(dynamicCompact ? 6 : 10); list.addView(row, rowSize);
         }
+        text.setOnLongClickListener(v -> { startQuote(m); return true; });
         rowSigs.add(rowSig(m, false, ""));
         rowTexts.add(text);
     }
@@ -2217,14 +2268,14 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
         // who speaks; when nobody asked, that the agent wrote this of its own accord
         TextView who = new TextView(c);
         who.setText(m.first ? c.getString(R.string.care_own)
-                : c.getString(Chat.personaLabelRes(m.persona == null ? Config.persona(c) : m.persona, true)));
+                : Config.personaName(c, m.persona == null ? Config.persona(c) : m.persona));
         who.setTextColor(m.first ? ACCENT : MUTED);
         who.setTextSize(Ui.CAPTION);
         who.setTypeface(Ui.medium());
         who.setGravity(Gravity.CENTER_VERTICAL);
         who.setPadding(0, 0, 0, dp(6));
         Ui.leading(who, m.first ? R.drawable.ic_heart : R.drawable.ic_sparkle, ACCENT, 13, 6);
-        bubble.addView(who);
+        if (!messengerMode || m.first) bubble.addView(who);
 
         if (m.browserCard) {
             BrowserCardView browser = new BrowserCardView(c, m);
@@ -2244,8 +2295,10 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             text.setTextIsSelectable(true);
             // The reply is a soft message bubble; actions and approvals remain separate.
             text.setPadding(dp(14), dp(11), dp(14), dp(11));
-            text.setBackground(Ui.rounded(c, SURFACE, 20));
-            bubble.addView(text);
+            text.setBackground(Ui.rounded(c, SURFACE, 14));
+            text.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * .80f));
+            text.setOnLongClickListener(v -> { if (!working) startQuote(m); return true; });
+            bubble.addView(text, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             if (working) writing = text;
         }
         if (messengerMode && m.createdAt > 0 && !m.text.isEmpty()) {
@@ -2315,6 +2368,13 @@ final class ChatView extends LinearLayout implements Chat.Listener, ReplySpeech.
             LinearLayout actions = new LinearLayout(c);
             actions.setOrientation(HORIZONTAL);
             actions.setGravity(Gravity.CENTER_VERTICAL);
+            if (!m.text.isEmpty() && !m.browserCard) {
+                TextView reply = chip("Reply", R.drawable.ic_back, 0);
+                reply.setContentDescription("Reply to message");
+                reply.setOnClickListener(v -> startQuote(m));
+                LayoutParams replySize = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
+                replySize.rightMargin = dp(6); actions.addView(reply, replySize);
+            }
             if (!m.failed && !m.text.isEmpty()) {
                 TextView listen = chip(c.getString(R.string.speak_listen), R.drawable.ic_volume, 0);
                 listen.setText(c.getString(R.string.speak_listen));

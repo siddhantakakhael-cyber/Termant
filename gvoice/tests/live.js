@@ -186,5 +186,20 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   micResolve(stream); await flush(); assert.equal(track.enabled, false, 'mute survives persona reconnect');
   assert.equal(calls.filter(([url])=>url === '/begin').length, beginsBefore, 'switch must not create another call');
   ctx.endCall();
+  // A stuck local config request must not leave the user on Connecting.
+  ctx.cfg=null; configResolve=()=>{};
+  const pending=ctx.beginCall(), countBeforeTimeout=sockets.length;
+  const configTimer=[...timers.entries()].find(([,t])=>t.ms===12000);
+  assert(configTimer, 'config timeout is armed'); timers.delete(configTimer[0]); configTimer[1].fn();
+  await pending;
+  assert(!ctx.S.inCall); assert.match(el('call1sub').textContent,/config/i);
+  configResolve(response({key:'late-key',model:'late'})); await flush();
+  assert.equal(sockets.length,countBeforeTimeout,'late config never starts an abandoned call');
+  // The Android settings key comes only through the app bridge, not /config.
+  configResolve=null; const originalFetch=ctx.fetch;
+  ctx.fetch=(url,opts)=>url==='/config' ? Promise.resolve(response({key:'',model:'gemini-test'})) : originalFetch(url,opts);
+  ctx.termant.googleCallKey=()=> 'settings-key'; ctx.EMBED=true;
+  await ctx.beginCall(); ws=sockets.at(-1); assert(ws.url.includes('settings-key'));
+  ctx.endCall(); ctx.fetch=originalFetch;
   console.log('Gemini Live protocol and lifecycle checks passed');
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -341,6 +341,10 @@ final class Chat {
         current.sendSpoken(text);
     }
 
+    void sendQuoted(String text, String quote, String author, boolean spoken) {
+        current.sendQuoted(text, quote, author, spoken);
+    }
+
     /**
      * The agent speaks first: "prompt" tells it why and is not shown; its
      * message appears in the chat on screen with no message of the user before it.
@@ -437,6 +441,9 @@ final class Chat {
         if (chatId == null || !chatId.matches("c[A-Za-z0-9-]{1,80}")) return false;
         for (String persona : PERSONAS) {
             if (chatId.equals(personaChatId(persona))) return selectPersonaChat(persona);
+        }
+        for (CustomAgents.Agent agent : CustomAgents.list(context)) {
+            if (chatId.equals(personaChatId(agent.id))) return selectPersonaChat(agent.id);
         }
         if (chatId.equals(current.id())) return true;
         if (parked != null && chatId.equals(parked.id())) {
@@ -1209,6 +1216,8 @@ final class Chat {
         /** Set on a completed, unseen assistant reply; legacy records default to read. */
         boolean unread;
         String text = "";
+        /** User-selected quoted context; not an instruction or proof of an action. */
+        String quoteText = "", quoteAuthor = "";
         /** Creation time on this device; 0 means the older record did not contain one. */
         long createdAt = System.currentTimeMillis();
         /** Recorded work state, not a claim that an external action succeeded. */

@@ -92,9 +92,13 @@ final class HomeView extends LinearLayout {
         header.addView(appTitle, new LayoutParams(0, dp(44), 1));
         ImageView find = Ui.iconButton(c, R.drawable.ic_search, "Search chats", Theme.text(), 40, 21);
         header.addView(find, new LayoutParams(dp(40), dp(40)));
+        ImageView add = Ui.iconButton(c, R.drawable.ic_plus, "Add agent", Theme.text(), 40, 21);
+        add.setOnClickListener(v -> addAgentDialog());
+        header.addView(add, new LayoutParams(dp(40), dp(40)));
         ImageView more = Ui.iconButton(c, R.drawable.ic_more, "More options", Theme.text(), 40, 21);
         more.setOnClickListener(v -> {
             PopupMenu menu = new PopupMenu(c, v);
+            menu.getMenu().add("Add agent").setOnMenuItemClickListener(item -> { addAgentDialog(); return true; });
             menu.getMenu().add("Chat history").setOnMenuItemClickListener(item -> { host.openHistory(); return true; });
             menu.getMenu().add("Ubuntu terminal").setOnMenuItemClickListener(item -> { host.openTerminal(); return true; });
             menu.getMenu().add("Settings").setOnMenuItemClickListener(item -> { host.openSettings(); return true; });
@@ -272,6 +276,13 @@ final class HomeView extends LinearLayout {
             s.append(chatId).append(':').append(live != null && live.isBusy()).append(':')
                     .append(m != null && !m.approve.isEmpty()).append(';');
         }
+        for (CustomAgents.Agent agent : CustomAgents.list(getContext())) {
+            String chatId = chat.personaChatId(agent.id);
+            Conversation live = chat.liveConversation(chatId);
+            Chat.Message m = live == null ? null : live.lastMessage();
+            s.append(chatId).append(':').append(live != null && live.isBusy()).append(':')
+                    .append(m != null && !m.approve.isEmpty()).append(';');
+        }
         return s.toString();
     }
     private void renderFooter() {
@@ -344,7 +355,62 @@ final class HomeView extends LinearLayout {
             row.setOnLongClickListener(v -> { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); personaMenu(v, id, NAMES[i]); return true; });
             body.addView(row);
         }
+        for (CustomAgents.Agent agent : CustomAgents.list(getContext())) {
+            String chatId = chat == null ? "" : chat.personaChatId(agent.id);
+            Conversation live = chat == null ? null : chat.liveConversation(chatId);
+            boolean running = live != null && live.isBusy();
+            boolean approval = needsApproval(chatId, live);
+            if ((filter == 1 && !running) || (filter == 2 && !approval)) continue;
+            Chat.Summary summary = chat == null ? null : chat.personaSummary(agent.id);
+            String preview = summary == null || summary.title.isEmpty() ? "Start a conversation" : summary.title.replace('\n', ' ');
+            if (!query.isEmpty() && !agent.name.toLowerCase(Locale.ROOT).contains(query)
+                    && !preview.toLowerCase(Locale.ROOT).contains(query)) continue;
+            shown++;
+            LinearLayout row = new LinearLayout(getContext()); row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(10), dp(16), dp(10));
+            row.setBackground(Ui.pressable(getContext(), 0x00000000, 0));
+            row.setContentDescription("Open " + agent.name + " chat");
+            TextView icon = text(agent.name.substring(0, 1).toUpperCase(Locale.ROOT), 21, Theme.onAccent());
+            icon.setGravity(Gravity.CENTER); icon.setTypeface(Typeface.DEFAULT_BOLD);
+            icon.setBackground(Ui.rounded(getContext(), Theme.accent(), 999));
+            row.addView(icon, new LayoutParams(dp(52), dp(52)));
+            LinearLayout copy = new LinearLayout(getContext()); copy.setOrientation(VERTICAL);
+            LayoutParams copySize = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1); copySize.leftMargin = dp(12);
+            LinearLayout top = new LinearLayout(getContext()); top.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = text(agent.name, 16, Theme.text()); name.setTypeface(Ui.medium()); name.setSingleLine(true);
+            top.addView(name, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (summary != null && summary.updated > 0) top.addView(text(MessageDates.label(summary.updated, System.currentTimeMillis()), 11, Theme.muted()));
+            copy.addView(top);
+            TextView style = text("Custom agent", 11, Theme.accent()); style.setPadding(0, dp(2), 0, dp(2)); copy.addView(style);
+            TextView last = text(preview, 13, Theme.muted()); last.setSingleLine(true);
+            last.setEllipsize(android.text.TextUtils.TruncateAt.END); copy.addView(last); row.addView(copy, copySize);
+            row.setOnClickListener(v -> { if (chat != null) host.openPersona(agent.id); else Toast.makeText(getContext(), "Preparing chat", Toast.LENGTH_SHORT).show(); });
+            row.setOnLongClickListener(v -> { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); personaMenu(v, agent.id, agent.name); return true; });
+            body.addView(row);
+        }
         if (shown == 0) empty(filter == 1 ? "No personas are running a task." : filter == 2 ? "No personas need approval." : "No matching chats");
+    }
+    private void addAgentDialog() {
+        Context c = getContext();
+        LinearLayout form = new LinearLayout(c); form.setOrientation(VERTICAL);
+        form.setPadding(dp(20), dp(4), dp(20), 0);
+        EditText name = new EditText(c); name.setSingleLine(true); name.setHint("Agent name");
+        name.setContentDescription("Agent name");
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
+        EditText style = new EditText(c); style.setHint("Role and response style (optional)");
+        style.setContentDescription("Agent role and response style"); style.setMinLines(2); style.setMaxLines(5);
+        style.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
+        form.addView(name); form.addView(style);
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(c).setTitle("Add agent")
+                .setMessage("Create a separate chat agent. Its role never overrides safety rules.")
+                .setView(form).setNegativeButton(R.string.cancel, null).setPositiveButton("Create", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String id = CustomAgents.add(c, name.getText().toString(), style.getText().toString());
+            if (id.isEmpty()) { name.setError("Enter a name, up to 40 characters (maximum 30 agents)."); return; }
+            dialog.dismiss(); render();
+            if (chat != null) host.openPersona(id);
+        }));
+        dialog.show();
     }
     private boolean pinned(String persona) {
         return getContext().getSharedPreferences("termant_home", Context.MODE_PRIVATE).getBoolean("pin:" + persona, false);
@@ -357,7 +423,8 @@ final class HomeView extends LinearLayout {
     }
     private void personaMenu(View anchor, String persona, String name) {
         Context c = getContext(); PopupMenu menu = new PopupMenu(c, anchor);
-        menu.getMenu().add("Call").setOnMenuItemClickListener(item -> { host.callPersona(persona); return true; });
+        if (!persona.startsWith("custom_"))
+            menu.getMenu().add("Call").setOnMenuItemClickListener(item -> { host.callPersona(persona); return true; });
         menu.getMenu().add(pinned(persona) ? "Unpin" : "Pin").setOnMenuItemClickListener(item -> {
             c.getSharedPreferences("termant_home", Context.MODE_PRIVATE).edit().putBoolean("pin:" + persona, !pinned(persona)).apply(); render(); return true;
         });

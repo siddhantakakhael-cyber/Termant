@@ -2368,8 +2368,13 @@ public class MainActivity extends Activity
 
     // ------------------------------------------------------------ the voice call
 
+    private boolean callOpening;
     /** The Call button: the permission, then the server inside Ubuntu, then the call. */
     private void startCall() {
+        if (CallActivity.isCallLive()) { CallActivity.returnToCall(this); return; }
+        if (callOpening) return;
+        if (Config.persona(this).startsWith("custom_"))
+            Toast.makeText(this, "Voice call uses Termant's default persona for custom agents.", Toast.LENGTH_LONG).show();
         if (!Ubuntu.isInstalled(this)) {
             Toast.makeText(this, R.string.gvoice_no_ubuntu, Toast.LENGTH_LONG).show();
             return;
@@ -2384,6 +2389,8 @@ public class MainActivity extends Activity
 
     /** Brings the gvoice server up inside Ubuntu (on a worker) and goes to the call. */
     private void openCallScreen() {
+        if (callOpening) return;
+        callOpening = true;
         new Thread("gvoice-open") {
             @Override
             public void run() {
@@ -2391,6 +2398,9 @@ public class MainActivity extends Activity
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        callOpening = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        if (CallActivity.isCallLive()) { CallActivity.returnToCall(MainActivity.this); return; }
                         if (ok) CallActivity.open(MainActivity.this, Gvoice.of(MainActivity.this).callUrl());
                         else Toast.makeText(MainActivity.this, R.string.gvoice_no_server, Toast.LENGTH_LONG).show();
                     }

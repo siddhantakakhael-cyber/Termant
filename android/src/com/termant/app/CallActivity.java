@@ -745,6 +745,13 @@ public class CallActivity extends Activity {
 
     /** The page's hand into the activity. Runs on a WebView thread. */
     private final class Bridge {
+        /** Read only on an explicit call, never expose the settings key via the local HTTP API. */
+        @JavascriptInterface
+        public String googleCallKey() {
+            String value = Config.keys(CallActivity.this).get("GOOGLE_GENERATIVE_AI_API_KEY");
+            return value == null ? "" : value;
+        }
+
         @JavascriptInterface
         public void close() {
             runOnUiThread(new Runnable() {

@@ -154,6 +154,11 @@ final class Config {
         prefs(c).edit().putString("persona", Persona.valid(name)).apply();
     }
 
+    static String personaName(Context c, String persona) {
+        String custom = CustomAgents.name(c, persona);
+        return custom.isEmpty() ? c.getString(Chat.personaLabelRes(persona == null ? "" : persona, false)) : custom;
+    }
+
     /** Custom text is stored per built-in ID; changing personas never replaces chat data. */
     static String personaStyle(Context c, String persona) {
         String id = Persona.valid(persona);

@@ -7,6 +7,10 @@ public final class PersonaTest {
                 "gf", "employee", "secretary", "manager", "miss_minute"}) check(id.equals(Persona.valid(id)));
         check("".equals(Persona.valid(""))); check("".equals(Persona.valid("invalid")));
         check("".equals(Persona.valid(null)));
+        String customId = "custom_0123456789abcdef0123456789abcdef";
+        check(customId.equals(Persona.valid(customId)));
+        check("".equals(Persona.valid("custom_../unsafe")));
+        check("".equals(Persona.valid("custom_0123456789abcdef0123456789abcdeF")));
         String original = "Open WhatsApp\n[file: /tmp/test image.png]";
         String first = Persona.request("Persona: Jarvis.", original);
         check(first.contains("Persona: Jarvis.")); check(first.endsWith(original));
