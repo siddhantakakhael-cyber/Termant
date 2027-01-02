@@ -508,7 +508,9 @@ public class TermService extends Service implements TerminalSessionClient {
             // over the current app so consent does not change the target screen.
             Ask.Question q = Ask.pending();
             android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            if (q != null && q.privateApproval && keyguard != null && !keyguard.isKeyguardLocked())
+            boolean unlocked = keyguard != null && !keyguard.isKeyguardLocked();
+            boolean inDock = LiveCallDock.syncApproval(unlocked ? q : null);
+            if (!inDock && q != null && q.privateApproval && unlocked)
                 Overlay.sync(TermService.this);
             else Overlay.hide();
             MainActivity.showQuestion();

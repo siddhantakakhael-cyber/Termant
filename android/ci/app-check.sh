@@ -116,6 +116,8 @@ check "the top task capsule is removed" bash -c "test ! -e android/src/com/terma
 check "the call controls are bottom docked" grep -q 'params.gravity = Gravity.BOTTOM' $A/src/com/termant/app/LiveCallDock.java
 check "messenger mode is the default" grep -q 'private boolean messengerMode = true' $A/src/com/termant/app/ChatView.java
 check "private approvals remain accessible" grep -q 'Ask.askPrivate' $A/src/com/termant/app/ScreenActionApproval.java
+check "live approval uses the call dock" grep -q 'LiveCallDock.syncApproval' $A/src/com/termant/app/TermService.java
+check "live approval retains scrollable full review" grep -q 'review.addView(request)' $A/src/com/termant/app/LiveCallDock.java
 check "the call asks Android for the mic it needs" grep -q "REQ_MIC" $A/src/com/termant/app/CallActivity.java
 check "the call page asks for the mic again when it is allowed" grep -q "micReady" gvoice/index.html
 check "Vosk libraries are not included in the build" bash -c "! grep -Eq 'fetch_vosk|vosk.jar|libvosk' android/build.sh android/build-real.sh"

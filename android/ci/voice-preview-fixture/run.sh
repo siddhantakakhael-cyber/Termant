@@ -108,6 +108,7 @@ cat "$OUT/ui-voice-preview-fixture.log"
 adb logcat -d -s Termant:I AndroidRuntime:E > "$OUT/ui-voice-preview-logcat.txt" || true
 grep -q 'android-offline-reply=PASS' "$OUT/ui-voice-preview-fixture.log" || { echo 'real offline reply model was not exercised on Android'; exit 1; }
 grep -q 'preview=PASS' "$OUT/ui-voice-preview-fixture.log" || exit 1
+grep -q 'dock-approval=PASS' "$OUT/ui-voice-preview-fixture.log" || { echo 'docked approval review was not exercised'; exit 1; }
 grep -q 'hotword-model-install=PASS' "$OUT/ui-voice-preview-fixture.log" || exit 1
 if [ -f "$INDIC/model.int8.onnx" ] && grep -q 'indic-host-smoke=PASS' "$OUT/ui-indic-smoke.log" 2>/dev/null; then
   grep -q 'android-indic=PASS' "$OUT/ui-voice-preview-fixture.log" || { echo 'real Hindi model was not exercised on Android'; exit 1; }

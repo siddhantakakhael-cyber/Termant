@@ -22,6 +22,10 @@ final class LiveCallDock {
     private final Context context;
     private final WindowManager manager;
     private final LinearLayout view;
+    private final LinearLayout controls;
+    private final WindowManager.LayoutParams params;
+    private LinearLayout approvalView;
+    private Ask.Question approval;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final TextView timer;
     private final TextView caption;
@@ -33,8 +37,10 @@ final class LiveCallDock {
             if (screenOff) {
                 caption.setText("");
                 caption.setVisibility(View.GONE);
+                clearApproval();
             }
             applyVisibility();
+            TermService.pokeSurfaces();
         }
     };
     private final Runnable tick = new Runnable() {
@@ -52,6 +58,7 @@ final class LiveCallDock {
         try {
             if (shown != null) shown.hide();
             shown = new LiveCallDock(host, actions);
+            TermService.pokeSurfaces();
             return shown;
         }
         catch (Exception e) { android.util.Log.w("Termant", "live call dock unavailable", e); return null; }
@@ -63,7 +70,7 @@ final class LiveCallDock {
         int type = context instanceof ScreenService ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
                 : Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
-        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+        params = new WindowManager.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(64), type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_SECURE,
@@ -72,10 +79,14 @@ final class LiveCallDock {
         params.x = 0; params.y = dp(12); params.horizontalMargin = .035f;
         params.setTitle("Termant live call controls");
         view = new LinearLayout(context);
-        view.setGravity(Gravity.CENTER_VERTICAL);
-        view.setPadding(dp(12), 0, dp(12), 0);
+        view.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable(); bg.setColor(0xe61f2c34);
         bg.setCornerRadius(dp(32)); bg.setStroke(dp(1), 0x9900a884); view.setBackground(bg);
+
+        controls = new LinearLayout(context);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setPadding(dp(12), 0, dp(12), 0);
+        view.addView(controls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
 
         String name = context.getString(Chat.personaLabelRes(Config.persona(context), false));
         TextView avatar = new TextView(context);
@@ -84,7 +95,7 @@ final class LiveCallDock {
         GradientDrawable circle = new GradientDrawable(); circle.setShape(GradientDrawable.OVAL);
         circle.setColor(0xff005c4b); avatar.setBackground(circle);
         avatar.setContentDescription("Open live call"); avatar.setOnClickListener(v -> actions.open());
-        view.addView(avatar, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        controls.addView(avatar, new LinearLayout.LayoutParams(dp(38), dp(38)));
         LinearLayout title = new LinearLayout(context); title.setOrientation(LinearLayout.VERTICAL);
         title.setPadding(dp(9), 0, 0, 0); title.setContentDescription("Open live call");
         TextView label = new TextView(context); label.setText(name); label.setSingleLine(true);
@@ -95,7 +106,7 @@ final class LiveCallDock {
         caption.setSingleLine(true); caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
         caption.setVisibility(View.GONE); title.addView(caption);
         title.setOnClickListener(v -> actions.open());
-        view.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        controls.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         button(R.drawable.ic_mic, "Mute or unmute", 0xff31434b, v -> actions.mute());
         button(R.drawable.ic_call, context.getString(R.string.call_end), 0xffc5343c, v -> actions.end());
         manager.addView(view, params);
@@ -115,8 +126,74 @@ final class LiveCallDock {
         GradientDrawable bg = new GradientDrawable(); bg.setColor(color); bg.setShape(GradientDrawable.OVAL);
         image.setBackground(bg); image.setOnClickListener(onClick);
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(42), dp(42)); size.leftMargin = dp(6);
-        view.addView(image, size);
+        controls.addView(image, size);
     }
+    /** Use this same window for a private screen-action approval when a call is docked. */
+    static boolean syncApproval(Ask.Question question) {
+        LiveCallDock dock = shown;
+        if (dock == null || dock.closed) return false;
+        android.app.KeyguardManager lock = (android.app.KeyguardManager) dock.context.getSystemService(Context.KEYGUARD_SERVICE);
+        if (question == null || !question.privateApproval || question.choices.size() != 2
+                || MainActivity.isOnScreen() || dock.screenOff || lock == null || lock.isKeyguardLocked()) {
+            dock.clearApproval();
+            return false;
+        }
+        if (dock.approval == question) return true;
+        dock.clearApproval();
+        try {
+            dock.approval = question;
+            dock.approvalView = new LinearLayout(dock.context);
+            dock.approvalView.setOrientation(LinearLayout.VERTICAL);
+            dock.approvalView.setPadding(dock.dp(16), dock.dp(8), dock.dp(16), 0);
+            TextView request = new TextView(dock.context);
+            request.setText(question.text);
+            request.setTextSize(14);
+            request.setTextColor(0xffffffff);
+            android.widget.ScrollView review = new android.widget.ScrollView(dock.context);
+            review.setFillViewport(false);
+            review.setVerticalScrollBarEnabled(true);
+            review.addView(request);
+            dock.approvalView.addView(review, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            TextView hint = new TextView(dock.context);
+            hint.setText(R.string.ask_review_scroll);
+            hint.setTextColor(0xffa6d5c9); hint.setTextSize(11);
+            dock.approvalView.addView(hint);
+            LinearLayout choices = new LinearLayout(dock.context);
+            for (final String choice : question.choices) {
+                android.widget.Button button = new android.widget.Button(dock.context);
+                button.setText(choice); button.setAllCaps(false);
+                button.setOnClickListener(v -> {
+                    // A stale window must never answer a newer approval.
+                    if (Ask.pending() != question || dock.approval != question) return;
+                    Ask.answer(question, choice);
+                });
+                choices.addView(button, new LinearLayout.LayoutParams(0, dock.dp(48), 1));
+            }
+            dock.approvalView.addView(choices);
+            int available = dock.context.getResources().getDisplayMetrics().heightPixels;
+            int reviewHeight = Math.max(dock.dp(120), Math.min(dock.dp(190), available / 3));
+            dock.view.addView(dock.approvalView, 0, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, reviewHeight));
+            dock.params.height = dock.dp(64) + reviewHeight;
+            dock.manager.updateViewLayout(dock.view, dock.params);
+            return true;
+        } catch (Exception e) {
+            android.util.Log.w("Termant", "live approval unavailable", e);
+            dock.clearApproval();
+            return false; // notification and the existing approval overlay remain available
+        }
+    }
+
+    private void clearApproval() {
+        approval = null;
+        if (approvalView == null) return;
+        view.removeView(approvalView);
+        approvalView = null;
+        params.height = dp(64);
+        try { manager.updateViewLayout(view, params); } catch (Exception ignored) { }
+    }
+
     void caption(String who, String text) {
         if (closed) return;
         android.app.KeyguardManager lock = (android.app.KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
@@ -155,5 +232,6 @@ final class LiveCallDock {
         if (shown == this) shown = null;
         try { context.unregisterReceiver(screenState); } catch (Exception ignored) { }
         try { manager.removeView(view); } catch (Exception ignored) { }
+        TermService.pokeSurfaces(); // restore the normal approval fallback if one was waiting
     }
 }

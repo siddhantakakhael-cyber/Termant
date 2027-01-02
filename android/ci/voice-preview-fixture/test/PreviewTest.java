@@ -98,6 +98,7 @@ public final class PreviewTest extends Instrumentation {
             checkDelayedScreen(loader, target, true);
             checkScreenApproval(loader, target);
             checkApprovalReview(loader);
+            checkDockApproval(loader);
             checkNoImaginaryPhoneAction(loader);
             checkAskResolution(loader);
             // Run this after pointer capture: archive extraction can take several
@@ -141,7 +142,8 @@ public final class PreviewTest extends Instrumentation {
                     + "guest-helper-refresh=PASS (same-version update and legacy mark)\n"
                     + "agent-browser=PASS (synthetic page, authenticated socket, ownership and inline allow/deny; no real website)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
-                    + "screen-approval=PASS (routine actions; safe refusal; deny, allow, stale)\n");
+                    + "screen-approval=PASS (routine actions; safe refusal; deny, allow, stale)\n"
+                    + "dock-approval=PASS (synthetic full review, deny, allow and stale button)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -514,6 +516,79 @@ public final class PreviewTest extends Instrumentation {
             if (worker.isAlive() || !"Deny".equals(result[0])) throw new AssertionError("review choice not delivered: " + result[0]);
         } finally {
             if (worker.isAlive()) { worker.interrupt(); worker.join(3000); }
+        }
+    }
+
+    /** A docked call uses one window for review; it never creates another call or microphone. */
+    private void checkDockApproval(ClassLoader loader) throws Exception {
+        Class<?> dockType = loader.loadClass("com.termant.app.LiveCallDock");
+        Class<?> actionsType = loader.loadClass("com.termant.app.LiveCallDock$Actions");
+        Object actions = Proxy.newProxyInstance(loader, new Class<?>[]{actionsType}, (proxy, method, args) -> null);
+        Method show = dockType.getDeclaredMethod("show", android.content.Context.class, actionsType); show.setAccessible(true);
+        Method hide = dockType.getDeclaredMethod("hide"); hide.setAccessible(true);
+        java.lang.reflect.Field viewField = dockType.getDeclaredField("view"); viewField.setAccessible(true);
+        Class<?> overlay = loader.loadClass("com.termant.app.Overlay");
+        java.lang.reflect.Field overlayShown = overlay.getDeclaredField("shown"); overlayShown.setAccessible(true);
+        Class<?> ask = loader.loadClass("com.termant.app.Ask");
+        Method pending = ask.getDeclaredMethod("pending"); pending.setAccessible(true);
+        Class<?> serviceType = loader.loadClass("com.termant.app.TermService");
+        Method get = serviceType.getDeclaredMethod("get"); get.setAccessible(true);
+        Object service = get.invoke(null);
+        Method askPrivate = ask.getDeclaredMethod("askPrivate", serviceType, String.class, java.util.List.class);
+        askPrivate.setAccessible(true);
+        final Object[] dock = {null};
+        runOnMainSync(() -> { try { dock[0] = show.invoke(null, getTargetContext(), actions); }
+                              catch (Exception e) { throw new RuntimeException(e); } });
+        if (dock[0] == null) throw new AssertionError("dock did not open with accessibility overlay");
+        Thread worker = null;
+        try {
+            StringBuilder request = new StringBuilder("Review the complete action:\n");
+            for (int i = 0; i < 18; i++) request.append("Line ").append(i).append(": example content.\n");
+            final String content = request.toString().trim();
+            final android.view.View[] oldButton = {null};
+            for (String choice : new String[]{"Deny", "Allow"}) {
+                final String[] result = {""};
+                worker = new Thread(() -> {
+                    try { result[0] = String.valueOf(askPrivate.invoke(null, service, content,
+                            java.util.Arrays.asList("Allow", "Deny"))); }
+                    catch (Exception e) { result[0] = "ERR:" + e; }
+                });
+                worker.start();
+                final boolean[] reviewed = {false};
+                final android.view.View[] button = {null};
+                long deadline = SystemClock.uptimeMillis() + 8000;
+                while (!reviewed[0] && SystemClock.uptimeMillis() < deadline) {
+                    runOnMainSync(() -> {
+                        try {
+                            android.view.View root = (android.view.View) viewField.get(dock[0]);
+                            android.view.View label = findText(root, content);
+                            button[0] = findText(root, choice);
+                            if (!(label instanceof android.widget.TextView) || !(label.getParent() instanceof android.widget.ScrollView)
+                                    || button[0] == null || overlayShown.get(null) != null) return;
+                            android.widget.TextView tv = (android.widget.TextView) label;
+                            android.widget.ScrollView scroller = (android.widget.ScrollView) label.getParent();
+                            if (tv.getEllipsize() != null || scroller.getHeight() <= 0) return;
+                            scroller.fullScroll(android.view.View.FOCUS_DOWN);
+                            reviewed[0] = scroller.getScrollY() > 0;
+                        } catch (Exception e) { throw new RuntimeException(e); }
+                    });
+                    if (!reviewed[0]) SystemClock.sleep(50);
+                }
+                if (!reviewed[0]) throw new AssertionError("dock did not display a complete scrollable approval");
+                if (oldButton[0] != null) {
+                    runOnMainSync(() -> oldButton[0].performClick());
+                    if (pending.invoke(null) == null) throw new AssertionError("stale choice answered a new request");
+                }
+                runOnMainSync(() -> button[0].performClick());
+                oldButton[0] = button[0];
+                worker.join(5000);
+                if (worker.isAlive() || !choice.equals(result[0])) throw new AssertionError("dock approval result: " + result[0]);
+                long clearBy = SystemClock.uptimeMillis() + 3000;
+                while (pending.invoke(null) != null && SystemClock.uptimeMillis() < clearBy) SystemClock.sleep(20);
+            }
+        } finally {
+            if (worker != null && worker.isAlive()) { worker.interrupt(); worker.join(3000); }
+            runOnMainSync(() -> { try { hide.invoke(dock[0]); } catch (Exception e) { throw new RuntimeException(e); } });
         }
     }
 
