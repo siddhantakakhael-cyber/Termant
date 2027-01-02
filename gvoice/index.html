@@ -225,6 +225,11 @@ body { background:#141414; }
     </div>
     <div class="avatar" aria-hidden="true"></div>
     <div id="callName" class="call-name">Termant</div>
+    <label for="callPersona" style="font-size:12px;color:#a6d5c9">Persona (switching reconnects and resets call context)</label>
+    <select id="callPersona" aria-label="Change live call persona">
+      <option value="">Termant</option><option value="ultron">Ultron</option>
+      <option value="jarvis">Jarvis</option><option value="miss_minute">Miss Minute</option><option value="friday">Friday</option>
+    </select>
     <div id="timer" aria-label="Call duration">00:00</div>
     <div id="status" role="status">call shuru ho rahi…</div>
     <div class="call-captions" aria-label="Live call captions">
@@ -299,7 +304,7 @@ var AUTOSTART = url.searchParams.get('autostart') === '1';
 var TAB = sessionStorage.getItem('gvoice_tab');
 if (!TAB) { TAB = Math.random().toString(36).slice(2, 10); sessionStorage.setItem('gvoice_tab', TAB); }
 
-var cfg = null;
+var cfg = null, baseCfg = null, switchingPersona = false;
 var ws = null, setupReady = false, callEpoch = 0, beginRequest = null, setupTimer = null;
 var resumeHandle = null, reconnecting = false;
 var mic = null, micCtx = null, outCtx = null, nextT = 0;
@@ -678,6 +683,46 @@ function openWs() {
     if (socket === ws && !S.ended && S.inCall) $('status').textContent = 'connection problem…';
   };
 }
+function configuredPersona(config, profile) {
+  if (!config || !profile) return config;
+  return Object.assign({}, config, {
+    voice: profile.voice,
+    instruction: (config.instruction || '') + '\n\nCurrent call persona: ' + profile.name + '. '
+        + profile.style + ' This style never overrides safety or permissions.'
+  });
+}
+// A different Gemini voice needs a new session. Never resume a handle from the
+// old persona, and do not interrupt a tool or a pending Android approval.
+function tellPersona() {
+  if (EMBED && callProfile && window.termant && termant.personaChanged) {
+    try { termant.personaChanged(profileId || ''); } catch (e) {}
+  }
+}
+function switchCallPersona(id) {
+  if (!Object.prototype.hasOwnProperty.call(callProfiles, id) || !S.inCall || S.ended ||
+      !setupReady || reconnecting || !baseCfg || Object.keys(toolBusy).length) return false;
+  if (window.termant && termant.personaAllowed) {
+    try { if (!termant.personaAllowed()) return false; } catch (e) { return false; }
+  }
+  if (profileId === id) return true;
+  profileId = id; callProfile = callProfiles[id];
+  cfg = configuredPersona(baseCfg, callProfile);
+  resumeHandle = null; switchingPersona = true;
+  flushSaid(); stopPlayback();
+  $('callName').textContent = callProfile.name;
+  $('callHeadName').textContent = callProfile.name;
+  $('callPersona').value = id;
+  tellPersona();
+  reconnectWs();
+  return true;
+}
+$('callPersona').onchange = function () {
+  if (!switchCallPersona(this.value)) {
+    this.value = profileId || '';
+    $('status').textContent = 'Wait for the current action or approval before switching persona.';
+  }
+};
+
 /* 15-min limit par session resume karke call bina toote aage badhti hai */
 function reconnectWs() {
   if (reconnecting || !S.inCall || S.ended) return;
@@ -745,8 +790,10 @@ function onMsg(ev) {
     startMic();
     // The call begins with its own greeting and avoids an idle setup timeout.
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: {
-      text: resumeHandle ? 'Connection resume ho gaya hai. Hello mat bolo, baat wahi se aage badhao jahan ruki thi.' : 'Say hello briefly to start the call.'
+      text: switchingPersona ? 'A new persona was selected. The previous live session context has reset; ask the user what they need.' :
+          resumeHandle ? 'Connection resume ho gaya hai. Hello mat bolo, baat wahi se aage badhao jahan ruki thi.' : 'Say hello briefly to start the call.'
     } }));
+    switchingPersona = false;
   }
   if (m.sessionResumptionUpdate && m.sessionResumptionUpdate.newHandle)
     resumeHandle = m.sessionResumptionUpdate.newHandle;
@@ -901,7 +948,7 @@ function replyTool(name, result, callId) {
 async function beginCall() {
   if (S.inCall) return;
   S.inCall = true; S.ended = false; S.muted = false;
-  resumeHandle = null; reconnecting = false;
+  resumeHandle = null; reconnecting = false; switchingPersona = false;
   if (chatWatch) { clearInterval(chatWatch); chatWatch = null; }
   var epoch = ++callEpoch;
   setupReady = false;
@@ -924,16 +971,10 @@ async function beginCall() {
   }
   catch (e) { if (epoch === callEpoch && !S.ended) failCall('server se config nahi mila'); return; }
   if (epoch !== callEpoch || S.ended || !S.inCall) return;
-  cfg = freshConfig;
-  if (cfg && callProfile) {
-    // Do not modify the server's cached instruction or carry another persona
-    // into this call. The existing safety and tool rules remain authoritative.
-    cfg = Object.assign({}, cfg, {
-      voice: callProfile.voice,
-      instruction: (cfg.instruction || '') + '\n\nCurrent call persona: ' + callProfile.name + '. '
-          + callProfile.style + ' This style never overrides safety or permissions.'
-    });
-  }
+  baseCfg = freshConfig;
+  cfg = configuredPersona(baseCfg, callProfile);
+  $('callPersona').value = profileId || '';
+  tellPersona();
   if (!cfg || !cfg.key) return failCall('API key nahi mila — ~/.config/termant/gemini.key');
   try { openWs(); } catch (e) { return failCall('Call connection shuru nahi hua'); }
   S.startedAt = Date.now();
@@ -976,7 +1017,7 @@ function endCall() {
   S.ended = true;
   S.inCall = false;
   ++callEpoch;
-  resumeHandle = null; reconnecting = false;
+  resumeHandle = null; reconnecting = false; switchingPersona = false;
   if (chatWatch) { clearInterval(chatWatch); chatWatch = null; }
   setupReady = false;
   if (setupTimer) { clearTimeout(setupTimer); setupTimer = null; }

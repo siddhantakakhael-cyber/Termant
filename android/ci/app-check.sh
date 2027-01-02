@@ -118,6 +118,8 @@ check "messenger mode is the default" grep -q 'private boolean messengerMode = t
 check "private approvals remain accessible" grep -q 'Ask.askPrivate' $A/src/com/termant/app/ScreenActionApproval.java
 check "live approval uses the call dock" grep -q 'LiveCallDock.syncApproval' $A/src/com/termant/app/TermService.java
 check "live task status shares the call dock" grep -q 'LiveCallDock.syncStatus' $A/src/com/termant/app/TermService.java
+check "the call dock offers live persona selection" grep -q 'showPersonaPicker' $A/src/com/termant/app/LiveCallDock.java
+check "persona switch keeps a single call" grep -q 'function switchCallPersona' gvoice/index.html
 check "standalone task status is bottom docked" grep -q 'params.y = px(12)' $A/src/com/termant/app/Overlay.java
 check "live approval retains scrollable full review" grep -q 'review.addView(request)' $A/src/com/termant/app/LiveCallDock.java
 check "the call asks Android for the mic it needs" grep -q "REQ_MIC" $A/src/com/termant/app/CallActivity.java

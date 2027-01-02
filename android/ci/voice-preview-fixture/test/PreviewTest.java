@@ -143,7 +143,7 @@ public final class PreviewTest extends Instrumentation {
                     + "agent-browser=PASS (synthetic page, authenticated socket, ownership and inline allow/deny; no real website)\n"
                     + "delayed-screen=PASS (empty and initially unchanged mock transition; one tap each)\n"
                     + "screen-approval=PASS (routine actions; safe refusal; deny, allow, stale)\n"
-                    + "dock-approval=PASS (synthetic status, full review, deny, allow and stale button)\n");
+                    + "dock-approval=PASS (synthetic status, persona selection, full review, deny, allow and stale button)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {
             java.io.StringWriter details = new java.io.StringWriter();
@@ -523,7 +523,11 @@ public final class PreviewTest extends Instrumentation {
     private void checkDockApproval(ClassLoader loader) throws Exception {
         Class<?> dockType = loader.loadClass("com.termant.app.LiveCallDock");
         Class<?> actionsType = loader.loadClass("com.termant.app.LiveCallDock$Actions");
-        Object actions = Proxy.newProxyInstance(loader, new Class<?>[]{actionsType}, (proxy, method, args) -> null);
+        final String[] selectedPersona = {null};
+        Object actions = Proxy.newProxyInstance(loader, new Class<?>[]{actionsType}, (proxy, method, args) -> {
+            if (method.getName().equals("persona")) selectedPersona[0] = String.valueOf(args[0]);
+            return null;
+        });
         Method show = dockType.getDeclaredMethod("show", android.content.Context.class, actionsType); show.setAccessible(true);
         Method hide = dockType.getDeclaredMethod("hide"); hide.setAccessible(true);
         java.lang.reflect.Field viewField = dockType.getDeclaredField("view"); viewField.setAccessible(true);
@@ -572,6 +576,20 @@ public final class PreviewTest extends Instrumentation {
                 }
             } catch (Exception e) { throw new RuntimeException(e); }
         });
+        java.lang.reflect.Field avatar = dockType.getDeclaredField("avatar"); avatar.setAccessible(true);
+        java.lang.reflect.Field picker = dockType.getDeclaredField("personaPicker"); picker.setAccessible(true);
+        runOnMainSync(() -> {
+            try {
+                ((android.view.View) avatar.get(dock[0])).performClick();
+                android.view.View panel = (android.view.View) picker.get(dock[0]);
+                android.view.View jarvis = panel == null ? null : findText(panel, "Jarvis");
+                if (jarvis == null) throw new AssertionError("persona picker missing Jarvis");
+                jarvis.performClick();
+                if (!"jarvis".equals(selectedPersona[0]) || picker.get(dock[0]) != null)
+                    throw new AssertionError("persona selection not delivered");
+                ((android.view.View) avatar.get(dock[0])).performClick();
+            } catch (Exception e) { throw new RuntimeException(e); }
+        });
         Thread worker = null;
         try {
             StringBuilder request = new StringBuilder("Review the complete action:\n");
@@ -596,7 +614,7 @@ public final class PreviewTest extends Instrumentation {
                             android.view.View label = findText(root, content);
                             button[0] = findText(root, choice);
                             if (!(label instanceof android.widget.TextView) || !(label.getParent() instanceof android.widget.ScrollView)
-                                    || button[0] == null || overlayShown.get(null) != null) return;
+                                    || button[0] == null || overlayShown.get(null) != null || picker.get(dock[0]) != null) return;
                             android.widget.TextView tv = (android.widget.TextView) label;
                             android.widget.ScrollView scroller = (android.widget.ScrollView) label.getParent();
                             if (tv.getEllipsize() != null || scroller.getHeight() <= 0) return;

@@ -615,4 +615,7 @@
     <string name="wallpaper_dim_note">Wallpaper ko 0 se 85 percent tak dark karein.</string>
     <string name="wallpaper_color_hint">Rang #RRGGBB format mein likhein.</string>
     <string name="wallpaper_pick_failed">Tasveer nahi khuli. Phone se dobara chunein.</string>
+    <string name="call_persona_change">Live persona badlein</string>
+    <string name="call_persona_reset_note">Badalne par call reconnect hogi aur live context reset hoga.</string>
+    <string name="call_persona_busy">Persona badalne se pehle action ya approval poora hone dein.</string>
 </resources>

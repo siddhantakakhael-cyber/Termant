@@ -18,13 +18,14 @@ import java.util.Locale;
 
 /** Bottom-only call controls for the existing call; never owns a second microphone or call. */
 final class LiveCallDock {
-    interface Actions { void open(); void mute(); void end(); }
+    interface Actions { void open(); void mute(); void end(); void persona(String id); }
     private final Context context;
     private final WindowManager manager;
     private final LinearLayout view;
     private final LinearLayout controls;
     private final WindowManager.LayoutParams params;
-    private LinearLayout approvalView;
+    private LinearLayout approvalView, personaPicker;
+    private TextView avatar, personaLabel;
     private Ask.Question approval;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final TextView timer;
@@ -40,6 +41,7 @@ final class LiveCallDock {
                 caption.setText("");
                 caption.setVisibility(View.GONE);
                 clearApproval();
+                clearPersonaPicker();
             }
             applyVisibility();
             TermService.pokeSurfaces();
@@ -96,18 +98,19 @@ final class LiveCallDock {
         view.addView(controls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
 
         String name = context.getString(Chat.personaLabelRes(Config.persona(context), false));
-        TextView avatar = new TextView(context);
+        avatar = new TextView(context);
         avatar.setText(name.isEmpty() ? "T" : name.substring(0, 1)); avatar.setTextColor(0xffe9edef);
         avatar.setTextSize(16); avatar.setTypeface(Typeface.DEFAULT_BOLD); avatar.setGravity(Gravity.CENTER);
         GradientDrawable circle = new GradientDrawable(); circle.setShape(GradientDrawable.OVAL);
         circle.setColor(0xff005c4b); avatar.setBackground(circle);
-        avatar.setContentDescription("Open live call"); avatar.setOnClickListener(v -> actions.open());
+        avatar.setContentDescription(context.getString(R.string.call_persona_change));
+        avatar.setOnClickListener(v -> showPersonaPicker(actions));
         controls.addView(avatar, new LinearLayout.LayoutParams(dp(38), dp(38)));
         LinearLayout title = new LinearLayout(context); title.setOrientation(LinearLayout.VERTICAL);
         title.setPadding(dp(9), 0, 0, 0); title.setContentDescription("Open live call");
-        TextView label = new TextView(context); label.setText(name); label.setSingleLine(true);
-        label.setEllipsize(android.text.TextUtils.TruncateAt.END); label.setTextColor(0xffe9edef);
-        label.setTextSize(14); label.setTypeface(Typeface.DEFAULT_BOLD); title.addView(label);
+        personaLabel = new TextView(context); personaLabel.setText(name); personaLabel.setSingleLine(true);
+        personaLabel.setEllipsize(android.text.TextUtils.TruncateAt.END); personaLabel.setTextColor(0xffe9edef);
+        personaLabel.setTextSize(14); personaLabel.setTypeface(Typeface.DEFAULT_BOLD); title.addView(personaLabel);
         timer = new TextView(context); timer.setTextColor(0xffa6d5c9); timer.setTextSize(11);
         timer.setSingleLine(true); timer.setEllipsize(android.text.TextUtils.TruncateAt.END); title.addView(timer);
         caption = new TextView(context); caption.setTextColor(0xffe9edef); caption.setTextSize(11);
@@ -153,6 +156,7 @@ final class LiveCallDock {
             return false;
         }
         if (dock.approval == question) return true;
+        dock.clearPersonaPicker();
         dock.clearApproval();
         try {
             dock.approval = question;
@@ -204,6 +208,50 @@ final class LiveCallDock {
         if (approvalView == null) return;
         view.removeView(approvalView);
         approvalView = null;
+        params.height = dp(64);
+        try { manager.updateViewLayout(view, params); } catch (Exception ignored) { }
+    }
+
+    void setPersona(String id) {
+        if (closed) return;
+        String name = Lang.of(context).getString(Chat.personaLabelRes(id, false));
+        personaLabel.setText(name);
+        avatar.setText(name.isEmpty() ? "T" : name.substring(0, 1));
+    }
+
+    private void showPersonaPicker(Actions actions) {
+        if (approval != null || Ask.pending() != null || closed) return;
+        if (personaPicker != null) { clearPersonaPicker(); return; }
+        personaPicker = new LinearLayout(context);
+        personaPicker.setOrientation(LinearLayout.VERTICAL);
+        personaPicker.setPadding(dp(12), dp(5), dp(12), 0);
+        TextView note = new TextView(context);
+        note.setText(R.string.call_persona_reset_note); note.setTextColor(0xffe9edef); note.setTextSize(11);
+        personaPicker.addView(note);
+        android.widget.HorizontalScrollView scroller = new android.widget.HorizontalScrollView(context);
+        LinearLayout choices = new LinearLayout(context);
+        for (final String id : new String[]{"", "ultron", "jarvis", "miss_minute", "friday"}) {
+            android.widget.Button option = new android.widget.Button(context);
+            option.setText(Chat.personaLabelRes(id, false)); option.setAllCaps(false);
+            option.setOnClickListener(v -> {
+                if (Ask.pending() != null || approval != null) { clearPersonaPicker(); return; }
+                clearPersonaPicker();
+                actions.persona(id);
+            });
+            choices.addView(option, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        }
+        scroller.addView(choices);
+        personaPicker.addView(scroller);
+        view.addView(personaPicker, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(85)));
+        params.height = dp(149);
+        try { manager.updateViewLayout(view, params); }
+        catch (Exception e) { clearPersonaPicker(); }
+    }
+
+    private void clearPersonaPicker() {
+        if (personaPicker == null) return;
+        view.removeView(personaPicker);
+        personaPicker = null;
         params.height = dp(64);
         try { manager.updateViewLayout(view, params); } catch (Exception ignored) { }
     }

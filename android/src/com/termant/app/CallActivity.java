@@ -72,6 +72,7 @@ public class CallActivity extends Activity {
     }
     static boolean blocksAgentVoice() { return callScreenVisible || callLive; }
     private LiveCallDock callDock;
+    private String callPersonaId = "";
     /** Whether this screen paused the wake word's ear for the life of the call. */
     private boolean heldWake;
     /** The page's mic ask, held while Android is asked the same thing. */
@@ -121,6 +122,7 @@ public class CallActivity extends Activity {
         // the url rides the intent, not the saved state; a recreation keeps the intent too
         Intent it = getIntent();
         pendingUrl = it != null ? it.getStringExtra(EXTRA_URL) : (b != null ? b.getString(EXTRA_URL) : null);
+        callPersonaId = Config.persona(this);
         if (pendingUrl != null) startLine();
     }
 
@@ -605,7 +607,16 @@ public class CallActivity extends Activity {
                 if (web != null) web.evaluateJavascript("document.getElementById('end').click()", null);
                 hideCallDock();
             }
+            @Override public void persona(String id) {
+                if (web == null || Ask.pending() != null) return;
+                web.evaluateJavascript("typeof switchCallPersona === 'function' && switchCallPersona("
+                        + org.json.JSONObject.quote(id) + ")", result -> {
+                    if (!"true".equals(result)) android.widget.Toast.makeText(CallActivity.this,
+                            R.string.call_persona_busy, android.widget.Toast.LENGTH_LONG).show();
+                });
+            }
         });
+        if (callDock != null) callDock.setPersona(callPersonaId);
     }
 
     private void hideCallDock() {
@@ -755,6 +766,20 @@ public class CallActivity extends Activity {
                     callLive = inCall;
                     if (!inCall) hideCallDock();
                 }
+            });
+        }
+
+        /** Persona changes wait until the current screen approval has resolved. */
+        @JavascriptInterface
+        public boolean personaAllowed() { return Ask.pending() == null; }
+
+        @JavascriptInterface
+        public void personaChanged(String id) {
+            if (id == null || !(id.isEmpty() || "ultron".equals(id) || "jarvis".equals(id)
+                    || "miss_minute".equals(id) || "friday".equals(id))) return;
+            runOnUiThread(() -> {
+                callPersonaId = id;
+                if (callDock != null) callDock.setPersona(id);
             });
         }
 
