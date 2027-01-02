@@ -97,7 +97,7 @@ final class LiveCallDock {
         controls.setPadding(dp(12), 0, dp(12), 0);
         view.addView(controls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
 
-        String name = context.getString(Chat.personaLabelRes(Config.persona(context), false));
+        String name = Config.personaName(context, Config.persona(context));
         avatar = new TextView(context);
         avatar.setText(name.isEmpty() ? "T" : name.substring(0, 1)); avatar.setTextColor(0xffe9edef);
         avatar.setTextSize(16); avatar.setTypeface(Typeface.DEFAULT_BOLD); avatar.setGravity(Gravity.CENTER);
@@ -214,7 +214,7 @@ final class LiveCallDock {
 
     void setPersona(String id) {
         if (closed) return;
-        String name = Lang.of(context).getString(Chat.personaLabelRes(id, false));
+        String name = Config.personaName(context, id);
         personaLabel.setText(name);
         avatar.setText(name.isEmpty() ? "T" : name.substring(0, 1));
     }
@@ -239,6 +239,15 @@ final class LiveCallDock {
                 actions.persona(id);
             });
             choices.addView(option, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        }
+        for (CustomAgents.Agent agent : CustomAgents.list(context)) {
+            android.widget.Button option = new android.widget.Button(context);
+            option.setText(agent.name); option.setAllCaps(false);
+            option.setOnClickListener(v -> {
+                if (Ask.pending() != null || approval != null) { clearPersonaPicker(); return; }
+                clearPersonaPicker(); actions.persona(agent.id);
+            });
+            choices.addView(option);
         }
         scroller.addView(choices);
         personaPicker.addView(scroller);

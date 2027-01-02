@@ -128,7 +128,7 @@ TMP=$(mktemp -d)
 cp gvoice/server.py gvoice/index.html gvoice/build-memory.py gvoice/memory.txt "$TMP/"
 HOME="$TMP" python3 "$TMP/server.py" 8765 > "$OUT/ui-call-server.log" 2>&1 &
 SERVER=$!
-trap 'kill "$SERVER" 2>/dev/null || true; adb reverse --remove tcp:8765 >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
+trap 'kill "$SERVER" 2>/dev/null || true; adb shell "run-as $PKG rm -f files/call-ui-fixture.html" >/dev/null 2>&1 || true; adb reverse --remove tcp:8765 >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
 adb reverse tcp:8765 tcp:8765
 sleep 2
 tap 'content-desc="Call Termant"'; sleep 2; shot call-connecting-no-key
@@ -150,6 +150,8 @@ new = "if (mode === 'call' && AUTOSTART) { S.inCall = true; screen('call'); $('s
 assert old in s
 open(p, 'w').write(s.replace(old, new))
 PYFIXTURE
+# Debuggable APK only: the production build always serves its packaged trusted page.
+adb shell "run-as $PKG sh -c 'cat > files/call-ui-fixture.html'" < "$TMP/index.html"
 tap 'content-desc="Call Termant"'
 # A cold WebView may need several seconds before its page appears.
 ready=
@@ -189,6 +191,7 @@ fi
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
 adb pull /sdcard/ui.xml "$OUT/ui-last.xml" >/dev/null 2>&1 || true
 echo 'UI screenshot run finished. SIMULATED images do not show a live call.'
+adb shell "run-as $PKG rm -f files/call-ui-fixture.html"
 
 # Real reply UI, fake saved chat and a local generated tone: this is not Gemini
 # and does not demonstrate a real persona voice or network request.

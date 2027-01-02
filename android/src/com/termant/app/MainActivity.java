@@ -2373,8 +2373,6 @@ public class MainActivity extends Activity
     private void startCall() {
         if (CallActivity.isCallLive()) { CallActivity.returnToCall(this); return; }
         if (callOpening) return;
-        if (Config.persona(this).startsWith("custom_"))
-            Toast.makeText(this, "Voice call uses Termant's default persona for custom agents.", Toast.LENGTH_LONG).show();
         if (!Ubuntu.isInstalled(this)) {
             Toast.makeText(this, R.string.gvoice_no_ubuntu, Toast.LENGTH_LONG).show();
             return;

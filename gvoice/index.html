@@ -301,7 +301,7 @@ body { background:#141414; }
 */
 var $ = function (id) { return document.getElementById(id); };
 var url = new URL(location.href);
-// A call snapshots the selected built-in persona at launch. Unrecognised or
+// A call snapshots the selected persona at launch. Unrecognised or
 // legacy IDs keep the server's previous configuration rather than being reset.
 var callProfiles = {
   '': { name: 'Termant', voice: 'Puck', style: 'Reply as Termant, without an earlier persona.' },
@@ -310,6 +310,19 @@ var callProfiles = {
   miss_minute: { name: 'Miss Minute', voice: 'Kore', style: 'Be cheerful, kind and clear.' },
   friday: { name: 'Friday', voice: 'Aoede', style: 'Be direct, friendly and lightly playful.' }
 };
+// The native bridge supplies only user-created personas; arbitrary names never become HTML.
+if (url.searchParams.get('embed') === '1' && window.termant && termant.customCallPersonas) {
+  try {
+    var customs = JSON.parse(termant.customCallPersonas());
+    if (Array.isArray(customs)) customs.slice(0, 30).forEach(function (agent) {
+      if (!agent || !/^custom_[a-f0-9]{32}$/.test(agent.id) || typeof agent.name !== 'string' || !agent.name.trim()) return;
+      var name = agent.name.trim().slice(0, 40), style = String(agent.style || '').slice(0, 500);
+      callProfiles[agent.id] = {name:name, voice:'Puck', style:style || 'Be helpful and conversational.'};
+      var option = document.createElement('option'); option.value = agent.id; option.textContent = name;
+      $('callPersona').appendChild(option);
+    });
+  } catch (e) { /* Invalid custom profiles never prevent the default call. */ }
+}
 var profileId = url.searchParams.get('persona');
 var callProfile = profileId !== null && Object.prototype.hasOwnProperty.call(callProfiles, profileId)
     ? callProfiles[profileId] : null;
@@ -1211,6 +1224,7 @@ if (mode === 'ring') $('call1sub').textContent = 'ring aa raha hai…';
 screen(mode === 'idle' ? 'idle' : 'call1');
 poll();
 if (mode === 'call' && AUTOSTART) beginCall();
+window.termantCallBooted = true;
 </script>
 </body>
 </html>

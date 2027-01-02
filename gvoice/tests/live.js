@@ -54,6 +54,7 @@ const ctx = {console, URL, Uint8Array, Int16Array, Float32Array, Math, Date, JSO
   addEventListener(){},termant:{busy(){},close(){},screenOff(){}} };
 ctx.window=ctx;
 vm.createContext(ctx); vm.runInContext(script,ctx);
+assert.equal(ctx.termantCallBooted, true, 'packaged call page completed boot');
 const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
 (async()=>{
   await ctx.beginCall();
@@ -201,5 +202,20 @@ const flush = async()=>{for(let i=0;i<8;i++) await Promise.resolve();};
   ctx.termant.googleCallKey=()=> 'settings-key'; ctx.EMBED=true;
   await ctx.beginCall(); ws=sockets.at(-1); assert(ws.url.includes('settings-key'));
   ctx.endCall(); ctx.fetch=originalFetch;
+  // Custom profiles are native-provided data, not HTML, and drive the call setup.
+  const customId = 'custom_' + 'a'.repeat(32), options = [];
+  const customCtx = Object.assign({}, ctx, {
+    location:{href:'http://127.0.0.1:8765/?idle=1&embed=1&persona='+customId,replace(){}},
+    termant:{busy(){}, customCallPersonas(){return JSON.stringify([
+      {id:customId,name:'<Agent>',style:'Speak briefly'}, {id:'ultron',name:'override'}]);}},
+    document:{getElementById(id){return id==='callPersona' ? {appendChild(x){options.push(x);}} : el(id);},
+      createElement(){return {};},querySelectorAll(){return [];},addEventListener(){}}
+  });
+  customCtx.window=customCtx;
+  vm.createContext(customCtx); vm.runInContext(script,customCtx);
+  assert.equal(options.length,1); assert.equal(options[0].textContent,'<Agent>');
+  assert.equal(customCtx.callProfile.name,'<Agent>');
+  assert.match(customCtx.configuredPersona({instruction:'safety'},customCtx.callProfile).instruction,/Speak briefly/);
+  assert.equal(customCtx.callProfiles.ultron.name,'Ultron', 'built-in cannot be overwritten');
   console.log('Gemini Live protocol and lifecycle checks passed');
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -95,10 +95,25 @@ public final class PreviewTest extends Instrumentation {
         android.util.Log.i("Termant", "theme/wallpaper Android fixture PASS");
     }
 
+    /** Only the packaged root page may retain the native call bridge. */
+    private void checkCallPageScope(ClassLoader loader) throws Exception {
+        Class<?> type = loader.loadClass("com.termant.app.CallActivity");
+        Object activity = type.getDeclaredConstructor().newInstance();
+        Method trusted = type.getDeclaredMethod("trustedCallPage", String.class); trusted.setAccessible(true);
+        for (String url : new String[]{"http://127.0.0.1:8765/", "http://localhost:8765/?embed=1"})
+            if (!(Boolean) trusted.invoke(activity, url)) throw new AssertionError("valid call page rejected");
+        for (String url : new String[]{"http://127.0.0.1:8765/config", "http://127.0.0.1:8765/elsewhere",
+                "http://127.0.0.1:8765.evil.example/", "http://localhost:8766/",
+                "http://evil.example@localhost:8765/", "https://localhost:8765/", "javascript:alert(1)"})
+            if ((Boolean) trusted.invoke(activity, url)) throw new AssertionError("untrusted call page accepted: " + url);
+        android.util.Log.i("Termant", "call page scope fixture PASS");
+    }
+
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
             ClassLoader loader = getTargetContext().getClassLoader();
+            checkCallPageScope(loader);
             checkAssistantAndShare(loader);
             checkThemeAndWallpaper(loader);
             checkSherpaRuntime(loader);

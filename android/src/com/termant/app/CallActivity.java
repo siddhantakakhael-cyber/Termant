@@ -150,16 +150,28 @@ public class CallActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url == null) return true;
-                // Only the local call origin may use this WebView's JavaScript bridge.
-                if (trustedCallOrigin(url)) return false;
-                openExternal(url);
+                // The bridge is available only to the app-packaged call page.
+                if (trustedCallPage(url)) return false;
+                if (!trustedCallOrigin(url)) openExternal(url);
                 return true;
+            }
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest request) {
+                if (!request.isForMainFrame()) return null;
+                String url = request.getUrl() == null ? null : request.getUrl().toString();
+                if (trustedCallPage(url)) return packagedCallPage();
+                // Never let another page in the bridge-enabled WebView, even through a redirect.
+                return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
+                        new java.io.ByteArrayInputStream(new byte[0]));
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                // the page has said hello; the night can go
-                if (pageLoaded(url)) {
+                // onPageFinished also fires for error/empty documents. Require the
+                // packaged script to finish booting before accepting its page.
+                if (!pageLoaded(url)) return;
+                view.evaluateJavascript("window.termantCallBooted === true", ready -> {
+                    if (!"true".equals(ready) || web != view || !url.equals(view.getUrl())) return;
                     pageAlive = true;
                     poller.removeCallbacks(pageWatch);
                     Log.i("Termant", "the call page has opened");
@@ -167,7 +179,7 @@ public class CallActivity extends Activity {
                     waitLayer.setVisibility(View.GONE);
                     errLayer.setVisibility(View.GONE);
                     w.setVisibility(View.VISIBLE);
-                }
+                });
             }
 
             @Override
@@ -271,8 +283,31 @@ public class CallActivity extends Activity {
         }
     }
 
+    private boolean trustedCallPage(String url) {
+        if (!trustedCallOrigin(url)) return false;
+        String path = android.net.Uri.parse(url).getPath();
+        return path == null || path.isEmpty() || "/".equals(path);
+    }
+
+    /** The server supplies JSON/audio only; never let a local listener replace bridge-enabled HTML. */
+    private android.webkit.WebResourceResponse packagedCallPage() {
+        try {
+            java.io.InputStream stream;
+            // Emulator screenshot fixture only: a run-as-created file in a debuggable APK.
+            java.io.File fixture = new java.io.File(getFilesDir(), "call-ui-fixture.html");
+            if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && fixture.isFile())
+                stream = new java.io.FileInputStream(fixture);
+            else stream = getAssets().open("guest/gvoice/index.html");
+            return new android.webkit.WebResourceResponse("text/html", "UTF-8", stream);
+        } catch (Exception e) {
+            Log.e("Termant", "packaged call page unavailable");
+            return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
+                    new java.io.ByteArrayInputStream(new byte[0]));
+        }
+    }
+
     private boolean pageLoaded(String url) {
-        return trustedCallOrigin(url);
+        return trustedCallPage(url);
     }
 
     /**
@@ -325,7 +360,7 @@ public class CallActivity extends Activity {
 
     private void startLine() {
         if (pendingUrl == null || web == null) return;
-        if (!trustedCallOrigin(pendingUrl)) {
+        if (!trustedCallPage(pendingUrl)) {
             Log.w("Termant", "untrusted call address rejected");
             showNoLine();
             return;
@@ -753,6 +788,17 @@ public class CallActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String customCallPersonas() {
+            org.json.JSONArray list = new org.json.JSONArray();
+            for (CustomAgents.Agent agent : CustomAgents.list(CallActivity.this)) {
+                try { list.put(new org.json.JSONObject().put("id", agent.id).put("name", agent.name)
+                        .put("style", Config.personaStyle(CallActivity.this, agent.id))); }
+                catch (org.json.JSONException ignored) { }
+            }
+            return list.toString();
+        }
+
+        @JavascriptInterface
         public void close() {
             runOnUiThread(new Runnable() {
                 @Override
@@ -797,7 +843,8 @@ public class CallActivity extends Activity {
         @JavascriptInterface
         public void personaChanged(String id) {
             if (id == null || !(id.isEmpty() || "ultron".equals(id) || "jarvis".equals(id)
-                    || "miss_minute".equals(id) || "friday".equals(id))) return;
+                    || "miss_minute".equals(id) || "friday".equals(id)
+                    || !CustomAgents.name(CallActivity.this, id).isEmpty())) return;
             runOnUiThread(() -> {
                 callPersonaId = id;
                 if (callDock != null) callDock.setPersona(id);

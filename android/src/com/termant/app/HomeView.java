@@ -423,8 +423,7 @@ final class HomeView extends LinearLayout {
     }
     private void personaMenu(View anchor, String persona, String name) {
         Context c = getContext(); PopupMenu menu = new PopupMenu(c, anchor);
-        if (!persona.startsWith("custom_"))
-            menu.getMenu().add("Call").setOnMenuItemClickListener(item -> { host.callPersona(persona); return true; });
+        menu.getMenu().add("Call").setOnMenuItemClickListener(item -> { host.callPersona(persona); return true; });
         menu.getMenu().add(pinned(persona) ? "Unpin" : "Pin").setOnMenuItemClickListener(item -> {
             c.getSharedPreferences("termant_home", Context.MODE_PRIVATE).edit().putBoolean("pin:" + persona, !pinned(persona)).apply(); render(); return true;
         });
