@@ -728,6 +728,9 @@ function onTranscript(who, text) {
   var visible = who === 'her' ? herBuf : meBuf;
   if (who === 'me') $('callTranscript').textContent = 'You: ' + visible;
   else $('callReply').textContent = (callProfile ? callProfile.name : 'Termant') + ': ' + visible;
+  if (EMBED && window.termant && window.termant.caption) {
+    try { window.termant.caption(who, visible); } catch (e) {}
+  }
 }
 function flushSaid() {
   if (herBuf) { say('her', herBuf); herBuf = ''; }

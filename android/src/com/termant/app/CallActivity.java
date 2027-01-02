@@ -573,20 +573,7 @@ public class CallActivity extends Activity {
     protected void onUserLeaveHint() {
         if (returningToChat) { super.onUserLeaveHint(); return; }
         if (inCall) {
-            hideCallDock();
-            callDock = LiveCallDock.show(this, new LiveCallDock.Actions() {
-                @Override public void open() {
-                    startActivity(new Intent(CallActivity.this, CallActivity.class)
-                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-                }
-                @Override public void mute() {
-                    if (web != null) web.evaluateJavascript("document.getElementById('mute').click()", null);
-                }
-                @Override public void end() {
-                    if (web != null) web.evaluateJavascript("document.getElementById('end').click()", null);
-                    hideCallDock();
-                }
-            });
+            showCallDock();
             if (callDock != null) { super.onUserLeaveHint(); return; }
         }
         if (inCall && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -602,6 +589,23 @@ public class CallActivity extends Activity {
             }
         }
         super.onUserLeaveHint();
+    }
+
+    private void showCallDock() {
+        hideCallDock();
+        callDock = LiveCallDock.show(this, new LiveCallDock.Actions() {
+            @Override public void open() {
+                startActivity(new Intent(CallActivity.this, CallActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            }
+            @Override public void mute() {
+                if (web != null) web.evaluateJavascript("document.getElementById('mute').click()", null);
+            }
+            @Override public void end() {
+                if (web != null) web.evaluateJavascript("document.getElementById('end').click()", null);
+                hideCallDock();
+            }
+        });
     }
 
     private void hideCallDock() {
@@ -631,6 +635,7 @@ public class CallActivity extends Activity {
     public void onBackPressed() {
         if (inCall) {
             returningToChat = true;
+            showCallDock();
             Intent chat = new Intent(this, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(chat);
@@ -749,6 +754,19 @@ public class CallActivity extends Activity {
                     inCall = next;
                     callLive = inCall;
                     if (!inCall) hideCallDock();
+                }
+            });
+        }
+
+        /** Only the current partial transcription is displayed; it is not logged or persisted. */
+        @JavascriptInterface
+        public void caption(String who, String text) {
+            if (!("me".equals(who) || "her".equals(who)) || text == null) return;
+            final String speaker = who;
+            final String visible = text.length() > 500 ? text.substring(text.length() - 500) : text;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (inCall && callDock != null) callDock.caption(speaker, visible);
                 }
             });
         }

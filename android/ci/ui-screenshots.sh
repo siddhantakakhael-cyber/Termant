@@ -121,12 +121,9 @@ sleep 2
 tap 'content-desc="Call Termant"'; sleep 2; shot call-connecting-no-key
 adb shell input keyevent 4; sleep 3
 adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
-# A real request starts work: the capsule is captured on the launcher during startup.
+# A real request starts work; the launcher must not acquire a top capsule.
 tap 'class="android.widget.EditText"'; adb shell input text 'Please%swrite%sa%sshort%sstory';
-tap 'content-desc="Send"'; adb shell input keyevent 3; sleep 3; shot capsule-working
-# On this 320px emulator, the compact pill is centered just below the status bar.
-adb shell input tap 150 42; adb shell input tap 150 42; adb shell input tap 150 42
-sleep 2; shot capsule-expanded
+tap 'content-desc="Send"'; adb shell input keyevent 3; sleep 3; shot background-task-no-capsule
 sleep 2
 adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 3
 # For the active-call and call-pill images only, the temporary server copy

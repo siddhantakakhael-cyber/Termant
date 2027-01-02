@@ -627,7 +627,7 @@ public final class ScreenService extends AccessibilityService {
         AccessibilityNodeInfo before = safeRoot();
         String packageBefore = String.valueOf(before.getPackageName());
         if (Build.VERSION.SDK_INT < 30) throw new java.io.IOException("it needs Android 11 or newer");
-        boolean card = Overlay.isShown() && !MainActivity.isOnScreen();
+        boolean card = (Overlay.isShown() && !MainActivity.isOnScreen()) || LiveCallDock.isShown();
         if (card) showCard(false);
         try {
             if (card) Thread.sleep(250); // allow the overlay to disappear before capture
@@ -649,6 +649,7 @@ public final class ScreenService extends AccessibilityService {
             @Override
             public void run() {
                 Overlay.setSeen(show);
+                LiveCallDock.setSeen(show);
             }
         });
     }
@@ -697,7 +698,7 @@ public final class ScreenService extends AccessibilityService {
         boolean nested = actionGate.ownedByCurrentThread();
         if (!nested && !actionGate.tryClaim()) return false;
         try {
-            if (!Overlay.isShown())
+            if (!Overlay.isShown() && !LiveCallDock.isShown())
                 return (guard == null || guard.allowed()) && touch(path, ms);
             setCardAside(true);
             try {
@@ -714,6 +715,7 @@ public final class ScreenService extends AccessibilityService {
             @Override
             public void run() {
                 Overlay.letThrough(aside);
+                LiveCallDock.letThrough(aside);
             }
         });
     }
