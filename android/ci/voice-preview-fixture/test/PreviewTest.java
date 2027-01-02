@@ -98,14 +98,13 @@ public final class PreviewTest extends Instrumentation {
     /** Only the packaged root page may retain the native call bridge. */
     private void checkCallPageScope(ClassLoader loader) throws Exception {
         Class<?> type = loader.loadClass("com.termant.app.CallActivity");
-        Object activity = type.getDeclaredConstructor().newInstance();
         Method trusted = type.getDeclaredMethod("trustedCallPage", String.class); trusted.setAccessible(true);
         for (String url : new String[]{"http://127.0.0.1:8765/", "http://localhost:8765/?embed=1"})
-            if (!(Boolean) trusted.invoke(activity, url)) throw new AssertionError("valid call page rejected");
+            if (!(Boolean) trusted.invoke(null, url)) throw new AssertionError("valid call page rejected");
         for (String url : new String[]{"http://127.0.0.1:8765/config", "http://127.0.0.1:8765/elsewhere",
                 "http://127.0.0.1:8765.evil.example/", "http://localhost:8766/",
                 "http://evil.example@localhost:8765/", "https://localhost:8765/", "javascript:alert(1)"})
-            if ((Boolean) trusted.invoke(activity, url)) throw new AssertionError("untrusted call page accepted: " + url);
+            if ((Boolean) trusted.invoke(null, url)) throw new AssertionError("untrusted call page accepted: " + url);
         android.util.Log.i("Termant", "call page scope fixture PASS");
     }
 

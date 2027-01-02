@@ -270,7 +270,7 @@ public class CallActivity extends Activity {
         }
     }
 
-    private boolean trustedCallOrigin(String url) {
+    private static boolean trustedCallOrigin(String url) {
         if (url == null) return false;
         try {
             android.net.Uri uri = android.net.Uri.parse(url);
@@ -283,7 +283,7 @@ public class CallActivity extends Activity {
         }
     }
 
-    private boolean trustedCallPage(String url) {
+    private static boolean trustedCallPage(String url) {
         if (!trustedCallOrigin(url)) return false;
         String path = android.net.Uri.parse(url).getPath();
         return path == null || path.isEmpty() || "/".equals(path);
