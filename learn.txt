@@ -1,0 +1,21 @@
+the agent made the tool ci-sum by itself: yes
+#!/bin/bash
+# termant-tool: Prints the sum of the two numbers given to it
+python3 -c '
+import sys
+if len(sys.argv) != 3:
+    print("usage: ci-sum NUMBER NUMBER", file=sys.stderr)
+    sys.exit(1)
+def num(s):
+    try:
+        return int(s)
+    except ValueError:
+        return float(s)
+try:
+    a, b = num(sys.argv[1]), num(sys.argv[2])
+except ValueError:
+    print("ci-sum: expected two numbers", file=sys.stderr)
+    sys.exit(1)
+s = a + b
+print(int(s) if isinstance(s, float) and s.is_integer() else s)
+' "$@"

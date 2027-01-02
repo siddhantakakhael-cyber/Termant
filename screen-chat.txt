@@ -1,0 +1,6 @@
+screen request: answered
+01-02 17:26:15.417 27037  6648 I Termant : activity: start ask think write shell screen result think shell screen result think shell screen result think write
+reply: Clock app khul gaya tha, par uski screen padh nahi paaya — `phone screen` ne bataya: "Screen unavailable, locked, protected, or showing a secret field." Isliye main Clock ke buttons confirm nahi kar sakta. Main wapas Termant par aa gaya hoon (screen par Termant chat dikhega).
+
+Agar phone lock hai ya Screen control band hai, toh unlock karke / Termant → Settings → Screen control on karke dobara bhejo, main buttons padh kar bata dunga.
+steps: ['phone app Clock', 'phone screen', 'phone app Termant']

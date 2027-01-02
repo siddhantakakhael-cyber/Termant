@@ -1,0 +1,1 @@
+01-02 17:18:22.477 27037 27037 I Termant : screen control: on

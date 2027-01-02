@@ -1,0 +1,60 @@
+== files/rootfs/root/.cache/termant
+total 656
+drwx------ 2 u0_a141 u0_a141  4096 2027-01-02 17:10 .
+drwx------ 4 u0_a141 u0_a141  4096 2027-01-02 16:45 ..
+-rw------- 1 u0_a141 u0_a141    42 2027-01-02 17:05 alone
+-rw------- 1 u0_a141 u0_a141    77 2027-01-02 16:54 ci-calls.txt
+-rw------- 1 u0_a141 u0_a141   117 2027-01-02 17:10 drawn-myeog4mz-d254d284aaec4b90b8e12bd8b65dff4f.txt
+-rw------- 1 u0_a141 u0_a141 46845 2027-01-02 17:09 events-c0808f1a879d74cbb800a941baf4d550c.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 17:09 events-c0808f1a879d74cbb800a941baf4d550c.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 17:09 events-c0808f1a879d74cbb800a941baf4d550c.txt.server
+-rw------- 1 u0_a141 u0_a141  8122 2027-01-02 17:08 events-c15200d58dabc472f9f78102336ff04a1.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 17:08 events-c15200d58dabc472f9f78102336ff04a1.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 17:08 events-c15200d58dabc472f9f78102336ff04a1.txt.server
+-rw------- 1 u0_a141 u0_a141 14111 2027-01-02 17:10 events-c223efed6d8e2430ba14b7b1b983f7761.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 17:09 events-c223efed6d8e2430ba14b7b1b983f7761.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 17:10 events-c223efed6d8e2430ba14b7b1b983f7761.txt.server
+-rw------- 1 u0_a141 u0_a141 65198 2027-01-02 16:58 events-c24265eac46ec444f844d673d85712486.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 16:58 events-c24265eac46ec444f844d673d85712486.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 16:58 events-c24265eac46ec444f844d673d85712486.txt.server
+-rw------- 1 u0_a141 u0_a141 23497 2027-01-02 16:57 events-c388a25be4f57408ab404cce432e9c9dc.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 16:57 events-c388a25be4f57408ab404cce432e9c9dc.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 16:57 events-c388a25be4f57408ab404cce432e9c9dc.txt.server
+-rw------- 1 u0_a141 u0_a141  9276 2027-01-02 16:56 events-c4248fccbf61947df9e10ab05baccd9c1.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 16:56 events-c4248fccbf61947df9e10ab05baccd9c1.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 16:56 events-c4248fccbf61947df9e10ab05baccd9c1.txt.server
+-rw------- 1 u0_a141 u0_a141 41853 2027-01-02 17:09 events-c642c184711b2497fb5609aab437ea3f7.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 17:09 events-c642c184711b2497fb5609aab437ea3f7.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 17:09 events-c642c184711b2497fb5609aab437ea3f7.txt.server
+-rw------- 1 u0_a141 u0_a141 39812 2027-01-02 17:07 events-c6afc05e324664300bef505eb867e96a2.txt
+-rw------- 1 u0_a141 u0_a141 13558 2027-01-02 17:08 events-c84d9f774f1bb40eab3117d13a8cf299a.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 17:08 events-c84d9f774f1bb40eab3117d13a8cf299a.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 17:08 events-c84d9f774f1bb40eab3117d13a8cf299a.txt.server
+-rw------- 1 u0_a141 u0_a141 14051 2027-01-02 17:06 events-c9a671051f36f4d0c96e55d6e4c76ce19.txt
+-rw------- 1 u0_a141 u0_a141   143 2027-01-02 16:54 events-c9e26a5ae2b9049b3b8a34b68befaad2f.txt
+-rw------- 1 u0_a141 u0_a141 33858 2027-01-02 16:52 events-cb86d858b43994ca8b5ed24ed703a617b.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 16:45 events-cb86d858b43994ca8b5ed24ed703a617b.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 16:45 events-cb86d858b43994ca8b5ed24ed703a617b.txt.server
+-rw------- 1 u0_a141 u0_a141 30632 2027-01-02 17:04 events-cde92d39e19ee46e3884baaad88c1c3aa.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 17:04 events-cde92d39e19ee46e3884baaad88c1c3aa.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 17:04 events-cde92d39e19ee46e3884baaad88c1c3aa.txt.server
+-rw------- 1 u0_a141 u0_a141   143 2027-01-02 16:53 events-cf498a4150e8146c5b0df9628fa7af0d7.txt
+-rw------- 1 u0_a141 u0_a141 17987 2027-01-02 16:55 events-cf7410ddd674d458899d715ace3532bbb.txt
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 16:55 events-cf7410ddd674d458899d715ace3532bbb.txt.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 16:55 events-cf7410ddd674d458899d715ace3532bbb.txt.server
+-rw------- 1 u0_a141 u0_a141   107 2027-01-02 17:07 server.env
+-rw------- 1 u0_a141 u0_a141   364 2027-01-02 17:09 server.history
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 17:07 server.log
+-rw------- 1 u0_a141 u0_a141    33 2027-01-02 17:07 server.out
+-rw------- 1 u0_a141 u0_a141     0 2027-01-02 17:07 server.used
+-rw------- 1 u0_a141 u0_a141    42 2027-01-02 17:09 turn
+== turn file:
+myeog4mz-d254d284aaec4b90b8e12bd8b65dff4f
+== drawn lists:
+-- files/rootfs/root/.cache/termant/drawn-myeog4mz-d254d284aaec4b90b8e12bd8b65dff4f.txt
+/root/pictures/sunrise-over-green-hills-20270102-171002.png	content://media/external_primary/images/media/1000000020
+== any drawn list or turn file anywhere in Ubuntu:
+-- files/rootfs/root/.cache/termant/turn
+myeog4mz-d254d284aaec4b90b8e12bd8b65dff4f
+-- files/rootfs/root/.cache/termant/drawn-myeog4mz-d254d284aaec4b90b8e12bd8b65dff4f.txt
+/root/pictures/sunrise-over-green-hills-20270102-171002.png	content://media/external_primary/images/media/1000000020

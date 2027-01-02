@@ -1,0 +1,12 @@
+01-02 17:20:34.735 27037  4138 I Termant : ask: CI: which one? [Alpha, Beta]
+01-02 17:20:34.738 27037 27037 I Termant : ask: shown as a notification
+01-02 17:20:35.871 27037 27037 I Termant : ask: shown in Termant
+01-02 17:20:37.981 27037  4138 I Termant : ask: answered
+01-02 17:20:38.007 27037  4204 I Termant : ask: CI: type a word (typed answer)
+01-02 17:20:38.037 27037 27037 I Termant : ask: shown in Termant
+01-02 17:20:44.303 27037  4204 I Termant : ask: answered
+01-02 17:20:44.352 27037  4310 I Termant : ask: CI: skip this one [Yes, No]
+01-02 17:20:44.371 27037 27037 I Termant : ask: shown in Termant
+01-02 17:23:55.711 27037  5412 I Termant : ask: CI: inside Termant [One, Two]
+01-02 17:23:55.731 27037 27037 I Termant : ask: shown in Termant
+01-02 17:23:57.687 27037  5412 I Termant : ask: answered

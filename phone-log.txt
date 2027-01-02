@@ -1,0 +1,52 @@
+--------- beginning of main
+01-02 16:42:57.451  2806  2806 I Termant : alarm 06:45 sent to the Clock app
+01-02 16:42:57.471  2806  2806 I Termant : own alarm scheduled for 1798908181470
+01-02 16:43:02.491  2806  2806 I Termant : ringing: CI-timer
+01-02 16:43:06.661  2806  2806 I Termant : rule 1 (charging) runs: date > /root/charged.txt
+01-02 16:43:06.767  2806  2806 I Termant : rule 1 finished with 0
+01-02 16:43:19.568  2806  2806 I Termant : alarm 07:00 sent to the Clock app
+01-02 16:45:00.004  2806  2806 I Termant : rule 2 (at 16:45) runs: echo timed-rule-ran > /root/timed.txt
+01-02 16:45:00.110  2806  2806 I Termant : rule 2 finished with 0
+01-02 16:45:05.032  2806  5591 I Termant : dialer opened for +911234567890
+01-02 16:45:20.159  2806  2806 I Termant : rule 1 (charging) runs: date > /root/charged.txt
+01-02 16:45:20.281  2806  2806 I Termant : rule 1 finished with 0
+01-02 16:45:46.006  2806  2806 I Termant : chat 1 takes the kept server
+01-02 16:45:50.105  2806  2806 I Termant : alarm 07:00 sent to the Clock app
+01-02 16:45:51.404  2806  5821 I Termant : stream: 3 pieces, first after 3877 ms, reply after 5344 ms
+01-02 16:45:51.405  2806  5821 I Termant : activity: start ask think write shell phone result think write
+01-02 16:45:51.415  2806  2806 I Termant : drawn list: root/.cache/termant/drawn-myenkz9y-7b39c7c1d2cb4208a6bade467d82eded.txt (missing)
+01-02 16:45:51.416  2806  2806 I Termant : chat 1 session: ses_d28b4fb65ffeMcyIUze7yO69Nb
+01-02 16:46:03.273  2806  2806 I Termant : chat 2 takes the kept server
+01-02 16:46:07.936  2806  6189 I Termant : stream: 3 pieces, first after 2691 ms, reply after 4631 ms
+01-02 16:46:07.936  2806  6189 I Termant : activity: start ask think write edit result think shell result think write
+01-02 16:46:07.948  2806  2806 I Termant : drawn list: root/.cache/termant/drawn-myenlcll-61632400478f4d8bbf86c024e17d59d0.txt (missing)
+01-02 16:46:07.948  2806  2806 I Termant : chat 2 session: ses_d28b4fb65ffeMcyIUze7yO69Nb
+01-02 16:46:38.992  2806  2806 I Termant : chat 3 takes the kept server
+01-02 16:46:42.381  2806  6728 I Termant : stream: 3 pieces, first after 2329 ms, reply after 3353 ms
+01-02 16:46:42.381  2806  6728 I Termant : activity: start ask think write shell phone result think write
+01-02 16:46:42.385  2806  2806 I Termant : drawn list: root/.cache/termant/drawn-myenm45s-8d3915259e81476eaa31718ad8c3d2ae.txt (missing)
+01-02 16:46:42.385  2806  2806 I Termant : chat 3 session: ses_d28b4fb65ffeMcyIUze7yO69Nb
+01-02 16:47:49.176  2806  2806 I Termant : chat 4 takes the kept server
+01-02 16:47:59.704  2806  7397 I Termant : stream: 2 pieces, first after 9856 ms, reply after 10492 ms
+01-02 16:47:59.705  2806  7397 I Termant : activity: start ask think shell result think edit result think read result think write
+01-02 16:47:59.705  2806  7397 I Termant : progress: 1 lines of running commands shown
+01-02 16:47:59.733  2806  2806 I Termant : drawn list: root/.cache/termant/drawn-myennmbc-03732a979318420f9f0609377dbb7878.txt (missing)
+01-02 16:47:59.734  2806  2806 I Termant : chat 4 session: ses_d28b31c9affe4jTUSJTlPfJYOj
+01-02 16:52:16.204  9992  9992 I Termant : chat 1 takes the kept server
+01-02 16:52:18.219  9992 10227 I Termant : stream: 0 pieces, reply after 1958 ms
+01-02 16:52:18.219  9992 10227 I Termant : activity: start ask
+01-02 16:52:18.220  9992 10227 I Termant : model 'opencode/no-such-model' gave no answer, switching to opencode/big-pickle
+01-02 16:52:29.049  9992 10227 I Termant : stream: 1 pieces, first after 10503 ms, reply after 10827 ms
+01-02 16:52:29.049  9992 10227 I Termant : activity: start ask think shell phone result think write
+01-02 16:52:29.051  9992  9992 I Termant : drawn list: root/.cache/termant/drawn-myentccr-4c458cdce0984608a0ebb09d231f0e89.txt (missing)
+01-02 16:52:29.052  9992  9992 I Termant : chat 1 session: ses_d28b31c9affe4jTUSJTlPfJYOj
+01-02 16:53:03.020 10659 10659 I Termant : chat 1 takes the kept server
+01-02 16:53:12.660 10659 10969 I Termant : model retry timed out; stopping this attempt
+01-02 16:53:12.661 10659 10968 I Termant : stream: 0 pieces, reply after 9616 ms
+01-02 16:53:12.661 10659 10968 I Termant : activity: start ask
+01-02 16:53:12.663 10659 10659 I Termant : drawn list: root/.cache/termant/drawn-myenuch7-a00f9e7b822c4b9ea2c691cd8ee9fc2a.txt (missing)
+01-02 16:53:45.000 11226 11226 I Termant : chat 1 takes the kept server
+01-02 16:53:45.926 11226 11544 I Termant : stream: 0 pieces, reply after 902 ms
+01-02 16:53:45.926 11226 11544 I Termant : activity: start ask
+01-02 16:53:45.931 11226 11544 I Termant : free limit: OpenCode refused 'opencode/big-pickle', its free models wait until Sat Jan 02 17:53:45 UTC 2027
+01-02 16:53:45.956 11226 11226 I Termant : drawn list: root/.cache/termant/drawn-myenv8vc-969058a05b214220bc7ad32400b769f7.txt (missing)

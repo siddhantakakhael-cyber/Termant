@@ -1,0 +1,69 @@
+build-tools: /usr/local/lib/android/sdk/build-tools/35.0.0
+platform:    /usr/local/lib/android/sdk/platforms/android-35/android.jar
+ndk:         /usr/local/lib/android/sdk/ndk/27.3.13750724
+== proot (from Termux packages)
+arm64-v8a:
+  proot 5.1.107.107 (aarch64)
+  libtalloc 2.6.0 (aarch64)
+  libandroid-shmem 0.7 (aarch64)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+armeabi-v7a:
+  proot 5.1.107.107 (arm)
+  libtalloc 2.6.0 (arm)
+  libandroid-shmem 0.7 (arm)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+x86_64:
+  proot 5.1.107.107 (x86_64)
+  libtalloc 2.6.0 (x86_64)
+  libandroid-shmem 0.7 (x86_64)
+  proot needs: libtalloc.so.2 libandroid-shmem.so libc.so
+== sherpa-onnx (offline multilingual speech)
+sherpa runtime and dependencies ready
+== reader of pictures (Mirage; the Cactus engine from Hugging Face, linked with Zig)
+mirage reader, arm64-v8a: 908848 bytes
+mirage reader, x86_64: 992752 bytes
+mirage reader, armeabi-v7a: the 64-bit program
+== terminal pty helper (NDK)
+-rwxr-xr-x 1 runner runner    14432 Jan  2 16:19 lib/arm64-v8a/libandroid-shmem.so
+-rwxr-xr-x 1 runner runner   908848 Jan  2 16:19 lib/arm64-v8a/libmirage.so
+-rw-r--r-- 1 runner runner 22249560 Jan  2 16:19 lib/arm64-v8a/libonnxruntime.so
+-rwxr-xr-x 1 runner runner    18160 Jan  2 16:19 lib/arm64-v8a/libproot-loader.so
+-rwxr-xr-x 1 runner runner     6296 Jan  2 16:19 lib/arm64-v8a/libproot-loader32.so
+-rwxr-xr-x 1 runner runner   320552 Jan  2 16:19 lib/arm64-v8a/libproot.so
+-rw-r--r-- 1 runner runner  6535656 Jan  2 16:19 lib/arm64-v8a/libsherpa-onnx-c-api.so
+-rw-r--r-- 1 runner runner  1490296 Jan  2 16:19 lib/arm64-v8a/libsherpa-onnx-cxx-api.so
+-rw-r--r-- 1 runner runner  6957408 Jan  2 16:19 lib/arm64-v8a/libsherpa-onnx-jni.so
+-rwxr-xr-x 1 runner runner    34096 Jan  2 16:19 lib/arm64-v8a/libtalloc.so
+-rwxr-xr-x 1 runner runner     9496 Jan  2 16:20 lib/arm64-v8a/libtermux.so
+-rwxr-xr-x 1 runner runner    11028 Jan  2 16:19 lib/armeabi-v7a/libandroid-shmem.so
+-rwxr-xr-x 1 runner runner   908848 Jan  2 16:20 lib/armeabi-v7a/libmirage.so
+-rw-r--r-- 1 runner runner 15359592 Jan  2 16:19 lib/armeabi-v7a/libonnxruntime.so
+-rwxr-xr-x 1 runner runner     5656 Jan  2 16:19 lib/armeabi-v7a/libproot-loader.so
+-rwxr-xr-x 1 runner runner   209180 Jan  2 16:19 lib/armeabi-v7a/libproot.so
+-rw-r--r-- 1 runner runner  4654772 Jan  2 16:19 lib/armeabi-v7a/libsherpa-onnx-c-api.so
+-rw-r--r-- 1 runner runner   987932 Jan  2 16:19 lib/armeabi-v7a/libsherpa-onnx-cxx-api.so
+-rw-r--r-- 1 runner runner  4966292 Jan  2 16:19 lib/armeabi-v7a/libsherpa-onnx-jni.so
+-rwxr-xr-x 1 runner runner    21564 Jan  2 16:19 lib/armeabi-v7a/libtalloc.so
+-rwxr-xr-x 1 runner runner     6556 Jan  2 16:20 lib/armeabi-v7a/libtermux.so
+-rwxr-xr-x 1 runner runner    14368 Jan  2 16:19 lib/x86_64/libandroid-shmem.so
+-rwxr-xr-x 1 runner runner   992752 Jan  2 16:20 lib/x86_64/libmirage.so
+-rw-r--r-- 1 runner runner 25581120 Jan  2 16:19 lib/x86_64/libonnxruntime.so
+-rwxr-xr-x 1 runner runner    18392 Jan  2 16:19 lib/x86_64/libproot-loader.so
+-rwxr-xr-x 1 runner runner     6068 Jan  2 16:19 lib/x86_64/libproot-loader32.so
+-rwxr-xr-x 1 runner runner   338760 Jan  2 16:19 lib/x86_64/libproot.so
+-rw-r--r-- 1 runner runner  7160104 Jan  2 16:19 lib/x86_64/libsherpa-onnx-c-api.so
+-rw-r--r-- 1 runner runner  1493464 Jan  2 16:19 lib/x86_64/libsherpa-onnx-cxx-api.so
+-rw-r--r-- 1 runner runner  7548728 Jan  2 16:19 lib/x86_64/libsherpa-onnx-jni.so
+-rwxr-xr-x 1 runner runner    33056 Jan  2 16:19 lib/x86_64/libtalloc.so
+-rwxr-xr-x 1 runner runner     9416 Jan  2 16:20 lib/x86_64/libtermux.so
+== gvoice (the in-app voice call; its source is gvoice/ at the repository root)
+== resources
+== Kotlin command gate
+Pinned Kotlin compiler ready
+== java
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+== dex
+== package and sign
+-rw-r--r-- 1 runner runner 45836362 Jan  2 16:20 Termant-debug.apk
+-rw-r--r-- 1 runner runner 45836362 Jan  2 16:20 Termant.apk

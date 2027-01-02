@@ -1,0 +1,9 @@
+01-02 16:45:51.416  2806  2806 I Termant : chat 1 session: ses_d28b4fb65ffeMcyIUze7yO69Nb
+01-02 16:46:07.948  2806  2806 I Termant : chat 2 session: ses_d28b4fb65ffeMcyIUze7yO69Nb
+01-02 16:46:42.385  2806  2806 I Termant : chat 3 session: ses_d28b4fb65ffeMcyIUze7yO69Nb
+01-02 16:47:59.734  2806  2806 I Termant : chat 4 session: ses_d28b31c9affe4jTUSJTlPfJYOj
+01-02 16:52:29.052  9992  9992 I Termant : chat 1 session: ses_d28b31c9affe4jTUSJTlPfJYOj
+01-02 16:54:10.020 11753 11753 I Termant : chat 1 session: ses_d28b31c9affe4jTUSJTlPfJYOj
+01-02 16:55:13.216 12607 12607 I Termant : chat 1 session: ses_d28ac7530ffebhE4So8R6o1qGx
+01-02 16:55:46.374 12607 12607 I Termant : chat 1 session: ses_d28abeae7ffecH4y6gnT31b7ep
+01-02 16:56:22.694 12607 12607 I Termant : chat 2 session: ses_d28ac7530ffebhE4So8R6o1qGx

@@ -1,0 +1,14 @@
+01-02 16:59:47.926 12607 12607 I Termant : care: daily times: 03:33
+01-02 16:59:47.942 12607 12607 I Termant : care: turned on
+01-02 16:59:47.972 12607 12607 I Termant : care: planned for Tue Jan 05 16:59:47 UTC 2027: CI topic far away
+01-02 16:59:48.023 12607 12607 I Termant : care: dropped: CI topic far away
+01-02 16:59:48.110 12607 12607 I Termant : care: planned for Sun Jan 03 12:30:00 UTC 2027: CI lunch
+01-02 16:59:48.143 12607 12607 I Termant : care: dropped: CI lunch
+01-02 16:59:48.159 12607 12607 I Termant : care: planned for Sat Jan 02 17:03:48 UTC 2027: which colour the user likes best: name the colour from your notes in your question
+01-02 17:03:48.189 12607 12607 I Termant : care: check-in started about: which colour the user likes best: name the colour from your notes in your question
+01-02 17:03:55.857 12607 12607 I Termant : care: asked: Hope your Saturday is going well and you're getting a nice break this evening. I still remember you mentioning teal as your favourite colour — is teal still the one you like best?
+01-02 17:03:55.860 12607 12607 I Termant : care: shown as a notification
+01-02 17:04:28.337 12607 12607 I Termant : care: planned for Sun Jan 03 11:00:00 UTC 2027: how the driving test went
+01-02 17:05:39.222 12607 12607 I Termant : care: check-in started
+01-02 17:05:49.651 12607 12607 I Termant : care: asked: Happy Saturday evening! I still remember that mango is your fruit and teal is your colour — little things I keep in mind for you. How has your day been so far?
+01-02 17:06:57.022 12607 12607 I Termant : care: turned off

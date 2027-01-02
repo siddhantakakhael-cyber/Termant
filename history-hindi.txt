@@ -1,0 +1,4 @@
+text="1 minute pehle"
+text="11 minute pehle"
+text="11 minute pehle"
+text="13 minute pehle"

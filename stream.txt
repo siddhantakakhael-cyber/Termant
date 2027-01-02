@@ -1,0 +1,22 @@
+01-02 16:45:51.404  2806  5821 I Termant : stream: 3 pieces, first after 3877 ms, reply after 5344 ms
+01-02 16:46:07.936  2806  6189 I Termant : stream: 3 pieces, first after 2691 ms, reply after 4631 ms
+01-02 16:46:42.381  2806  6728 I Termant : stream: 3 pieces, first after 2329 ms, reply after 3353 ms
+01-02 16:47:59.704  2806  7397 I Termant : stream: 2 pieces, first after 9856 ms, reply after 10492 ms
+01-02 16:52:18.219  9992 10227 I Termant : stream: 0 pieces, reply after 1958 ms
+01-02 16:52:29.049  9992 10227 I Termant : stream: 1 pieces, first after 10503 ms, reply after 10827 ms
+01-02 16:53:12.661 10659 10968 I Termant : stream: 0 pieces, reply after 9616 ms
+01-02 16:53:45.926 11226 11544 I Termant : stream: 0 pieces, reply after 902 ms
+01-02 16:54:10.002 11753 11975 I Termant : stream: 0 pieces, reply after 1156 ms
+01-02 16:54:33.486 12190 12406 I Termant : stream: 0 pieces, reply after 1007 ms
+01-02 16:55:13.211 12607 12922 I Termant : stream: 1 pieces, first after 7456 ms, reply after 7914 ms
+01-02 16:55:46.369 12607 13515 I Termant : stream: 1 pieces, first after 5618 ms, reply after 6216 ms
+01-02 16:56:22.692 12607 14041 I Termant : stream: 2 pieces, first after 3711 ms, reply after 4002 ms
+01-02 16:57:08.874 12607 15207 I Termant : stream: 2 pieces, first after 5142 ms, reply after 5656 ms
+01-02 16:57:25.920 12607 15502 I Termant : stream: 2 pieces, first after 8168 ms, reply after 8556 ms
+01-02 16:57:52.892 12607 16044 I Termant : stream: 2 pieces, first after 6509 ms, reply after 7076 ms
+01-02 16:58:27.992 12607 16355 I Termant : stream: 10 pieces, first after 22987 ms, reply after 24280 ms
+01-02 17:03:55.828 12607 18862 I Termant : stream: 3 pieces, first after 7015 ms, reply after 7636 ms
+01-02 17:04:33.245 12607 19278 I Termant : stream: 5 pieces, first after 13246 ms, reply after 13966 ms
+01-02 17:05:49.601 12607 20275 I Termant : stream: 4 pieces, first after 9539 ms, reply after 10378 ms
+01-02 17:06:06.616 12607 20652 I Termant : stream: 2 pieces, first after 4506 ms, reply after 4822 ms
+01-02 17:07:34.464 12607 21624 I Termant : stream: 7 pieces, first after 9670 ms, reply after 10649 ms
